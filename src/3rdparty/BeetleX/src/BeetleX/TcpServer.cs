@@ -324,32 +324,11 @@ namespace BeetleX
 
         private void OnWriteLogo()
         {
-            AssemblyCopyrightAttribute productAttr = typeof(BeetleX.BXException).Assembly.GetCustomAttribute<AssemblyCopyrightAttribute>();
-            var logo = "\r\n";
-            logo += " -----------------------------------------------------------------------------------------\r\n";
-            logo +=$@"
-          ____                  _     _         __   __
-         |  _ \                | |   | |        \ \ / /
-         | |_) |   ___    ___  | |_  | |   ___   \ V / 
-         |  _ <   / _ \  / _ \ | __| | |  / _ \   > <  
-         | |_) | |  __/ |  __/ | |_  | | |  __/  / . \ 
-         |____/   \___|  \___|  \__| |_|  \___| /_/ \_\ 
-
-                                            {Options.ApplicationName}   
-
-";
-            logo += " -----------------------------------------------------------------------------------------\r\n";
-            logo += $" {productAttr.Copyright}\r\n";
-            logo += $" ServerGC [{GCSettings.IsServerGC}]\r\n";
-            logo += $" Version  [{typeof(BeetleX.BXException).Assembly.GetName().Version}]\r\n";
-            logo += " -----------------------------------------------------------------------------------------\r\n";
             foreach (var item in this.Options.Listens)
             {
                 if (item.Enabled)
-                    logo += $" {item}\r\n";
+                    Log(LogType.Info, null, item.ToString());
             }
-            logo += " -----------------------------------------------------------------------------------------\r\n";
-            Log(LogType.Info, null, logo);
         }
 
         public void Resume()

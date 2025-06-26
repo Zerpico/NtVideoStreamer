@@ -1,32 +1,30 @@
 ﻿using BeetleX.Clients;
+using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace BeetleX
 {
     public class SocketFactory
     {
-        public static IServer CreateTcpServer(IServerHandler handler, IPacket packet, ServerOptions options = null)
+        public static IServer CreateTcpServer(IServerHandler handler, IPacket packet, ServerOptions options = null, ILogger logger = null)
         {
             TcpServer server = new TcpServer(options);
             server.Handler = handler;
             server.Packet = packet;
+            handler.Logger = logger;
             return server;
         }
 
-        public static IServer CreateTcpServer<HANDLER, IPACKET>(ServerOptions options = null)
+        public static IServer CreateTcpServer<HANDLER, IPACKET>(ServerOptions options = null, ILogger logger = null)
             where HANDLER : IServerHandler, new()
             where IPACKET : IPacket, new()
         {
-            return CreateTcpServer(new HANDLER(), new IPACKET(), options);
+            return CreateTcpServer(new HANDLER(), new IPACKET(), options, logger);
         }
 
-        public static IServer CreateTcpServer<HANDLER>(ServerOptions options = null) where HANDLER : IServerHandler, new()
+        public static IServer CreateTcpServer<HANDLER>(ServerOptions options = null, ILogger logger = null) where HANDLER : IServerHandler, new()
         {
-            return CreateTcpServer(new HANDLER(), null, options);
+            return CreateTcpServer(new HANDLER(), null, options, logger);
         }
 
 

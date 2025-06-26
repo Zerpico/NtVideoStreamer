@@ -205,9 +205,9 @@ namespace BeetleX.Buffers
                     }
                 }
             }
-            catch (Exception e_)
+            catch (Exception)
             {
-
+                //ignore
             }
         }
 

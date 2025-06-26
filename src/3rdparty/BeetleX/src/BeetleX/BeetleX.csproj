@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0;netcoreapp2.1.30;netcoreapp3.1;net5.0;net6.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
     <Authors>henryfan</Authors>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
@@ -13,7 +13,6 @@
     <PackageProjectUrl>https://github.com/beetlex-io/BeetleX</PackageProjectUrl>
     <PackageLicenseUrl></PackageLicenseUrl>
     <Company>beetlex-io.com</Company>
-    <LangVersion>7.3</LangVersion>
     <SignAssembly>False</SignAssembly>
     <AssemblyOriginatorKeyFile>beetlex.pfx</AssemblyOriginatorKeyFile>
     <PackageReleaseNotes>high performance dotnet core socket tcp communication components,  support tcp, ssl, http, websocket, rpc, redis ... protocols and 1M connections problem solution</PackageReleaseNotes>
@@ -21,7 +20,7 @@
     <PackageIcon></PackageIcon>
     <PackageId>BeetleX</PackageId>
     <PackageTags></PackageTags>
-    <PackageOutputPath>E:\public</PackageOutputPath>
+    <NoWarn>$(NoWarn);CS4014</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -34,9 +33,12 @@
     <DefineConstants>TRACE;RELEASE;DOTNET_CORE;NETCOREAPP2_0;NETCOREAPP2_0</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)'=='netstandard2.0'">
-    <PackageReference Include="System.Buffers" Version="4.5.1" />
-    <PackageReference Include="System.Memory" Version="4.5.4" />
-    <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.5.4" />
+    <PackageReference Include="System.Buffers" Version="4.*" />
+    <PackageReference Include="System.Memory" Version="4.*" />
+    <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.6" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Blocks\**" />

@@ -1,14 +1,10 @@
 ﻿using BeetleX.EventArgs;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace BeetleX
 {
     public interface IServerHandler
     {
-
         IServer Server { get; set; }
 
         void Connecting(IServer server, EventArgs.ConnectingEventArgs e);
@@ -29,5 +25,6 @@ namespace BeetleX
 
         void Opened(IServer server);
 
+        ILogger Logger { get; set; }
     }
 }

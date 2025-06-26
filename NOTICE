@@ -1,0 +1,35 @@
+NOTICE
+
+This software includes components licensed under various open source licenses.
+
+BeetleX - High Performance .NET Core Socket Communication Components
+-------------------------------------------------------------------
+
+Original Authors:
+* BeetleX Team (https://github.com/beetlex-io/BeetleX)
+
+Version: 1.8.1
+
+Description:
+BeetleX is a high performance .NET Core socket communication library that supports multiple protocols including:
+- TCP
+- SSL/TLS
+- HTTP
+- HTTPS
+- WebSocket
+- MQTT
+- RPC
+- Redis protocols
+
+License Information:
+The BeetleX library is licensed under the Apache License, Version 2.0. A copy of the license is provided in the LICENSE file included in this distribution.
+
+Additional Credits:
+We would like to thank the BeetleX development team for their contributions to this project.
+
+Modified By:
+zerpico
+26.05.2025
+
+Modifications:
+Add ILogger; Remove logo on startup

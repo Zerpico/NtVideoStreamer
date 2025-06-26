@@ -700,15 +700,15 @@ namespace BeetleX.Clients
             result.Connected = mConnected;
             return result;
         }
-        public SslProtocols? SslProtocols { get; set; } = System.Security.Authentication.SslProtocols.Tls11 | System.Security.Authentication.SslProtocols.Tls12;
+        public SslProtocols? SslProtocols { get; set; } = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
 
         public X509CertificateCollection CertificateCollection { get; private set; } = new X509CertificateCollection();
 
         protected virtual async Task OnSslAuthenticate(SslStream sslStream)
         {
             if (SslProtocols == null)
-                SslProtocols = System.Security.Authentication.SslProtocols.Tls | System.Security.Authentication.SslProtocols.Tls11 |
-                     System.Security.Authentication.SslProtocols.Tls12;
+                SslProtocols = System.Security.Authentication.SslProtocols.Tls12 |
+                     System.Security.Authentication.SslProtocols.Tls13;
             await sslStream.AuthenticateAsClientAsync(SslServiceName, CertificateCollection.Count > 0 ? CertificateCollection : null, SslProtocols.Value, false);
 
         }

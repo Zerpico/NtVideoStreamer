@@ -1,10 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace BeetleX
@@ -21,7 +19,7 @@ namespace BeetleX
 
         public string CertificateFile { get; set; }
 
-        public SslProtocols SslProtocols { get; set; } = SslProtocols.Tls11 | SslProtocols.Tls12;
+        public SslProtocols SslProtocols { get; set; } = SslProtocols.Tls12 | SslProtocols.Tls13;
 
         public string CertificatePassword { get; set; }
 
@@ -168,7 +166,7 @@ namespace BeetleX
                         address = System.Net.IPAddress.Parse(Host);
                     }
                 }
-                NEXT_PORT:
+            NEXT_PORT:
                 var ipaddress = new System.Net.IPEndPoint(address, Port);
                 EndPoint = ipaddress;
                 Socket = new Socket(EndPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
@@ -268,8 +266,6 @@ namespace BeetleX
             }
         }
 
-        private int mAsyncAccepts = 0;
-
         private async Task OnAsyncAccept()
         {
             if (Server.EnableLog(EventArgs.LogType.Debug))
@@ -314,10 +310,11 @@ namespace BeetleX
 
         public override string ToString()
         {
+            string name = Packet != null ? $"|protocol:{Packet?.Name}" : string.Empty;
             if (!IsUnixDomainSocket)
-                return $"[ TCP socket|protocol:{Packet?.Name}]Listen {Host}:{Port}\t[SSL:{SSL}]\t[Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
+                return $"[TCP socket{name}] Listen {Host}:{Port}\t[SSL:{SSL}]\t[Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
             else
-                return $"[Unix socket|protocol:{Packet?.Name}]Listen {Host}\t[SSL:{SSL}]\t[Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
+                return $"[Unix socket{name}] Listen {Host}\t[SSL:{SSL}]\t[Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
         }
 
         public void Dispose()

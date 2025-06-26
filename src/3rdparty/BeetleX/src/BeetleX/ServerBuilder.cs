@@ -1,8 +1,8 @@
 ﻿using BeetleX.Buffers;
 using BeetleX.EventArgs;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace BeetleX
@@ -118,7 +118,7 @@ where APPLICATION : IApplication
 
         public IServer AppServer => ((IServerHandler)this).Server;
 
-
+        ILogger IServerHandler.Logger { get; set; }
 
         public ServerOptions ServerOptions { get; private set; } = new ServerOptions();
 
