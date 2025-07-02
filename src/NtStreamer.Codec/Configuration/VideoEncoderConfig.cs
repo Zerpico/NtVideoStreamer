@@ -64,7 +64,7 @@ public class VideoEncoderConfig
         Width = width,
         Height = height,
         CodecName = "libx265",
-        CodecID = CodecType.H264,
+        CodecID = CodecType.HEVC,
         PixelFormat = PixelFormatFrame.YUV420P,
         Fps = fps,
         GopSize = (int)(fps / 2),

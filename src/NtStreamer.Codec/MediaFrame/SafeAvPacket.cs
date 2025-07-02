@@ -17,6 +17,9 @@ public unsafe class SafeAvPacket : IDisposable
 
     public SafeAvPacket(AVPacket* packet)
     {
+        if (packet == null || packet->data == null)
+            throw new ArgumentNullException(nameof(packet));
+
         Timestamp = packet->pts;
         IsKey = packet->flags == ffmpeg.AV_PKT_FLAG_KEY;
         Data = new Span<byte>(packet->data, packet->size).ToArray();

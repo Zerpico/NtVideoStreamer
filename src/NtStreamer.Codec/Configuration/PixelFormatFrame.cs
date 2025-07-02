@@ -76,32 +76,5 @@ public enum PixelFormatFrame : short
     GRAY12LE = 167,
     GRAY10BE = 168,
     /// <summary>Y , 10bpp, little-endian</summary>
-    GRAY10LE = 169,
-
-
-
-    //formats for zip compressed (original_PixelFormat + 1000)
-    ZIP_YUV420P = 1000,
-    ZIP_YUYV422 = 1001,
-    ZIP_BGR24 = 1003,
-    ZIP_YUV422P = 1004,
-    ZIP_YUV444P = 1005,
-    ZIP_GRAY8 = 1008,
-    ZIP_YUVJ420P = 1012,
-    ZIP_UYVY422 = 1015,
-    ZIP_BGR8 = 1017,
-    ZIP_RGB8 = 1020,
-    ZIP_NV12 = 1023,
-    ZIP_NV21 = 1024,
-    ZIP_RGBA = 1026,
-    ZIP_BGRA = 1028,
-    ZIP_GRAY16BE = 1029,
-    ZIP_GRAY16LE = 1030,
-    ZIP_YVYU422 = 1108,
-    ZIP_YA16BE = 1109,
-    ZIP_YA16LE = 1110,
-    ZIP_GRAY12BE = 1166,
-    ZIP_GRAY12LE = 1167,
-    ZIP_GRAY10BE = 1168,
-    ZIP_GRAY10LE = 1169,
+    GRAY10LE = 169
 }

@@ -34,8 +34,14 @@ public class AuthenticationDigest : Authentication
 
     public override string GetServerResponse()
     {
-        //TODO implement correctly
-        return $"Digest realm=\"{_realm}\", nonce=\"{_nonce}\"";
+        StringBuilder sb = new($"Digest realm=\"{_realm}\", nonce=\"{_nonce}\"");
+        if (!string.IsNullOrEmpty(_qop))
+        {
+            sb.Append($", qop=\"{_qop}\"");
+        }
+        sb.Append(", algorithm=MD5");
+        sb.Append(", opaque=\"\"");
+        return sb.ToString();
     }
 
     public override string GetResponse(uint nonceCounter, string uri, string method,

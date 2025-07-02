@@ -10,7 +10,7 @@ namespace NtStreamer.Codec.MediaEncoder;
 
 
 public unsafe class VideoEncoder : IDisposable
-{    
+{
     private struct EncoderContext
     {
         public AVBufferRef* HwDeviceRef = null;
@@ -30,9 +30,11 @@ public unsafe class VideoEncoder : IDisposable
 
         EncoderContext* opaque = (EncoderContext*)avctx->opaque;
 
-        while (*@fmts != AVPixelFormat.AV_PIX_FMT_NONE) {
-            if (*@fmts == opaque->HwPixelFormat) {
-                
+        while (*@fmts != AVPixelFormat.AV_PIX_FMT_NONE)
+        {
+            if (*@fmts == opaque->HwPixelFormat)
+            {
+
                 AVHWFramesContext* frames_ctx;
                 int ret;
 
@@ -40,19 +42,19 @@ public unsafe class VideoEncoder : IDisposable
                 avctx->hw_frames_ctx = av_hwframe_ctx_alloc(opaque->HwDeviceRef);
                 if (avctx->hw_frames_ctx != null)
                     return AVPixelFormat.AV_PIX_FMT_NONE;
-                frames_ctx   = (AVHWFramesContext*) avctx->hw_frames_ctx->data;
+                frames_ctx = (AVHWFramesContext*)avctx->hw_frames_ctx->data;
                 //frames_hwctx = frames_ctx->hwctx;
 
-                frames_ctx->format            = opaque->HwPixelFormat;
-                frames_ctx->sw_format         = avctx->sw_pix_fmt;
-                frames_ctx->width             = AllignImageSize(avctx->coded_width, 4);
-                frames_ctx->height            = AllignImageSize(avctx->coded_height, 4);
+                frames_ctx->format = opaque->HwPixelFormat;
+                frames_ctx->sw_format = avctx->sw_pix_fmt;
+                frames_ctx->width = AllignImageSize(avctx->coded_width, 4);
+                frames_ctx->height = AllignImageSize(avctx->coded_height, 4);
                 frames_ctx->initial_pool_size = 32;
 
                 //frames_hwctx->frame_type = MFX_MEMTYPE_VIDEO_MEMORY_DECODER_TARGET;
 
                 ret = av_hwframe_ctx_init(avctx->hw_frames_ctx);
-                if (ret< 0)
+                if (ret < 0)
                     return AVPixelFormat.AV_PIX_FMT_NONE;
 
                 return opaque->HwPixelFormat;
@@ -93,7 +95,7 @@ public unsafe class VideoEncoder : IDisposable
 
     private IReadOnlyDictionary<string, AVPixelFormat> knowHwPixelFormats = new Dictionary<string, AVPixelFormat>()
     {
-       // ["_mf"] = AVPixelFormat.AV_PIX_FMT_D3D11VA_VLD,
+        // ["_mf"] = AVPixelFormat.AV_PIX_FMT_D3D11VA_VLD,
         ["_nvenc"] = AVPixelFormat.AV_PIX_FMT_CUDA,
         ["_qsv"] = AVPixelFormat.AV_PIX_FMT_QSV,
         ["_vaapi"] = AVPixelFormat.AV_PIX_FMT_VAAPI,
@@ -175,7 +177,7 @@ public unsafe class VideoEncoder : IDisposable
                 _swFormat = codec->pix_fmts[pix_fmts_index++];
                 break;
             }
-            
+
             _format = knowFormat;
         }
 
@@ -205,12 +207,14 @@ public unsafe class VideoEncoder : IDisposable
             if (hwDeviceType != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE)
                 fixed (AVBufferRef** ptr = &_hwDeviceCtx)
                     ret = av_hwdevice_ctx_create(ptr, hwDeviceType, null, null, 0);
-            
+
             if (ret != 0)
                 return false;
 
             AVBufferRef* hwFramesRef = null;
             hwFramesRef = av_hwframe_ctx_alloc(_hwDeviceCtx);
+            if (hwFramesRef == null)
+                return false;
 
             AVHWFramesContext* frames_ctx;
             frames_ctx = (AVHWFramesContext*)(hwFramesRef->data);

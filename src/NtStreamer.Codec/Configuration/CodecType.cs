@@ -2,8 +2,6 @@ namespace NtStreamer.Codec.Configuration;
 
 public enum CodecType : short
 {
-    zlib = -54,
-    gzip = -55,
     NONE = 0,
     MPEG1VIDEO = 1,
     /// <summary>preferred ID for MPEG-1/2 video decoding</summary>
