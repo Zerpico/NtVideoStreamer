@@ -64,7 +64,7 @@ namespace BeetleX
         {
             if (server.Options.WriteLog)
             {
-                Logger.Log(Convert(e.Type), "[{SESSION}]\t{Message}", e.Session != null ? e.Session.RemoteEndPoint : "SYSTEM", e.Message);
+                Logger?.Log(Convert(e.Type), "[{SESSION}]\t{Message}", e.Session != null ? e.Session.RemoteEndPoint : "SYSTEM", e.Message);
             }
         }
 

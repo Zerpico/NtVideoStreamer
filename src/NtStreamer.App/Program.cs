@@ -1,26 +1,41 @@
-﻿
-using BeetleX;
+﻿using BeetleX;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Rtsp;
 using Serilog;
+using NtStreamer.Codec;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using NtStreamer.Http;
 
-Log.Logger = new LoggerConfiguration()
-          .Enrich.FromLogContext()
-          .WriteTo.Console()
-          .CreateLogger();
+namespace NtStreamer.App;
 
-var loggerFactory = LoggerFactory.Create(builder => builder.AddSerilog(Log.Logger));
-var logger = loggerFactory.CreateLogger<IServer>();
+internal static class Program
+{
+    internal static int Main(string[] args)
+    {
+        var hostBuilder = Host.CreateDefaultBuilder(args);
+        hostBuilder.ConfigureServices((_, services) =>
+        {
+            services.AddHttpClient();
+        });
 
-var options = new ServerOptions();
-options.DefaultListen.Port = 9090;
-options.DefaultListen.Host = "*";
-options.LogLevel = BeetleX.EventArgs.LogType.Error;
-options.WriteLog = true;
-options.LogToConsole = false;
+        hostBuilder.UseSerilog((_, loggerConfiguration) =>
+        {
+            loggerConfiguration
+                .Enrich.FromLogContext()
+                .WriteTo.Console(theme: Serilog.Sinks.Console.LogThemes.LogThemes.SystemColored);
+        });
 
-var server = SocketFactory.CreateTcpServer<RtspServer>(options, logger);
-//server.Options.DefaultListen.Port = 9090;
-//server.Options.DefaultListen.Host = "127.0.0.1";
-server.Open();
-Console.Read();
+        var app = hostBuilder
+            .UseHttpServer()
+            .UseRtspServer()
+            .Build();
+
+        FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
+        app.Services.GetRequiredService<IServer>().Open();
+        app.Run();
+
+        return 0;
+    }
+}

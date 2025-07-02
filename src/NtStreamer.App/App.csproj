@@ -5,18 +5,24 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ServerGarbageCollection>true</ServerGarbageCollection>
+	<AssemblyName>NtStreamer.App</AssemblyName>
+	<RootNamespace>NtStreamer.App</RootNamespace>    
+	<ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\NtStreamer.Codec\Codec.csproj" />
     <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
     <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Serilog" Version="4.3.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="9.0.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console.LogThemes" Version="0.3.0" />
   </ItemGroup>
 
 </Project>
