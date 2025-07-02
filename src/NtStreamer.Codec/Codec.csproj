@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	<RootNamespace>NtStreamer.Codec</RootNamespace>
+	<AssemblyName>NtStreamer.Codec</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+  	<PackageReference Include="FFmpeg.AutoGen" Version="6.1.0.1" />
+  	<PackageReference Include="FFmpeg.AutoGen.Bindings.DynamicallyLoaded" Version="6.1.0.1" />
+  	<PackageReference Include="FFMpeg.runtime" Version="6.1.1" />
+  	<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.4" />
+  </ItemGroup>
+
+</Project>
