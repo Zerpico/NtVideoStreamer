@@ -28,7 +28,7 @@ public class AuthenticationDigest : Authentication
             int commaIndex = qop!.IndexOf(',', StringComparison.OrdinalIgnoreCase);
             _qop = commaIndex > -1 ? qop![..commaIndex] : qop;
         }
-        byte[] cnonceBytes = new byte[8];
+        byte[] cnonceBytes = new byte[16];
         using (var rng = RandomNumberGenerator.Create())
         {
             rng.GetBytes(cnonceBytes);
@@ -48,12 +48,13 @@ public class AuthenticationDigest : Authentication
         return sb.ToString();
     }
 
-    public override string GetResponse(uint nonceCounter, string uri, string method,
-        byte[] entityBodyBytes)
+    public override string GetResponse(uint nonceCounter, string uri, string method, byte[] entityBodyBytes)
     {
         MD5 md5 = MD5.Create();
         string ha1 = CalculateMD5Hash(md5, $"{Credentials.UserName}:{_realm}:{Credentials.Password}");
-        string ha2Argument = $"{method}:{uri}";
+        string normalizedUri = WebUtility.UrlDecode(uri).TrimEnd('/');
+        string ha2Argument = $"{method}:{normalizedUri}";
+
         bool hasQop = !string.IsNullOrEmpty(_qop);
 
         if (hasQop && _qop!.Equals("auth-int", StringComparison.InvariantCultureIgnoreCase))
