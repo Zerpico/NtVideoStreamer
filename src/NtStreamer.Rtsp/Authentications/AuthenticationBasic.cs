@@ -33,7 +33,7 @@ namespace NtStreamer.Rtsp.Authentications
             string? authorization = receivedMessage.Headers["Authorization"];
 
             // Check Username and Password
-            if (authorization?.StartsWith(AUTHENTICATION_PREFIX, StringComparison.OrdinalIgnoreCase) != true)
+            if (authorization?.StartsWith(AUTHENTICATION_PREFIX, StringComparison.Ordinal) != true)
             {
                 return false;
             }

@@ -60,6 +60,7 @@ public class AuthenticationDigest : Authentication
         {
             ha2Argument = $"{ha2Argument}:{CalculateMD5Hash(md5, entityBodyBytes)}";
         }
+
         string ha2 = CalculateMD5Hash(md5, ha2Argument);
 
         StringBuilder sb = new();
@@ -94,7 +95,7 @@ public class AuthenticationDigest : Authentication
             foreach (string value in valueStr.Split(','))
             {
                 string[] tuple = value.Trim().Split('=', 2);
-                if (tuple.Length != 2)
+                if (tuple.Length != 2 || string.IsNullOrEmpty(tuple[1]))
                 {
                     continue;
                 }
