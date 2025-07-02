@@ -45,10 +45,11 @@ internal static class Logger
 
     internal static void SetExternalLogger(ILogger logger)
     {
+        if (logger == null)
+            throw new ArgumentNullException(nameof(logger));
+
         _logger = logger;
         _logLevel = _logger.GetLogLevel();
-        //if (_logLevel == LogLevel.Debug)
-        //    _logLevel += 1;
     }
 
     internal static void SetLogLevel(LogLevel level) => _logLevel = level;

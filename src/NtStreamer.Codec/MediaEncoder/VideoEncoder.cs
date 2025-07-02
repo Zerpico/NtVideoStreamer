@@ -214,7 +214,10 @@ public unsafe class VideoEncoder : IDisposable
             AVBufferRef* hwFramesRef = null;
             hwFramesRef = av_hwframe_ctx_alloc(_hwDeviceCtx);
             if (hwFramesRef == null)
+            {
+                av_log(null, AV_LOG_ERROR, "Error on 'av_hwframe_ctx_alloc'");
                 return false;
+            }
 
             AVHWFramesContext* frames_ctx;
             frames_ctx = (AVHWFramesContext*)(hwFramesRef->data);
@@ -226,7 +229,10 @@ public unsafe class VideoEncoder : IDisposable
 
             ret = av_hwframe_ctx_init(hwFramesRef);
             if (ret != 0)
+            {
+                av_log(null, AV_LOG_ERROR, Utils.PtrHelpers.AvErrorToString(ret));
                 return false;
+            }
 
             CodecCtx->hw_frames_ctx = av_buffer_ref(hwFramesRef);
 

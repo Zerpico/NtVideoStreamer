@@ -58,6 +58,9 @@ public unsafe class SafeAvFrame : IDisposable
 
     public SafeAvFrame(IntPtr buffer, int bufferSize, int width, int height, AVPixelFormat format, long timeStamp = -1)
     {
+        if (bufferSize < 0 || width < 0 || height < 0)
+            throw new ArgumentOutOfRangeException("bufferSize, width и height должны быть положительными");
+
         Width = width;
         Height = height;
         Format = format;

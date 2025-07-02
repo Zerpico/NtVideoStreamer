@@ -30,5 +30,5 @@ internal static class ServerEndpoint
     }
 
     private static string? GetVersion(Assembly? assembly) =>
-        assembly?.GetName().Version!.ToString();
+        assembly?.GetName().Version?.ToString();
 }

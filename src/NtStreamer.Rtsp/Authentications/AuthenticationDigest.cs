@@ -28,8 +28,12 @@ public class AuthenticationDigest : Authentication
             int commaIndex = qop!.IndexOf(',', StringComparison.OrdinalIgnoreCase);
             _qop = commaIndex > -1 ? qop![..commaIndex] : qop;
         }
-        uint cnonce = (uint)Guid.NewGuid().GetHashCode();
-        _cnonce = cnonce.ToString("X8");
+        byte[] cnonceBytes = new byte[8];
+        using (var rng = RandomNumberGenerator.Create())
+        {
+            rng.GetBytes(cnonceBytes);
+        }
+        _cnonce = BitConverter.ToString(cnonceBytes).Replace("-", "").ToLowerInvariant();
     }
 
     public override string GetServerResponse()
