@@ -20,7 +20,7 @@ public static class WebServerBuilderExtensions
     private const string BIT_HealthCheckPolicyName = "HealthChecks";
     private static readonly ApiVersion ApiVersion1 = new(1);
     private static readonly ApiVersion ApiVersion2 = new(2);
-    private static ApiVersionSet ApiVersionSet;
+    private static ApiVersionSet? ApiVersionSet;
 
     public static IHostBuilder UseHttpServer(this IHostBuilder builder)
     {
@@ -46,7 +46,7 @@ public static class WebServerBuilderExtensions
 
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
-        
+
         //Добавляем поддержку версионирования
         services.AddApiVersioning(options =>
             {
@@ -95,7 +95,7 @@ public static class WebServerBuilderExtensions
 
         app.UseRouting();
         app.UseAntiforgery();
-        
+
         app.UseEndpoints(endpoints =>
         {
             ApiVersionSet = endpoints.NewApiVersionSet()
