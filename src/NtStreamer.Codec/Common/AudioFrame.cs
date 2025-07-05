@@ -1,27 +1,17 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.Common;
 
-/// <summary>
-/// Represent an audio frame.
-/// </summary>
-internal unsafe class AudioFrame : MediaFrame
+/// <summary> Represent an audio frame. </summary>
+public unsafe class AudioFrame : MediaFrame
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="AudioFrame"/> class with empty frame data.
-    /// </summary>
+    /// <summary> Initializes a new instance of the <see cref="AudioFrame"/> class with empty frame data. </summary>
     public AudioFrame()
         : base(ffmpeg.av_frame_alloc())
     {
     }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="AudioFrame"/> class using existing <see cref="AVFrame"/>.
-    /// </summary>
+    /// <summary> Initializes a new instance of the <see cref="AudioFrame"/> class using existing <see cref="AVFrame"/>. </summary>
     /// <param name="frame">The audio <see cref="AVFrame"/>.</param>
     public AudioFrame(AVFrame* frame)
         : base(frame)
@@ -30,50 +20,39 @@ internal unsafe class AudioFrame : MediaFrame
             throw new ArgumentException("Cannot create an AudioFrame instance from the AVFrame with type: " + frame->GetMediaType());
     }
 
-    /// <summary>
-    /// Gets the number of samples.
-    /// </summary>
+    /// <summary> Gets the number of samples. </summary>
     public int NumSamples => Pointer != null ? Pointer->nb_samples : default;
 
-    /// <summary>
-    /// Gets the sample rate.
-    /// </summary>
+    /// <summary> Gets the sample rate. </summary>
     public int SampleRate => Pointer != null ? Pointer->sample_rate : default;
 
-    /// <summary>
-    /// Gets the number of channels.
-    /// </summary>
+    /// <summary> Gets the number of channels. </summary>
     public int NumChannels => Pointer != null ? Pointer->ch_layout.nb_channels : default;
 
-    /// <summary>
-    /// Gets the audio sample format.
-    /// </summary>
+    /// <summary> Gets the audio sample format. </summary>
     public AVSampleFormat SampleFormat => Pointer != null ? (AVSampleFormat)Pointer->format : AVSampleFormat.AV_SAMPLE_FMT_NONE;
 
-    /// <summary>
-    /// Gets the channel layout.
-    /// </summary>
+    /// <summary> Gets the channel layout. </summary>
     internal AVChannelLayout ChannelLayout => Pointer != null ? Pointer->ch_layout : default;
 
-    /// <summary>
-    /// Creates an audio frame with given dimensions and allocates a buffer for it.
-    /// </summary>
-    /// <param name="sample_rate">The sample rate of the audio frame.</param>
-    /// <param name="num_channels">The number of channels in the audio frame.</param>
-    /// <param name="num_samples">The number of samples in the audio frame.</param>
-    /// <param name="channel_layout">The channel layout to be used by the audio frame.</param>
+    /// <summary> Creates an audio frame with given dimensions and allocates a buffer for it. </summary>
+    /// <param name="sampleRate">The sample rate of the audio frame.</param>
+    /// <param name="numChannels">The number of channels in the audio frame.</param>
+    /// <param name="numSamples">The number of samples in the audio frame.</param>
+    /// <param name="channelLayout">The channel layout to be used by the audio frame.</param>
     /// <param name="sampleFormat">The audio sample format.</param>
     /// <param name="decodingTimestamp">The timestamp when the frame has to be decoded.</param>
     /// <param name="presentationTimestamp">The timestamp when the frame has to be presented.</param>
     /// <returns>The new audio frame.</returns>
-    public static AudioFrame Create(int sample_rate, int num_channels, int num_samples, AVChannelLayout channel_layout, AVSampleFormat sampleFormat, long decodingTimestamp, long presentationTimestamp)
+    public static AudioFrame Create(int sampleRate, int numChannels, int numSamples, AVChannelLayout channelLayout, 
+        AVSampleFormat sampleFormat, long decodingTimestamp, long presentationTimestamp)
     {
         var frame = ffmpeg.av_frame_alloc();
 
-        frame->sample_rate = sample_rate;
+        frame->sample_rate = sampleRate;
 
-        frame->nb_samples = num_samples;
-        frame->ch_layout = channel_layout;
+        frame->nb_samples = numSamples;
+        frame->ch_layout = channelLayout;
         frame->format = (int)sampleFormat;
 
         frame->pts = presentationTimestamp;
@@ -84,15 +63,11 @@ internal unsafe class AudioFrame : MediaFrame
         return new AudioFrame(frame);
     }
 
-    /// <summary>
-    /// Creates an empty frame for decoding.
-    /// </summary>
+    /// <summary> Creates an empty frame for decoding. </summary>
     /// <returns>The empty <see cref="AudioFrame"/>.</returns>
     public static AudioFrame CreateEmpty() => new AudioFrame();
 
-    /// <summary>
-    /// Fetches raw audio data from this audio frame for specified channel.
-    /// </summary>
+    /// <summary> Fetches raw audio data from this audio frame for specified channel. </summary>
     /// <param name="channel">The index of audio channel that should be retrieved, allowed range: [0..<see cref="NumChannels"/>).</param>
     /// <returns>The span with samples in range of [-1.0, ..., 1.0].</returns>
     public Span<float> GetChannelData(uint channel)
@@ -102,9 +77,7 @@ internal unsafe class AudioFrame : MediaFrame
         return new Span<float>(Pointer->data[channel], NumSamples);
     }
 
-    /// <summary>
-    /// Copies raw multichannel audio data from this frame to a heap allocated array.
-    /// </summary>
+    /// <summary> Copies raw multichannel audio data from this frame to a heap allocated array. </summary>
     /// <returns>
     /// The span with <see cref="NumChannels"/> rows and <see cref="NumSamples"/> columns;
     /// samples in range of [-1.0, ..., 1.0].
@@ -129,9 +102,7 @@ internal unsafe class AudioFrame : MediaFrame
         return samples;
     }
 
-    /// <summary>
-    /// Updates the specified channel of this audio frame with the given sample data.
-    /// </summary>
+    /// <summary> Updates the specified channel of this audio frame with the given sample data. </summary>
     /// <param name="samples">An array of samples with length <see cref="NumSamples"/>.</param>
     /// <param name="channel">The index of audio channel that should be updated, allowed range: [0..<see cref="NumChannels"/>).</param>
     public void UpdateChannelData(float[] samples, uint channel)
@@ -145,9 +116,7 @@ internal unsafe class AudioFrame : MediaFrame
         sampleData.CopyTo(frameData);
     }
 
-    /// <summary>
-    /// Updates this audio frame with the specified multi-channel sample data.
-    /// </summary>
+    /// <summary> Updates this audio frame with the specified multi-channel sample data. </summary>
     /// <param name="samples">
     /// A 2D jagged array of multi-channel sample data
     /// with <see cref="NumChannels"/> rows and <see cref="NumSamples"/> columns.
@@ -165,9 +134,7 @@ internal unsafe class AudioFrame : MediaFrame
         }
     }
 
-    /// <summary>
-    /// Updates this audio frame with the specified audio data.
-    /// (<see cref="AudioData.NumSamples"/> and <see cref="AudioData.NumChannels"/>
+    /// <summary> Updates this audio frame with the specified audio data. (<see cref="AudioData.NumSamples"/> and <see cref="AudioData.NumChannels"/>
     /// should match the respective values for this instance!).
     /// </summary>
     /// <param name="audioData">The audio data.</param>

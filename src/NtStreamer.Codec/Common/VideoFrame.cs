@@ -1,17 +1,12 @@
-using System;
 using System.Drawing;
 using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.Common;
 
-/// <summary>
-/// Represent a video frame.
-/// </summary>
-internal unsafe class VideoFrame : MediaFrame
+/// <summary> Represent a video frame. </summary>
+public unsafe class VideoFrame : MediaFrame
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="VideoFrame"/> class with empty frame data.
-    /// </summary>
+    /// <summary> Initializes a new instance of the <see cref="VideoFrame"/> class with empty frame data. </summary>
     public VideoFrame()
         : base(ffmpeg.av_frame_alloc())
     {
@@ -28,19 +23,13 @@ internal unsafe class VideoFrame : MediaFrame
             throw new ArgumentException("Cannot create a VideoFrame instance from the AVFrame containing audio.");
     }
 
-    /// <summary>
-    /// Gets the frame dimensions.
-    /// </summary>
+    /// <summary> Gets the frame dimensions. </summary>
     public Size Layout => Pointer != null ? new Size(Pointer->width, Pointer->height) : default;
 
-    /// <summary>
-    /// Gets the frame pixel format.
-    /// </summary>
+    /// <summary> Gets the frame pixel format. </summary>
     public AVPixelFormat PixelFormat => Pointer != null ? (AVPixelFormat)Pointer->format : default;
 
-    /// <summary>
-    /// Creates a video frame with given dimensions and allocates a buffer for it.
-    /// </summary>
+    /// <summary> Creates a video frame with given dimensions and allocates a buffer for it. </summary>
     /// <param name="dimensions">The dimensions of the video frame.</param>
     /// <param name="pixelFormat">The video pixel format.</param>
     /// <returns>The new video frame.</returns>
@@ -72,9 +61,8 @@ internal unsafe class VideoFrame : MediaFrame
             throw new ArgumentException("The bitmap dimensions doesn't match the video frame dimensions.");
 
         var data = new byte_ptrArray4();
-        data.UpdateFrom(Pointer->data);
-
         var linesize = new int_array4();
+        data.UpdateFrom(Pointer->data);
         linesize.UpdateFrom(Pointer->linesize);
 
         fixed (byte* ptr = bitmap.Data)

@@ -5,7 +5,7 @@ namespace NtStreamer.Codec.Common;
 /// <summary>
 /// Represents a base class of audio and video frames.
 /// </summary>
-internal abstract unsafe class MediaFrame : Wrapper<AVFrame>
+public abstract unsafe class MediaFrame : Wrapper<AVFrame>
 {
     /// <summary> Initializes a new instance of the <see cref="MediaFrame"/> class </summary>
     /// <param name="frame">The <see cref="AVFrame"/> object.</param>
