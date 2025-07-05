@@ -46,9 +46,9 @@ public unsafe class Encoder : IDisposable
         ffmpeg.avcodec_send_frame(mCodecContext, frame.Pointer)
             .ThrowIfError("Cannot send a frame to the encoder.");
 
-        if(ffmpeg.avcodec_receive_packet(mCodecContext, mPacket) == 0)
+        if (ffmpeg.avcodec_receive_packet(mCodecContext, mPacket) == 0)
         {
-           File.WriteAllBytes("1.h264", new ReadOnlySpan<byte>(mPacket.Pointer->data, mPacket.Pointer->size));
+            //File.WriteAllBytes("1.h264", new ReadOnlySpan<byte>(mPacket.Pointer->data, mPacket.Pointer->size));
         }
 
         mPacket.Wipe();

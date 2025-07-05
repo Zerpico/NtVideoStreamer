@@ -26,7 +26,11 @@ public static class WebServerBuilderExtensions
     {
         return builder
             .ConfigureServices(ConfigureServices)
-            .ConfigureWebHostDefaults(b => b.Configure(Configure));
+            .ConfigureWebHostDefaults(b =>
+            {
+                b.Configure(Configure);
+                b.UseKestrel((c, d) => d.ListenAnyIP(8000));
+            });
     }
 
     private static void ConfigureServices(HostBuilderContext context, IServiceCollection services)
@@ -77,6 +81,7 @@ public static class WebServerBuilderExtensions
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
+                options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
                 var descriptions = versionProvider.ApiVersionDescriptions;
                 // Build a swagger endpoint for each discovered API version
                 foreach (var description in descriptions)
