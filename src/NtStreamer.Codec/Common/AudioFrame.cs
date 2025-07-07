@@ -1,4 +1,5 @@
 using FFmpeg.AutoGen;
+using NtStreamer.Core.Media;
 
 namespace NtStreamer.Codec.Common;
 
@@ -44,7 +45,7 @@ public unsafe class AudioFrame : MediaFrame
     /// <param name="decodingTimestamp">The timestamp when the frame has to be decoded.</param>
     /// <param name="presentationTimestamp">The timestamp when the frame has to be presented.</param>
     /// <returns>The new audio frame.</returns>
-    public static AudioFrame Create(int sampleRate, int numChannels, int numSamples, AVChannelLayout channelLayout, 
+    public static AudioFrame Create(int sampleRate, int numSamples, AVChannelLayout channelLayout, 
         AVSampleFormat sampleFormat, long decodingTimestamp, long presentationTimestamp)
     {
         var frame = ffmpeg.av_frame_alloc();

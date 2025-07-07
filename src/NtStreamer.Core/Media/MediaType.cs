@@ -1,8 +1,6 @@
-namespace NtStreamer.Codec.Common;
-
+﻿namespace NtStreamer.Core.Media;
 public enum MediaType
 {
-
     None,
     Video,
     Audio,

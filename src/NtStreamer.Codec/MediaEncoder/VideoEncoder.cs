@@ -164,9 +164,9 @@ public unsafe class VideoEncoder : IDisposable
         if (config.CodecName.Contains("_rkmpp"))
         {
             _format = AVPixelFormat.AV_PIX_FMT_DRM_PRIME;
-            _swFormat = (AVPixelFormat)config.PixelFormat;
+            _swFormat = (AVPixelFormat)config.FramePixelFormat;
         }
-        else _format = avcodec_find_best_pix_fmt_of_list(codec->pix_fmts, (AVPixelFormat)config.PixelFormat, 0, null);
+        else _format = avcodec_find_best_pix_fmt_of_list(codec->pix_fmts, (AVPixelFormat)config.FramePixelFormat, 0, null);
 
         var knowFormat = knowHwPixelFormats.FirstOrDefault(x => config.CodecName.Contains(x.Key)).Value;
         if (knowFormat != AVPixelFormat.AV_PIX_FMT_NONE)

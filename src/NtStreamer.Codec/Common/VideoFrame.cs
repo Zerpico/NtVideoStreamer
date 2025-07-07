@@ -1,5 +1,7 @@
 using System.Drawing;
 using FFmpeg.AutoGen;
+using NtStreamer.Core.Media;
+using NtStreamer.Core.Media.Video;
 
 namespace NtStreamer.Codec.Common;
 
@@ -54,7 +56,7 @@ public unsafe class VideoFrame : MediaFrame
     /// <param name="bitmap">The bitmap to convert.</param>
     public bool UpdateFromBitmap(ImageData bitmap)
     {
-        if (bitmap.PixelFormat != PixelFormat)
+        if ((AVPixelFormat)bitmap.PixelFormat != PixelFormat)
             throw new ArgumentException("The bitmap pixel format doesn't match the video frame pixel format.");
 
         if (bitmap.ImageSize != Layout)
@@ -66,14 +68,14 @@ public unsafe class VideoFrame : MediaFrame
         linesize.UpdateFrom(Pointer->linesize);
 
         fixed (byte* ptr = bitmap.Data)
-            return ffmpeg.av_image_fill_arrays(ref data, ref linesize, ptr, bitmap.PixelFormat, bitmap.ImageSize.Width, bitmap.ImageSize.Height, 4) < 0;
+            return ffmpeg.av_image_fill_arrays(ref data, ref linesize, ptr, (AVPixelFormat)bitmap.PixelFormat, bitmap.ImageSize.Width, bitmap.ImageSize.Height, 4) < 0;
     }
 
     /// <summary> Converts this video frame to the <see cref="ImageData"/> with the specified pixel format.</summary>
     /// <returns>A <see cref="ImageData"/> instance containing converted bitmap data.</returns>
     public ImageData ToBitmap()
     {
-        var bitmap = ImageData.CreatePooled(Layout, PixelFormat); // Rents memory for the output bitmap.
+        var bitmap = ImageData.CreatePooled(Layout, (FramePixelFormat)PixelFormat); // Rents memory for the output bitmap.
         fixed (byte* ptr = bitmap.Data)
         {
             var data = new byte_ptrArray4();

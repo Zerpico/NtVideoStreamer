@@ -10,6 +10,7 @@ using Asp.Versioning.ApiExplorer;
 using Microsoft.Extensions.Options;
 using NtStreamer.Http.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
+using Microsoft.AspNetCore.HttpLogging;
 
 namespace NtStreamer.Http;
 
@@ -24,13 +25,14 @@ public static class WebServerBuilderExtensions
 
     public static IHostBuilder UseHttpServer(this IHostBuilder builder)
     {
+
         return builder
             .ConfigureServices(ConfigureServices)
-            .ConfigureWebHostDefaults(b =>
+            .ConfigureSlimWebHost(b =>
             {
                 b.Configure(Configure);
-                b.UseKestrel((c, d) => d.ListenAnyIP(8000));
-            });
+                b.UseKestrel((_, d) => d.ListenAnyIP(8000));
+            }, _ => { });
     }
 
     private static void ConfigureServices(HostBuilderContext context, IServiceCollection services)
@@ -67,6 +69,12 @@ public static class WebServerBuilderExtensions
             })
             .EnableApiVersionBinding();
 
+        services.Configure<HttpLoggingOptions>(options =>
+        {
+            options.LoggingFields = HttpLoggingFields.All;
+            //  No need to filter here, the interceptor will handle that.
+        });
+
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
         services.AddSwaggerGen(options => options.OperationFilter<SwaggerDefaultValues>());
     }
@@ -100,7 +108,6 @@ public static class WebServerBuilderExtensions
 
         app.UseRouting();
         app.UseAntiforgery();
-
         app.UseEndpoints(endpoints =>
         {
             ApiVersionSet = endpoints.NewApiVersionSet()

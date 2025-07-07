@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Codec\Codec.csproj" />
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
     <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
     <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
   </ItemGroup>

@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using FFmpeg.AutoGen;
+using NtStreamer.Core.Media;
 
 namespace NtStreamer.Codec.Helpers;
 
@@ -9,13 +10,12 @@ internal static class Extensions
     /// <summary> Gets the <see cref="DescriptionAttribute"/> value of the specified enumeration value. </summary>
     /// <param name="value">The enum value.</param>
     /// <returns>The description attribute string of this enum value.</returns>
-    public static string GetDescription(this Enum value)
+    public static string GetDescription(this EncoderPreset value)
     {
         var field = value.GetType().GetField(value.ToString());
         return Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) is DescriptionAttribute attribute
             ? attribute.Description : value.ToString();
     }
-    
     /// <summary> Checks if this object is equal to at least one of specified objects. </summary>
     /// <typeparam name="T">Type of the objects.</typeparam>
     /// <param name="value">This object.</param>
@@ -38,6 +38,19 @@ internal static class Extensions
     public static bool IsMatch(this AVCodecID value, params AVCodecID[] valueToCompare)
     {
         foreach (AVCodecID x in valueToCompare)
+        {
+            if (value.Equals(x))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsMatch(this CodecType value, params CodecType[] valueToCompare)
+    {
+        foreach (CodecType x in valueToCompare)
         {
             if (value.Equals(x))
             {

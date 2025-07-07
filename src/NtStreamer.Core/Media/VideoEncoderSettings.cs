@@ -1,25 +1,22 @@
-using FFmpeg.AutoGen;
+using System.ComponentModel;
+using NtStreamer.Core.Media.Video;
 
-namespace NtStreamer.Codec.Configuration;
+namespace NtStreamer.Core.Media;
 
-/// <summary>
-/// Represents a video encoder configuration.
-/// </summary>
+/// <summary> Represents a video encoder configuration. </summary>
 public class VideoEncoderSettings
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="VideoEncoderSettings"/> class with default video settings values.
-    /// </summary>
+    /// <summary> Initializes a new instance of the <see cref="VideoEncoderSettings"/> class with default video settings values. </summary>
     /// <param name="width">The video frame width.</param>
     /// <param name="height">The video frame height.</param>
     /// <param name="framerate">The video frames per seconds (fps) value.</param>
-    /// <param name="codec">The video encoder.</param>
-    public VideoEncoderSettings(int width, int height, int framerate = 30, AVCodecID codec = AVCodecID.AV_CODEC_ID_NONE)
+    /// <param name="codecType">The video encoder.</param>
+    public VideoEncoderSettings(int width, int height, int framerate = 30, CodecType codecType = CodecType.NONE)
     {
         VideoWidth = width;
         VideoHeight = height;
         Framerate = framerate;
-        Codec = codec;
+        CodecType = codecType;
         CodecName = string.Empty;
         CodecOptions = new Dictionary<string, string>();
     }
@@ -40,20 +37,10 @@ public class VideoEncoderSettings
     public int VideoHeight { get; set; }
 
     /// <summary> Gets or sets the output video pixel format. The default value is YUV420p. </summary>
-    public AVPixelFormat VideoFormat { get; set; } = AVPixelFormat.AV_PIX_FMT_YUV420P;
+    public FramePixelFormat VideoFormat { get; set; } = FramePixelFormat.YUV420P;
 
     /// <summary> Gets or sets video frame rate (FPS) value. The default value is 30 frames/s. </summary>
-    public int Framerate
-    {
-        get => FramerateRational.num / FramerateRational.den;
-        set => FramerateRational = new AVRational { num = value, den = 1 };
-    }
-
-    /// <summary> Gets or sets the video frame rate as a FFmpeg <see cref="AVRational"/> value. </summary>
-    public AVRational FramerateRational { get; set; }
-
-    /// <summary> Gets the calculated time base for the video stream. Value is always equal to reciporical of <see cref="FramerateRational"/>. </summary>
-    public AVRational TimeBase => new AVRational { num = FramerateRational.den, den = FramerateRational.num };
+    public int Framerate { get; set; }
 
     /// <summary> Gets or sets the Constant Rate Factor. It supports only H.264 and H.265 codecs. </summary>
     public int? CRF { get; set; }
@@ -68,8 +55,43 @@ public class VideoEncoderSettings
     public Dictionary<string, string> CodecOptions { get; set; }
 
     /// <summary> Gets or sets the codec for this stream. </summary>
-    public AVCodecID Codec { get; set; }
+    public CodecType CodecType { get; set; }
 
-    /// <summary> Gets or sets the encoder name. Overwrites <see cref="Codec"/> property.</summary>
+    /// <summary> Gets or sets the encoder name. Overwrites <see cref="CodecType"/> property.</summary>
     public string CodecName { get; set; }
+}
+
+/// <summary>
+/// The presets for H264, H265 (HEVC), and H266 (VVC) video encoders.
+/// <para>Fast presets = faster encoding, worse compression.</para>
+/// <para>Slow presets = longer encoding, better compression.</para>
+/// </summary>
+public enum EncoderPreset
+{
+    [Description("ultrafast")]
+    UltraFast = 0,
+
+    [Description("superfast")]
+    SuperFast = 1,
+
+    [Description("veryfast")]
+    VeryFast = 2,
+
+    [Description("faster")]
+    Faster = 3,
+
+    [Description("fast")]
+    Fast = 4,
+
+    [Description("medium")]
+    Medium = 5,
+
+    [Description("slow")]
+    Slow = 6,
+
+    [Description("slower")]
+    Slower = 7,
+
+    [Description("veryslow")]
+    VerySlow = 8,
 }

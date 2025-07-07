@@ -2,6 +2,7 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Common;
 using NtStreamer.Codec.Helpers;
+using NtStreamer.Core.Media;
 
 namespace NtStreamer.Codec.MediaEncoder;
 
@@ -63,11 +64,11 @@ public static unsafe class EncoderFactory
         }
         else
         {
-            var codecId = config.Codec == AVCodecID.AV_CODEC_ID_NONE ? AVCodecID.AV_CODEC_ID_H264 : config.Codec;
-            if (codecId == AVCodecID.AV_CODEC_ID_NONE)
+            var codecId = config.CodecType == CodecType.NONE ? CodecType.H264 : config.CodecType;
+            if (codecId == CodecType.NONE)
                 throw new InvalidOperationException("The media container doesn't support video!");
 
-            codec = ffmpeg.avcodec_find_encoder(codecId);
+            codec = ffmpeg.avcodec_find_encoder((AVCodecID)codecId);
         }
 
         if (codec == null)
@@ -84,25 +85,25 @@ public static unsafe class EncoderFactory
         codecContext->codec_id = codec->id;
         codecContext->width = config.VideoWidth;
         codecContext->height = config.VideoHeight;
-        codecContext->pix_fmt = !IsHwCodec(config.CodecName) ? config.VideoFormat : HwFormatDevices[config.CodecName].PixelFormat;
+        codecContext->pix_fmt = !IsHwCodec(config.CodecName) ? (AVPixelFormat)config.VideoFormat : HwFormatDevices[config.CodecName].PixelFormat;
         codecContext->bit_rate = config.Bitrate;
-        codecContext->framerate = config.FramerateRational;
-        codecContext->time_base = config.TimeBase;
+        codecContext->framerate = config.GetFramerateRational();
+        codecContext->time_base = config.GetTimeBase();
         codecContext->gop_size = config.KeyframeRate;
 
         var dict = new FFDictionary(config.CodecOptions);
 
-        if (config.CRF.HasValue && config.Codec.IsMatch(AVCodecID.AV_CODEC_ID_H264, AVCodecID.AV_CODEC_ID_HEVC, AVCodecID.AV_CODEC_ID_VP9, AVCodecID.AV_CODEC_ID_VP8))
+        if (config.CRF.HasValue && config.CodecType.IsMatch(CodecType.H264, CodecType.HEVC, CodecType.VP9, CodecType.VP8))
         {
             dict["crf"] = config.CRF.Value.ToString();
         }
 
-        if (config.QP.HasValue && config.Codec.IsMatch(AVCodecID.AV_CODEC_ID_VVC))
+        if (config.QP.HasValue && config.CodecType.IsMatch(CodecType.VVC))
         {
             dict["qp"] = config.QP.Value.ToString();
         }
 
-        if (config.Codec.IsMatch(AVCodecID.AV_CODEC_ID_H264, AVCodecID.AV_CODEC_ID_HEVC, AVCodecID.AV_CODEC_ID_VVC))
+        if (config.CodecType.IsMatch(CodecType.H264, CodecType.HEVC, CodecType.VVC))
         {
             dict["preset"] = config.EncoderPreset.GetDescription();
         }

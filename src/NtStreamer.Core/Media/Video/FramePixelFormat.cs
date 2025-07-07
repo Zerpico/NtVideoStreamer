@@ -1,6 +1,6 @@
-namespace NtStreamer.Codec.Configuration;
+﻿namespace NtStreamer.Core.Media.Video;
 
-public enum PixelFormatFrame : short
+public enum FramePixelFormat : short
 {
     NONE = -1,
     /// <summary>planar YUV 4:2:0, 12bpp, (1 Cr &amp; Cb sample per 2x2 Y samples)</summary>
@@ -41,6 +41,8 @@ public enum PixelFormatFrame : short
     /// <summary>as above, but U and V bytes are swapped</summary>
     NV21 = 24,
 
+    /// <summary>packed ARGB 8:8:8:8, 32bpp, ARGBARGB...</summary>
+    ARGB = 25,
     /// <summary>packed RGBA 8:8:8:8, 32bpp, RGBARGBA...</summary>
     RGBA = 26,
 
@@ -62,6 +64,8 @@ public enum PixelFormatFrame : short
     /// <summary>packed BGR 5:6:5, 16bpp, (msb) 5B 6G 5R(lsb), little-endian</summary>
     BGR565LE = 41,
 
+    /// <summary>packed RGBA 16:16:16:16, 64bpp, 16R, 16G, 16B, 16A, the 2-byte value for each R/G/B/A component is stored as little-endian</summary>
+    RGBA64LE = 105,
     /// <summary>packed YUV 4:2:2, 16bpp, Y0 Cr Y1 Cb</summary>
     YVYU422 = 108,
 

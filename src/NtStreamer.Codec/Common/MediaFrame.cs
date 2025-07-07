@@ -1,10 +1,9 @@
 using FFmpeg.AutoGen;
+using NtStreamer.Core.Media;
 
 namespace NtStreamer.Codec.Common;
 
-/// <summary>
-/// Represents a base class of audio and video frames.
-/// </summary>
+/// <summary> Represents a base class of audio and video frames. </summary>
 public abstract unsafe class MediaFrame : Wrapper<AVFrame>
 {
     /// <summary> Initializes a new instance of the <see cref="MediaFrame"/> class </summary>
@@ -44,15 +43,12 @@ internal static class AvFrameExtensions
 {
     internal static MediaType GetMediaType(this AVFrame frame)
     {
-        if (frame.width > 0 && frame.height > 0)
-        {
+        if (frame is { width: > 0, height: > 0 })
             return MediaType.Video;
-        }
+        
 
         if (frame.ch_layout.nb_channels > 0)
-        {
             return MediaType.Audio;
-        }
 
         return MediaType.None;
     }
