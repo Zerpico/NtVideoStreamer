@@ -1,4 +1,4 @@
-﻿using BeetleX;
+using BeetleX;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Rtsp;
 using Serilog;
@@ -24,7 +24,8 @@ internal static class Program
         {
             loggerConfiguration
                 .Enrich.FromLogContext()
-                //.Filter.ByExcluding(c => c.Properties.TryGetValue("Path", out var property) && property.ToString().StartsWith("/swagger"))
+                .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
+                .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .WriteTo.Console(theme: Serilog.Sinks.Console.LogThemes.LogThemes.SystemColored);
         });
 
