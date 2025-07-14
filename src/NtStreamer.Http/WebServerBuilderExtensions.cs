@@ -11,6 +11,8 @@ using Microsoft.Extensions.Options;
 using NtStreamer.Http.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.Authentication;
+using NtStreamer.Http.Authentication;
 
 namespace NtStreamer.Http;
 
@@ -25,7 +27,6 @@ public static class WebServerBuilderExtensions
 
     public static IHostBuilder UseHttpServer(this IHostBuilder builder)
     {
-
         return builder
             .ConfigureServices(ConfigureServices)
             .ConfigureSlimWebHost(b =>
@@ -35,11 +36,14 @@ public static class WebServerBuilderExtensions
             }, _ => { });
     }
 
-    private static void ConfigureServices(HostBuilderContext context, IServiceCollection services)
+    private static void ConfigureServices(this IServiceCollection services)
     {
         services.AddProblemDetails();
         services.AddEndpointsApiExplorer();
         services.AddAntiforgery();
+        services.AddAuthentication("BasicAuthentication")
+                .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>("BasicAuthentication", null);
+        services.AddAuthorization();
 
         services.AddRequestTimeouts(
             configure: static timeouts =>
@@ -76,7 +80,12 @@ public static class WebServerBuilderExtensions
         });
 
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
-        services.AddSwaggerGen(options => options.OperationFilter<SwaggerDefaultValues>());
+        services.AddSwaggerGen(options =>
+        {
+            options.UseOneOfForPolymorphism();
+            options.AddBasic();
+            options.OperationFilter<SwaggerDefaultValues>();
+        });
     }
 
     private static void Configure(WebHostBuilderContext env, IApplicationBuilder app)
@@ -108,6 +117,8 @@ public static class WebServerBuilderExtensions
 
         app.UseRouting();
         app.UseAntiforgery();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.UseEndpoints(endpoints =>
         {
             ApiVersionSet = endpoints.NewApiVersionSet()
@@ -120,6 +131,7 @@ public static class WebServerBuilderExtensions
             endpoints.MapMinimalEndpoints(ApiVersionSet);
         });
     }
+
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)
     {

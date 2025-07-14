@@ -18,15 +18,15 @@ internal static class Program
         hostBuilder.ConfigureServices((_, services) =>
         {
             services.AddHttpClient();
-        });
 
-        hostBuilder.UseSerilog((c, loggerConfiguration) =>
-        {
-            loggerConfiguration
-                .Enrich.FromLogContext()
-                .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
-                .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
-                .WriteTo.Console(theme: Serilog.Sinks.Console.LogThemes.LogThemes.SystemColored);
+            services.AddSerilog((c, loggerConfiguration) =>
+            {
+                loggerConfiguration
+                    .Enrich.FromLogContext()
+                    .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
+                    .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
+                    .WriteTo.Console(theme: Serilog.Sinks.Console.LogThemes.LogThemes.SystemColored);
+            });
         });
 
         var app = hostBuilder

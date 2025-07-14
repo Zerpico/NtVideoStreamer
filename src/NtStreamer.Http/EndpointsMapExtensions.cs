@@ -8,7 +8,7 @@ internal static class EndpointsMapExtensions
 {
     internal static void MapMinimalEndpoints(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
     {
-        builder.MapServerInfo();
+        builder.MapServerInfo(versionSet);
     }
 }
 
