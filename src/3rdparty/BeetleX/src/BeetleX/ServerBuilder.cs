@@ -117,10 +117,8 @@ where APPLICATION : IApplication
         IServer IServerHandler.Server { get; set; }
 
         public IServer AppServer => ((IServerHandler)this).Server;
-
-        ILogger IServerHandler.Logger { get; set; }
-
-        public ServerOptions ServerOptions { get; private set; } = new ServerOptions();
+        
+        public ServerOptions ServerOptions { get; set; } = new ServerOptions();
 
         public ServerBuilder<APPLICATION, SESSION> SetOptions(Action<ServerOptions> handler)
         {
@@ -221,7 +219,6 @@ where APPLICATION : IApplication
 
         protected virtual void OnWriteLog(IServer server, ServerLogEventArgs e)
         {
-
             if (e.Session == null)
             {
                 ServerOptions.GetLogWriter().Add(null, e.Type, e.Message);

@@ -25,6 +25,6 @@ namespace BeetleX
 
         void Opened(IServer server);
 
-        ILogger Logger { get; set; }
+        //ILogger Logger { get; set; }
     }
 }

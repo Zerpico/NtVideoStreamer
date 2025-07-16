@@ -36,7 +36,7 @@ internal static class Program
 
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
 
-        app.Services.GetRequiredService<IServer>().Open();
+        var rtspserver = app.Services.GetRequiredService<ServerBuilder<NetProgram, User>>().Run();
         app.Run();
 
         return 0;

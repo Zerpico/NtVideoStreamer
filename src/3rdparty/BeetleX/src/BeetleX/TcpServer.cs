@@ -1021,7 +1021,7 @@ namespace BeetleX
             return null;
         }
 
-        public LogWriter GetLogWriter()
+        public ILogWriter GetLogWriter()
         {
             return Options.GetLogWriter();
         }
