@@ -1,43 +1,66 @@
-﻿using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Asp.Versioning;
-using Asp.Versioning.Builder;
-using Microsoft.AspNetCore.Routing;
+﻿using Asp.Versioning;
 using Asp.Versioning.ApiExplorer;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Authentication;
 using NtStreamer.Http.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
-using Microsoft.AspNetCore.HttpLogging;
-using Microsoft.AspNetCore.Authentication;
-using NtStreamer.Http.Authentication;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace NtStreamer.Http;
 
 public static class WebServerBuilderExtensions
 {
-    private const string BIT_HealthEndpointPath = "/health";
-    private const string BIT_AlivenessEndpointPath = "/alive";
-    private const string BIT_HealthCheckPolicyName = "HealthChecks";
-    private static readonly ApiVersion ApiVersion1 = new(1);
-    private static readonly ApiVersion ApiVersion2 = new(2);
-    private static ApiVersionSet? ApiVersionSet;
+    private const string BitHealthEndpointPath = "/health";
+    private const string BitAlivenessEndpointPath = "/alive";
+    private const string BitHealthCheckPolicyName = "HealthChecks";
+
+    private static IPAddress GetPhysicalIpAddress()
+    {
+        var result = IPAddress.Any;
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            var address = ni.GetIPProperties().GatewayAddresses.FirstOrDefault();
+            if (address == null || address.Address.ToString().Equals("0.0.0.0")) continue;
+            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+
+            foreach (var ip in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (ip.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    result = ip.Address;
+                }
+            }
+        }
+        return result;
+    }
 
     public static IHostBuilder UseHttpServer(this IHostBuilder builder)
     {
         return builder
-            .ConfigureServices(ConfigureServices)
-            .ConfigureSlimWebHost(b =>
-            {
-                b.Configure(Configure);
-                b.UseKestrel((_, d) => d.ListenAnyIP(8000));
-            }, _ => { });
+            .ConfigureServices(ConfigureServices);
     }
 
     private static void ConfigureServices(this IServiceCollection services)
     {
+        services.Configure<KestrelServerOptions>(opt =>
+        {
+            var myConfigOptions = opt.ApplicationServices.GetService<IOptions<ServerConfig>>();
+            int port = myConfigOptions?.Value.HttpPort ?? 0;
+            opt.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
+            opt.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
+        });
         services.AddProblemDetails();
         services.AddEndpointsApiExplorer();
         services.AddAntiforgery();
@@ -60,7 +83,7 @@ public static class WebServerBuilderExtensions
         //Добавляем поддержку версионирования
         services.AddApiVersioning(options =>
             {
-                options.DefaultApiVersion = ApiVersion1;
+                options.DefaultApiVersion = new ApiVersion(1);
                 options.ReportApiVersions = true;
                 options.AssumeDefaultVersionWhenUnspecified = true;
                 options.ApiVersionReader = new UrlSegmentApiVersionReader();
@@ -69,7 +92,7 @@ public static class WebServerBuilderExtensions
             {
                 options.GroupNameFormat = "'v'V";
                 options.SubstituteApiVersionInUrl = true;
-                options.DefaultApiVersion = ApiVersion1;
+                options.DefaultApiVersion = new ApiVersion(1);
             })
             .EnableApiVersionBinding();
 
@@ -88,7 +111,50 @@ public static class WebServerBuilderExtensions
         });
     }
 
-    private static void Configure(WebHostBuilderContext env, IApplicationBuilder app)
+    public static WebApplication ConfigureHttp(this WebApplication app)
+    {
+        if (app.Environment.IsDevelopment())
+        {
+            app.UseDeveloperExceptionPage();
+
+            var versionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
+            app.UseSwagger();
+            app.UseSwaggerUI(options =>
+            {
+                options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
+                var descriptions = versionProvider.ApiVersionDescriptions;
+                // Build a swagger endpoint for each discovered API version
+                foreach (var description in descriptions)
+                {
+                    var url = $"/swagger/{description.GroupName}/swagger.json";
+                    var name = description.GroupName.ToUpperInvariant();
+                    options.SwaggerEndpoint(url, name);
+                }
+            });
+        }
+        else
+        {
+            app.UseExceptionHandler("/Error");
+            app.UseHsts();
+        }
+        app.UseRouting();
+        app.UseAntiforgery();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseEndpoints(endpoints =>
+        {
+            var apiVersionSet = endpoints.NewApiVersionSet()
+                .HasApiVersion(new ApiVersion(1))
+                .HasApiVersion(new ApiVersion(2))
+                .ReportApiVersions()
+                .Build();
+
+            endpoints.AddHealthChecks();
+            endpoints.MapMinimalEndpoints(apiVersionSet);
+        });
+        return app;
+    }
+    private static void ConfigureHttp(WebHostBuilderContext env, IApplicationBuilder app)
     {
         if (env.HostingEnvironment.IsDevelopment())
         {
@@ -121,28 +187,27 @@ public static class WebServerBuilderExtensions
         app.UseAuthorization();
         app.UseEndpoints(endpoints =>
         {
-            ApiVersionSet = endpoints.NewApiVersionSet()
-                .HasApiVersion(ApiVersion1)
-                .HasApiVersion(ApiVersion2)
+            var apiVersionSet = endpoints.NewApiVersionSet()
+                .HasApiVersion(new ApiVersion(1))
+                .HasApiVersion(new ApiVersion(2))
                 .ReportApiVersions()
                 .Build();
 
             endpoints.AddHealthChecks();
-            endpoints.MapMinimalEndpoints(ApiVersionSet);
+            endpoints.MapMinimalEndpoints(apiVersionSet);
         });
     }
-
-
+    
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)
     {
         var healthChecks = builder.MapGroup("");
 
         healthChecks
-            .CacheOutput(BIT_HealthCheckPolicyName)
-            .WithRequestTimeout(BIT_HealthCheckPolicyName);
+            .CacheOutput(BitHealthCheckPolicyName)
+            .WithRequestTimeout(BitHealthCheckPolicyName);
 
-        healthChecks.MapHealthChecks(BIT_HealthEndpointPath);
-        healthChecks.MapHealthChecks(BIT_AlivenessEndpointPath, new()
+        healthChecks.MapHealthChecks(BitHealthEndpointPath);
+        healthChecks.MapHealthChecks(BitAlivenessEndpointPath, new()
         {
             Predicate = static r => r.Tags.Contains("live")
         });

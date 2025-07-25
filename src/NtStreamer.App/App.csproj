@@ -5,7 +5,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-	<AssemblyName>NtStreamer.App</AssemblyName>
+	<AssemblyName>NtStreamer</AssemblyName>
 	<RootNamespace>NtStreamer.App</RootNamespace>    
 	<ServerGarbageCollection>true</ServerGarbageCollection>    
 	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -25,6 +25,7 @@
     <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
     <PackageReference Include="Serilog.Sinks.Console.LogThemes" Version="0.3.0" />
+    <PackageReference Include="Mono.Options" Version="6.12.0.148" GeneratePathProperty="true" />
   </ItemGroup>
 
 </Project>

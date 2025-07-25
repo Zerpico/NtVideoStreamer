@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Rtsp.Authentications;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -14,71 +15,17 @@ public static class RtspServerBuilderExtensions
 {
     public static IHostBuilder UseRtspServer(this IHostBuilder builder)
     {
-        
-
-
-        //var server = new ServerBuilder<NetProgram, User>();
-        //server.SetOptions(option =>
-        //    {
-        //        option.DefaultListen.Port = 9090;
-        //        option.DefaultListen.Host = "0.0.0.0";
-        //    })
-        //    .OnStreamReceive(e =>
-        //    {
-        //        Console.WriteLine($"session:{e.Session}\t application:{e.Application}");
-        //        StringBuilder builder = new StringBuilder("RTSP/1.0 200 OK");
-        //        builder.AppendLine("CSeq: 1");
-        //        builder.AppendLine("Public: OPTIONS,DESCRIBE,ANNOUNCE,SETUP,PLAY,PAUSE,TEARDOWN,GET_PARAMETER");
-        //        builder.AppendLine();
-        //        if (e.Reader.TryReadLine(out string name))
-        //        {
-        //            Console.WriteLine(name);
-        //            var data = Encoding.UTF8.GetBytes(builder.ToString());
-        //            e.Writer.Write(data);
-        //            e.Flush();
-        //        }
-        //    });
-
-
-        //var server = new ServerBuilder<NetProgram, User>();
-        //server.SetOptions(option =>
-        //    {
-        //        //option = options;
-        //        option.WriteLog = true;
-        //    })
-        //    .OnStreamReceive(e =>
-        //    {
-        //        Console.WriteLine($"session:{e.Session}\t application:{e.Application}");
-        //        StringBuilder builder = new StringBuilder("RTSP/1.0 200 OK");
-        //        builder.AppendLine("CSeq: 1");
-        //        builder.AppendLine("Public: OPTIONS,DESCRIBE,ANNOUNCE,SETUP,PLAY,PAUSE,TEARDOWN,GET_PARAMETER");
-        //        builder.AppendLine();
-        //        if (e.Reader.TryReadLine(out string name))
-        //        {
-        //            Console.WriteLine(name);
-        //            var data = Encoding.UTF8.GetBytes(builder.ToString());
-        //            e.Writer.Write(data);
-        //            e.Flush();
-        //        }
-        //    })
-        //    .Run();
-
-        //var fff = SocketFactory.CreateTcpServer<RtspServer>(options);
-        //fff.Open();
-        //var rtspServ = new RtspServer();
-        //var auth = Authentication.Create(new System.Net.NetworkCredential("admin", "admin"), "Digest realm=DomRTSPServer, nonce=000057c3Y810622bff50b36005eb5efeae118626a161bf");
-        //NetProgram.Build();
-
         builder.ConfigureServices((_, services) =>
         {
             services.AddSingleton<ServerBuilder<NetProgram, User>>(s =>
             {
                 var logger = s.GetService<ILogger<IServer>>();
+                var serverConfig = s.GetRequiredService<IOptions<ServerConfig>>();
                 var options = new ServerOptions
                 {
                     DefaultListen =
                     {
-                        Port = 554,
+                        Port = serverConfig.Value.RtspPort,
                         Host = GetPhysicalIpAddress()
                     },
                     ApplicationName = "Rtsp",
@@ -93,9 +40,6 @@ public static class RtspServerBuilderExtensions
                 return server;
             });
 
-
-            //services.AddSingleton<IServer>(s => SocketFactory.CreateTcpServer<RtspServer>(options, s.GetService<ILogger<IServer>>()));
-            //services.AddSingleton<IServer>(s => SocketFactory.CreateTcpServer(rtspServ, null, options, s.GetService<ILogger<IServer>>()));
         });
 
         return builder;

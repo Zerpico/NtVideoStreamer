@@ -10,10 +10,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.6" />
+    <PackageReference Include="NetCoreServer" Version="8.0.7" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\3rdparty\BeetleX\src\BeetleX\BeetleX.csproj" />
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
   </ItemGroup>
 
 </Project>

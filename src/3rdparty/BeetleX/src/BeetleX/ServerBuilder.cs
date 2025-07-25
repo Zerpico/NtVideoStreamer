@@ -231,8 +231,6 @@ where APPLICATION : IApplication
 
                 ServerOptions.GetLogWriter().Add($"{endPoint}/{localPoint}", e.Type, e.Message);
             }
-
-
         }
 
         void IServerHandler.Log(IServer server, ServerLogEventArgs e)
@@ -244,7 +242,6 @@ where APPLICATION : IApplication
             }
             if (ServerOptions.WriteLog)
                 OnWriteLog(server, e);
-
 
             if (ServerOptions.LogToConsole)
             {

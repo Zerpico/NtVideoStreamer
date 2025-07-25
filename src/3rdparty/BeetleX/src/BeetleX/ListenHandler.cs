@@ -312,7 +312,7 @@ namespace BeetleX
         {
             string name = Packet != null ? $"|protocol:{Packet?.Name}" : string.Empty;
             if (!IsUnixDomainSocket)
-                return $"[TCP socket{name}] Listen {Host}:{Port}  [SSL:{SSL}]  [Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
+                return $"[TCP socket{name}] Listen tcp://{Host}:{Port}  [SSL:{SSL}]  [Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
             else
                 return $"[Unix socket{name}] Listen {Host}  [SSL:{SSL}]  [Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
         }

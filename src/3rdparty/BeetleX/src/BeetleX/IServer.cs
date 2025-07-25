@@ -101,7 +101,5 @@ namespace BeetleX
         { get; }
 
         ILogWriter GetLogWriter();
-
-
     }
 }

@@ -383,6 +383,7 @@ namespace BeetleX
             session.Server = this;
             session.Host = e.Listen.Host;
             session.Port = e.Listen.Port;
+            session.Name = e.Listen.Name;
             session.ListenHandler = e.Listen;
             session.ReceiveBufferPool = this.ReceiveBufferPool.Next();
             session.SendBufferPool = this.SendBufferPool.Next();
