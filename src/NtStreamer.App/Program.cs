@@ -47,14 +47,12 @@ internal static class Program
             "{@m}\n{@x}"
             , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
                 .Enrich.FromLogContext();
-            //[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}
         });
 
         builder.Host
             .UseHttpServer()
             .UseRtspServer();
         var app = builder.Build().ConfigureHttp();
-        //app.UseSerilogRequestLogging();
         app.Logger.LogInformation("start");
 
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
