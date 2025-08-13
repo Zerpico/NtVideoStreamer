@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -29,7 +30,11 @@ internal class BasicAuthenticationHandler : AuthenticationHandler<Authentication
         var authHeader = requestHeader.ToString();
 
         if (string.IsNullOrEmpty(authHeader) || !authHeader.StartsWith(SchemeName, StringComparison.OrdinalIgnoreCase))
+        {
+            Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+            Response.Headers.Add("WWW-Authenticate", $"Basic realm=\"NtStreamer\"");
             return Task.FromResult(AuthenticateResult.Fail("Invalid Authorization Header"));
+        }
 
         var token = authHeader[(SchemeName.Length + 1)..].Trim();
         var base64 = Convert.FromBase64String(token);

@@ -8,7 +8,6 @@ using NtStreamer.Core.Configuration;
 using NtStreamer.Http;
 using Serilog;
 using Serilog.Events;
-using BeetleX;
 using NtStreamer.Rtsp;
 
 namespace NtStreamer.App;
@@ -36,20 +35,30 @@ internal static class Program
         builder.Services.AddSerilog((c, loggerConfiguration) =>
         {
             loggerConfiguration
-                .Enrich.FromLogContext()
                 .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
-                .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware",
-                    LogEventLevel.Warning)
-                .WriteTo.Console(theme: Serilog.Sinks.Console.LogThemes.LogThemes.SystemColored);
+                .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
+                // .MinimumLevel.Override("Microsoft.AspNetCore.Hosting", LogEventLevel.Warning)
+                // .MinimumLevel.Override("Microsoft.AspNetCore.Mvc", LogEventLevel.Warning)
+                // .MinimumLevel.Override("Microsoft.AspNetCore.Routing", LogEventLevel.Information)
+                .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
+                .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
+            "[{@t:HH:mm:ss} {@l:u3}]" +
+            "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
+            "{@m}\n{@x}"
+            , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
+                .Enrich.FromLogContext();
+            //[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}
         });
 
         builder.Host
             .UseHttpServer()
             .UseRtspServer();
         var app = builder.Build().ConfigureHttp();
+        //app.UseSerilogRequestLogging();
+        app.Logger.LogInformation("start");
 
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
-        app.Services.GetRequiredService<ServerBuilder<NetProgram, User>>().Run();
+        // app.Services.GetRequiredService<ServerBuilder<NetProgram, User>>().Run();
         await app.RunAsync();
     }
 

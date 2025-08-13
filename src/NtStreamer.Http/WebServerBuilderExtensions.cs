@@ -62,7 +62,6 @@ public static class WebServerBuilderExtensions
             opt.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
         });
         services.AddProblemDetails();
-        services.AddEndpointsApiExplorer();
         services.AddAntiforgery();
         services.AddAuthentication("BasicAuthentication")
                 .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>("BasicAuthentication", null);
@@ -80,12 +79,13 @@ public static class WebServerBuilderExtensions
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
+        services.AddEndpointsApiExplorer();
         //Добавляем поддержку версионирования
         services.AddApiVersioning(options =>
             {
                 options.DefaultApiVersion = new ApiVersion(1);
                 options.ReportApiVersions = true;
-                options.AssumeDefaultVersionWhenUnspecified = true;
+                options.AssumeDefaultVersionWhenUnspecified = false;
                 options.ApiVersionReader = new UrlSegmentApiVersionReader();
             })
             .AddApiExplorer(options =>
@@ -101,7 +101,6 @@ public static class WebServerBuilderExtensions
             options.LoggingFields = HttpLoggingFields.All;
             //  No need to filter here, the interceptor will handle that.
         });
-
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
         services.AddSwaggerGen(options =>
         {
@@ -113,16 +112,27 @@ public static class WebServerBuilderExtensions
 
     public static WebApplication ConfigureHttp(this WebApplication app)
     {
+        app.UseRouting();
+        app.UseAntiforgery();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.AddHealthChecks();
+
+        var apiVersionSet = app.NewApiVersionSet()
+                                .HasApiVersion(new ApiVersion(1))
+                                .HasApiVersion(new ApiVersion(2))
+                                .ReportApiVersions()
+                                .Build();
+        app.MapMinimalEndpoints();
+
         if (app.Environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
-
-            var versionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
                 options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
-                var descriptions = versionProvider.ApiVersionDescriptions;
+                var descriptions = app.DescribeApiVersions();
                 // Build a swagger endpoint for each discovered API version
                 foreach (var description in descriptions)
                 {
@@ -137,67 +147,10 @@ public static class WebServerBuilderExtensions
             app.UseExceptionHandler("/Error");
             app.UseHsts();
         }
-        app.UseRouting();
-        app.UseAntiforgery();
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseEndpoints(endpoints =>
-        {
-            var apiVersionSet = endpoints.NewApiVersionSet()
-                .HasApiVersion(new ApiVersion(1))
-                .HasApiVersion(new ApiVersion(2))
-                .ReportApiVersions()
-                .Build();
 
-            endpoints.AddHealthChecks();
-            endpoints.MapMinimalEndpoints(apiVersionSet);
-        });
         return app;
     }
-    private static void ConfigureHttp(WebHostBuilderContext env, IApplicationBuilder app)
-    {
-        if (env.HostingEnvironment.IsDevelopment())
-        {
-            app.UseDeveloperExceptionPage();
 
-            var versionProvider = app.ApplicationServices.GetRequiredService<IApiVersionDescriptionProvider>();
-            app.UseSwagger();
-            app.UseSwaggerUI(options =>
-            {
-                options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
-                var descriptions = versionProvider.ApiVersionDescriptions;
-                // Build a swagger endpoint for each discovered API version
-                foreach (var description in descriptions)
-                {
-                    var url = $"/swagger/{description.GroupName}/swagger.json";
-                    var name = description.GroupName.ToUpperInvariant();
-                    options.SwaggerEndpoint(url, name);
-                }
-            });
-        }
-        else
-        {
-            app.UseExceptionHandler("/Error");
-            app.UseHsts();
-        }
-
-        app.UseRouting();
-        app.UseAntiforgery();
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseEndpoints(endpoints =>
-        {
-            var apiVersionSet = endpoints.NewApiVersionSet()
-                .HasApiVersion(new ApiVersion(1))
-                .HasApiVersion(new ApiVersion(2))
-                .ReportApiVersions()
-                .Build();
-
-            endpoints.AddHealthChecks();
-            endpoints.MapMinimalEndpoints(apiVersionSet);
-        });
-    }
-    
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)
     {
         var healthChecks = builder.MapGroup("");

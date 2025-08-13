@@ -27,6 +27,4 @@ namespace BeetleX.Clients
 
         void Encode(object data, IClient client, System.IO.Stream stream);
     }
-
-
 }

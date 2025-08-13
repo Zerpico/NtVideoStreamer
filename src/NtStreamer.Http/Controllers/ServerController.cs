@@ -1,5 +1,4 @@
-﻿using Asp.Versioning.Builder;
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using NtStreamer.Http.Responses;
@@ -9,12 +8,11 @@ namespace NtStreamer.Http.Controllers;
 
 internal static class ServerEndpoint
 {
-    internal static IEndpointRouteBuilder MapServerInfo(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
+    internal static IEndpointRouteBuilder MapServerInfo(this IEndpointRouteBuilder builder)
     {
         var serverInfo = builder.NewVersionedApi("ServerInfo");
-        var serverInfoV1 = serverInfo.MapGroup("/api/v{version:apiVersion}/server").MapToApiVersion(1);
-
-        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>();
+        var serverInfov1 = serverInfo.MapGroup("api/v{version:apiVersion}/server").HasApiVersion(1.0);
+        serverInfov1.MapGet("/", GetServerInfo).Produces<ServerInfo>();//.RequireAuthorization();
 
         return builder;
     }
