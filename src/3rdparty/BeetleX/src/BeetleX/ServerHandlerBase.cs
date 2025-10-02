@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using BeetleX.EventArgs;
 using Microsoft.Extensions.Logging;
 
@@ -46,82 +46,24 @@ namespace BeetleX
         {
             if (e.Session == null)
             {
-                server.GetLogWriter().Add(null, e.Type, e.Message);
+                server.GetLogWriter().Add(null, e.Type, $"[SYSTEM] {e.Message}");
             }
             else
             {
                 var endPoint = e.Session?.RemoteEndPoint?.ToString();
-
                 var localPoint = e.Session?.Socket?.LocalEndPoint?.ToString();
-
                 server.GetLogWriter().Add($"{endPoint}/{localPoint}", e.Type, e.Message);
             }
-
-
         }
 
         public virtual void Log(IServer server, ServerLogEventArgs e)
         {
-            if (server.Options.WriteLog)
-            {
-                Logger?.Log(Convert(e.Type), "[{SESSION}]\t{Message}", e.Session != null ? e.Session.RemoteEndPoint : "SYSTEM", e.Message);
-            }
+            WriteLog(server, e);
         }
 
         private object mLockConsole = new object();
 
         public IServer Server { get; set; }
-
-        public ILogger Logger { get; set; }
-
-        protected virtual void OnLogToConsole(IServer server, ServerLogEventArgs e)
-        {
-            lock (mLockConsole)
-            {
-                Console.Write($"[{DateTime.Now.ToString("HH:mmm:ss")}] ");
-                switch (e.Type)
-                {
-                    case LogType.Error:
-                        Console.ForegroundColor = ConsoleColor.DarkRed;
-                        break;
-                    case LogType.Warring:
-                        Console.ForegroundColor = ConsoleColor.Yellow;
-                        break;
-                    case LogType.Fatal:
-                        Console.ForegroundColor = ConsoleColor.Red;
-                        break;
-                    case LogType.Info:
-                        Console.ForegroundColor = ConsoleColor.Green;
-                        break;
-                    default:
-                        Console.ForegroundColor = ConsoleColor.White;
-                        break;
-                }
-                Console.Write($"[{e.Type.ToString()}] ");
-                Console.ForegroundColor = ConsoleColor.Gray;
-                if (e.Session != null)
-                    Console.Write($"[{e.Session.RemoteEndPoint}] ");
-                else
-                    Console.Write($"[SYSTEM] ");
-                Console.WriteLine(e.Message);
-            }
-        }
-
-        private static LogLevel Convert(LogType loglevel)
-        {
-            return loglevel switch
-            {
-                LogType.All => LogLevel.Trace,
-                LogType.Trace => LogLevel.Trace,
-                LogType.Debug => LogLevel.Debug,
-                LogType.Info => LogLevel.Information,
-                LogType.Warring => LogLevel.Warning,
-                LogType.Error => LogLevel.Error,
-                LogType.Fatal => LogLevel.Critical,
-                LogType.Off => LogLevel.None,
-                _ => throw new NotImplementedException(),
-            };
-        }
 
         public virtual void SessionDetection(IServer server, SessionDetectionEventArgs e)
         {

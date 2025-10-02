@@ -5,24 +5,27 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-	<AssemblyName>NtStreamer.App</AssemblyName>
+	<AssemblyName>NtStreamer</AssemblyName>
 	<RootNamespace>NtStreamer.App</RootNamespace>    
-	<ServerGarbageCollection>true</ServerGarbageCollection>
+	<ServerGarbageCollection>true</ServerGarbageCollection>    
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Codec\Codec.csproj" />
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
     <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
     <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Serilog" Version="4.3.0" />
+    <PackageReference Include="Serilog.Expressions" Version="5.1.0-dev-02301" />
     <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
     <PackageReference Include="Serilog.Extensions.Hosting" Version="9.0.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
-    <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
-    <PackageReference Include="Serilog.Sinks.Console.LogThemes" Version="0.3.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />    
+    <PackageReference Include="Mono.Options" Version="6.12.0.148" GeneratePathProperty="true" />
   </ItemGroup>
 
 </Project>

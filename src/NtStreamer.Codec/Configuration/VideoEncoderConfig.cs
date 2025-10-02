@@ -1,4 +1,5 @@
-using NtStreamer.Codec.Configuration;
+using NtStreamer.Core.Media;
+using NtStreamer.Core.Media.Video;
 
 namespace NtStreamer.Codec.Configuration;
 
@@ -13,8 +14,8 @@ public class VideoEncoderConfig
     /// <summary> Resolution of Height </summary>
     public int Height { get; set; }
 
-    /// <summary> PixelFormat of encoded packet </summary>
-    public PixelFormatFrame PixelFormat { get; set; }
+    /// <summary> FramePixelFormat of encoded packet </summary>
+    public FramePixelFormat FramePixelFormat { get; set; }
 
     /// <summary> Encoded Frames per second </summary>
     public double Fps { get; set; }
@@ -34,7 +35,7 @@ public class VideoEncoderConfig
         Height = height;
         CodecName = "libx264";
         CodecID = CodecType.H264;
-        PixelFormat = PixelFormatFrame.YUV420P;
+        FramePixelFormat = FramePixelFormat.YUV420P;
         Fps = fps;
         GopSize = 12;
         BitRate = (long)(width * height * 30 * 0.09978f); //magic calculate bitrate
@@ -46,7 +47,7 @@ public class VideoEncoderConfig
         Height = height,
         CodecName = "libx264",
         CodecID = CodecType.H264,
-        PixelFormat = PixelFormatFrame.YUV420P,
+        FramePixelFormat = FramePixelFormat.YUV420P,
         Fps = fps,
         GopSize = (int)(fps / 2),
         BitRate = (long)(width * height * 30 * 0.09978f), //magic calculate bitrate
@@ -65,7 +66,7 @@ public class VideoEncoderConfig
         Height = height,
         CodecName = "libx265",
         CodecID = CodecType.HEVC,
-        PixelFormat = PixelFormatFrame.YUV420P,
+        FramePixelFormat = FramePixelFormat.YUV420P,
         Fps = fps,
         GopSize = (int)(fps / 2),
         BitRate = (long)(width * height * 30 * 0.09978f), //magic calculate bitrate
@@ -84,7 +85,7 @@ public class VideoEncoderConfig
         Height = height,
         CodecName = "ffv1",
         CodecID = CodecType.FFV1,
-        PixelFormat = PixelFormatFrame.GRAY16LE,
+        FramePixelFormat = FramePixelFormat.GRAY16LE,
         Fps = fps,
         GopSize = 1,
         Metadata = new()
@@ -101,7 +102,7 @@ public class VideoEncoderConfig
         Height = height,
         CodecName = "mjpeg",
         CodecID = CodecType.MJPEG,
-        PixelFormat = PixelFormatFrame.YUVJ420P,
+        FramePixelFormat = FramePixelFormat.YUVJ420P,
         Fps = fps,
         GopSize = (int)(fps / 2),
         BitRate = (long)(width * height * fps * 0.09978f), //magic calculate bitrate

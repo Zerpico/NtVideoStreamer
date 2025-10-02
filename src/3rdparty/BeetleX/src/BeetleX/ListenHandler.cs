@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -312,9 +312,9 @@ namespace BeetleX
         {
             string name = Packet != null ? $"|protocol:{Packet?.Name}" : string.Empty;
             if (!IsUnixDomainSocket)
-                return $"[TCP socket{name}] Listen {Host}:{Port}\t[SSL:{SSL}]\t[Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
+                return $"[TCP socket{name}] Listen tcp://{Host}:{Port}  [SSL:{SSL}]  [Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
             else
-                return $"[Unix socket{name}] Listen {Host}\t[SSL:{SSL}]\t[Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
+                return $"[Unix socket{name}] Listen {Host}  [SSL:{SSL}]  [Status:{(Error == null ? "success" : $"error {Error.Message}")}]";
         }
 
         public void Dispose()

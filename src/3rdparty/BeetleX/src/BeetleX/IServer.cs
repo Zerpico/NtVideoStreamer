@@ -100,8 +100,6 @@ namespace BeetleX
         long SendBytes
         { get; }
 
-        LogWriter GetLogWriter();
-
-
+        ILogWriter GetLogWriter();
     }
 }

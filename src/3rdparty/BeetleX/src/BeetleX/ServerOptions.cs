@@ -1,8 +1,10 @@
-﻿using System;
+﻿#nullable enable
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Authentication;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace BeetleX
 {
@@ -31,7 +33,7 @@ namespace BeetleX
                 threads = 1;
             IOQueues = Math.Min(threads, 16);
             BufferPoolGroups = 4;
-
+            Logger = null;
         }
 
         public string ApplicationName { get; set; } = "tcp framework";
@@ -41,6 +43,7 @@ namespace BeetleX
         public string LogTag { get; set; } = "beetlex_tcp";
 
         public bool LogToConsole { get; set; } = true;
+        public ILogger? Logger { get; set; } = null;
 
         public int MaxWaitMessages { get; set; } = 0;
 
@@ -197,18 +200,26 @@ namespace BeetleX
 
         public int PrivateBufferPoolSize { get; set; } = 1024 * 1024;
 
-        private LogWriter mLogwriter;
+        private ILogWriter? mLogwriter;
 
-        public LogWriter GetLogWriter()
+        public ILogWriter GetLogWriter()
         {
-            if (mLogwriter == null)
+            if (mLogwriter != null) return mLogwriter;
+
+            if (Logger != null)
+            {
                 lock (this)
                 {
-                    if (mLogwriter == null)
-                    {
-                        mLogwriter = new LogWriter(LogTag);
-                    }
+                    mLogwriter ??= new LogWriterMicrosoft(LogTag, Logger);
                 }
+            }
+            else
+            {
+                lock (this)
+                {
+                    mLogwriter ??= new LogWriter(LogTag);
+                }
+            }
             return mLogwriter;
         }
 

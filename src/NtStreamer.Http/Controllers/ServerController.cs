@@ -11,9 +11,8 @@ internal static class ServerEndpoint
     internal static IEndpointRouteBuilder MapServerInfo(this IEndpointRouteBuilder builder)
     {
         var serverInfo = builder.NewVersionedApi("ServerInfo");
-        var serverInfoV1 = serverInfo.MapGroup("/api/v{version:apiVersion}/server").HasApiVersion(1);
-
-        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>();
+        var serverInfov1 = serverInfo.MapGroup("api/v{version:apiVersion}/server").HasApiVersion(1.0);
+        serverInfov1.MapGet("/", GetServerInfo).Produces<ServerInfo>();
 
         return builder;
     }

@@ -1,39 +1,70 @@
-﻿using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Asp.Versioning;
-using Asp.Versioning.Builder;
-using Microsoft.AspNetCore.Routing;
+﻿using Asp.Versioning;
 using Asp.Versioning.ApiExplorer;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Authentication;
 using NtStreamer.Http.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace NtStreamer.Http;
 
 public static class WebServerBuilderExtensions
 {
-    private const string BIT_HealthEndpointPath = "/health";
-    private const string BIT_AlivenessEndpointPath = "/alive";
-    private const string BIT_HealthCheckPolicyName = "HealthChecks";
-    private static readonly ApiVersion ApiVersion1 = new(1);
-    private static readonly ApiVersion ApiVersion2 = new(2);
-    private static ApiVersionSet ApiVersionSet;
+    private const string BitHealthEndpointPath = "/health";
+    private const string BitAlivenessEndpointPath = "/alive";
+    private const string BitHealthCheckPolicyName = "HealthChecks";
 
-    public static IHostBuilder UseHttpServer(this IHostBuilder builder)
+    private static IPAddress GetPhysicalIpAddress()
     {
-        return builder
-            .ConfigureServices(ConfigureServices)
-            .ConfigureWebHostDefaults(b => b.Configure(Configure));
+        var result = IPAddress.Any;
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            var address = ni.GetIPProperties().GatewayAddresses.FirstOrDefault();
+            if (address == null || address.Address.ToString().Equals("0.0.0.0")) continue;
+            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+
+            foreach (var ip in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (ip.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    result = ip.Address;
+                }
+            }
+        }
+        return result;
     }
 
-    private static void ConfigureServices(HostBuilderContext context, IServiceCollection services)
+    public static WebApplicationBuilder UseHttpServer(this WebApplicationBuilder builder)
+    {
+        builder.Services.ConfigureServices();
+        builder.WebHost.ConfigureKestrel((context, serverOptions) =>
+        {
+            var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
+            int port = myConfigOptions?.Value.HttpPort ?? 0;
+            serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
+            serverOptions.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
+        });
+        return builder;
+    }
+
+    private static void ConfigureServices(this IServiceCollection services)
     {
         services.AddProblemDetails();
-        services.AddEndpointsApiExplorer();
         services.AddAntiforgery();
+        services.AddAuthentication("BasicAuthentication")
+                .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>("BasicAuthentication", null);
+        services.AddAuthorization();
 
         services.AddRequestTimeouts(
             configure: static timeouts =>
@@ -46,37 +77,62 @@ public static class WebServerBuilderExtensions
 
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
-        
+
+        services.AddEndpointsApiExplorer();
         //Добавляем поддержку версионирования
         services.AddApiVersioning(options =>
             {
-                options.DefaultApiVersion = ApiVersion1;
+                options.DefaultApiVersion = new ApiVersion(1);
                 options.ReportApiVersions = true;
-                options.AssumeDefaultVersionWhenUnspecified = true;
+                options.AssumeDefaultVersionWhenUnspecified = false;
                 options.ApiVersionReader = new UrlSegmentApiVersionReader();
             })
             .AddApiExplorer(options =>
             {
                 options.GroupNameFormat = "'v'V";
                 options.SubstituteApiVersionInUrl = true;
-                options.DefaultApiVersion = ApiVersion1;
+                options.DefaultApiVersion = new ApiVersion(1);
             })
             .EnableApiVersionBinding();
 
+
+        services.Configure<HttpLoggingOptions>(options =>
+        {
+            options.LoggingFields = HttpLoggingFields.Request;
+            //  No need to filter here, the interceptor will handle that.
+        });
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
-        services.AddSwaggerGen(options => options.OperationFilter<SwaggerDefaultValues>());
+        services.AddSwaggerGen(options =>
+        {
+            options.UseOneOfForPolymorphism();
+            options.AddBasic();
+            options.OperationFilter<SwaggerDefaultValues>();
+            options.DescribeAllParametersInCamelCase();
+        });
     }
 
-    private static void Configure(WebHostBuilderContext env, IApplicationBuilder app)
+    public static WebApplication ConfigureHttp(this WebApplication app)
     {
-        if (env.HostingEnvironment.IsDevelopment())
+        app.UseRouting();
+        app.UseAntiforgery();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseRouting();
+
+        var apiVersionSet = app.NewApiVersionSet()
+               .HasApiVersion(new ApiVersion(1))
+               .ReportApiVersions()
+               .Build();
+
+        if (app.Environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
 
-            var versionProvider = app.ApplicationServices.GetRequiredService<IApiVersionDescriptionProvider>();
+            var versionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
+                options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
                 var descriptions = versionProvider.ApiVersionDescriptions;
                 // Build a swagger endpoint for each discovered API version
                 foreach (var description in descriptions)
@@ -89,24 +145,14 @@ public static class WebServerBuilderExtensions
         }
         else
         {
-            app.UseExceptionHandler("/Error");
+            app.UseExceptionHandler("/api/error");
             app.UseHsts();
         }
 
-        app.UseRouting();
-        app.UseAntiforgery();
-        
-        app.UseEndpoints(endpoints =>
-        {
-            ApiVersionSet = endpoints.NewApiVersionSet()
-                .HasApiVersion(ApiVersion1)
-                .HasApiVersion(ApiVersion2)
-                .ReportApiVersions()
-                .Build();
+        app.AddHealthChecks();
+        app.MapMinimalEndpoints();
 
-            endpoints.AddHealthChecks();
-            endpoints.MapMinimalEndpoints(ApiVersionSet);
-        });
+        return app;
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)
@@ -114,11 +160,11 @@ public static class WebServerBuilderExtensions
         var healthChecks = builder.MapGroup("");
 
         healthChecks
-            .CacheOutput(BIT_HealthCheckPolicyName)
-            .WithRequestTimeout(BIT_HealthCheckPolicyName);
+            .CacheOutput(BitHealthCheckPolicyName)
+            .WithRequestTimeout(BitHealthCheckPolicyName);
 
-        healthChecks.MapHealthChecks(BIT_HealthEndpointPath);
-        healthChecks.MapHealthChecks(BIT_AlivenessEndpointPath, new()
+        healthChecks.MapHealthChecks(BitHealthEndpointPath);
+        healthChecks.MapHealthChecks(BitAlivenessEndpointPath, new()
         {
             Predicate = static r => r.Tags.Contains("live")
         });

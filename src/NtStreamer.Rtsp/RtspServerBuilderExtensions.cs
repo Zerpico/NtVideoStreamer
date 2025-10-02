@@ -1,37 +1,39 @@
 ﻿using BeetleX;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using NtStreamer.Rtsp.Authentications;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NtStreamer.Core.Configuration;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace NtStreamer.Rtsp;
 
 public static class RtspServerBuilderExtensions
 {
-    public static IHostBuilder UseRtspServer(this IHostBuilder builder)
+    public static IHostApplicationBuilder UseRtspServer(this IHostApplicationBuilder builder)
     {
-        var options = new ServerOptions
+        builder.Services.AddSingleton<ServerBuilder<NetProgram, User>>(s =>
         {
-            DefaultListen =
+            var logger = s.GetService<ILogger<IServer>>();
+            var serverConfig = s.GetRequiredService<IOptions<ServerConfig>>();
+            var options = new ServerOptions
             {
-                Port = 554,
-                Host = GetPhysicalIpAddress()
-            },
-            ApplicationName = "Rtsp",
-            LogLevel = BeetleX.EventArgs.LogType.Error,
-            WriteLog = true,
-            LogToConsole = false
-        };
+                DefaultListen =
+                {
+                    Port = serverConfig.Value.RtspPort,
+                    Host = GetPhysicalIpAddress()
+                },
+                ApplicationName = "Rtsp",
+                LogLevel = BeetleX.EventArgs.LogType.Error,
+                WriteLog = true,
+                LogToConsole = false,
+                Logger = logger
+            };
 
-        var rtspServ = new RtspServer("admin", "admin");
-        //var auth = Authentication.Create(new System.Net.NetworkCredential("admin", "admin"), "Digest realm=DomRTSPServer, nonce=000057c3Y810622bff50b36005eb5efeae118626a161bf");
-        
-
-        builder.ConfigureServices((_, services) =>
-        {
-            services.AddSingleton<IServer>(s => SocketFactory.CreateTcpServer(rtspServ, null, options, s.GetService<ILogger<IServer>>()));
+            var server = new ServerBuilder<NetProgram, User>();
+            server.ServerOptions = options;
+            return server;
         });
 
         return builder;

@@ -7,6 +7,60 @@ using NtStreamer.Rtsp.Messages;
 
 namespace NtStreamer.Rtsp;
 
+public class NetProgram : IApplication
+{
+    private static ServerBuilder<NetProgram, User> server;
+    public static void Build()
+    {
+        //server = new ServerBuilder<NetProgram, User>();
+        //server.SetOptions(option =>
+        //    {
+        //        option.DefaultListen.Port = 9090;
+        //        option.DefaultListen.Host = "0.0.0.0";
+        //    })
+        //    .OnStreamReceive(e =>
+        //    {
+        //        Console.WriteLine($"session:{e.Session}\t application:{e.Application}");
+        //        StringBuilder builder = new StringBuilder("RTSP/1.0 200 OK");
+        //        builder.AppendLine("CSeq: 1");
+        //        builder.AppendLine("Public: OPTIONS,DESCRIBE,ANNOUNCE,SETUP,PLAY,PAUSE,TEARDOWN,GET_PARAMETER");
+        //        builder.AppendLine();
+        //        if (e.Reader.TryReadLine(out string name))
+        //        {
+        //            Console.WriteLine(name);
+        //            var data = Encoding.UTF8.GetBytes(builder.ToString());
+        //            e.Writer.Write(data);
+        //            e.Flush();
+        //        }
+        //    })
+        //    .Run();
+    }
+
+    public void Init(IServer server)
+    {
+        Console.WriteLine("application init");
+    }
+}
+
+public class User : ISessionToken
+{
+    public void Dispose()
+    {
+
+    }
+
+    public void Init(IServer server, ISession session)
+    {
+        var ip = session.RemoteEndPoint as IPEndPoint;
+        var iiip = ip.Address.ToString();
+        
+        //server.Options.GetLogWriter().Add();
+        Console.WriteLine("session token init");
+    }
+}
+
+
+
 public class RtspServer : ServerHandlerBase
 {
     private string sdpDescription; // Описание SDP (Session Description Protocol)
@@ -15,9 +69,10 @@ public class RtspServer : ServerHandlerBase
     private readonly NetworkCredential _credentials;
     private readonly Authentication _authentication;
 
-    public RtspServer(string userName, string password)
+    public RtspServer()
     {
-        _credentials = new NetworkCredential(userName, password);
+        //string userName, string password
+        _credentials = new NetworkCredential("admin", "admin");
         _authentication = new AuthenticationDigest(_credentials, "DomRTSPServer", new Random().Next(100000000, 999999999).ToString(), string.Empty);
     }
 
