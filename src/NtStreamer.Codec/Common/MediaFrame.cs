@@ -34,8 +34,11 @@ public abstract unsafe class MediaFrame : Wrapper<AVFrame>
     /// <inheritdoc/>
     protected override void OnDisposing()
     {
-        var ptr = Pointer;
-        ffmpeg.av_frame_free(&ptr);
+        if (Pointer != null)
+        {
+            var ptr = Pointer;
+            ffmpeg.av_frame_free(&ptr);
+        }
     }
 }
 
@@ -45,7 +48,7 @@ internal static class AvFrameExtensions
     {
         if (frame is { width: > 0, height: > 0 })
             return MediaType.Video;
-        
+
 
         if (frame.ch_layout.nb_channels > 0)
             return MediaType.Audio;

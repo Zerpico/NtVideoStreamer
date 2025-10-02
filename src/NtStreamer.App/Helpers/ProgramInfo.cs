@@ -8,8 +8,8 @@ internal class ProgramInfo
     {
         get
         {
-            Assembly entryAssembly = Assembly.GetEntryAssembly()!;
-            return entryAssembly.GetName().Name;
+            var entryAssembly = Assembly.GetEntryAssembly() ?? throw new InvalidOperationException("Невозможно получить сборку приложения."); ;
+            return entryAssembly.GetName()?.Name ?? string.Empty;
         }
     }
 
@@ -17,7 +17,7 @@ internal class ProgramInfo
     {
         get
         {
-            Assembly entryAssembly = Assembly.GetEntryAssembly()!;
+            var entryAssembly = Assembly.GetEntryAssembly() ?? throw new InvalidOperationException("Невозможно получить сборку приложения."); ;
             var informationalVersion = entryAssembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
             return informationalVersion != null
                 ? informationalVersion.InformationalVersion

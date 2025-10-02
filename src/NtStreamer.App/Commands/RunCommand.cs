@@ -22,7 +22,7 @@ public class RunCommand : Command
     }
     internal override async Task RunAsync(string[] argumentsCommand, TextWriter cout, TextWriter err)
     {
-        var leftArguments = Options.Parse(argumentsCommand);
+        var leftArguments = Options.Parse(argumentsCommand ?? Array.Empty<string>());
         if (!string.IsNullOrEmpty(_configFilePath))
             Environment.SetEnvironmentVariable("APP_CONFIG_FILE", _configFilePath, EnvironmentVariableTarget.Process);
         await _runServerFunc(leftArguments.ToArray());
