@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -46,21 +45,21 @@ public static class WebServerBuilderExtensions
         return result;
     }
 
-    public static IHostBuilder UseHttpServer(this IHostBuilder builder)
+    public static WebApplicationBuilder UseHttpServer(this WebApplicationBuilder builder)
     {
-        return builder
-            .ConfigureServices(ConfigureServices);
+        builder.Services.ConfigureServices();
+        builder.WebHost.ConfigureKestrel((context, serverOptions) =>
+        {
+            var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
+            int port = myConfigOptions?.Value.HttpPort ?? 0;
+            serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
+            serverOptions.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
+        });
+        return builder;
     }
 
     private static void ConfigureServices(this IServiceCollection services)
     {
-        services.Configure<KestrelServerOptions>(opt =>
-        {
-            var myConfigOptions = opt.ApplicationServices.GetService<IOptions<ServerConfig>>();
-            int port = myConfigOptions?.Value.HttpPort ?? 0;
-            opt.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
-            opt.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
-        });
         services.AddProblemDetails();
         services.AddAntiforgery();
         services.AddAuthentication("BasicAuthentication")
@@ -96,9 +95,10 @@ public static class WebServerBuilderExtensions
             })
             .EnableApiVersionBinding();
 
+
         services.Configure<HttpLoggingOptions>(options =>
         {
-            options.LoggingFields = HttpLoggingFields.All;
+            options.LoggingFields = HttpLoggingFields.Request;
             //  No need to filter here, the interceptor will handle that.
         });
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
@@ -107,6 +107,7 @@ public static class WebServerBuilderExtensions
             options.UseOneOfForPolymorphism();
             options.AddBasic();
             options.OperationFilter<SwaggerDefaultValues>();
+            options.DescribeAllParametersInCamelCase();
         });
     }
 
@@ -116,23 +117,23 @@ public static class WebServerBuilderExtensions
         app.UseAntiforgery();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.AddHealthChecks();
+        app.UseRouting();
 
         var apiVersionSet = app.NewApiVersionSet()
-                                .HasApiVersion(new ApiVersion(1))
-                                .HasApiVersion(new ApiVersion(2))
-                                .ReportApiVersions()
-                                .Build();
-        app.MapMinimalEndpoints();
+               .HasApiVersion(new ApiVersion(1))
+               .ReportApiVersions()
+               .Build();
 
         if (app.Environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
+
+            var versionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
                 options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
-                var descriptions = app.DescribeApiVersions();
+                var descriptions = versionProvider.ApiVersionDescriptions;
                 // Build a swagger endpoint for each discovered API version
                 foreach (var description in descriptions)
                 {
@@ -144,9 +145,12 @@ public static class WebServerBuilderExtensions
         }
         else
         {
-            app.UseExceptionHandler("/Error");
+            app.UseExceptionHandler("/api/error");
             app.UseHsts();
         }
+
+        app.AddHealthChecks();
+        app.MapMinimalEndpoints();
 
         return app;
     }

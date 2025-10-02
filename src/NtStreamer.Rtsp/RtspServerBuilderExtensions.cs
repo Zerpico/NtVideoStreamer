@@ -4,42 +4,36 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
-using NtStreamer.Rtsp.Authentications;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Text;
 
 namespace NtStreamer.Rtsp;
 
 public static class RtspServerBuilderExtensions
 {
-    public static IHostBuilder UseRtspServer(this IHostBuilder builder)
+    public static IHostApplicationBuilder UseRtspServer(this IHostApplicationBuilder builder)
     {
-        builder.ConfigureServices((_, services) =>
+        builder.Services.AddSingleton<ServerBuilder<NetProgram, User>>(s =>
         {
-            services.AddSingleton<ServerBuilder<NetProgram, User>>(s =>
+            var logger = s.GetService<ILogger<IServer>>();
+            var serverConfig = s.GetRequiredService<IOptions<ServerConfig>>();
+            var options = new ServerOptions
             {
-                var logger = s.GetService<ILogger<IServer>>();
-                var serverConfig = s.GetRequiredService<IOptions<ServerConfig>>();
-                var options = new ServerOptions
+                DefaultListen =
                 {
-                    DefaultListen =
-                    {
-                        Port = serverConfig.Value.RtspPort,
-                        Host = GetPhysicalIpAddress()
-                    },
-                    ApplicationName = "Rtsp",
-                    LogLevel = BeetleX.EventArgs.LogType.Error,
-                    WriteLog = true,
-                    LogToConsole = false,
-                    Logger = logger
-                };
+                    Port = serverConfig.Value.RtspPort,
+                    Host = GetPhysicalIpAddress()
+                },
+                ApplicationName = "Rtsp",
+                LogLevel = BeetleX.EventArgs.LogType.Error,
+                WriteLog = true,
+                LogToConsole = false,
+                Logger = logger
+            };
 
-                var server = new ServerBuilder<NetProgram, User>();
-                server.ServerOptions = options;
-                return server;
-            });
-
+            var server = new ServerBuilder<NetProgram, User>();
+            server.ServerOptions = options;
+            return server;
         });
 
         return builder;

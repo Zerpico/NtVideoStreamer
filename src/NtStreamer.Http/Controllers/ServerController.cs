@@ -12,7 +12,7 @@ internal static class ServerEndpoint
     {
         var serverInfo = builder.NewVersionedApi("ServerInfo");
         var serverInfov1 = serverInfo.MapGroup("api/v{version:apiVersion}/server").HasApiVersion(1.0);
-        serverInfov1.MapGet("/", GetServerInfo).Produces<ServerInfo>();//.RequireAuthorization();
+        serverInfov1.MapGet("/", GetServerInfo).Produces<ServerInfo>();
 
         return builder;
     }
