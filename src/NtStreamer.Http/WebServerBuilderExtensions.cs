@@ -124,18 +124,17 @@ public static class WebServerBuilderExtensions
                .ReportApiVersions()
                .Build();
 
+        app.MapMinimalEndpoints(apiVersionSet);
+
         if (app.Environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
-
-            var versionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
                 options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
-                var descriptions = versionProvider.ApiVersionDescriptions;
                 // Build a swagger endpoint for each discovered API version
-                foreach (var description in descriptions)
+                foreach (var description in app.DescribeApiVersions())
                 {
                     var url = $"/swagger/{description.GroupName}/swagger.json";
                     var name = description.GroupName.ToUpperInvariant();
@@ -150,7 +149,8 @@ public static class WebServerBuilderExtensions
         }
 
         app.AddHealthChecks();
-        app.MapMinimalEndpoints();
+        app.UseDefaultFiles();
+        app.UseStaticFiles();
 
         return app;
     }
