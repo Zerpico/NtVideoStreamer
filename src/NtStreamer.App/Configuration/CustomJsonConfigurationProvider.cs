@@ -76,7 +76,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
             {
                 if (Source.UpdaterProvider != null)
                 {
-                    var directoryName = file?.PhysicalPath;
+                    var directoryName = Path.GetDirectoryName(file?.PhysicalPath);
                     if (!string.IsNullOrEmpty(directoryName) && !Directory.Exists(directoryName))
                     {
                         Directory.CreateDirectory(directoryName);

@@ -6,11 +6,6 @@ namespace NtStreamer.Codec;
 [Serializable]
 public class FFmpegException : Exception
 {
-    /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class. </summary>
-    public FFmpegException()
-    {
-    }
-
     /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class using a message and a error code. </summary>
     /// <param name="message">The exception message.</param>
     public FFmpegException(string message)

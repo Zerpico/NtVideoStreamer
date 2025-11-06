@@ -13,6 +13,7 @@ internal static class Extensions
     public static string GetDescription(this EncoderPreset value)
     {
         var field = value.GetType().GetField(value.ToString());
+        ArgumentNullException.ThrowIfNull(field);
         return Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) is DescriptionAttribute attribute
             ? attribute.Description : value.ToString();
     }

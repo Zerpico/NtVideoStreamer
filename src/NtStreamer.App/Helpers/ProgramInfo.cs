@@ -35,13 +35,9 @@ internal class ProgramInfo
             {
                 return fi.CreationTime;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                throw ex;
-            }
-            finally
-            {
-                fi = null;
+                return DateTime.UnixEpoch;
             }
         }
     }
