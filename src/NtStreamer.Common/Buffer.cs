@@ -1,313 +1,231 @@
-//using System;
-//using System.Buffers;
-//using System.Collections.Generic;
-//using System.Linq;
-//using System.Runtime.CompilerServices;
-//using System.Runtime.InteropServices;
-//using System.Threading.Tasks;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 
-//namespace NtStreamer.Common;
 
-//public interface Buffer
-//{
-//    Span<byte> GetData();
-//    int GetSize();
-//    int GetCapacity();
-//    void Substr(int offset = 0, int size = 0);
-//}
-//public class StreamBuffer : Buffer, IDisposable
-//{
-//    int _size = 0;
-//    int _capacity = 0;
-//    int _offset = 0;
-//    //IntPtr _data = IntPtr.Zero;
-//    private IMemoryOwner<byte>? _pooledMemory;
-//    private bool disposedValue;
+namespace NtStreamer.Common;
 
-//    public Span<byte> GetData()
-//    {
-//        if (_pooledMemory == null)
-//            return [];
-//        return _pooledMemory.Memory.Span.Slice(0, _size - _offset);
-//    }
+// Базовый класс буфера
+public abstract class Buffer : IDisposable
+{
+    public abstract byte[] Data { get; }
+    public abstract int Size { get; }
+    public abstract int Capacity { get; }
 
-//    public int GetSize()
-//    {
-//        if (_pooledMemory == null)
-//            return 0;
-//        return _pooledMemory.Memory.Length;
-//    }
+    public virtual string ToString(Encoding? encoding = null)
+    {
+        encoding ??= Encoding.UTF8;
+        return encoding.GetString(Data, 0, Size);
+    }
 
-//    public byte this[int pos]
-//    {
-//        get
-//        {
-//            if (pos >= _size)
-//                throw new ArgumentOutOfRangeException("Buffer index out of range");
-//            return GetData()[pos];
-//        }
-//    }
+    public abstract void Substring(int offset = 0, int size = 0);
+    public abstract void Dispose();
+}
 
-//    public void SetSize(int size)
-//    {
-//        if (size > _capacity)
-//        {
-//            throw new ArgumentOutOfRangeException("Buffer setSize out of range");
-//        }
-//        _size = size;
-//    }
+// Буфер с фиксированным размером
+public class StreamBuffer : Buffer
+{
+    private byte[] _data = [];
+    private int _size = 0;
+    private int _offset = 0;
+    private bool _ownsData;
 
-//    public int GetCapacity()
-//    {
-//        return _capacity;
-//    }
+    public StreamBuffer(int capacity = 0)
+    {
+        if (capacity > 0)
+        {
+            SetCapacity(capacity);
+        }
+    }
 
-//    void SetCapacity(int capacity)
-//    {
-//        if (_pooledMemory != null || _pooledMemory?.Memory.Length != 0)
-//        {
-//            do
-//            {
-//                if (capacity > _capacity)
-//                {
-//                    //Если запрошенная память больше текущей, то перераспределить
-//                    break;
-//                }
+    public StreamBuffer(byte[] data, int size = 0)
+    {
+        Assign(data, size);
+    }
 
-//                if (_capacity < 2 * 1024)
-//                {
-//                    //Менее 2 КБ, без повторного выделения памяти, прямое повторное использование
-//                    return;
-//                }
+    public static StreamBuffer Create() => new StreamBuffer();
 
-//                if (2 * capacity > _capacity)
-//                {
-//                    //Если запрошенная память превышает половину текущей памяти, она используется повторно.
-//                    return;
-//                }
-//            } while (false);
-//        }
-//        _pooledMemory = MemoryPool<byte>.Shared.Rent(capacity);
-//        _capacity = capacity;
-//        _size = capacity - 1;
-//    }
+    public override byte[] Data => _data != null && _offset < _data.Length ?
+        new ReadOnlySpan<byte>(_data, _offset, _size).ToArray() : Array.Empty<byte>();
 
-//    public void Assign(Span<byte> data)
-//    {
-//        SetCapacity(data.Length + 1);
-//        if (_pooledMemory == null)
-//            throw new ArgumentNullException("Buffer assign null");
+    public override int Size => _size;
+    public override int Capacity => _data?.Length ?? 0;
 
-//        data.CopyTo(_pooledMemory.Memory.Span);
-//        _pooledMemory.Memory.Span[data.Length] = 0;
-//        SetSize(data.Length);
-//    }
+    public int BufferSize => Capacity > 0 ? Capacity - 1 : 0;
 
-//    public void Substr(int offset, int size)
-//    {
-//        // assert(offset + size <= _size);
-//        if (offset + size > _size)
-//        {
-//            throw new ArgumentOutOfRangeException("StreamBuffer.Substr out_of_range");
-//        }
-//        if (!(size > 0))
-//        {
-//            size = _size - offset;
-//        }
-//        _size = size;
-//        _capacity = size + 1;
-//        _offset += offset;
-//    }
+    public void ResetSize()
+    {
+        _offset = 0;
+        _size = Capacity > 0 ? Capacity - 1 : 0;
+    }
 
-//    public void UseAllBuffer()
-//    {
-//        _size += _offset;
-//        _capacity = _size + 1;
-//        _offset = 0;
-//    }
+    public void SetCapacity(int capacity)
+    {
+        if (_data != null)
+        {
+            // Оптимизация переаллокации
+            if (capacity <= Capacity && (Capacity < 2048 || capacity > Capacity / 2))
+                return;
+        }
 
-//    protected virtual void Dispose(bool disposing)
-//    {
-//        if (!disposedValue)
-//        {
-//            if (disposing)
-//            {
-//                _pooledMemory?.Dispose();
-//            }
+        var newData = new byte[capacity];
+        if (_data != null && _size > 0)
+        {
+            Array.Copy(_data, _offset, newData, 0, Math.Min(_size, capacity));
+        }
 
-//            disposedValue = true;
-//        }
-//    }
+        _data = newData;
+        _offset = 0;
+        _size = capacity > 0 ? capacity - 1 : 0;
+        _ownsData = true;
+    }
 
-//    public void Dispose()
-//    {
-//        // Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
-//        Dispose(disposing: true);
-//        GC.SuppressFinalize(this);
-//    }
-//}
+    public void SetSize(int size)
+    {
+        if (size > Capacity)
+            throw new ArgumentOutOfRangeException(nameof(size), "Buffer size out of range");
+        _size = size;
+    }
 
-//public class StringBuffer : Buffer, IDisposable
-//{
-//    int _erase_head;
-//    int _erase_tail;
-//    string _str;
-//    private bool disposedValue;
+    public void Assign(byte[] data, int size = 0)
+    {
+        size = size > 0 ? size : data.Length;
+        SetCapacity(size + 1);
+        Array.Copy(data, 0, _data, 0, size);
+        _data[size] = 0;
+        SetSize(size);
+    }
 
-//    public StringBuffer()
-//    {
-//        _erase_head = 0;
-//        _erase_tail = 0;
-//        _str = string.Empty;
-//    }
+    public void Move(byte[] data, int size = 0, bool takeOwnership = true)
+    {
+        _ownsData = takeOwnership;
+        size = size > 0 ? size : data.Length;
+        _data = data;
+        SetSize(size);
+    }
 
-//    public StringBuffer(string str)
-//    {
-//        _str = (string)str.Clone();
-//        _erase_head = 0;
-//        _erase_tail = 0;
-//    }
+    public override void Substring(int offset = 0, int size = 0)
+    {
+        if (offset + size > _size)
+            throw new ArgumentOutOfRangeException("Substring out of range");
 
-//    public StringBuffer(StringBuffer that)
-//    {
-//        _str = (string)that._str.Clone();
-//        _erase_head = that._erase_head;
-//        _erase_tail = that._erase_tail;
-//    }
+        if (size == 0)
+            size = _size - offset;
 
-//    protected virtual void Dispose(bool disposing)
-//    {
-//        if (!disposedValue)
-//        {
-//            if (disposing)
-//            {
-//                Clear();
-//            }
+        _size = size;
+        _offset += offset;
+    }
 
-//            disposedValue = true;
-//        }
-//    }
+    public void UseAllBuffer()
+    {
+        _size += _offset;
+        _offset = 0;
+    }
 
-//    public void Dispose()
-//    {
-//        // Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
-//        Dispose(disposing: true);
-//        GC.SuppressFinalize(this);
-//    }
+    public override void Dispose()
+    {
+        if (_ownsData)
+        {
+            _data = null;
+        }
+    }
+}
 
-//    public int GetCapacity()
-//    {
-//        return _str.Length;
-//    }
+// Динамический строковый буфер
+public class StringBuffer : Buffer
+{
+    private byte[] _data;
+    private int _length;
 
-//    public string GetData()
-//    {
-//        unsafe
-//        {
-//            fixed (char* p = _str)
-//            {
-//                return new string(p + _erase_head);
-//            }
-//        }
-//    }
+    public StringBuffer()
+    {
+        _data = Array.Empty<byte>();
+        _length = 0;
+    }
 
-//    public int GetSize()
-//    {
-//        return _str.Length - _erase_tail - _erase_head;
-//    }
+    public StringBuffer(string str, Encoding encoding = null)
+    {
+        encoding ??= Encoding.UTF8;
+        _data = encoding.GetBytes(str);
+        _length = _data.Length;
+    }
 
-//    public string Substr(int pos = 0, int n = 0)
-//    {
-//        if (n < 0)
-//        {
-//            if (pos >= GetSize())
-//            {
-//                throw new ArgumentOutOfRangeException("StringBuffer.Substr out_of_range");
-//            }
-//            return _str.Substring(_erase_head + pos, GetSize() - pos);
-//        }
+    public StringBuffer(byte[] data)
+    {
+        _data = data ?? Array.Empty<byte>();
+        _length = _data.Length;
+    }
 
-//        if (pos + n > GetSize())
-//        {
-//            throw new ArgumentOutOfRangeException("StringBuffer.Substr out_of_range");
-//        }
-//        return _str.Substring(_erase_head + pos, n);
-//    }
+    public override byte[] Data => _data;
+    public override int Size => _length;
+    public override int Capacity => _data.Length;
 
-//    void Buffer.Substr(int offset, int size)
-//    {
-//        // assert(offset + _erase_head + size <= _str.size() - _erase_tail);
-//        if (offset + _erase_head + size > _str.Length - _erase_tail)
-//        {
-//            throw new ArgumentOutOfRangeException("StringBuffer.Substr out_of_range");
-//        }
-//        if (size <= 0)
-//        {
-//            size = _str.Length - _erase_tail - offset - _erase_head;
-//        }
-//        _erase_head += offset;
-//        _erase_tail = _str.Length - _erase_head - size;
-//    }
+    public StringBuffer Append(string str, Encoding encoding = null)
+    {
+        encoding ??= Encoding.UTF8;
+        return Append(encoding.GetBytes(str));
+    }
 
-//    public void MoveData()
-//    {
-//        if (_erase_head > 0)
-//        {
-//            _str = _str.Remove(0, _erase_head);
-//            _erase_head = 0;
-//        }
-//    }
+    public StringBuffer Append(byte[] data)
+    {
+        if (data == null || data.Length == 0)
+            return this;
 
-//    Span<byte> Buffer.GetData()
-//    {
-//        throw new NotImplementedException();
-//    }
+        var newData = new byte[_length + data.Length];
+        Array.Copy(_data, 0, newData, 0, _length);
+        Array.Copy(data, 0, newData, _length, data.Length);
 
-//    public unsafe StringBuffer Assign(char* data, int len)
-//    {
-//        if (len <= 0)
-//            return this;
+        _data = newData;
+        _length += data.Length;
+        return this;
+    }
 
-//        fixed (char* p = _str)
-//        {
-//            if (data >= p && data < p + _str.Length)
-//            {
-//                _erase_head = (int)(data - p);
-//                if (data + len > p + _str.Length)
-//                {
-//                    throw new ArgumentOutOfRangeException("StringBuffer.Assign out_of_range");
-//                }
-//                _erase_tail = (int)(p + _str.Length - (data + len));
-//                return this;
-//            }
-//        }
+    public StringBuffer Assign(string str, Encoding encoding = null)
+    {
+        encoding ??= Encoding.UTF8;
+        return Assign(encoding.GetBytes(str));
+    }
 
-//        _str = new string(data, 0, len);
-//        _erase_head = 0;
-//        _erase_tail = 0;
-//        return this;
-//    }
+    public StringBuffer Assign(byte[] data)
+    {
+        _data = data ?? Array.Empty<byte>();
+        _length = _data.Length;
+        return this;
+    }
 
-//    public unsafe StringBuffer Assign(ReadOnlySpan<char> data)
-//    {
-//        fixed (char* ptr = data)
-//            return Assign(ptr, data.Length);
-//    }
+    public void Clear()
+    {
+        _data = Array.Empty<byte>();
+        _length = 0;
+    }
 
-//    public void Clear()
-//    {
-//        _erase_head = 0;
-//        _erase_tail = 0;
-//        _str = string.Empty;
-//    }
+    public void Reserve(int capacity)
+    {
+        if (capacity > Capacity)
+        {
+            Array.Resize(ref _data, capacity);
+        }
+    }
 
-//    public char this[int pos]
-//    {
-//        get
-//        {
-//            if (pos >= GetSize())
-//                throw new ArgumentOutOfRangeException("Buffer index out of range");
-//            return GetData()[pos];
-//        }
-//    }
-//}
+    public override void Substring(int offset = 0, int size = 0)
+    {
+        if (offset + size > _length)
+            throw new ArgumentOutOfRangeException("Substring out of range");
+
+        if (size == 0)
+            size = _length - offset;
+
+        var newData = new byte[size];
+        Array.Copy(_data, offset, newData, 0, size);
+        _data = newData;
+        _length = size;
+    }
+
+    public override void Dispose()
+    {
+        _data = null;
+        _length = 0;
+    }
+}

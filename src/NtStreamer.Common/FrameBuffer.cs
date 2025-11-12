@@ -102,11 +102,11 @@ public class FrameBuffer : IDisposable
 
     public int StartSizeValue { get; private set; } = 0;
 
-    public string Codec { get; private set; } = "";
+    public string Codec { get; protected internal set; } = "";
 
-    public int TrackType { get; private set; } = 0;
+    public int TrackType { get; protected set; } = 0;
 
-    public int TrackIndex { get; private set; }
+    public int TrackIndex { get; protected internal set; }
 
     // Virtual methods
     public virtual bool KeyFrame => false;
@@ -144,8 +144,8 @@ public class FrameBuffer : IDisposable
             // Освобождаем управляемые ресурсы
             if (disposing)
             {
-                _buffer = null;
-                Codec = null;
+                _buffer = [];
+                Codec = string.Empty;
             }
 
             _disposed = true;
@@ -359,8 +359,8 @@ public class FrameBuffer : IDisposable
             return;
 
         var newBuffer = new byte[_buffer.Length + data.Length];
-        Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
-        Buffer.BlockCopy(data, 0, newBuffer, _buffer.Length, data.Length);
+        System.Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
+        System.Buffer.BlockCopy(data, 0, newBuffer, _buffer.Length, data.Length);
         _buffer = newBuffer;
     }
 
@@ -373,7 +373,8 @@ public class FrameBuffer : IDisposable
             return;
 
         var newBuffer = new byte[_buffer.Length + data.Length];
-        Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
+        
+        System.Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
         data.CopyTo(newBuffer.AsSpan(_buffer.Length));
         _buffer = newBuffer;
     }
@@ -447,8 +448,8 @@ public static class FrameBufferExtensions
     {
         var frame = new FrameBuffer();
         frame.SetData(data);
-        frame._codec = codecName;
-        frame._index = index;
+        frame.Codec = codecName;
+        frame.TrackIndex = index;
         return frame;
     }
 
@@ -456,8 +457,8 @@ public static class FrameBufferExtensions
     {
         var frame = new FrameBuffer();
         frame.SetData(data);
-        frame._codec = codecName;
-        frame._index = index;
+        frame.Codec = codecName;
+        frame.TrackIndex = index;
         return frame;
     }
 

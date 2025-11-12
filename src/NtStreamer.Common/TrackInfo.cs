@@ -42,6 +42,27 @@ public abstract class TrackInfo
 {
     public delegate TrackInfo FuncCreateTrackInfo(int trackType, int payloadType, int samplerate);
     public static Dictionary<string, FuncCreateTrackInfo> MapCreateTrack = new Dictionary<string, FuncCreateTrackInfo>();
+    private bool _hasReady = false;    
+
+    // Публичные поля 
+    public virtual int PayloadType { get; }
+    public virtual int Samplerate { get; }
+    public virtual int Timebase { get; } = 0;
+    public virtual int Channel { get; }
+    public virtual int Index { get; }
+    public virtual int Ssrc { get; }
+    public virtual int BitPerSample { get; } = 16;
+    public virtual int Bitrate { get; } = 0;
+    public virtual int Width { get; } = 0;
+    public virtual int Height { get; } = 0;
+    public virtual int Fps { get; } = 0;
+    public virtual byte DependentSliceSegmentsEnabledFlag { get; } = 0;
+    public virtual byte NumExtraSliceHeaderBits { get; } = 0;
+    public virtual uint PicSizeInCtbsY { get; } = 0;
+    public virtual ulong Duration { get; } = 0;
+    public virtual string TrackType { get; } = string.Empty;
+    public virtual string Codec { get; } = string.Empty;
+    public virtual UrlParser Parser { get; protected set; } = new UrlParser("tcp://127.0.0.1");
 
     // Абстрактные методы
     public abstract string GetSdp();
@@ -66,7 +87,7 @@ public abstract class TrackInfo
         Parser = parser;
     }
     
-    public static TrackInfo CreateTrackInfo(string codecName)
+    public static TrackInfo? CreateTrackInfo(string codecName)
     {
         if (MapCreateTrack.TryGetValue(codecName, out var creator))
         {
@@ -83,25 +104,4 @@ public abstract class TrackInfo
     {
         MapCreateTrack[codecName] = func;
     }
-
-    // Публичные поля (в C# лучше использовать свойства, но для точности с C++ оставляем как поля)
-    public bool _hasReady = false;
-    public int PayloadType;
-    public int Samplerate;
-    public int Timebase = 0;
-    public int Channel;
-    public int Index;
-    public int Ssrc;
-    public int BitPerSample = 16;
-    public int Bitrate = 0;
-    public int Width = 0;
-    public int Height = 0;
-    public int Fps = 0;
-    public byte DependentSliceSegmentsEnabledFlag = 0;
-    public byte NumExtraSliceHeaderBits = 0;
-    public uint PicSizeInCtbsY = 0;
-    public ulong Duration = 0;
-    public string TrackType;
-    public string Codec;
-    public UrlParser Parser;
 }
