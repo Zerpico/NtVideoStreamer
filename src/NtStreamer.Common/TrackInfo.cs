@@ -1,0 +1,107 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace NtStreamer.Common;
+
+public enum PayloadType
+{
+    G711U = 0,
+    G723 = 4,
+    G711A = 8,
+    G722 = 9,
+    Mp3 = 14,
+    G729 = 18,
+    SVACA = 20,
+    ADPCMA = 22,
+    JPEG = 26,
+    MP2T = 33,
+    AV1X = 35,
+    AAC = 97,
+    H26X = 96,
+    OPUS = 103,
+    VP8 = 105,
+    VP9 = 106,
+    AV1 = 107,
+    H266 = 108,
+};
+
+public enum TrackType
+{
+    Video = 0,
+    Audio,
+    Data,
+    Subtitle,
+    Invalid
+};
+
+
+public abstract class TrackInfo
+{
+    public delegate TrackInfo FuncCreateTrackInfo(int trackType, int payloadType, int samplerate);
+    public static Dictionary<string, FuncCreateTrackInfo> MapCreateTrack = new Dictionary<string, FuncCreateTrackInfo>();
+
+    // Абстрактные методы
+    public abstract string GetSdp();
+    public abstract string GetConfig();
+    public abstract void SetConfig(string config);
+    public abstract void GetWidthAndHeight(out int width, out int height, out int fps);
+    public abstract bool IsBFrame(byte[] data, int size);
+    public abstract void GetVpsSpsPps(out FrameBuffer vps, out FrameBuffer sps, out FrameBuffer pps);
+    public abstract void SetVps(FrameBuffer vps);
+    public abstract void SetSps(FrameBuffer sps);
+    public abstract void SetPps(FrameBuffer pps);
+    
+    public virtual bool IsReady() => _hasReady;
+
+    public virtual void OnFrame(FrameBuffer frame)
+    {
+        _hasReady = true;
+    }
+
+    public void SetUrlParser(UrlParser parser)
+    {
+        Parser = parser;
+    }
+    
+    public static TrackInfo CreateTrackInfo(string codecName)
+    {
+        if (MapCreateTrack.TryGetValue(codecName, out var creator))
+        {
+            return creator(0, 0, 0);
+        }
+        else
+        {
+            Console.WriteLine($"invalid codec name: {codecName}");
+        }
+        return null;
+    }
+
+    public static void RegisterTrackInfo(string codecName, FuncCreateTrackInfo func)
+    {
+        MapCreateTrack[codecName] = func;
+    }
+
+    // Публичные поля (в C# лучше использовать свойства, но для точности с C++ оставляем как поля)
+    public bool _hasReady = false;
+    public int PayloadType;
+    public int Samplerate;
+    public int Timebase = 0;
+    public int Channel;
+    public int Index;
+    public int Ssrc;
+    public int BitPerSample = 16;
+    public int Bitrate = 0;
+    public int Width = 0;
+    public int Height = 0;
+    public int Fps = 0;
+    public byte DependentSliceSegmentsEnabledFlag = 0;
+    public byte NumExtraSliceHeaderBits = 0;
+    public uint PicSizeInCtbsY = 0;
+    public ulong Duration = 0;
+    public string TrackType;
+    public string Codec;
+    public UrlParser Parser;
+}

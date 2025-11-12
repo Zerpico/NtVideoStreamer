@@ -12,7 +12,7 @@ public class RunCommand : Command
         { "c|config=", "Config file path [$APP_CONFIG_FILE]", v => _configFilePath = v }
     };
 
-    private string _configFilePath;
+    private string _configFilePath = string.Empty;
 
     private readonly Func<string[], Task> _runServerFunc;
     public RunCommand(Func<string[], Task> runServerFunc)

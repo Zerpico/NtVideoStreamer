@@ -31,18 +31,7 @@ internal class ProgramInfo
         {
             Assembly entryAssembly = Assembly.GetEntryAssembly()!;
             FileInfo fi = new FileInfo(entryAssembly.Location);
-            try
-            {
-                return fi.CreationTime;
-            }
-            catch (Exception ex)
-            {
-                throw ex;
-            }
-            finally
-            {
-                fi = null;
-            }
+            return fi.CreationTime;
         }
     }
 }
