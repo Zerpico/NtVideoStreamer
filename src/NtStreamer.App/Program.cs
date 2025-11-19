@@ -4,11 +4,13 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
+using NtStreamer.Common;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http;
+using NtStreamer.Rtsp;
 using Serilog;
 using Serilog.Events;
-using NtStreamer.Rtsp;
+using Serilog.Templates;
 
 namespace NtStreamer.App;
 
@@ -40,11 +42,12 @@ internal static class Program
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
-            "[{@t:HH:mm:ss} {@l:u3}]" +
-             "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
-            "{@m}\n{@x}"
-            , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
-                .Enrich.FromLogContext();
+                    "[{@t:HH:mm:ss} {@l:u3}]" +
+                    "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
+                    "{@m}\n{@x}"
+                    , theme: Serilog.Templates.Themes.TemplateTheme.Code))
+                .Enrich.FromLogContext()
+                .Enrich.WithMachineName();
         });
 
         builder.UseHttpServer();
@@ -55,7 +58,8 @@ internal static class Program
         app.Logger.LogInformation("start");
 
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
-        await app.Services.GetRequiredService<BeetleX.ServerBuilder<NetProgram, User>>().Run();
+        EventLoopPool.Instance.Init();
+        //await app.Services.GetRequiredService<BeetleX.ServerBuilder<NetProgram, User>>().Run();
         await app.RunAsync();
     }
 

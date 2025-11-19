@@ -9,10 +9,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rtsp", "NtStreamer.Rtsp\Rts
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Http", "NtStreamer.Http\Http.csproj", "{00A92BBD-7433-48F6-999D-33E296B0FD34}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "3rdparty", "3rdparty", "{5B0E3E19-C4EC-5128-3F3A-C35A03FE91F3}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BeetleX", "3rdparty\BeetleX\src\BeetleX\BeetleX.csproj", "{61CC2187-BACF-4A17-B300-57184CB33630}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Codec", "NtStreamer.Codec\Codec.csproj", "{2DB7A81C-2138-4D6C-8375-5E96CCFF1A78}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core", "NtStreamer.Core\Core.csproj", "{71D9C788-BA45-4241-BAF0-8F3003744805}"
@@ -65,18 +61,6 @@ Global
 		{00A92BBD-7433-48F6-999D-33E296B0FD34}.Release|x64.Build.0 = Release|Any CPU
 		{00A92BBD-7433-48F6-999D-33E296B0FD34}.Release|x86.ActiveCfg = Release|Any CPU
 		{00A92BBD-7433-48F6-999D-33E296B0FD34}.Release|x86.Build.0 = Release|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Debug|x64.Build.0 = Debug|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Debug|x86.Build.0 = Debug|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Release|Any CPU.Build.0 = Release|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Release|x64.ActiveCfg = Release|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Release|x64.Build.0 = Release|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Release|x86.ActiveCfg = Release|Any CPU
-		{61CC2187-BACF-4A17-B300-57184CB33630}.Release|x86.Build.0 = Release|Any CPU
 		{2DB7A81C-2138-4D6C-8375-5E96CCFF1A78}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{2DB7A81C-2138-4D6C-8375-5E96CCFF1A78}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{2DB7A81C-2138-4D6C-8375-5E96CCFF1A78}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -116,9 +100,6 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(NestedProjects) = preSolution
-		{61CC2187-BACF-4A17-B300-57184CB33630} = {5B0E3E19-C4EC-5128-3F3A-C35A03FE91F3}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B20AC118-B30C-4C66-8EBB-56FA0FDCE7FA}

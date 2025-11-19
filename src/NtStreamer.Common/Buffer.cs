@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace NtStreamer.Common;
 
 // Базовый класс буфера
-public abstract class Buffer : IDisposable
+public interface IBuffer : IDisposable
 {
     public abstract byte[] Data { get; }
     public abstract int Size { get; }
@@ -25,7 +25,7 @@ public abstract class Buffer : IDisposable
 }
 
 // Буфер с фиксированным размером
-public class StreamBuffer : Buffer
+public class StreamBuffer : IBuffer
 {
     private byte[] _data = [];
     private int _size = 0;
@@ -47,11 +47,11 @@ public class StreamBuffer : Buffer
 
     public static StreamBuffer Create() => new StreamBuffer();
 
-    public override byte[] Data => _data != null && _offset < _data.Length ?
+    public byte[] Data => _data != null && _offset < _data.Length ?
         new ReadOnlySpan<byte>(_data, _offset, _size).ToArray() : Array.Empty<byte>();
 
-    public override int Size => _size;
-    public override int Capacity => _data?.Length ?? 0;
+    public int Size => _size;
+    public int Capacity => _data?.Length ?? 0;
 
     public int BufferSize => Capacity > 0 ? Capacity - 1 : 0;
 
@@ -89,6 +89,12 @@ public class StreamBuffer : Buffer
         _size = size;
     }
 
+    public void Clear()
+    {
+        _data = [];
+        _size = 0;
+    }
+
     public void Assign(byte[] data, int size = 0)
     {
         size = size > 0 ? size : data.Length;
@@ -106,7 +112,7 @@ public class StreamBuffer : Buffer
         SetSize(size);
     }
 
-    public override void Substring(int offset = 0, int size = 0)
+    public void Substring(int offset = 0, int size = 0)
     {
         if (offset + size > _size)
             throw new ArgumentOutOfRangeException("Substring out of range");
@@ -124,7 +130,7 @@ public class StreamBuffer : Buffer
         _offset = 0;
     }
 
-    public override void Dispose()
+    public void Dispose()
     {
         if (_ownsData)
         {
@@ -134,7 +140,7 @@ public class StreamBuffer : Buffer
 }
 
 // Динамический строковый буфер
-public class StringBuffer : Buffer
+public class StringBuffer : IBuffer
 {
     private byte[] _data;
     private int _length;
@@ -158,15 +164,33 @@ public class StringBuffer : Buffer
         _length = _data.Length;
     }
 
-    public override byte[] Data => _data;
-    public override int Size => _length;
-    public override int Capacity => _data.Length;
+    public byte[] Data => _data;
+    public int Size => _length;
+    public int Capacity => _data.Length;
 
     public StringBuffer Append(string str, Encoding encoding = null)
     {
         encoding ??= Encoding.UTF8;
         return Append(encoding.GetBytes(str));
     }
+
+    //public unsafe StringBuffer Append(byte* data, int len)
+    //{
+    //    if (data == null || len == 0)
+    //        return this;
+
+    //    var newData = new byte[_length + len];
+    //    fixed (byte* newDataPtr = newData)
+    //    {
+    //        System.Buffer.MemoryCopy();
+    //        Array.Copy(_data, 0, newData, 0, _length);
+    //        Array.Copy(data, 0, newData, _length, data.Length);
+    //    }
+
+    //    _data = newData;
+    //    _length += data.Length;
+    //    return this;
+    //}
 
     public StringBuffer Append(byte[] data)
     {
@@ -209,7 +233,7 @@ public class StringBuffer : Buffer
         }
     }
 
-    public override void Substring(int offset = 0, int size = 0)
+    public void Substring(int offset = 0, int size = 0)
     {
         if (offset + size > _length)
             throw new ArgumentOutOfRangeException("Substring out of range");
@@ -223,7 +247,7 @@ public class StringBuffer : Buffer
         _length = size;
     }
 
-    public override void Dispose()
+    public void Dispose()
     {
         _data = null;
         _length = 0;

@@ -78,7 +78,7 @@ public abstract class MediaSource : IDisposable
     }
 
     public static async Task GetOrCreateAsync(string uri, string vhost, string protocol, string type,
-        Action<MediaSource> callback, Func<MediaSource> create, object connKey)
+        Action<MediaSource?> callback, Func<MediaSource?>? create, object connKey)
     {
         if (string.IsNullOrEmpty(uri) || string.IsNullOrEmpty(vhost))
         {
@@ -92,7 +92,7 @@ public abstract class MediaSource : IDisposable
         // Упрощенная реализация асинхронного получения
         await Task.Run(() =>
         {
-            MediaSource source;
+            MediaSource? source;
             lock (_totalSourceLock)
             {
                 _totalSource.TryGetValue(key, out source);
@@ -124,6 +124,11 @@ public abstract class MediaSource : IDisposable
             if (create != null)
             {
                 source = create();
+                if (source == null)
+                {
+                    callback(null);
+                    return;
+                }
                 lock (_totalSourceLock)
                 {
                     _totalSource[key] = source;

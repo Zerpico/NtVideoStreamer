@@ -1,4 +1,4 @@
-﻿using BeetleX;
+﻿using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,35 +13,36 @@ public static class RtspServerBuilderExtensions
 {
     public static IHostApplicationBuilder UseRtspServer(this IHostApplicationBuilder builder)
     {
-        builder.Services.AddSingleton<ServerBuilder<NetProgram, User>>(s =>
-        {
-            var logger = s.GetService<ILogger<IServer>>();
-            var serverConfig = s.GetRequiredService<IOptions<ServerConfig>>();
-            var options = new ServerOptions
-            {
-                DefaultListen =
-                {
-                    Port = serverConfig.Value.RtspPort,
-                    Host = GetPhysicalIpAddress()
-                },
-                ApplicationName = "Rtsp",
-                LogLevel = BeetleX.EventArgs.LogType.Error,
-                WriteLog = true,
-                LogToConsole = false,
-                Logger = logger
-            };
+        builder.Services.AddHostedService<RtspServerService>();
+        //builder.Services.AddSingleton<ServerBuilder<NetProgram, User>>(s =>
+        //{
+        //    var logger = s.GetService<ILogger<IServer>>();
+        //    var serverConfig = s.GetRequiredService<IOptions<ServerConfig>>();
+        //    var options = new ServerOptions
+        //    {
+        //        DefaultListen =
+        //        {
+        //            Port = serverConfig.Value.RtspPort,
+        //            Host = GetPhysicalIpAddress()
+        //        },
+        //        ApplicationName = "Rtsp",
+        //        LogLevel = BeetleX.EventArgs.LogType.Error,
+        //        WriteLog = true,
+        //        LogToConsole = false,
+        //        Logger = logger
+        //    };
 
-            var server = new ServerBuilder<NetProgram, User>();
-            server.ServerOptions = options;
-            return server;
-        });
+        //    var server = new ServerBuilder<NetProgram, User>();
+        //    server.ServerOptions = options;
+        //    return server;
+        //});
 
         return builder;
     }
 
-    private static string GetPhysicalIpAddress()
+    internal static IPAddress GetPhysicalIpAddress()
     {
-        var result = "0.0.0.0";
+        IPAddress result = IPAddress.Any;
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
             var address = ni.GetIPProperties().GatewayAddresses.FirstOrDefault();
@@ -52,10 +53,12 @@ public static class RtspServerBuilderExtensions
             {
                 if (ip.Address.AddressFamily == AddressFamily.InterNetwork)
                 {
-                    result = ip.Address.ToString();
+                    result = ip.Address;
                 }
             }
         }
         return result;
     }
+
+
 }

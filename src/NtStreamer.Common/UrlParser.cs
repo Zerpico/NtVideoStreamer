@@ -18,13 +18,16 @@ public class UrlParser
     public string Password { get; private set; } = string.Empty;
     public IReadOnlyDictionary<string, string> VecParam { get; private set; }
 
-    public UrlParser(string url)
+    public UrlParser(string url) : this(new Uri(url))
+    {
+    }
+
+    public UrlParser(Uri uri)
     {
         Vhost = DEFAULT_VHOST;
         Type = DEFAULT_TYPE;
 
-        Url = url;
-        var uri = new Uri(url);
+        Url = uri.ToString();
         Protocol = uri.Scheme;
         Port = uri.Port;
         Path = uri.LocalPath;

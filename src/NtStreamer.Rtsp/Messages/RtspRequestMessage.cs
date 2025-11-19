@@ -1,5 +1,5 @@
+using System.Net;
 using System.Text;
-using BeetleX.Buffers;
 
 namespace NtStreamer.Rtsp.Messages;
 
@@ -55,17 +55,18 @@ public class RtspRequestMessage : RtspMessage
     /// <summary> Gets or sets the Rtsp asked URI </summary>
     /// <value>The Rtsp asked URI.</value>
     /// <remarks>The request with uri * is return with null URI</remarks>
-    public Uri? RtspUri
+    public Uri RtspUri
     {
         get
         {
             if (commandArray.Length < 2 || string.Equals(commandArray[1], "*", StringComparison.InvariantCulture))
             {
-                return null;
+                return new Uri(IPAddress.Any.ToString());
             }
             if (_rtspUri == null)
             {
-                Uri.TryCreate(commandArray[1], UriKind.Absolute, out _rtspUri);
+                if (!Uri.TryCreate(commandArray[1], UriKind.Absolute, out _rtspUri))
+                    _rtspUri = new Uri(IPAddress.Any.ToString());
             }
             return _rtspUri;
         }
@@ -80,37 +81,37 @@ public class RtspRequestMessage : RtspMessage
         }
     }
 
-    public static RtspRequestMessage CreateRtspRequestMessage(PipeStream stream)
-    {
-        var request = ParseMethod(stream.ReadLine());
+    //public static RtspRequestMessage CreateRtspRequestMessage(PipeStream stream)
+    //{
+    //    var request = ParseMethod(stream.ReadLine());
 
-        // read headers
-        string line;
-        while ((line = stream.ReadLine()) != null)
-        {
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                break; // Конец заголовков
-            }
+    //    // read headers
+    //    string line;
+    //    while ((line = stream.ReadLine()) != null)
+    //    {
+    //        if (string.IsNullOrWhiteSpace(line))
+    //        {
+    //            break; // Конец заголовков
+    //        }
 
-            string[] headerParts = line.Split(new[] { ':' }, 2);
-            if (headerParts.Length == 2)
-            {
-                request.AddHeader(headerParts[0], headerParts[1]);
-            }
-        }
+    //        string[] headerParts = line.Split(new[] { ':' }, 2);
+    //        if (headerParts.Length == 2)
+    //        {
+    //            request.AddHeader(headerParts[0], headerParts[1]);
+    //        }
+    //    }
 
-        // read body
-        StringBuilder builder = new();
-        while ((line = stream.ReadLine()) != null)
-        {
-            builder.AppendLine(line);
-        }
+    //    // read body
+    //    StringBuilder builder = new();
+    //    while ((line = stream.ReadLine()) != null)
+    //    {
+    //        builder.AppendLine(line);
+    //    }
 
-        request.Body = builder.ToString();
+    //    request.Body = builder.ToString();
 
-        return request;
-    }
+    //    return request;
+    //}
 
     private static RtspRequestMessage ParseMethod(string requestLine)
     {
@@ -127,14 +128,14 @@ public class RtspRequestMessage : RtspMessage
     /// <summary> Parses the request command </summary>
     /// <param name="aStringRequest">A string request command.</param>
     /// <returns>The typed request.</returns>
-    private static RequestType ParseRequest(string stringRequest)
+    internal static RequestType ParseRequest(string stringRequest)
     {
         if (!Enum.TryParse(stringRequest, ignoreCase: true, out RequestType returnValue))
             returnValue = RequestType.UNKNOWN;
         return returnValue;
     }
 
-    private static RtspRequestMessage GetRtspRequest(RequestType requestType)
+    internal static RtspRequestMessage GetRtspRequest(RequestType requestType)
     {
         return requestType switch
         {
