@@ -16,6 +16,7 @@
     <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
     <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
     <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
+    <ProjectReference Include="..\NtStreamer.Sources\Sources.csproj" />
   </ItemGroup>
 
   <ItemGroup>
