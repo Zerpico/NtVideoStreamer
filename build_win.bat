@@ -1,0 +1,2 @@
+powershell -Command "ls src -Directory -Recurse -Depth 1 -Include 'bin','obj' | rm -Recurse -Force"
+dotnet publish src\NtStreamer.App -r win-x64 -c Release --self-contained true -o winx64 --self-contained /p:PublishTrimmed=true -p:TrimMode=partial /p:DebugType=None /p:DebugSymbols=false /p:PublishSingleFile=true

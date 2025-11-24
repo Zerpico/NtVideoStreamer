@@ -20,14 +20,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <Folder Include="Requests\" />
-	</ItemGroup>
-
-	<ItemGroup>
 	  <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
 	</ItemGroup>
-
-
 
     <!--
   <ItemGroup>

@@ -9,6 +9,9 @@
 	<RootNamespace>NtStreamer.App</RootNamespace>    
 	<ServerGarbageCollection>true</ServerGarbageCollection>    
 	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.5.1</Version>
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

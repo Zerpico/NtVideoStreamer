@@ -1,9 +1,9 @@
 ﻿using Asp.Versioning;
-using Asp.Versioning.ApiExplorer;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -11,11 +11,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Authentication;
+using NtStreamer.Http.JsonAccess;
 using NtStreamer.Http.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NtStreamer.Http;
 
@@ -95,6 +98,9 @@ public static class WebServerBuilderExtensions
             })
             .EnableApiVersionBinding();
 
+        services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializerOptions(options.SerializerOptions));
+        services.Configure<JsonOptions>(options => ConfigureJsonSerializerOptions(options.JsonSerializerOptions));
+        services.Configure<JsonSerializerOptions>(ConfigureJsonSerializerOptions);
 
         services.Configure<HttpLoggingOptions>(options =>
         {
@@ -109,6 +115,8 @@ public static class WebServerBuilderExtensions
             options.OperationFilter<SwaggerDefaultValues>();
             options.DescribeAllParametersInCamelCase();
         });
+
+
     }
 
     public static WebApplication ConfigureHttp(this WebApplication app)
@@ -151,8 +159,18 @@ public static class WebServerBuilderExtensions
         app.AddHealthChecks();
         app.UseDefaultFiles();
         app.UseStaticFiles();
+        app.MapFallbackToFile("/index.html");
 
         return app;
+    }
+
+    private static void ConfigureJsonSerializerOptions(JsonSerializerOptions options)
+    {
+        options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.PropertyNameCaseInsensitive = true;
+        options.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+        options.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)

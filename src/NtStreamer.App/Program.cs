@@ -1,6 +1,3 @@
-using System.Runtime.InteropServices;
-using MediaFoundation;
-using MediaFoundation.ReadWrite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -13,7 +10,6 @@ using NtStreamer.Http;
 using NtStreamer.Rtsp;
 using Serilog;
 using Serilog.Events;
-using Serilog.Templates;
 
 namespace NtStreamer.App;
 
@@ -56,14 +52,25 @@ internal static class Program
         builder.UseHttpServer();
         builder.UseRtspServer();
 
-        var devs = Sources.WebCam.VideoDeviceFactory.GetVideoDevices();
-
         var app = builder.Build().ConfigureHttp();
         app.UseSerilogRequestLogging();
-        app.Logger.LogInformation("start");
+        app.Logger.LogInformation("Start ..");
 
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
         EventLoopPool.Instance.Init();
         await app.RunAsync();
+    }
+
+    private static void TaskSchedulerOnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs unobservedTaskExceptionEventArgs)
+    {
+        unobservedTaskExceptionEventArgs.SetObserved();
+        Log.Error(unobservedTaskExceptionEventArgs.Exception, "Unobserved task exception in the main AppDomain");
+    }
+
+    private static void CurrentDomainOnUnhandledException(object sender, UnhandledExceptionEventArgs unhandledExceptionEventArgs)
+    {
+        Log.Fatal(unhandledExceptionEventArgs.ExceptionObject as Exception, "Unhandled exception in the main AppDomain (terminating: {IsTerminating}): {ExceptionObjectType}", unhandledExceptionEventArgs.IsTerminating, unhandledExceptionEventArgs.ExceptionObject.GetType());
+        if (unhandledExceptionEventArgs.IsTerminating)
+            Log.CloseAndFlush();
     }
 }

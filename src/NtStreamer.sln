@@ -15,8 +15,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core", "NtStreamer.Core\Cor
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Common", "NtStreamer.Common\Common.csproj", "{D77E6FCB-F69E-0E2A-CA9B-3771B2D1095C}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "NtStreamer.Sources", "NtStreamer.Sources", "{9491B83D-20D8-F556-DFDC-F707522F1C4B}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sources", "NtStreamer.Sources\Sources.csproj", "{E54C58DB-487C-4C73-B89B-D2812DE1F929}"
 EndProject
 Global
@@ -116,9 +114,6 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(NestedProjects) = preSolution
-		{E54C58DB-487C-4C73-B89B-D2812DE1F929} = {9491B83D-20D8-F556-DFDC-F707522F1C4B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B20AC118-B30C-4C66-8EBB-56FA0FDCE7FA}
