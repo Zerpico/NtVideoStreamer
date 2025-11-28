@@ -4,7 +4,7 @@ namespace NtStreamer.Codec.Common;
 /// <summary>
 /// Represents a FFMpeg media packet.
 /// </summary>
-internal unsafe sealed class MediaPacket : Wrapper<AVPacket>
+public unsafe sealed class MediaPacket : Wrapper<AVPacket>
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaPacket"/> class.

@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Threading;
 
-namespace NtStreamer.Common;
+namespace NtStreamer.Common.EventLoops;
 
 public class EventLoopPool : IDisposable
 {

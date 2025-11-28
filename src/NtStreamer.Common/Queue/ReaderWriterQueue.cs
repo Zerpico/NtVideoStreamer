@@ -6,7 +6,7 @@ using System;
 using System.Threading;
 
 
-namespace NtStreamer.Common;
+namespace NtStreamer.Common.Queue;
 
 public class ReaderWriterQueue<T> where T : class
 {
@@ -43,7 +43,7 @@ public class ReaderWriterQueue<T> where T : class
         int currentHead = _head;
 
         // Check if queue is full
-        if ((currentTail - currentHead) >= _capacity)
+        if (currentTail - currentHead >= _capacity)
             return false;
 
         int index = currentTail & _mask;

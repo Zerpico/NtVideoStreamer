@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace NtStreamer.Common;
+namespace NtStreamer.Common.Buffers;
 
 // FrameBuffer.cs
 
@@ -96,9 +96,9 @@ public class FrameBuffer : IDisposable
     private bool _disposed = false;
 
     // props
-    public ulong Dts { get; } = 0;
+    public long Dts = 0;
 
-    public ulong Pts { get; } = 0;
+    public long Pts = 0;
 
     public int StartSizeValue { get; private set; } = 0;
 
@@ -106,7 +106,7 @@ public class FrameBuffer : IDisposable
 
     public int TrackType { get; protected set; } = 0;
 
-    public int TrackIndex { get; protected internal set; }
+    public int TrackIndex { get; set; }
 
     // Virtual methods
     public virtual bool KeyFrame => false;
@@ -179,11 +179,11 @@ public class FrameBuffer : IDisposable
         {
             if (p[i] == 0x01 && zeros >= 2)
             {
-                leading = (zeros + 1) > 4 ? 4 : (zeros + 1);
+                leading = zeros + 1 > 4 ? 4 : zeros + 1;
                 return p + i + 1 - leading;
             }
 
-            zeros = p[i] != 0x00 ? 0 : (zeros + 1);
+            zeros = p[i] != 0x00 ? 0 : zeros + 1;
         }
 
         return null;
@@ -292,13 +292,13 @@ public class FrameBuffer : IDisposable
         }
     }
 
-    public IntPtr DataIntPtr
+    public nint DataIntPtr
     {
         get
         {
             ThrowIfDisposed();
             if (_buffer.Length == 0)
-                return IntPtr.Zero;
+                return nint.Zero;
 
             if (!_isPinned)
             {
@@ -359,8 +359,8 @@ public class FrameBuffer : IDisposable
             return;
 
         var newBuffer = new byte[_buffer.Length + data.Length];
-        System.Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
-        System.Buffer.BlockCopy(data, 0, newBuffer, _buffer.Length, data.Length);
+        Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
+        Buffer.BlockCopy(data, 0, newBuffer, _buffer.Length, data.Length);
         _buffer = newBuffer;
     }
 
@@ -374,7 +374,7 @@ public class FrameBuffer : IDisposable
 
         var newBuffer = new byte[_buffer.Length + data.Length];
         
-        System.Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
+        Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
         data.CopyTo(newBuffer.AsSpan(_buffer.Length));
         _buffer = newBuffer;
     }
@@ -409,7 +409,7 @@ public class FrameBuffer : IDisposable
     }
 
     // Метод для безопасной работы с закрепленным буфером
-    public void UsingPinnedBuffer(Action<IntPtr, int> action)
+    public void UsingPinnedBuffer(Action<nint, int> action)
     {
         ThrowIfDisposed();
 
@@ -465,18 +465,14 @@ public static class FrameBufferExtensions
     // Pattern для безопасного использования using
     public static void UsingFrame(byte[] data, string codecName, Action<FrameBuffer> action)
     {
-        using (var frame = CreateFromData(data, codecName))
-        {
-            action(frame);
-        }
+        using var frame = CreateFromData(data, codecName);
+        action(frame);
     }
 
-    public static void UsingPinnedFrame(byte[] data, string codecName, Action<IntPtr, int> action)
+    public static void UsingPinnedFrame(byte[] data, string codecName, Action<nint, int> action)
     {
-        using (var frame = CreateFromData(data, codecName))
-        {
-            frame.UsingPinnedBuffer(action);
-        }
+        using var frame = CreateFromData(data, codecName);
+        frame.UsingPinnedBuffer(action);
     }
 }
 

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace NtStreamer.Common;
+namespace NtStreamer.Common.EventLoops;
 
 public class EventLoop : IDisposable
 {

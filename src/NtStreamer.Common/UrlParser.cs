@@ -7,13 +7,13 @@ namespace NtStreamer.Common;
 public class UrlParser
 {
     public int Port { get; private set; } = 0;
-    public string Protocol { get; private set; }
+    public string Protocol { get; init; }
     public string Host { get; private set; }
     public string Path { get; private set; }
     public string Param { get; private set; }
     public string Url { get; private set; }
-    public string Vhost { get; private set; } = "default";
-    public string Type { get; private set; } = "default";
+    public string Vhost { get; init; } = "default";
+    public string Type { get; init; } = "default";
     public string Username { get; private set; } = string.Empty;
     public string Password { get; private set; } = string.Empty;
     public IReadOnlyDictionary<string, string> VecParam { get; private set; }
@@ -30,7 +30,7 @@ public class UrlParser
         Url = uri.ToString();
         Protocol = uri.Scheme;
         Port = uri.Port;
-        Path = uri.LocalPath;
+        Path = Protocol == Uri.UriSchemeFile ? uri.AbsolutePath : uri.LocalPath;
 
         var host = uri.Host;
         var vecUser = uri.UserInfo.Split(':');

@@ -1,4 +1,5 @@
-﻿using System;
+﻿using NtStreamer.Common.Buffers;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -28,7 +29,7 @@ public enum PayloadType
     H266 = 108,
 };
 
-public enum TrackType
+public enum TrackType: int
 {
     Video = 0,
     Audio,
@@ -37,6 +38,53 @@ public enum TrackType
     Invalid
 };
 
+public class H264Track : TrackInfo
+{
+    public override string GetSdp()
+    {
+        throw new NotImplementedException();
+    }
+
+    public override string GetConfig()
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void SetConfig(string config)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void GetWidthAndHeight(out int width, out int height, out int fps)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override bool IsBFrame(byte[] data, int size)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void GetVpsSpsPps(out FrameBuffer vps, out FrameBuffer sps, out FrameBuffer pps)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void SetVps(FrameBuffer vps)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void SetSps(FrameBuffer sps)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void SetPps(FrameBuffer pps)
+    {
+        throw new NotImplementedException();
+    }
+}
 
 public abstract class TrackInfo
 {

@@ -4,10 +4,13 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
+using NtStreamer.Codec.Format;
 using NtStreamer.Common;
+using NtStreamer.Common.EventLoops;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
+using NtStreamer.Sources.MediaFile;
 using Serilog;
 using Serilog.Events;
 
@@ -55,9 +58,26 @@ internal static class Program
         var app = builder.Build().ConfigureHttp();
         app.UseSerilogRequestLogging();
         app.Logger.LogInformation("Start ..");
-
+        Common.Log.Logger.SetLoggerFactory(app.Services.GetRequiredService<ILoggerFactory>());
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
         EventLoopPool.Instance.Init();
+
+        Common.Log.Logger.LogDebug("hello log");
+
+        var mux = FormatContext.Open(@"E:\testVideo\auto.mp4");
+        mux.TryReadNextPacket(out var packet);
+
+        var source = MediaSource.GetOrCreate("ch0", "vhost", "file", "default", () =>
+        {
+            return new FrameMediaSource(new UrlParser("file://localhost/ch0 ")
+            {
+                Protocol = "file",
+                Type = "default",
+                Vhost = "vhost"
+            });
+        });
+
+
         await app.RunAsync();
     }
 

@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 
 
-namespace NtStreamer.Common;
+namespace NtStreamer.Common.Buffers;
 
 // Базовый класс буфера
 public interface IBuffer : IDisposable

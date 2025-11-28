@@ -1,4 +1,4 @@
-﻿namespace NtStreamer.Common;
+﻿namespace NtStreamer.Common.EventLoops;
 public class EventLoopTimer : IDisposable
 {
     private readonly Action _callback;

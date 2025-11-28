@@ -1,3 +1,5 @@
+using NtStreamer.Common.Buffers;
+using NtStreamer.Common.EventLoops;
 using System.Collections.Concurrent;
 
 namespace NtStreamer.Common;
@@ -35,7 +37,7 @@ public abstract class MediaSource : IDisposable
     public static MediaSource Get(string uri, string vhost, string protocol, string type)
     {
         var source = Get(uri, vhost);
-        if (source != null && source.GetProtocol() == protocol && source.GetType() == type)
+        if (source != null && source.GetProtocol() == protocol && source.GetMediaType() == type)
         {
             return source;
         }
@@ -102,7 +104,7 @@ public abstract class MediaSource : IDisposable
             {
                 if (source._status == SourceStatus.Available)
                 {
-                    if (source.GetProtocol() == protocol && source.GetType() == type)
+                    if (source.GetProtocol() == protocol && source.GetMediaType() == type)
                     {
                         source.AddConnection(connKey);
                         callback(source);
@@ -164,9 +166,9 @@ public abstract class MediaSource : IDisposable
     protected WeakReference<MediaSource> _originSrc;
 
     // Используем идентификаторы для избежания циклических ссылок
-    private readonly HashSet<string> _sinkIds = new HashSet<string>();
-    private readonly HashSet<string> _sourceIds = new HashSet<string>();
-    private readonly Dictionary<int, TrackInfo> _mapTrackInfo = new Dictionary<int, TrackInfo>();
+    protected readonly HashSet<string> _sinkIds = new HashSet<string>();
+    protected readonly HashSet<string> _sourceIds = new HashSet<string>();
+    protected readonly Dictionary<int, TrackInfo> MapTrackInfo = new Dictionary<int, TrackInfo>();
 
     private readonly object _trackInfoLock = new object();
     private readonly Dictionary<int, TrackInfo> _mapLockTrackInfo = new Dictionary<int, TrackInfo>();
@@ -176,7 +178,8 @@ public abstract class MediaSource : IDisposable
         = new ConcurrentDictionary<string, WeakReference<MediaSource>>();
 
     // Приватные поля
-    private string _id = Guid.NewGuid().ToString();
+    private Guid _uuid = Guid.NewGuid();
+    private string _id => _uuid.ToString();
     private bool _hasReady = false;
     private bool _hasAudio = false;
     private bool _hasVideo = false;
@@ -207,6 +210,7 @@ public abstract class MediaSource : IDisposable
     }
 
     public string Id => _id;
+    public Guid Uui => _uuid;
 
     #region Управление связями через идентификаторы
     public virtual void AddSink(MediaSource sink)
@@ -272,7 +276,7 @@ public abstract class MediaSource : IDisposable
             _hasAudio = true;
         }
 
-        _mapTrackInfo[track.Index] = track;
+        MapTrackInfo[track.Index] = track;
         track.SetUrlParser(_urlParser);
 
         lock (_trackInfoLock)
@@ -337,7 +341,7 @@ public abstract class MediaSource : IDisposable
             Protocol = GetProtocol(),
             Path = GetPath(),
             Vhost = GetVhost(),
-            Type = GetType(),
+            Type = GetMediaType(),
             Status = "on",
             Action = _isPush ? "push" : "pull",
             ErrorCode = "200"
@@ -389,6 +393,11 @@ public abstract class MediaSource : IDisposable
             return GetStreamSource(protocol, type);
         }
     }
+
+    public virtual void SetAudioStampMode(int mode) { _audioStampMode = mode; }
+    public virtual int GetAudioStampMode() { return _audioStampMode; }
+    public virtual void SetVideoStampMode(int mode) { _videoStampMode = mode; }
+    public virtual int GetVideoStampMode() { return _videoStampMode; }
 
     public virtual bool GetOrCreateAsync(string protocol, string type,
         Action<MediaSource> callback, Func<MediaSource> create, object key)
@@ -460,7 +469,7 @@ public abstract class MediaSource : IDisposable
     public EventLoop GetLoop() => _loop;
 
     public string GetProtocol() => _urlParser?.Protocol ?? string.Empty;
-    public string GetType() => _urlParser?.Type ?? string.Empty;
+    public string GetMediaType() => _urlParser?.Type ?? string.Empty;
     public string GetPath() => _urlParser?.Path ?? string.Empty;
     public string GetVhost() => _urlParser?.Vhost ?? string.Empty;
     public DateTime GetCreateTime() => _createTime;
@@ -597,7 +606,7 @@ public abstract class MediaSource : IDisposable
         _mapConnection.Clear();
         _mapPusher.Clear();
         _mapOnReadyFunc.Clear();
-        _mapTrackInfo.Clear();
+        MapTrackInfo.Clear();
         _mapLockTrackInfo.Clear();
         _frameList.Clear();
     }
