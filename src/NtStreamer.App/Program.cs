@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
@@ -38,11 +39,19 @@ internal static class Program
         builder.Services.AddHttpClient();
         builder.Services.AddSerilog((c, loggerConfiguration) =>
         {
+            var config = c.GetRequiredService<IOptions<ServerConfig>>().Value;
+            var httpLogLevel = (LogEventLevel)config.Http.LogLevel;
+            var rtspLogLevel = (LogEventLevel)config.Rtsp.LogLevel;
+            var commonLogLevel = (LogEventLevel)config.Common.LogLevel;
+
             loggerConfiguration
                 .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
+                .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
+                .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
+                .MinimumLevel.Override("NtStreamer.Common", commonLogLevel)
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
                     "[{@t:HH:mm:ss} {@l:u3}]" +
                     "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +

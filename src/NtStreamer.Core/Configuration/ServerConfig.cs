@@ -4,17 +4,33 @@ public interface IServerConfig<T>
 {
     public T CreateDefault();
 }
+
+public enum LogLevelConfig
+{
+    None,
+    Debug,
+    Info,
+    Warn,
+    Error
+}
+
 public class ServerConfig : IServerConfig<ServerConfig>
 {
-    public int HttpPort { get; set; }
-    public int RtspPort { get; set; }
+    public HttpConfig Http { get; set; } = default!;
+    public RtspConfig Rtsp { get; set; } = default!;
+    public CommonConfig Common { get; set; } = default!;
 
     public ServerConfig CreateDefault()
     {
         return new ServerConfig
         {
-            HttpPort = 8080,
-            RtspPort = 8554
+            Http = new(8080),
+            Rtsp = new(8554),
+            Common = new()
         };
     }
 }
+
+public record HttpConfig(int Port, LogLevelConfig LogLevel = LogLevelConfig.Info);
+public record RtspConfig(int Port, LogLevelConfig LogLevel = LogLevelConfig.Info);
+public record CommonConfig(LogLevelConfig LogLevel = LogLevelConfig.Info);

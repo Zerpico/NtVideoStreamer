@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using NetCoreServer;
 using NtStreamer.Core.Configuration;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
 namespace NtStreamer.Rtsp;
@@ -17,8 +18,11 @@ public class RtspServerService : IHostedService
     private CancellationTokenSource _lifetime = new();
     public RtspServerService(IOptions<ServerConfig> config, ILoggerFactory loggerFactory)
     {
+        int rtspPort = config.Value.Rtsp?.Port ?? 0;
+        rtspPort = rtspPort > 0 ? rtspPort : 554;
+
         _logger = loggerFactory.CreateLogger<RtspServerService>();
-        _server = new RtspServer(IPAddress.Any, config.Value.RtspPort, loggerFactory);
+        _server = new RtspServer(GetPhysicalIpAddress(), rtspPort, loggerFactory);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -54,6 +58,26 @@ public class RtspServerService : IHostedService
         await task;
         _lifetime.Dispose();
     }
+
+    private static IPAddress GetPhysicalIpAddress()
+    {
+        var result = IPAddress.Any;
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            var address = ni.GetIPProperties().GatewayAddresses.FirstOrDefault();
+            if (address == null || address.Address.ToString().Equals("0.0.0.0")) continue;
+            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+
+            foreach (var ip in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (ip.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    result = ip.Address;
+                }
+            }
+        }
+        return result;
+    }
 }
 
 
@@ -67,14 +91,13 @@ public class RtspServer : TcpServer
 
     public RtspServer(IPAddress address, int port, ILoggerFactory loggerFactory) : base(address, port)
     {
-        this.
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtspServer>();
     }
 
     protected override TcpSession CreateSession()
     {
-        return new RtspSession(this, _loggerFactory.CreateLogger<RtspSession>()); 
+        return new Session.RtspSession(this, _loggerFactory.CreateLogger<Session.RtspSession>()); 
     }
 
     protected override void OnError(SocketError error)
@@ -84,7 +107,7 @@ public class RtspServer : TcpServer
 
     protected override void OnStarted()
     {
-        _logger.LogInformation("RTSP listening on {ip}:{port}", Address, Port);
+        _logger.LogInformation("RTSP listening on {protocol}://{ip}:{port}", "rtsp", Address, Port);
     }
 }
 

@@ -4,9 +4,8 @@ using NtStreamer.Common;
 using NtStreamer.Common.EventLoops;
 using NtStreamer.Rtsp.Messages;
 using System.Net.Sockets;
-using System.Text;
 
-namespace NtStreamer.Rtsp;
+namespace NtStreamer.Rtsp.Session;
 
 internal class RtspSession : TcpSession
 {
@@ -28,8 +27,6 @@ internal class RtspSession : TcpSession
     //{ "GET_PARAMETER", &RtspConnection::handleGetParam}
 
 
-
-
     public RtspSession(TcpServer server, ILogger logger) : base(server)
     {
         _loop = EventLoopPool.Instance.GetLoopByCircle();
@@ -48,7 +45,9 @@ internal class RtspSession : TcpSession
 
     protected override void OnDisconnected()
     {
-        _logger.LogInformation("Client {Id} from {Ip} disconnected", Id, this.Socket.RemoteEndPoint);
+        if (!IsSocketDisposed)
+            _logger.LogInformation("Client {Id} from {Ip} disconnected", Id, this.Socket?.RemoteEndPoint);
+        else _logger.LogInformation("Client {Id} disconnected", Id);
     }
 
 
