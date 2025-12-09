@@ -97,7 +97,7 @@ public static class WebServerBuilderExtensions
                 options.DefaultApiVersion = new ApiVersion(1);
             })
             .EnableApiVersionBinding();
-
+        
         services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializerOptions(options.SerializerOptions));
         services.Configure<JsonOptions>(options => ConfigureJsonSerializerOptions(options.JsonSerializerOptions));
         services.Configure<JsonSerializerOptions>(ConfigureJsonSerializerOptions);

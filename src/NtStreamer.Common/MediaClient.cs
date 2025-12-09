@@ -1,11 +1,12 @@
 ﻿using System;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
-using System;
-using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace NtStreamer.Common;
 
@@ -17,143 +18,98 @@ public enum MediaClientType
     Both
 }
 
+public interface IMediaClient
+{
+    Task<bool> StartAsync(string localIp, int localPort, string url, int timeout);
+    Task StopAsync();
+    Task PauseAsync();
+    void SetOnClose(Action onClose);
+    void AddOnReady(object key, Action onReady);
+    void SetTransType(int type);
+    void GetProtocolAndType(out string protocol, out MediaClientType type);
+    void SetRetryCount(int count);
+}
+
 public abstract class MediaClient : IDisposable
 {
-    // Делегаты для создания клиентов
-    public delegate MediaClient CreateClientDelegate(MediaClientType type, string appName, string streamName);
-    public delegate void ClientActionDelegate(MediaClient client);
-    public delegate void SimpleActionDelegate();
+    private int _retryCount = 0;
+    private int _localPort;
+    private int _timeout = 0;
+    private string _localIp = string.Empty;
+    private string _url = string.Empty;
 
-    // Статические поля
-    private static readonly ReaderWriterLockSlim MapLock = new();
-    private static readonly Dictionary<string, MediaClient> MapMediaClient = new();
-    private static readonly Dictionary<string, CreateClientDelegate> MapCreateClient = new();
+    private static readonly ConcurrentDictionary<string, IMediaClient> _mapMediaClient = new();
+    private static readonly ConcurrentDictionary<string, Func<MediaClientType, string, string, IMediaClient>> _mapCreateClient = new();
 
-    // Статические методы
-    public static void AddMediaClient(string key, MediaClient client)
+    public abstract void Dispose();
+
+    public static void AddMediaClient(string key, IMediaClient client)
     {
-        Console.WriteLine($"add MediaClient: {key}");
-        MapLock.EnterWriteLock();
-        try
+        _mapMediaClient[key] = client;
+    }
+
+    public static void DelMediaClient(string key)
+    {
+        _mapMediaClient.TryRemove(key, out _);
+    }
+
+    public static IMediaClient GetMediaClient(string key)
+    {
+        _mapMediaClient.TryGetValue(key, out var client);
+        return client;
+    }
+
+    public static IReadOnlyDictionary<string, IMediaClient> GetAllMediaClient() =>
+        new Dictionary<string, IMediaClient>(_mapMediaClient);
+
+    public static void ForEachMediaClient(Action<IMediaClient> func)
+    {
+        foreach (var client in _mapMediaClient.Values)
         {
-            MapMediaClient[key] = client;
-        }
-        finally
-        {
-            MapLock.ExitWriteLock();
+            func(client);
         }
     }
 
-    public static void RemoveMediaClient(string key)
+    public static void RegisterCreateClient(string protocol, Func<MediaClientType, string, string, IMediaClient> cb)
     {
-        Console.WriteLine($"del MediaClient: {key}");
-        MapLock.EnterWriteLock();
-        try
-        {
-            MapMediaClient.Remove(key);
-        }
-        finally
-        {
-            MapLock.ExitWriteLock();
-        }
+        _mapCreateClient[protocol] = cb;
     }
 
-    public static MediaClient? GetMediaClient(string key)
+    public virtual Task<bool> StartAsync(string localIp, int localPort, string url, int timeout)
     {
-        MapLock.EnterReadLock();
-        try
-        {
-            return MapMediaClient.GetValueOrDefault(key);
-        }
-        finally
-        {
-            MapLock.ExitReadLock();
-        }
+        _localIp = localIp;
+        _localPort = localPort;
+        _timeout = timeout;
+        _url = url;
+        return Task.FromResult(false);
     }
 
-    public static Dictionary<string, MediaClient> GetAllMediaClient()
+    public virtual Task StopAsync() => Task.CompletedTask;
+    public virtual Task PauseAsync() => Task.CompletedTask;
+
+    public virtual void SetOnClose(Action onClose) { }
+    public virtual void AddOnReady(object key, Action onReady) { }
+    public virtual void SetTransType(int type) { }
+
+    public virtual void GetProtocolAndType(out string protocol, out MediaClientType type)
     {
-        MapLock.EnterReadLock();
-        try
-        {
-            return new Dictionary<string, MediaClient>(MapMediaClient);
-        }
-        finally
-        {
-            MapLock.ExitReadLock();
-        }
+        protocol = string.Empty;
+        type = MediaClientType.Push;
     }
 
-    public static void ForEachMediaClient(ClientActionDelegate action)
-    {
-        MapLock.EnterReadLock();
-        try
-        {
-            foreach (var client in MapMediaClient.Values)
-            {
-                action(client);
-            }
-        }
-        finally
-        {
-            MapLock.ExitReadLock();
-        }
-    }
+    public virtual void SetRetryCount(int count) => _retryCount = count;
 
-    public static MediaClient? CreateClient(string protocol, string path, MediaClientType type)
+    public static IMediaClient CreateClient(string protocol, string path, MediaClientType type)
     {
-        var vecPath = path.Split('/');
-        if (vecPath.Length < 2)
-            return null;
-
-        if (MapCreateClient.TryGetValue(protocol, out var creator))
+        var pathParts = path.Split('/');
+        if (_mapCreateClient.TryGetValue(protocol, out var createFunc))
         {
-            var client = creator(type, vecPath[0], vecPath[1]);
+            var client = createFunc(type, pathParts.Length > 0 ? pathParts[0] : string.Empty,
+                                  pathParts.Length > 1 ? pathParts[1] : string.Empty);
             client.SetTransType(0);
             return client;
         }
 
         return null;
     }
-
-    public static void RegisterCreateClient(string protocol, CreateClientDelegate creator)
-    {
-        MapCreateClient[protocol] = creator;
-    }
-
-    // Абстрактные методы
-    public abstract bool Start(string localIp, int localPort, string url, int timeout);
-    public abstract void Stop();
-    public abstract void Pause();
-    public abstract void SetOnClose(SimpleActionDelegate callback);
-    public abstract void AddOnReady(object key, SimpleActionDelegate onReady);
-    public abstract void SetTransType(int type);
-    public abstract void GetProtocolAndType(out string protocol, out MediaClientType type);
-
-    // Виртуальные методы с реализацией по умолчанию
-    public virtual void SetRetryCount(int count)
-    {
-        _retryCount = count;
-    }
-
-    // Реализация IDisposable
-    public virtual void Dispose()
-    {
-        // Базовая реализация очистки ресурсов
-        // Производные классы должны переопределять этот метод при необходимости
-    }
-
-   
-    protected int _retryCount = 0;
-    protected int _localPort;
-    protected int _timeout = 0;
-    protected string _localIp = string.Empty;
-    protected string _url = string.Empty;
-
-    // Свойства для доступа к защищенным полям
-    public int RetryCount => _retryCount;
-    public int LocalPort => _localPort;
-    public int Timeout => _timeout;
-    public string LocalIp => _localIp;
-    public string Url => _url;
 }

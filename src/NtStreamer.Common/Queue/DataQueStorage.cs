@@ -46,7 +46,7 @@ public class DataQueStorage<T>
             return;
         }
 
-        _dataCache.Last.Value.AddLast(new KeyValuePair<bool, T>(isKey, data));
+        _dataCache.Last?.Value.AddLast(new KeyValuePair<bool, T>(isKey, data));
 
         if (++_size > _maxSize)
         {

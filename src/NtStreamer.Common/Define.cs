@@ -3,10 +3,10 @@ namespace NtStreamer.Common;
 
 public static class Define
 {
-    private const string PROTOCOL_FRAME = "frame";
-    private const string PROTOCOL_RTSP = "rtsp";
-    private const string PROTOCOL_RTMP = "rtmp";
-    private const string PROTOCOL_HTTP_FLV = "http-flv";
+    public const string PROTOCOL_FRAME = "frame";
+    public const string PROTOCOL_RTSP = "rtsp";
+    public const string PROTOCOL_RTMP = "rtmp";
+    public const string PROTOCOL_HTTP_FLV = "http-flv";
     public const string PROTOCOL_HTTP_FMP4 = "http-fmp4";
     public const string PROTOCOL_HLS = "hls";
     public const string PROTOCOL_RTP = "rtp";

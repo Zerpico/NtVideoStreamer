@@ -130,7 +130,7 @@ public class EventLoop : IDisposable
         _wakeEvent.Set();
     }
 
-    public void AddTimerTask(int milliseconds, Action handler, TaskCompleteCallback? callback = null)
+    public void AddTimerTask(int milliseconds, Func<ulong> handler, Action<bool, object>? callback = null)
     {
         Async(() =>
         {
