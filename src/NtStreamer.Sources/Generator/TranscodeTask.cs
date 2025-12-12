@@ -35,10 +35,10 @@ internal class TranscodeTask
             throw new ArgumentNullException("origin source is not exists: " + _uri);
         }
 
-        var source = await originSource.GetOrCreateAsync("frame", "transcode", create: () =>
-        {
+        //var source = await originSource.GetOrCreateAsync("frame", "transcode", create: () =>
+        //{
 
-        });
+        //});
 
         _task = Task.Factory
             .StartNew(cancellation =>

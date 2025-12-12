@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetCoreServer;
+using NtStreamer.Common.EventLoops;
 using NtStreamer.Core.Configuration;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -22,7 +23,7 @@ public class RtspServerService : IHostedService
         rtspPort = rtspPort > 0 ? rtspPort : 554;
 
         _logger = loggerFactory.CreateLogger<RtspServerService>();
-        _server = new RtspServer(GetPhysicalIpAddress(), rtspPort, loggerFactory);
+        _server = new RtspServer(GetPhysicalIpAddress(), rtspPort, EventLoopPool.Instance.GetNext(), loggerFactory);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -88,16 +89,18 @@ public class RtspServer : TcpServer
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
+    private readonly EventLoop _loop;
 
-    public RtspServer(IPAddress address, int port, ILoggerFactory loggerFactory) : base(address, port)
+    public RtspServer(IPAddress address, int port, EventLoop loop, ILoggerFactory loggerFactory) : base(address, port)
     {
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtspServer>();
+        _loop = loop;
     }
 
     protected override TcpSession CreateSession()
     {
-        return new Session.RtspSession(this, _loggerFactory.CreateLogger<Session.RtspSession>()); 
+        return new Session.RtspSession(_loop, this, _loggerFactory.CreateLogger<Session.RtspSession>()); 
     }
 
     protected override void OnError(SocketError error)

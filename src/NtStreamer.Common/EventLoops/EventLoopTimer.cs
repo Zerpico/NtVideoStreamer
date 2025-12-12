@@ -1,5 +1,6 @@
 ﻿namespace NtStreamer.Common.EventLoops;
 
+/*
 public class TimerTask
 {
     //using Ptr = std::shared_ptr<TimerTask>;
@@ -72,3 +73,4 @@ public class EventLoopTimer : IDisposable
         Stop();
     }
 }
+*/

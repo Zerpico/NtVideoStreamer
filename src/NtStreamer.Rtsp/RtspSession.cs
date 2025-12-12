@@ -27,9 +27,9 @@ internal class RtspSession : TcpSession
     //{ "GET_PARAMETER", &RtspConnection::handleGetParam}
 
 
-    public RtspSession(TcpServer server, ILogger logger) : base(server)
+    public RtspSession(EventLoop loop, TcpServer server, ILogger logger) : base(server)
     {
-        _loop = EventLoopPool.Instance.GetLoopByCircle();
+        _loop = loop;
         _logger = logger;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>()
@@ -77,15 +77,15 @@ internal class RtspSession : TcpSession
         var response = message.CreateResponse();
         var urlParser = new UrlParser(message.RtspUri);
        
-        await MediaSource.GetOrCreateAsync(urlParser.Path, urlParser.Vhost, urlParser.Protocol, urlParser.Type,
-            (c) =>
-            {
-                _loop.Async(() =>
-                {
+        //await MediaSource.GetOrCreateAsync(urlParser.Path, urlParser.Vhost, urlParser.Protocol, urlParser.Type,
+        //    (c) =>
+        //    {
+        //        _loop.Async(() =>
+        //        {
 
-                });
-            },
-            null, this);
+        //        });
+        //    },
+        //    null, this);
     }
 
     

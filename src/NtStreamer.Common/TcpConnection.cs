@@ -51,13 +51,13 @@ public abstract class TcpConnection : IDisposable
         if (_closeCb != null)
         {
             var self = this;
-            if (_loop.IsCurrent())
+            if (_loop.IsCurrent)
             {
                 _closeCb(self);
             }
             else
             {
-                _loop.Async(() => _closeCb(self), true);
+                _loop.EnqueueAsync(() => _closeCb(self), true);
             }
         }
     }

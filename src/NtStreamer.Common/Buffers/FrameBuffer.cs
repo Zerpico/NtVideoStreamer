@@ -85,13 +85,11 @@ public enum NalType : byte
 
 public class FrameBuffer : IDisposable
 {
-    public delegate FrameBuffer FuncCreateFrame(int startSize, int index, bool addStart);
+    private static readonly Dictionary<string, Func<int, int, bool, FrameBuffer>> _frameFactories = new();
 
-    public static Dictionary<string, FuncCreateFrame> MapCreateFrame = new Dictionary<string, FuncCreateFrame>();
+    private IWritableBuffer _buffer;
 
-    // буфер для данных
-    private byte[] _buffer = [];
-    private GCHandle _pinnedHandle;
+    /*private GCHandle _pinnedHandle;
     private bool _isPinned = false;
     private bool _disposed = false;
 
@@ -117,122 +115,81 @@ public class FrameBuffer : IDisposable
     public virtual bool IsBFrame => false;
     public virtual bool IsNewNalu => true;
     public virtual bool IsNonPicNalu => false;
-   
 
-    public FrameBuffer()
+    */
+
+    private bool _isKeyframe;
+    private int _profile;
+    private int _index;
+    private int _trackType;
+    private ulong _dts;
+    private ulong _pts;
+    private int _startSize;
+    private string _codec;
+
+    public Span<byte> Data => _buffer.Data;
+    public int Size => _buffer.Size;
+    public long Dts;
+    public long Pts;
+    public int StartSize => _startSize;
+    public string Codec { get; protected internal set; } = "";
+    public int TrackType => _trackType;
+    public int TrackIndex { get; protected internal set; } = 0;
+    public IWritableBuffer Buffer => _buffer;
+    public bool IsKeyFrame => _isKeyframe;
+    public bool MetaFrame => _isKeyframe;
+
+
+
+    public virtual bool IsBFrame => false;
+    public virtual bool IsNewNalu => true;
+    public virtual bool IsNonPicNalu => false;
+    public virtual bool IsStartFrame => false;
+    public virtual byte GetNalType() => 0;
+    public void SetKeyframe(bool isKeyframe) => _isKeyframe = isKeyframe;
+    public void SetProfile(int profile) => _profile = profile;
+    public void SetTrackType(int trackType) => _trackType = trackType;
+    public void SetTiming(ulong dts, ulong pts)
     {
+        _dts = dts;
+        _pts = pts;
     }
 
-    ~FrameBuffer()
+
+    protected FrameBuffer()
     {
-        Dispose(false);
+        _buffer = new ChunkedBuffer();
     }
 
-    public void Dispose()
+    public FrameBuffer(ReadOnlySpan<byte> data) : this()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
+        _buffer.Assign(data);
     }
 
-    protected virtual void Dispose(bool disposing)
+    public static FrameBuffer Create(string codecName, int startSize, int index, bool addStart)
     {
-        if (!_disposed)
+        if (_frameFactories.TryGetValue(codecName, out var factory))
         {
-            // Освобождаем пины в любом случае
-            UnpinBuffer();
-
-            // Освобождаем управляемые ресурсы
-            if (disposing)
-            {
-                _buffer = [];
-                Codec = string.Empty;
-            }
-
-            _disposed = true;
-        }
-    }
-
-    private void UnpinBuffer()
-    {
-        if (_isPinned && _pinnedHandle.IsAllocated)
-        {
-            _pinnedHandle.Free();
-            _isPinned = false;
-        }
-    }
-
-    private void EnsureNotPinned(string operationName)
-    {
-        if (_isPinned)
-        {
-            throw new InvalidOperationException(
-                $"Cannot {operationName} while buffer is pinned for unsafe access. Call UnpinBuffer() first.");
-        }
-    }
-
-    public static unsafe byte* FindNextNalu(byte* p, int bytes, out int leading)
-    {
-        leading = 0;
-        int zeros = 0;
-
-        for (int i = 0; i < bytes; i++)
-        {
-            if (p[i] == 0x01 && zeros >= 2)
-            {
-                leading = zeros + 1 > 4 ? 4 : zeros + 1;
-                return p + i + 1 - leading;
-            }
-
-            zeros = p[i] != 0x00 ? 0 : zeros + 1;
+            return factory(startSize, index, addStart);
         }
 
-        return null;
-    }
-
-    public static int StartSize(byte[] data, int len)
-    {
-        return StartSize(data.AsSpan(0, len));
-    }
-
-    public static int StartSize(ReadOnlySpan<byte> data)
-    {
-        if (data.Length < 4)
-            return 0;
-
-        if (data[0] != 0 || data[1] != 0)
-            return 0;
-
-        if (data[2] == 1)
-            return 3;
-
-        if (data.Length >= 4 && data[2] == 0 && data[3] == 1)
-            return 4;
-
-        return 0;
-    }
-
-    public static FrameBuffer CreateFrame(string codecName, int startSize, int index, bool addStart)
-    {
-        if (MapCreateFrame.TryGetValue(codecName, out var creator))
+        var frame = new FrameBuffer
         {
-            return creator(startSize, index, addStart);
-        }
-
-        var frame = new FrameBuffer();
-        frame.StartSizeValue = startSize;
-        frame.Codec = codecName;
-        frame.TrackIndex = index;
-        frame.TrackType = 1; // AudioTrackType
+            _startSize = startSize,
+            _codec = codecName,
+            _index = index,
+            _trackType = 1 // AudioTrackType
+        };
 
         return frame;
     }
 
-    public static int GetVideoStartSize(byte[] data, int len)
+    public static void RegisterFrameFactory(string codecName, Func<int, int, bool, FrameBuffer> factory)
     {
-        return GetVideoStartSize(data.AsSpan(0, len));
+        _frameFactories[codecName] = factory;
     }
 
-    public static int GetVideoStartSize(ReadOnlySpan<byte> data)
+    public static int FindStartSize(ReadOnlySpan<byte> data)
     {
         if (data.Length < 4)
             return 0;
@@ -249,179 +206,40 @@ public class FrameBuffer : IDisposable
         return 0;
     }
 
-    public static void RegisterFrame(string codecName, FuncCreateFrame func)
+    public static int GetVideoStartSize(ReadOnlySpan<byte> data)
     {
-        MapCreateFrame[codecName] = func;
+        return FindStartSize(data);
     }
 
-    // Properties with multiple data access methods
-    public byte[] DataArray
+    public static (int position, int leading) FindNextNalu(ReadOnlySpan<byte> data)
     {
-        get
+        int zeros = 0;
+        for (int i = 0; i < data.Length; i++)
         {
-            ThrowIfDisposed();
-            return _buffer;
-        }
-    }
-
-    public ReadOnlySpan<byte> DataSpan
-    {
-        get
-        {
-            ThrowIfDisposed();
-            return _buffer;
-        }
-    }
-
-    public unsafe byte* DataPointer
-    {
-        get
-        {
-            ThrowIfDisposed();
-            if (_buffer.Length == 0)
-                return null;
-
-            // Пинуем буфер для unsafe доступа
-            if (!_isPinned)
+            if (data[i] == 0x01 && zeros >= 2)
             {
-                _pinnedHandle = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
-                _isPinned = true;
+                int leading = Math.Min(zeros + 1, 4);
+                return (i + 1 - leading, leading);
             }
 
-            return (byte*)_pinnedHandle.AddrOfPinnedObject();
+            zeros = data[i] != 0x00 ? 0 : zeros + 1;
         }
+
+        return (-1, 0);
     }
 
-    public nint DataIntPtr
-    {
-        get
-        {
-            ThrowIfDisposed();
-            if (_buffer.Length == 0)
-                return nint.Zero;
 
-            if (!_isPinned)
-            {
-                _pinnedHandle = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
-                _isPinned = true;
-            }
-
-            return _pinnedHandle.AddrOfPinnedObject();
-        }
-    }
-
-    public bool IsPinned => _isPinned;
-
-    public int Size
-    {
-        get
-        {
-            ThrowIfDisposed();
-            return _buffer?.Length ?? 0;
-        }
-    }
-
-    private void ThrowIfDisposed()
-    {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(FrameBuffer));
-    }
-   
     public virtual void Split(Action<FrameBuffer> callback)
     {
-        ThrowIfDisposed();
         callback(this);
     }
 
-    // Methods to manage buffer data
-    public void SetData(byte[]? data)
+    public void AppendData(ReadOnlySpan<byte> data) => _buffer.Append(data);
+    public void AssignData(ReadOnlySpan<byte> data) => _buffer.Assign(data);
+
+    public void Dispose()
     {
-        ThrowIfDisposed();
-        EnsureNotPinned("set data");
-
-        _buffer = data ?? [];
-    }
-
-    public void SetData(ReadOnlySpan<byte> data)
-    {
-        ThrowIfDisposed();
-        EnsureNotPinned("set data");
-
-        _buffer = data.ToArray();
-    }
-
-    public void AppendData(byte[]? data)
-    {
-        ThrowIfDisposed();
-        EnsureNotPinned("append data");
-
-        if (data == null || data.Length == 0)
-            return;
-
-        var newBuffer = new byte[_buffer.Length + data.Length];
-        Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
-        Buffer.BlockCopy(data, 0, newBuffer, _buffer.Length, data.Length);
-        _buffer = newBuffer;
-    }
-
-    public void AppendData(ReadOnlySpan<byte> data)
-    {
-        ThrowIfDisposed();
-        EnsureNotPinned("append data");
-
-        if (data.Length == 0)
-            return;
-
-        var newBuffer = new byte[_buffer.Length + data.Length];
-        
-        Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
-        data.CopyTo(newBuffer.AsSpan(_buffer.Length));
-        _buffer = newBuffer;
-    }
-
-    public void Clear()
-    {
-        ThrowIfDisposed();
-        UnpinBuffer();
-        _buffer = Array.Empty<byte>();
-    }
-
-    public void EnsureCapacity(int capacity)
-    {
-        ThrowIfDisposed();
-        EnsureNotPinned("ensure capacity");
-
-        if (_buffer.Length < capacity)
-        {
-            Array.Resize(ref _buffer, capacity);
-        }
-    }
-
-    // Методы для управления пинами
-    public void PinBuffer()
-    {
-        ThrowIfDisposed();
-        if (!_isPinned && _buffer != null && _buffer.Length > 0)
-        {
-            _pinnedHandle = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
-            _isPinned = true;
-        }
-    }
-
-    // Метод для безопасной работы с закрепленным буфером
-    public void UsingPinnedBuffer(Action<nint, int> action)
-    {
-        ThrowIfDisposed();
-
-        PinBuffer();
-        try
-        {
-            action(DataIntPtr, Size);
-        }
-        finally
-        {
-            UnpinBuffer();
-        }
+        _buffer?.Dispose();
     }
 }
 
@@ -429,50 +247,48 @@ public class FrameBuffer : IDisposable
 // Extension methods for additional functionality
 public static class FrameBufferExtensions
 {
-    public static ReadOnlySpan<byte> GetDataSpan(this FrameBuffer frame)
+    public static void CopyToStream(this IBuffer buffer, System.IO.Stream stream)
     {
-        return frame.DataSpan;
+        stream.Write(buffer.Data);
     }
 
-    public static byte[] GetDataArray(this FrameBuffer frame)
+    public static byte[] ToArray(this IBuffer buffer)
     {
-        return frame.DataArray;
+        return buffer.Data.ToArray();
     }
 
-    public static void CopyTo(this FrameBuffer frame, Span<byte> destination)
+    public static Memory<byte> ToMemory(this IBuffer buffer)
     {
-        frame.DataSpan.CopyTo(destination);
+        return new Memory<byte>(buffer.ToArray());
     }
 
-    public static FrameBuffer CreateFromData(byte[] data, string codecName, int index = 0)
+    public static ReadOnlyMemory<byte> AsMemory(this IBuffer buffer)
     {
-        var frame = new FrameBuffer();
-        frame.SetData(data);
-        frame.Codec = codecName;
+        if (buffer is StreamBuffer streamBuffer)
+            return streamBuffer.GetMemory();
+
+        if (buffer is ChunkedBuffer chunkedBuffer)
+            return chunkedBuffer.GetMemory();
+
+        return buffer.ToMemory();
+    }
+
+    public static bool SequenceEqual(this IBuffer buffer, ReadOnlySpan<byte> other)
+    {
+        return buffer.Data.SequenceEqual(other);
+    }
+
+    public static bool SequenceEqual(this IBuffer buffer1, IBuffer buffer2)
+    {
+        return buffer1.Data.SequenceEqual(buffer2.Data);
+    }
+
+    public static FrameBuffer CreateFromArray(byte[] data, string codec = "", int index = 0)
+    {
+        var frame = new FrameBuffer(data);
+        frame.Codec = codec;
         frame.TrackIndex = index;
         return frame;
-    }
-
-    public static FrameBuffer CreateFromSpan(ReadOnlySpan<byte> data, string codecName, int index = 0)
-    {
-        var frame = new FrameBuffer();
-        frame.SetData(data);
-        frame.Codec = codecName;
-        frame.TrackIndex = index;
-        return frame;
-    }
-
-    // Pattern для безопасного использования using
-    public static void UsingFrame(byte[] data, string codecName, Action<FrameBuffer> action)
-    {
-        using var frame = CreateFromData(data, codecName);
-        action(frame);
-    }
-
-    public static void UsingPinnedFrame(byte[] data, string codecName, Action<nint, int> action)
-    {
-        using var frame = CreateFromData(data, codecName);
-        frame.UsingPinnedBuffer(action);
     }
 }
 

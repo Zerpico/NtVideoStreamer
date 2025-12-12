@@ -9,7 +9,7 @@ public class DataQue<T> : IDisposable
     private int _totalCount;
     private ulong _totalBytes;
     private readonly DataQueStorage<T> _storage;
-    private readonly ConcurrentDictionary<string, Action<T, bool>> _onWriteMap = new();
+    private readonly ConcurrentDictionary<int, Action<T, bool>> _onWriteMap = new();
     private readonly Action<int> _onReaderChanged;
     private readonly Dictionary<EventLoop, DataQueReaderDispatcher<T>> _dispatcherMap = new();
 
@@ -45,7 +45,7 @@ public class DataQue<T> : IDisposable
                 var dispatcher = kvp.Value;
                 var loop = kvp.Key;
 
-                loop.Async(() => dispatcher.Write(data, isKey), sync: false, front: false);
+                loop.EnqueueAsync(() => dispatcher.Write(data, isKey), false, false);
             }
         }
 
@@ -61,12 +61,12 @@ public class DataQue<T> : IDisposable
                 var dispatcher = kvp.Value;
                 var loop = kvp.Key;
 
-                loop.Async(() => dispatcher.SendMessage(data), sync: false, front: false);
+                loop.EnqueueAsync(() => dispatcher.SendMessage(data), sync: false, highPriority: false);
             }
         }
     }
 
-    public void AddOnWrite(string key, Action<T, bool> onWrite)
+    public void AddOnWrite(int key, Action<T, bool> onWrite)
     {
         if (_onWriteMap.TryAdd(key, onWrite))
         {
@@ -88,7 +88,7 @@ public class DataQue<T> : IDisposable
 
     public int GetOnWriteSize() => _onWriteMap.Count;
 
-    public void DelOnWrite(string key)
+    public void DelOnWrite(int key)
     {
         if (_onWriteMap.TryRemove(key, out _))
         {
@@ -115,7 +115,7 @@ public class DataQue<T> : IDisposable
             {
                 var onSizeChanged = new Action<int, bool>((size, addFlag) =>
                 {
-                    loop.Async(() => OnSizeChanged(loop, size, addFlag), sync: false, front: false);
+                    loop.EnqueueAsync(() => OnSizeChanged(loop, size, addFlag), sync: false, highPriority: false);
                 });
 
                 dispatcher = new DataQueReaderDispatcher<T>(_storage.Clone(), onSizeChanged);
@@ -138,7 +138,7 @@ public class DataQue<T> : IDisposable
                 var dispatcher = kvp.Value;
                 var loop = kvp.Key;
 
-                loop.Async(() => dispatcher.ClearCache(), sync: false, front: false);
+                loop.EnqueueAsync(() => dispatcher.ClearCache(), sync: false, highPriority: false);
             }
         }
     }
@@ -166,7 +166,7 @@ public class DataQue<T> : IDisposable
                 var dispatcher = kvp.Value;
                 var loop = kvp.Key;
 
-                loop.Async(() =>
+                loop.EnqueueAsync(() =>
                 {
                     var list = dispatcher.GetInfoList(onChange);
                     lock (infoLists)
@@ -184,7 +184,7 @@ public class DataQue<T> : IDisposable
                             cb(result);
                         }
                     }
-                }, sync: false, front: false);
+                }, sync: false, highPriority: false);
             }
         }
     }

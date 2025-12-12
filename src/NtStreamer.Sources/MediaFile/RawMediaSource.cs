@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using TimeClock = NtStreamer.Common.TimeClock;
 
 namespace NtStreamer.Sources.MediaFile;
-
+/*
 public class FrameMediaSource : MediaSource
 {
     private bool _sendConfig = false;
@@ -319,3 +319,4 @@ public class FrameMediaSource : MediaSource
         throw new NotImplementedException();
     }
 }
+*/

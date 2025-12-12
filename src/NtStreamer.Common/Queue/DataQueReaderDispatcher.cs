@@ -69,7 +69,7 @@ public class DataQueReaderDispatcher<T> : IDisposable
 
     public DataQueReader<T> Attach(EventLoop loop, bool useCache = true)
     {
-        if (!loop.IsCurrent())
+        if (!loop.IsCurrent)
         {
             throw new InvalidOperationException("You can attach DataQue only in it's loop thread");
         }
