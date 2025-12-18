@@ -1,0 +1,26 @@
+﻿@page "/server"
+@using NtStreamer.Frontend.Api
+@inject IServerInfoApi ApiService
+
+<PageTitle>ServerInfo</PageTitle>
+
+<h1>ServerInfo</h1>
+
+<p>This component fetching data from the server.</p>
+
+@if (serverInfo == null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <p><b>Version: </b>@serverInfo.Version</p>
+}
+
+@code {
+    private Models.ServerInfo? serverInfo;
+    protected override async Task OnInitializedAsync()
+    {
+        serverInfo = await ApiService.GetServerInfoAsync();
+    }
+}

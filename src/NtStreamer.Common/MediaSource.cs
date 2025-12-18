@@ -1,6 +1,5 @@
 ﻿using NtStreamer.Common.Buffers;
 using NtStreamer.Common.EventLoops;
-using NtStreamer.Common.Queue;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using OnDetachFunc = System.Action;
@@ -110,7 +109,7 @@ public class MediaClientPtr : WPtr<MediaClient>
 
 public abstract class MediaSource
 {
-    private EventLoop _loop;
+    private IEventLoop _loop;
     protected bool _origin = false;
     private bool _isPush = true;
     private long _createTime = 0;
@@ -126,8 +125,8 @@ public abstract class MediaSource
     private object _mtxStreamSource = new();
     private static object _mtxTotalSource = new();
     private static object _mtxRegister = new();
-    private static ConcurrentDictionary<string/*uri*/ , MediaSource> _totalSource;
-    private static Dictionary<MediaClientPtr, MediaClient> _mapPlayer;
+    private static ConcurrentDictionary<string/*uri*/ , MediaSource> _totalSource = new();
+    private static Dictionary<MediaClientPtr, MediaClient> _mapPlayer = new();
     private static ConcurrentDictionary<string/*uri_vhost_protocol_type*/ , List<OnReadyFunc>> _mapRegisterEvent;
 
     private object _trackInfoLck = new();
@@ -159,7 +158,7 @@ public abstract class MediaSource
     private Dictionary<object, int> _mapConnection = new();
     private ITimerTask? _task;
 
-    public MediaSource(UrlParser urlParser, EventLoop loop)
+    public MediaSource(UrlParser urlParser, IEventLoop loop)
     {
         _urlParser = urlParser;
         _createTime = TimeClock.Now();
@@ -467,9 +466,9 @@ public abstract class MediaSource
     /// <summary> Установить статус </summary>
     public void SetStatus(SourceStatus status) => _status = status;
 
-    public EventLoop GetLoop() => _loop;
+    public IEventLoop GetLoop() => _loop;
     
-    public void SetLoop(EventLoop loop)
+    public void SetLoop(IEventLoop loop)
     {
         _loop = loop;
     }

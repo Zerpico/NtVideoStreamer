@@ -53,7 +53,7 @@ internal static class Program
                     "[{@t:HH:mm:ss} {@l:u3}]" +
                     "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
                     "{@m}\n{@x}"
-                    , theme: Serilog.Templates.Themes.TemplateTheme.Code))
+                    , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
                 .Enrich.FromLogContext()
                 .Enrich.WithMachineName();
         });
@@ -68,6 +68,8 @@ internal static class Program
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
         EventLoopPool.Create();
 
+        //var transcode = new Sources.Generator.TranscodeTask("file:///D:/Framecount.mp4", "H264", null, app.Logger);
+        //transcode.StartAsync(app.Lifetime.ApplicationStarted);
         //var mux = FormatContext.Open(@"E:\testVideo\auto.mp4");
         //mux.TryReadNextPacket(out var packet);
 

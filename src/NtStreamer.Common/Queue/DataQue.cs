@@ -13,7 +13,7 @@ public class DataQue<T> : IDisposable
     private readonly Action<int> _onReaderChanged;
     private readonly Dictionary<EventLoop, DataQueReaderDispatcher<T>> _dispatcherMap = new();
 
-    public DataQue(int maxSize = 1024, Action<int> onReaderChanged = null, int maxGopSize = 1)
+    public DataQue(int maxSize = 1024, Action<int>? onReaderChanged = null, int maxGopSize = 1)
     {
         _storage = new DataQueStorage<T>(maxSize, maxGopSize);
         _onReaderChanged = onReaderChanged ?? (_ => { });

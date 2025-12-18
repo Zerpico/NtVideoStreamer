@@ -31,11 +31,11 @@ internal class CommandLineHost
     // Метод для запуска парсинга и выполнения
     public async Task<int> RunAsync(string[] args)
     {
-        string[]? commandArgs = null;
+        string[] commandArgs = args;
         Command? commandToExecute = null;
 
         // --- Определение команды для выполнения ---
-        if (args.Length > 0)
+        if (args.Length > 0 && !args[0].StartsWith("-"))        
         {
             _commands.TryGetValue(args[0], out var cmd);
             commandToExecute = cmd;

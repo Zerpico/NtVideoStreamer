@@ -1,16 +1,11 @@
 ﻿using Microsoft.Extensions.Logging;
 using NtStreamer.Common;
-using NtStreamer.Sources.MediaFile;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using NtStreamer.Common.EventLoops;
 using MediaSource = NtStreamer.Common.MediaSource;
 
 namespace NtStreamer.Sources.Generator;
 
-internal class TranscodeTask
+public class TranscodeTask
 {
     private readonly Uri _uri;
     private readonly string _videoCodec;
@@ -27,18 +22,24 @@ internal class TranscodeTask
         _logger = logger;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
     {
-        var originSource = MediaSource.Get(_uri.ToString(), "vhost");
-        if (originSource == null)
+        var urlParser = new UrlParser(_uri)
+        {
+            Protocol = Define.PROTOCOL_FRAME,
+            Type = "transcode",
+            Vhost = Define.DEFAULT_VHOST,
+        };
+
+        var source = MediaSource.GetOrCreate(urlParser.Path, urlParser.Vhost, urlParser.Protocol, urlParser.Type, () =>
+        {            
+            return new FrameMediaSource(urlParser, EventLoopPool.Instance.GetNext());
+        });
+
+        if (source == null)
         {
             throw new ArgumentNullException("origin source is not exists: " + _uri);
         }
-
-        //var source = await originSource.GetOrCreateAsync("frame", "transcode", create: () =>
-        //{
-
-        //});
 
         _task = Task.Factory
             .StartNew(cancellation =>
@@ -47,7 +48,7 @@ internal class TranscodeTask
                 TaskCreationOptions.LongRunning)
             .Unwrap();
 
-        return;
+        return Task.CompletedTask;
     }
 
     private async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -65,7 +66,7 @@ internal class TranscodeTask
         if (task == null)
             return;
 
-        _logger.LogWarning("RtspServer has stopped");
+        _logger?.LogWarning("RtspServer has stopped");
 
         await _lifetime.CancelAsync();
        // _server?.Dispose();

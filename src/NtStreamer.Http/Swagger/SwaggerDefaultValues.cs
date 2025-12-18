@@ -22,41 +22,43 @@ public class SwaggerDefaultValues : IOperationFilter
         foreach (var responseType in context.ApiDescription.SupportedResponseTypes)
         {
             var responseKey = responseType.IsDefaultResponse ? "default" : responseType.StatusCode.ToString();
-            var response = operation.Responses[responseKey];
-
-            foreach (var contentType in response.Content.Keys)
+            if (operation.Responses == null) continue;
+            if (operation.Responses.TryGetValue(responseKey, out var response))
             {
-                if (!responseType.ApiResponseFormats.Any(x => x.MediaType == contentType))
+                foreach (var contentType in response.Content?.Keys)
                 {
-                    response.Content.Remove(contentType);
+                    if (!responseType.ApiResponseFormats.Any(x => x.MediaType == contentType))
+                    {
+                        response.Content.Remove(contentType);
+                    }
                 }
             }
-        }
 
-        if (operation.Parameters == null)
-        {
-            return;
-        }
-
-        // REF: https://github.com/domaindrivendev/Swashbuckle.AspNetCore/issues/412
-        // REF: https://github.com/domaindrivendev/Swashbuckle.AspNetCore/pull/413
-        foreach (var parameter in operation.Parameters)
-        {
-            var description = apiDescription.ParameterDescriptions.First(p => p.Name == parameter.Name);
-
-            parameter.Description ??= description.ModelMetadata?.Description;
-
-            if (parameter.Schema.Default == null &&
-                 description.DefaultValue != null &&
-                 description.DefaultValue is not DBNull &&
-                 description.ModelMetadata is ModelMetadata modelMetadata)
+            if (operation.Parameters == null)
             {
-                // REF: https://github.com/Microsoft/aspnet-api-versioning/issues/429#issuecomment-605402330
-                var json = JsonSerializer.Serialize(description.DefaultValue, modelMetadata.ModelType);
-                parameter.Schema.Default = OpenApiAnyFactory.CreateFromJson(json);
+                return;
             }
 
-            parameter.Required |= description.IsRequired;
+            // REF: https://github.com/domaindrivendev/Swashbuckle.AspNetCore/issues/412
+            // REF: https://github.com/domaindrivendev/Swashbuckle.AspNetCore/pull/413
+            foreach (var parameter in operation.Parameters)
+            {
+                var description = apiDescription.ParameterDescriptions.First(p => p.Name == parameter.Name);
+
+                parameter.Description ??= description.ModelMetadata?.Description;
+
+                if (parameter.Schema.Default == null &&
+                     description.DefaultValue != null &&
+                     description.DefaultValue is not DBNull &&
+                     description.ModelMetadata is ModelMetadata modelMetadata)
+                {
+                    // REF: https://github.com/Microsoft/aspnet-api-versioning/issues/429#issuecomment-605402330
+                    var json = JsonSerializer.Serialize(description.DefaultValue, modelMetadata.ModelType);
+                    parameter.Schema.Default = OpenApiAnyFactory.CreateFromJson(json);
+                }
+
+                parameter.Required |= description.IsRequired;
+            }
         }
     }
 }

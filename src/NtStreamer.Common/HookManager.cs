@@ -9,9 +9,9 @@ namespace NtStreamer.Common;
 
 public class ClientInfo
 {
-    public string Ip { get; set; }
+    public required string Ip { get; set; }
     public int Port { get; set; }
-    public string Protocol { get; set; }
+    public required string Protocol { get; set; }
     public uint CreateTime { get; set; } = 0;
     public float Bitrate { get; set; }
 

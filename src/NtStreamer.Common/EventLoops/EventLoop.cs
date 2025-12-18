@@ -8,7 +8,7 @@ public static class CurrentEventLoop
 {
     private static readonly AsyncLocal<WeakReference<IEventLoop>> CurrentLoop = new();
 
-    public static IEventLoop? GetCurrent()
+    public static IEventLoop GetCurrent()
     {
         var weakRef = CurrentLoop.Value;
         if (weakRef != null && weakRef.TryGetTarget(out var eventLoop))
@@ -44,7 +44,7 @@ public interface IEventLoop : IDisposable
     void WakeUp();
 
     // Статические методы для работы с текущим циклом
-    static IEventLoop? GetCurrentLoop() => CurrentEventLoop.GetCurrent();
+    static IEventLoop GetCurrentLoop() => CurrentEventLoop.GetCurrent();
 }
 
 public interface ITimerTask : IDisposable

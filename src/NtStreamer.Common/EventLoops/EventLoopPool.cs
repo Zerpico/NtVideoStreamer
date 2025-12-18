@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Threading;
 
 namespace NtStreamer.Common.EventLoops;
@@ -64,6 +65,8 @@ public class EventLoopPool : IDisposable
         }
     }
 
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("windows")]
     private static void TrySetThreadAffinity(int processorIndex)
     {
         try

@@ -41,7 +41,7 @@ public class DataQueReader<T> : IDisposable
 
     public void SetGetInfoCb(Func<ClientInfo>? cb)
     {
-        _infoCb = cb ?? (() => new ClientInfo());
+        _infoCb = cb ?? (() => new ClientInfo() { Ip = string.Empty, Protocol = string.Empty });
     }
 
     public void SetMessageCb(Action<ClientInfo>? cb)
@@ -66,7 +66,7 @@ public class DataQueReader<T> : IDisposable
 
     internal ClientInfo GetInfo()
     {
-        return _infoCb.Invoke() ?? new ClientInfo();
+        return _infoCb.Invoke() ?? new ClientInfo() { Ip = string.Empty, Protocol = string.Empty };
     }
 
     private void FlushGop()

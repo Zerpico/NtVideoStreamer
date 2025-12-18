@@ -17,7 +17,7 @@ internal static class ServerEndpoint
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
 
-        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>();
+        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>().AllowAnonymous();
         return builder;
     }
 

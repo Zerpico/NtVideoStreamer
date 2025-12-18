@@ -21,7 +21,7 @@ public class FrameMediaSource : MediaSource
     private StampAdjust? _videoStampAdjust;
     private StampAdjust? _audioStampAdjust;
 
-    public FrameMediaSource(UrlParser urlParser, EventLoop loop) : base(urlParser, loop)
+    public FrameMediaSource(UrlParser urlParser, IEventLoop loop) : base(urlParser, loop)
     {
         _frameClock.Start();
     }

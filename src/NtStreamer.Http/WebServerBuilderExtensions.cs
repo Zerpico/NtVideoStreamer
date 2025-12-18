@@ -56,7 +56,7 @@ public static class WebServerBuilderExtensions
             var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
             int port = myConfigOptions?.Value.Http?.Port ?? 0;
             serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
-            //serverOptions.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
+            serverOptions.Listen(IPAddress.Any, port > 0 ? port : 5000);
         });
         return builder;
     }
@@ -65,8 +65,12 @@ public static class WebServerBuilderExtensions
     {
         services.AddProblemDetails();
         services.AddAntiforgery();
-        services.AddAuthentication("BasicAuthentication")
-                .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>("BasicAuthentication", null);
+        services.AddAuthentication(opt =>
+        {
+            opt.DefaultAuthenticateScheme = BasicAuthenticationHandler.SchemeName;
+            opt.DefaultChallengeScheme = BasicAuthenticationHandler.SchemeName;
+        })
+            .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>(BasicAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
 
         services.AddRequestTimeouts(
@@ -80,6 +84,12 @@ public static class WebServerBuilderExtensions
 
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
+
+        services.AddCors(options =>
+            options.AddPolicy("wasm", policy => policy.WithOrigins("http://localhost:5183")
+                   .AllowAnyMethod()
+                   .AllowAnyHeader())
+            );
 
         services.AddEndpointsApiExplorer();
         //Добавляем поддержку версионирования
@@ -112,6 +122,7 @@ public static class WebServerBuilderExtensions
         {
             options.UseOneOfForPolymorphism();
             options.AddBasic();
+            options.AddJWT();
             options.OperationFilter<SwaggerDefaultValues>();
             options.DescribeAllParametersInCamelCase();
         });
@@ -126,6 +137,7 @@ public static class WebServerBuilderExtensions
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRouting();
+        app.UseCors("wasm");
 
         var apiVersionSet = app.NewApiVersionSet()
                .HasApiVersion(new ApiVersion(1))
