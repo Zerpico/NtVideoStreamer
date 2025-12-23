@@ -12,17 +12,25 @@ internal class Program
     static async Task Main(string[] args)
     {
         var builder = WebAssemblyHostBuilder.CreateDefault(args);
-        builder.RootComponents.Add<Root>("#app");
+        builder.Configuration.AddEnvironmentVariables();
+
+        builder.RootComponents.Add<App>("#app");
         builder.RootComponents.Add<HeadOutlet>("head::after");
-        builder.Services.AddMudServices();
+
         builder.Services.AddScoped(sp =>
         {
-            var configuration = sp.GetRequiredService<IConfiguration>();
-            var baseUrl = "http://localhost:8080";//configuration["BaseUrl"];                
+            var config = sp.GetRequiredService<IConfiguration>();
+            
+            // В Development берем из конфига, в Production используем BaseAddress
+            var baseAddress = builder.HostEnvironment.IsDevelopment()
+                ? config["ApiBaseUrl"] ?? builder.HostEnvironment.BaseAddress
+                : builder.HostEnvironment.BaseAddress;
 
-            return string.IsNullOrEmpty(baseUrl)
-                ? new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress), Timeout = TimeSpan.FromSeconds(7) }
-                : new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(7) };
+            return new HttpClient
+            {
+                BaseAddress = new Uri(baseAddress),
+                Timeout = TimeSpan.FromSeconds(7)
+            };
         });
 
         builder.Services.AddScoped<INotificationService, NotificationService>();

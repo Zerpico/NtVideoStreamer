@@ -28,7 +28,11 @@ internal static class Program
 
     private static async Task RunServer(string[] args)
     {
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
+        });
 
         builder.AddCustomConfiguration<ServerConfig>();
         builder.Services.Configure<ServerConfig>(builder.Configuration);

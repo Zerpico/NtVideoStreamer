@@ -1,5 +1,4 @@
 ﻿using Asp.Versioning;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpLogging;
@@ -19,6 +18,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 
 namespace NtStreamer.Http;
 
@@ -87,9 +87,10 @@ public static class WebServerBuilderExtensions
 
         services.AddCors(options =>
             options.AddPolicy("wasm", policy => policy.WithOrigins("http://localhost:5183")
-                   .AllowAnyMethod()
-                   .AllowAnyHeader())
-            );
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials()
+            ));
 
         services.AddEndpointsApiExplorer();
         //Добавляем поддержку версионирования
@@ -126,8 +127,6 @@ public static class WebServerBuilderExtensions
             options.OperationFilter<SwaggerDefaultValues>();
             options.DescribeAllParametersInCamelCase();
         });
-
-
     }
 
     public static WebApplication ConfigureHttp(this WebApplication app)
@@ -137,7 +136,6 @@ public static class WebServerBuilderExtensions
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRouting();
-        app.UseCors("wasm");
 
         var apiVersionSet = app.NewApiVersionSet()
                .HasApiVersion(new ApiVersion(1))
@@ -145,9 +143,10 @@ public static class WebServerBuilderExtensions
                .Build();
 
         app.MapMinimalEndpoints(apiVersionSet);
-
+        
         if (app.Environment.IsDevelopment())
         {
+            app.UseCors("wasm");
             app.UseDeveloperExceptionPage();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
@@ -162,17 +161,20 @@ public static class WebServerBuilderExtensions
                 }
             });
         }
-        else
-        {
-            app.UseExceptionHandler("/api/error");
-            app.UseHsts();
-        }
-
+       
+        var cachePeriod = app.Environment.IsDevelopment() ? "600" : "2592000";
+        
         app.AddHealthChecks();
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                ctx.Context.Response.Headers.Add("Cache-Control", $"public, max-age={cachePeriod}");
+            },
+            ServeUnknownFileTypes = true
+        });
         app.MapFallbackToFile("/index.html");
-
         return app;
     }
 

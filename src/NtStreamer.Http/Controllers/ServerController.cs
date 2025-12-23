@@ -32,11 +32,18 @@ internal static class ServerEndpoint
 
     public static string? GetVersion()
     {
-        var entryAssembly = Assembly.GetEntryAssembly() ??
-                            throw new InvalidOperationException("Невозможно получить сборку приложения.");
-        var informationalVersion = entryAssembly.GetCustomAttribute<AssemblyVersionAttribute>();
-        return informationalVersion != null
-            ? informationalVersion.Version
-            : System.Diagnostics.FileVersionInfo.GetVersionInfo(entryAssembly.Location).ProductVersion;
+        try
+        {
+            var entryAssembly = Assembly.GetEntryAssembly() ??
+                                throw new InvalidOperationException("Невозможно получить сборку приложения.");
+            var informationalVersion = entryAssembly.GetCustomAttribute<AssemblyVersionAttribute>();
+            return informationalVersion != null
+                ? informationalVersion.Version
+                : System.Diagnostics.FileVersionInfo.GetVersionInfo(entryAssembly.Location).ProductVersion;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }
