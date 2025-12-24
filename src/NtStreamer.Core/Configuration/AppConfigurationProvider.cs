@@ -2,15 +2,16 @@
 
 namespace NtStreamer.Core.Configuration;
 
-public class AppConfigurationProvider: IAppConfigurationControlProvider<ServerConfig>
+public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlProvider<TConfigModel>
+ where TConfigModel : class, new()
 {
     private readonly string _sourceConfigPath;
-    
+
     private readonly SemaphoreSlim _semaphoreSlim = new(1, 1);
 
     private readonly JsonSerializerOptions _jsonOptions;
 
-    public event EventHandler<ServerConfig>? OnUpdated;
+    public event EventHandler<TConfigModel>? OnUpdated;
 
     public AppConfigurationProvider(string sourceConfigPath, JsonSerializerOptions jsonOptions)
     {
@@ -20,13 +21,13 @@ public class AppConfigurationProvider: IAppConfigurationControlProvider<ServerCo
 
     public void CreateDefault()
     {
-        var newConfig = new ServerConfig();
-        if (newConfig is IServerConfig<ServerConfig> serverConfig)
+        var newConfig = new TConfigModel();
+        if (newConfig is ICreatableConfig<TConfigModel> serverConfig)
             Save(serverConfig.CreateDefault());
-        else Save(new ServerConfig());
+        else Save(new TConfigModel());
     }
 
-    public async Task SaveAsync(ServerConfig newConfig, CancellationToken cancellationToken)
+    public async Task SaveAsync(TConfigModel newConfig, CancellationToken cancellationToken)
     {
         try
         {
@@ -47,7 +48,7 @@ public class AppConfigurationProvider: IAppConfigurationControlProvider<ServerCo
         }
     }
 
-    public void Save(ServerConfig newConfig, bool notifyOfChange = true)
+    public void Save(TConfigModel newConfig, bool notifyOfChange = true)
     {
         try
         {
@@ -70,7 +71,7 @@ public class AppConfigurationProvider: IAppConfigurationControlProvider<ServerCo
     }
 
     /// <summary> Вызывает событие обновления конфигурации. </summary>
-    private void RaiseUpdatedEvent(ServerConfig newConfig)
+    private void RaiseUpdatedEvent(TConfigModel newConfig)
     {
         OnUpdated?.Invoke(this, newConfig);
     }

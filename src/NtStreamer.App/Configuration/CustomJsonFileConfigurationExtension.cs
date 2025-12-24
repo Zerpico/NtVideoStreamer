@@ -28,9 +28,9 @@ internal static class CustomJsonFileConfigurationExtension
             TypeInfoResolver = SerializationConfigContext.Default
         };
 
-        var customConfigProvider = new AppConfigurationProvider(configFilePath, jsonOptions);
+        var customConfigProvider = new AppConfigurationProvider<TConfigModel>(configFilePath, jsonOptions);
         builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, jsonOptions, isCreateDefault);
-        builder.Services.AddSingleton<IAppConfigurationProvider<ServerConfig>>(customConfigProvider);
+        builder.Services.AddSingleton<IAppConfigurationProvider<TConfigModel>>(customConfigProvider);
     }
 
     public static void AddCustomJsonFile<TConfigModel>(this IConfigurationBuilder builder,
@@ -56,5 +56,4 @@ internal static class CustomJsonFileConfigurationExtension
     private static IConfigurationBuilder AddCustomJsonFile<TConfigModel>(this IConfigurationBuilder builder,
         Action<CustomJsonConfigurationSource<TConfigModel>>? configureSource) where TConfigModel : class, new()
         => builder.Add(configureSource);
-
 }

@@ -8,11 +8,11 @@ namespace NtStreamer.App.Configuration;
 
 public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource where TConfigModel : class, new()
 {
-    public IFileProvider? FileProvider { get; set; }
+    internal IFileProvider? FileProvider { get; set; }
 
-    public string? Path { get; set; }
-    public IAppConfigurationControlProvider<TConfigModel>? UpdaterProvider { get; set; }
-    public bool IsCreateDefault { get; set; }
+    internal string? Path { get; set; }
+    internal IAppConfigurationControlProvider<TConfigModel>? UpdaterProvider { get; set; }
+    internal bool IsCreateDefault { get; set; }
     internal JsonSerializerOptions? JsonOptions { get; set; }
 
     public IConfigurationProvider Build(IConfigurationBuilder builder)
@@ -80,7 +80,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
                     var directoryName = Path.GetDirectoryName(file?.PhysicalPath);
                     if (!string.IsNullOrEmpty(directoryName) && !Directory.Exists(directoryName))
                     {
-                       Directory.CreateDirectory(directoryName);
+                        Directory.CreateDirectory(directoryName);
                     }
                     Source.UpdaterProvider.CreateDefault();
                     OnReload();

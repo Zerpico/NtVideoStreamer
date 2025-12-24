@@ -1,6 +1,6 @@
 ﻿namespace NtStreamer.Core.Configuration;
 
-public interface IServerConfig<T>
+public interface ICreatableConfig<T>
 {
     public T CreateDefault();
 }
@@ -14,7 +14,7 @@ public enum LogLevelConfig
     Error
 }
 
-public class ServerConfig : IServerConfig<ServerConfig>
+public class ServerConfig : ICreatableConfig<ServerConfig>
 {
     public HttpConfig Http { get; set; } = default!;
     public RtspConfig Rtsp { get; set; } = default!;
