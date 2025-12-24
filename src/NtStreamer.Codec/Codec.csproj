@@ -13,7 +13,7 @@
   	<PackageReference Include="FFmpeg.AutoGen" Version="6.1.0.1" />
   	<PackageReference Include="FFmpeg.AutoGen.Bindings.DynamicallyLoaded" Version="6.1.0.1" />
   	<PackageReference Include="FFMpeg.runtime" Version="6.1.1" />
-  	<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.4" />
+  	<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.6" />
   </ItemGroup>
 
   <ItemGroup>

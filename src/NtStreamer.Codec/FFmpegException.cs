@@ -6,11 +6,18 @@ namespace NtStreamer.Codec;
 [Serializable]
 public class FFmpegException : Exception
 {
+    /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class. </summary>
+    public FFmpegException(int errorCode)
+    {
+        ErrorCode = errorCode;
+        ErrorMessage = CreateMessage(errorCode);
+    }
+
     /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class using a message and a error code. </summary>
     /// <param name="message">The exception message.</param>
     public FFmpegException(string message)
         : base(message)
-        => ErrorMessage = string.Empty;
+        => ErrorMessage = message;
 
     /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class using a message and a error code. </summary>
     /// <param name="message">The exception message.</param>
@@ -30,4 +37,7 @@ public class FFmpegException : Exception
 
     private static string CreateMessage(string msg, int errCode)
         => $"{msg} Error code: {errCode} : {StringConverter.DecodeMessage(errCode)}";
+
+    private static string CreateMessage(int errCode)
+        => $"Error code: {errCode} : {StringConverter.DecodeMessage(errCode)}";
 }

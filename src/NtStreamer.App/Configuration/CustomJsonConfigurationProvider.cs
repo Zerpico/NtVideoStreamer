@@ -48,7 +48,7 @@ public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource 
 }
 
 
-internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProvider, IDisposable where TConfigModel : class, new()
+internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProvider where TConfigModel : class, new()
 {
     private CustomJsonConfigurationSource<TConfigModel> Source { get; }
 
@@ -79,7 +79,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
                     var directoryName = Path.GetDirectoryName(file?.PhysicalPath);
                     if (!string.IsNullOrEmpty(directoryName) && !Directory.Exists(directoryName))
                     {
-                        Directory.CreateDirectory(directoryName);
+                       Directory.CreateDirectory(directoryName);
                     }
                     Source.UpdaterProvider.CreateDefault();
                     OnReload();
@@ -135,10 +135,5 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
         {
             throw new FormatException("Could not parse the JSON file.", e);
         }
-    }
-
-    public void Dispose()
-    {
-        // TODO release managed resources here
     }
 }

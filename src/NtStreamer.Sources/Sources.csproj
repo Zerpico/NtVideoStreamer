@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+		<AssemblyName>NtStreamer.Sources</AssemblyName>
+		<RootNamespace>NtStreamer.Sources</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NtStreamer.Common\Common.csproj" />
+  </ItemGroup>
+
+</Project>
+ 

@@ -17,21 +17,33 @@ internal static class ServerEndpoint
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
 
-        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>();
+        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>().AllowAnonymous();
         return builder;
     }
 
     private static Task<IResult> GetServerInfo(CancellationToken cancellationToken)
     {
-        var entryAssembly = Assembly.GetEntryAssembly();
-
         var serverInfo = new ServerInfo
         {
-            Version = GetVersion(entryAssembly) ?? "0.0.0.0"
+            Version = GetVersion() ?? "0.0.0.0"
         };
         return Task.FromResult(Results.Ok(serverInfo));
     }
 
-    private static string? GetVersion(Assembly? assembly) =>
-        assembly?.GetName().Version?.ToString();
+    public static string? GetVersion()
+    {
+        try
+        {
+            var entryAssembly = Assembly.GetEntryAssembly() ??
+                                throw new InvalidOperationException("Невозможно получить сборку приложения.");
+            var informationalVersion = entryAssembly.GetCustomAttribute<AssemblyVersionAttribute>();
+            return informationalVersion != null
+                ? informationalVersion.Version
+                : System.Diagnostics.FileVersionInfo.GetVersionInfo(entryAssembly.Location).ProductVersion;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 }

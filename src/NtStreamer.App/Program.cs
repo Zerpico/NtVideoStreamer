@@ -1,14 +1,16 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
+using NtStreamer.Common.EventLoops;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http;
+using NtStreamer.Rtsp;
 using Serilog;
 using Serilog.Events;
-using NtStreamer.Rtsp;
 
 namespace NtStreamer.App;
 
@@ -26,7 +28,11 @@ internal static class Program
 
     private static async Task RunServer(string[] args)
     {
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
+        });
 
         builder.AddCustomConfiguration<ServerConfig>();
         builder.Services.Configure<ServerConfig>(builder.Configuration);
@@ -34,17 +40,26 @@ internal static class Program
         builder.Services.AddHttpClient();
         builder.Services.AddSerilog((c, loggerConfiguration) =>
         {
+            var config = c.GetRequiredService<IOptions<ServerConfig>>().Value;
+            var httpLogLevel = (LogEventLevel)config.Http.LogLevel;
+            var rtspLogLevel = (LogEventLevel)config.Rtsp.LogLevel;
+            var commonLogLevel = (LogEventLevel)config.Common.LogLevel;
+
             loggerConfiguration
                 .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
+                .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
+                .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
+                .MinimumLevel.Override("NtStreamer.Common", commonLogLevel)
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
-            "[{@t:HH:mm:ss} {@l:u3}]" +
-             "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
-            "{@m}\n{@x}"
-            , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
-                .Enrich.FromLogContext();
+                    "[{@t:HH:mm:ss} {@l:u3}]" +
+                    "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
+                    "{@m}\n{@x}"
+                    , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
+                .Enrich.FromLogContext()
+                .Enrich.WithMachineName();
         });
 
         builder.UseHttpServer();
@@ -52,13 +67,18 @@ internal static class Program
 
         var app = builder.Build().ConfigureHttp();
         app.UseSerilogRequestLogging();
-        app.Logger.LogInformation("start");
-
+        app.Logger.LogInformation("Start ..");
+        Common.Log.Logger.SetLoggerFactory(app.Services.GetRequiredService<ILoggerFactory>());
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
-        await app.Services.GetRequiredService<BeetleX.ServerBuilder<NetProgram, User>>().Run();
+        EventLoopPool.Create();
+
+        //var transcode = new Sources.Generator.TranscodeTask("file:///D:/Framecount.mp4", "H264", null, app.Logger);
+        //transcode.StartAsync(app.Lifetime.ApplicationStarted);
+        //var mux = FormatContext.Open(@"E:\testVideo\auto.mp4");
+        //mux.TryReadNextPacket(out var packet);
+
         await app.RunAsync();
     }
-
 
     private static void TaskSchedulerOnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs unobservedTaskExceptionEventArgs)
     {
@@ -70,8 +90,6 @@ internal static class Program
     {
         Log.Fatal(unhandledExceptionEventArgs.ExceptionObject as Exception, "Unhandled exception in the main AppDomain (terminating: {IsTerminating}): {ExceptionObjectType}", unhandledExceptionEventArgs.IsTerminating, unhandledExceptionEventArgs.ExceptionObject.GetType());
         if (unhandledExceptionEventArgs.IsTerminating)
-        {
             Log.CloseAndFlush();
-        }
     }
 }

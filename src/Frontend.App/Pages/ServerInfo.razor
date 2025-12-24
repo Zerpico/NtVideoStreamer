@@ -1,0 +1,41 @@
+﻿@page "/server"
+@using NtStreamer.Frontend.Api
+@using NtStreamer.Frontend.Services
+@inject IServerInfoApi ApiService
+@inject INotificationService NotificationService
+
+<PageTitle>ServerInfo</PageTitle>
+
+<h1>ServerInfo</h1>
+
+<p>This component fetching data from the server.</p>
+
+@if (isLoading)
+{
+    <MudProgressCircular Color="Color.Default" Indeterminate="true" />
+}
+else if (serverInfo != null)
+{
+    <MudCard>
+        <MudCardContent>
+            <MudText Typo="Typo.h6" Class="mb-2">Версия сервера</MudText>    
+                @serverInfo.Version
+        </MudCardContent>
+    </MudCard>
+}
+
+@code {
+    private Models.ServerInfo? serverInfo;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        serverInfo = await ApiService.GetServerInfoAsync();
+
+        isLoading = false;
+        StateHasChanged();
+    }
+}

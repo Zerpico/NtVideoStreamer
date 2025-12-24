@@ -29,15 +29,15 @@ internal class ProgramInfo
     {
         get
         {
-            Assembly entryAssembly = Assembly.GetEntryAssembly()!;
-            FileInfo fi = new FileInfo(entryAssembly.Location);
             try
             {
+                Assembly entryAssembly = Assembly.GetEntryAssembly()!;
+                FileInfo fi = new FileInfo(entryAssembly.Location);
                 return fi.CreationTime;
             }
             catch (Exception)
             {
-                return DateTime.UnixEpoch;
+                return DateTime.Now;
             }
         }
     }

@@ -7,14 +7,14 @@ namespace NtStreamer.Codec.Common;
 public abstract unsafe class Wrapper<T> : IDisposable
     where T : unmanaged
 {
-    private IntPtr pointer;
-    private bool isDisposed;
+    private IntPtr _pointer;
+    protected bool IsDisposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Wrapper{T}"/> class.
     /// </summary>
     /// <param name="pointer">A pointer to a unmanaged object.</param>
-    protected Wrapper(T* pointer) => this.pointer = new IntPtr(pointer);
+    protected Wrapper(T* pointer) => _pointer = new IntPtr(pointer);
 
     /// <summary>
     /// Finalizes an instance of the <see cref="Wrapper{T}"/> class.
@@ -24,12 +24,12 @@ public abstract unsafe class Wrapper<T> : IDisposable
     /// <summary>
     /// Gets a pointer to the underlying object.
     /// </summary>
-    public T* Pointer => isDisposed ? null : (T*)pointer;
+    public T* Pointer => IsDisposed ? null : (T*)_pointer;
 
     /// <summary>
     /// Gets a reference to the wrapped pointer field.
     /// </summary>
-    internal ref readonly IntPtr PointerRef => ref pointer;
+    internal ref readonly IntPtr PointerRef => ref _pointer;
 
     /// <inheritdoc/>
     public void Dispose() => Disposing(true);
@@ -38,7 +38,7 @@ public abstract unsafe class Wrapper<T> : IDisposable
     /// Updates the pointer to the object.
     /// </summary>
     /// <param name="newPointer">The new pointer.</param>
-    protected void UpdatePointer(T* newPointer) => pointer = new IntPtr(newPointer);
+    protected void UpdatePointer(T* newPointer) => _pointer = new IntPtr(newPointer);
 
     /// <summary>
     /// Free the unmanaged resources.
@@ -47,12 +47,12 @@ public abstract unsafe class Wrapper<T> : IDisposable
 
     private void Disposing(bool dispose)
     {
-        if (isDisposed)
+        if (IsDisposed)
             return;
 
         OnDisposing();
 
-        isDisposed = true;
+        IsDisposed = true;
 
         if (dispose)
             GC.SuppressFinalize(this);

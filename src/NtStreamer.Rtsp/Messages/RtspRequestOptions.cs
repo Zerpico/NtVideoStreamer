@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-
 namespace NtStreamer.Rtsp.Messages;
 
 public class RtspRequestOptions : RtspRequestMessage
@@ -12,12 +7,7 @@ public class RtspRequestOptions : RtspRequestMessage
         Command = "OPTIONS * RTSP/1.0";
     }
 
-    /// <summary>
-    /// Gets the associate OK response with the request.
-    /// </summary>
-    /// <returns>
-    /// an Rtsp response corresponding to request.
-    /// </returns>
+    /// <summary> Gets the associate OK response with the request. </summary>
     public override RtspResponseMessage CreateResponse()
     {
         var response = base.CreateResponse();

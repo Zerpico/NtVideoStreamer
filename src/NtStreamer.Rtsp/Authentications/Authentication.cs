@@ -1,135 +1,135 @@
-using System.Net;
-using NtStreamer.Rtsp.Authentications;
-using NtStreamer.Rtsp.Messages;
+//using System.Net;
+//using NtStreamer.Rtsp.Authentications;
+//using NtStreamer.Rtsp.Messages;
 
-namespace NtStreamer.Rtsp.Authentications;
+//namespace NtStreamer.Rtsp.Authentications;
 
-// WWW-Authentication and Authorization Headers
-public abstract class Authentication
-{
-    public NetworkCredential Credentials { get; }
+//// WWW-Authentication and Authorization Headers
+//public abstract class Authentication
+//{
+//    public NetworkCredential Credentials { get; }
 
-    protected Authentication(NetworkCredential credentials)
-    {
-        Credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
-    }
+//    protected Authentication(NetworkCredential credentials)
+//    {
+//        Credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
+//    }
 
-    public abstract string GetServerResponse();
-    public abstract string GetResponse(uint nonceCounter, string uri, string method, byte[] entityBodyBytes);
-    public abstract bool IsValid(RtspRequestMessage receivedMessage);
+//    public abstract string GetServerResponse();
+//    public abstract string GetResponse(uint nonceCounter, string uri, string method, byte[] entityBodyBytes);
+//    public abstract bool IsValid(RtspRequestMessage receivedMessage);
 
-    public static Authentication Create(NetworkCredential credential, string authenticateHeader)
-    {
-        authenticateHeader = authenticateHeader ??
-                             throw new ArgumentNullException(nameof(authenticateHeader));
+//    public static Authentication Create(NetworkCredential credential, string authenticateHeader)
+//    {
+//        authenticateHeader = authenticateHeader ??
+//                             throw new ArgumentNullException(nameof(authenticateHeader));
 
-        if (authenticateHeader.StartsWith("Basic", StringComparison.OrdinalIgnoreCase))
-        {
-            int spaceIndex = authenticateHeader.IndexOf(' ', StringComparison.Ordinal);
+//        if (authenticateHeader.StartsWith("Basic", StringComparison.OrdinalIgnoreCase))
+//        {
+//            int spaceIndex = authenticateHeader.IndexOf(' ', StringComparison.Ordinal);
 
-            if (spaceIndex != -1)
-            {
-                string parameters = authenticateHeader[++spaceIndex..];
+//            if (spaceIndex != -1)
+//            {
+//                string parameters = authenticateHeader[++spaceIndex..];
 
-                Dictionary<string, string> parameterNameToValueMap = ParseParameters(parameters);
-                if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
-                    throw new ArgumentException("\"realm\" parameter is not found in header", nameof(authenticateHeader));
-                return new AuthenticationBasic(credential, realm);
-            }
-        }
+//                Dictionary<string, string> parameterNameToValueMap = ParseParameters(parameters);
+//                if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
+//                    throw new ArgumentException("\"realm\" parameter is not found in header", nameof(authenticateHeader));
+//                return new AuthenticationBasic(credential, realm);
+//            }
+//        }
 
-        if (authenticateHeader.StartsWith("Digest", StringComparison.OrdinalIgnoreCase))
-        {
-            int spaceIndex = authenticateHeader.IndexOf(' ', StringComparison.Ordinal);
+//        if (authenticateHeader.StartsWith("Digest", StringComparison.OrdinalIgnoreCase))
+//        {
+//            int spaceIndex = authenticateHeader.IndexOf(' ', StringComparison.Ordinal);
 
-            if (spaceIndex != -1)
-            {
-                string parameters = authenticateHeader[++spaceIndex..];
+//            if (spaceIndex != -1)
+//            {
+//                string parameters = authenticateHeader[++spaceIndex..];
 
-                Dictionary<string, string> parameterNameToValueMap = ParseParameters(parameters);
+//                Dictionary<string, string> parameterNameToValueMap = ParseParameters(parameters);
 
-                if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
-                    throw new ArgumentException("\"realm\" parameter is not found in header", nameof(authenticateHeader));
-                if (!parameterNameToValueMap.TryGetValue("NONCE", out var nonce) || nonce is null)
-                    throw new ArgumentException("\"nonce\" parameter is not found in header", nameof(authenticateHeader));
+//                if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
+//                    throw new ArgumentException("\"realm\" parameter is not found in header", nameof(authenticateHeader));
+//                if (!parameterNameToValueMap.TryGetValue("NONCE", out var nonce) || nonce is null)
+//                    throw new ArgumentException("\"nonce\" parameter is not found in header", nameof(authenticateHeader));
 
-                parameterNameToValueMap.TryGetValue("QOP", out var qop);
-                return new AuthenticationDigest(credential, realm, nonce, qop);
-            }
-        }
+//                parameterNameToValueMap.TryGetValue("QOP", out var qop);
+//                return new AuthenticationDigest(credential, realm, nonce, qop);
+//            }
+//        }
 
-        throw new ArgumentOutOfRangeException(nameof(authenticateHeader),
-            $"Invalid authenticate header: {authenticateHeader}");
-    }
+//        throw new ArgumentOutOfRangeException(nameof(authenticateHeader),
+//            $"Invalid authenticate header: {authenticateHeader}");
+//    }
 
-    private static Dictionary<string, string> ParseParameters(string parameters)
-    {
-        Dictionary<string, string> parameterNameToValueMap = new(StringComparer.OrdinalIgnoreCase);
+//    private static Dictionary<string, string> ParseParameters(string parameters)
+//    {
+//        Dictionary<string, string> parameterNameToValueMap = new(StringComparer.OrdinalIgnoreCase);
 
-        int parameterStartOffset = 0;
-        while (parameterStartOffset < parameters.Length)
-        {
-            int equalsSignIndex = parameters.IndexOf('=', parameterStartOffset);
+//        int parameterStartOffset = 0;
+//        while (parameterStartOffset < parameters.Length)
+//        {
+//            int equalsSignIndex = parameters.IndexOf('=', parameterStartOffset);
 
-            if (equalsSignIndex == -1) { break; }
+//            if (equalsSignIndex == -1) { break; }
 
-            int parameterNameLength = equalsSignIndex - parameterStartOffset;
-            string parameterName = parameters.Substring(parameterStartOffset, parameterNameLength).Trim().ToUpperInvariant();
+//            int parameterNameLength = equalsSignIndex - parameterStartOffset;
+//            string parameterName = parameters.Substring(parameterStartOffset, parameterNameLength).Trim().ToUpperInvariant();
 
-            ++equalsSignIndex;
+//            ++equalsSignIndex;
 
-            int nonSpaceIndex = equalsSignIndex;
+//            int nonSpaceIndex = equalsSignIndex;
 
-            if (nonSpaceIndex == parameters.Length) { break; }
+//            if (nonSpaceIndex == parameters.Length) { break; }
 
-            while (parameters[nonSpaceIndex] == ' ')
-            {
-                if (++nonSpaceIndex == parameters.Length)
-                { break; }
-            }
+//            while (parameters[nonSpaceIndex] == ' ')
+//            {
+//                if (++nonSpaceIndex == parameters.Length)
+//                { break; }
+//            }
 
-            int parameterValueStartPos;
-            int parameterValueEndPos;
-            int commaIndex;
+//            int parameterValueStartPos;
+//            int parameterValueEndPos;
+//            int commaIndex;
 
-            if (parameters[nonSpaceIndex] == '\"')
-            {
-                parameterValueStartPos = parameters.IndexOf('\"', equalsSignIndex);
+//            if (parameters[nonSpaceIndex] == '\"')
+//            {
+//                parameterValueStartPos = parameters.IndexOf('\"', equalsSignIndex);
 
-                if (parameterValueStartPos == -1) { break; }
+//                if (parameterValueStartPos == -1) { break; }
 
-                ++parameterValueStartPos;
+//                ++parameterValueStartPos;
 
-                parameterValueEndPos = parameters.IndexOf('\"', parameterValueStartPos);
+//                parameterValueEndPos = parameters.IndexOf('\"', parameterValueStartPos);
 
-                if (parameterValueEndPos == -1) { break; }
+//                if (parameterValueEndPos == -1) { break; }
 
-                commaIndex = parameters.IndexOf(',', parameterValueEndPos + 1);
+//                commaIndex = parameters.IndexOf(',', parameterValueEndPos + 1);
 
-                parameterStartOffset = commaIndex != -1 ? ++commaIndex : parameters.Length;
-            }
-            else
-            {
-                parameterValueStartPos = nonSpaceIndex;
+//                parameterStartOffset = commaIndex != -1 ? ++commaIndex : parameters.Length;
+//            }
+//            else
+//            {
+//                parameterValueStartPos = nonSpaceIndex;
 
-                commaIndex = parameters.IndexOf(',', ++nonSpaceIndex);
+//                commaIndex = parameters.IndexOf(',', ++nonSpaceIndex);
 
-                if (commaIndex != -1)
-                {
-                    parameterValueEndPos = commaIndex;
-                    parameterStartOffset = ++commaIndex;
-                }
-                else
-                {
-                    parameterValueEndPos = parameters.Length;
-                    parameterStartOffset = parameterValueEndPos;
-                }
-            }
+//                if (commaIndex != -1)
+//                {
+//                    parameterValueEndPos = commaIndex;
+//                    parameterStartOffset = ++commaIndex;
+//                }
+//                else
+//                {
+//                    parameterValueEndPos = parameters.Length;
+//                    parameterStartOffset = parameterValueEndPos;
+//                }
+//            }
 
-            int parameterValueLength = parameterValueEndPos - parameterValueStartPos;
-            parameterNameToValueMap[parameterName] = parameters.Substring(parameterValueStartPos, parameterValueLength);
-        }
+//            int parameterValueLength = parameterValueEndPos - parameterValueStartPos;
+//            parameterNameToValueMap[parameterName] = parameters.Substring(parameterValueStartPos, parameterValueLength);
+//        }
 
-        return parameterNameToValueMap;
-    }
-}
+//        return parameterNameToValueMap;
+//    }
+//}

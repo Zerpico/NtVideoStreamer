@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
 	<AssemblyName>NtStreamer.Rtsp</AssemblyName>
 	<RootNamespace>NtStreamer.Rtsp</RootNamespace>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\3rdparty\BeetleX\src\BeetleX\BeetleX.csproj" />
+    <ProjectReference Include="..\NtStreamer.Common\Common.csproj" />
     <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
   </ItemGroup>
 

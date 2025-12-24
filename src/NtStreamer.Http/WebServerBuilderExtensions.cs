@@ -1,9 +1,8 @@
 ﻿using Asp.Versioning;
-using Asp.Versioning.ApiExplorer;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -11,11 +10,15 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Authentication;
+using NtStreamer.Http.JsonAccess;
 using NtStreamer.Http.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 
 namespace NtStreamer.Http;
 
@@ -51,9 +54,9 @@ public static class WebServerBuilderExtensions
         builder.WebHost.ConfigureKestrel((context, serverOptions) =>
         {
             var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
-            int port = myConfigOptions?.Value.HttpPort ?? 0;
+            int port = myConfigOptions?.Value.Http?.Port ?? 0;
             serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
-            serverOptions.Listen(IPAddress.Loopback, port > 0 ? port : 5000);
+            serverOptions.Listen(IPAddress.Any, port > 0 ? port : 5000);
         });
         return builder;
     }
@@ -62,8 +65,12 @@ public static class WebServerBuilderExtensions
     {
         services.AddProblemDetails();
         services.AddAntiforgery();
-        services.AddAuthentication("BasicAuthentication")
-                .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>("BasicAuthentication", null);
+        services.AddAuthentication(opt =>
+        {
+            opt.DefaultAuthenticateScheme = BasicAuthenticationHandler.SchemeName;
+            opt.DefaultChallengeScheme = BasicAuthenticationHandler.SchemeName;
+        })
+            .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>(BasicAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
 
         services.AddRequestTimeouts(
@@ -77,6 +84,13 @@ public static class WebServerBuilderExtensions
 
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
+
+        services.AddCors(options =>
+            options.AddPolicy("wasm", policy => policy.WithOrigins("http://localhost:5183")
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials()
+            ));
 
         services.AddEndpointsApiExplorer();
         //Добавляем поддержку версионирования
@@ -94,7 +108,10 @@ public static class WebServerBuilderExtensions
                 options.DefaultApiVersion = new ApiVersion(1);
             })
             .EnableApiVersionBinding();
-
+        
+        services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializerOptions(options.SerializerOptions));
+        services.Configure<JsonOptions>(options => ConfigureJsonSerializerOptions(options.JsonSerializerOptions));
+        services.Configure<JsonSerializerOptions>(ConfigureJsonSerializerOptions);
 
         services.Configure<HttpLoggingOptions>(options =>
         {
@@ -106,6 +123,7 @@ public static class WebServerBuilderExtensions
         {
             options.UseOneOfForPolymorphism();
             options.AddBasic();
+            options.AddJWT();
             options.OperationFilter<SwaggerDefaultValues>();
             options.DescribeAllParametersInCamelCase();
         });
@@ -125,9 +143,10 @@ public static class WebServerBuilderExtensions
                .Build();
 
         app.MapMinimalEndpoints(apiVersionSet);
-
+        
         if (app.Environment.IsDevelopment())
         {
+            app.UseCors("wasm");
             app.UseDeveloperExceptionPage();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
@@ -142,17 +161,30 @@ public static class WebServerBuilderExtensions
                 }
             });
         }
-        else
-        {
-            app.UseExceptionHandler("/api/error");
-            app.UseHsts();
-        }
-
+       
+        var cachePeriod = app.Environment.IsDevelopment() ? "600" : "2592000";
+        
         app.AddHealthChecks();
         app.UseDefaultFiles();
-        app.UseStaticFiles();
-
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                ctx.Context.Response.Headers.Add("Cache-Control", $"public, max-age={cachePeriod}");
+            },
+            ServeUnknownFileTypes = true
+        });
+        app.MapFallbackToFile("/index.html");
         return app;
+    }
+
+    private static void ConfigureJsonSerializerOptions(JsonSerializerOptions options)
+    {
+        options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.PropertyNameCaseInsensitive = true;
+        options.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+        options.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)
