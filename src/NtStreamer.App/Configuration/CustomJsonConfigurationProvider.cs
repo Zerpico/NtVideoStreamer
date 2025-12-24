@@ -13,6 +13,7 @@ public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource 
     public string? Path { get; set; }
     public IAppConfigurationControlProvider<TConfigModel>? UpdaterProvider { get; set; }
     public bool IsCreateDefault { get; set; }
+    internal JsonSerializerOptions? JsonOptions { get; set; }
 
     public IConfigurationProvider Build(IConfigurationBuilder builder)
     {
@@ -62,7 +63,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
 
     private void OnConfigUpdated(object? sender, TConfigModel newConfig)
     {
-        JsonElement jsonElement = JsonSerializer.SerializeToElement<TConfigModel>(newConfig);
+        JsonElement jsonElement = JsonSerializer.SerializeToElement<TConfigModel>(newConfig, Source.JsonOptions);
         Data = CustomJsonConfigurationParser.Parse(jsonElement);
         OnReload();
     }

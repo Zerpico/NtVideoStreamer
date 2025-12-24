@@ -1,47 +1,40 @@
 ﻿using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Threading;
 
 namespace NtStreamer.Core.Configuration;
 
-public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlProvider<TConfigModel> where TConfigModel : class, new()
+public class AppConfigurationProvider: IAppConfigurationControlProvider<ServerConfig>
 {
     private readonly string _sourceConfigPath;
     
     private readonly SemaphoreSlim _semaphoreSlim = new(1, 1);
 
-    private readonly JsonSerializerOptions _options = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
-    };
+    private readonly JsonSerializerOptions _jsonOptions;
 
-    public event EventHandler<TConfigModel>? OnUpdated;
+    public event EventHandler<ServerConfig>? OnUpdated;
 
-    public AppConfigurationProvider(string sourceConfigPath)
+    public AppConfigurationProvider(string sourceConfigPath, JsonSerializerOptions jsonOptions)
     {
         _sourceConfigPath = sourceConfigPath;
+        _jsonOptions = jsonOptions;
     }
 
     public void CreateDefault()
     {
-        var newConfig = new TConfigModel();
-        if (newConfig is IServerConfig<TConfigModel> serverConfig)
+        var newConfig = new ServerConfig();
+        if (newConfig is IServerConfig<ServerConfig> serverConfig)
             Save(serverConfig.CreateDefault());
-        else Save(new TConfigModel());
+        else Save(new ServerConfig());
     }
 
-    public async Task SaveAsync(TConfigModel newConfig, CancellationToken cancellationToken)
+    public async Task SaveAsync(ServerConfig newConfig, CancellationToken cancellationToken)
     {
         try
         {
             await _semaphoreSlim.WaitAsync(cancellationToken);
             await using var stream = File.Create(_sourceConfigPath);
-            var jsonData = JsonSerializer.SerializeToUtf8Bytes(newConfig, _options);
+            var jsonData = JsonSerializer.SerializeToUtf8Bytes(newConfig, _jsonOptions);
             await stream.WriteAsync(jsonData, cancellationToken);
             await stream.FlushAsync(cancellationToken);
-
-            RaiseUpdatedEvent(newConfig);
         }
         catch (Exception ex)
         {
@@ -50,20 +43,19 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
         finally
         {
             _semaphoreSlim.Release();
+            RaiseUpdatedEvent(newConfig);
         }
     }
 
-    public void Save(TConfigModel newConfig)
+    public void Save(ServerConfig newConfig, bool notifyOfChange = true)
     {
         try
         {
             _semaphoreSlim.Wait();
             using var stream = File.Create(_sourceConfigPath);
-            var jsonData = JsonSerializer.SerializeToUtf8Bytes(newConfig, _options);
+            var jsonData = JsonSerializer.SerializeToUtf8Bytes(newConfig, _jsonOptions);
             stream.Write(jsonData);
             stream.Flush();
-
-            RaiseUpdatedEvent(newConfig);
         }
         catch (Exception ex)
         {
@@ -72,11 +64,13 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
         finally
         {
             _semaphoreSlim.Release();
+            if (notifyOfChange)
+                RaiseUpdatedEvent(newConfig);
         }
     }
 
     /// <summary> Вызывает событие обновления конфигурации. </summary>
-    private void RaiseUpdatedEvent(TConfigModel newConfig)
+    private void RaiseUpdatedEvent(ServerConfig newConfig)
     {
         OnUpdated?.Invoke(this, newConfig);
     }

@@ -4,9 +4,6 @@ public interface IAppConfigurationProvider<TConfigModel> where TConfigModel : cl
 {
     /// <summary> Сохранение конфигурации </summary>
     Task SaveAsync(TConfigModel modifyAction, CancellationToken cancellationToken);
-
-    /// <summary> Сохранение конфигурации </summary>
-    void Save(TConfigModel modifyAction);
 }
 
 public interface IAppConfigurationUpdater<TConfigModel> where TConfigModel : class, new()

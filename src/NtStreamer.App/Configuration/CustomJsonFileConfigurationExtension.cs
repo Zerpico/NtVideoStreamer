@@ -1,7 +1,9 @@
 ﻿using Microsoft.Extensions.Configuration;
-using NtStreamer.Core.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using NtStreamer.Core.Configuration;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NtStreamer.App.Configuration;
 
@@ -19,14 +21,22 @@ internal static class CustomJsonFileConfigurationExtension
             isCreateDefault = true;
         }
 
-        var customConfigProvider = new AppConfigurationProvider<TConfigModel>(configFilePath);
-        builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, isCreateDefault);
-        builder.Services.AddSingleton<IAppConfigurationProvider<TConfigModel>>(customConfigProvider);
+        var jsonOptions = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+            TypeInfoResolver = SerializationConfigContext.Default
+        };
+
+        var customConfigProvider = new AppConfigurationProvider(configFilePath, jsonOptions);
+        builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, jsonOptions, isCreateDefault);
+        builder.Services.AddSingleton<IAppConfigurationProvider<ServerConfig>>(customConfigProvider);
     }
 
     public static void AddCustomJsonFile<TConfigModel>(this IConfigurationBuilder builder,
         IAppConfigurationControlProvider<TConfigModel> updaterProvider,
         string path,
+        JsonSerializerOptions jsonOptions,
         bool isCreateDefault = false)
         where TConfigModel : class, new()
     {
@@ -38,6 +48,7 @@ internal static class CustomJsonFileConfigurationExtension
             s.Path = path;
             s.ResolveFileProvider();
             s.UpdaterProvider = updaterProvider;
+            s.JsonOptions = jsonOptions;
             s.IsCreateDefault = isCreateDefault;
         });
     }
