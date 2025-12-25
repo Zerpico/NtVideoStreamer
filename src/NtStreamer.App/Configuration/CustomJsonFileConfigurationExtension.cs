@@ -17,7 +17,7 @@ internal static class CustomJsonFileConfigurationExtension
         var configFilePath = builder.Configuration.GetValue<string>("APP_CONFIG_FILE");
         if (string.IsNullOrEmpty(configFilePath))
         {
-            configFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NtStreamer", "server_config.json");
+            configFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NtStreamer", "server_config.json");
             isCreateDefault = true;
         }
 

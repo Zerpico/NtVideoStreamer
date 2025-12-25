@@ -25,56 +25,45 @@ internal static class ServerEndpoint
     {
         var serverInfo = new ServerInfo
         {
-            Version = GetVersion() ?? "0.0.0.0",
-            BuildTime = GetBuildTime()
+            Version = GetVersion(),
+            BuildTime = GetBuildTime(),
+            CommitHash = GetCommitHash(),
+            CommitBranch = GetCommitBranch(),
         };
         return Task.FromResult(Results.Ok(serverInfo));
     }
 
     public static string GetBuildTime() => BuildInfo.BuildTimestamp;
-    public static string? GetVersion()
-    {
-        try
-        {
-            return BuildInfo.Version;
-            /*
-            var assembly = Assembly.GetExecutingAssembly();
-            var commit = assembly.GetCustomAttribute<AssemblyMetadataAttribute>();
-            var entryAssembly = Assembly.GetEntryAssembly() ??
-                                throw new InvalidOperationException("Невозможно получить сборку приложения.");
-            var informationalVersion = entryAssembly.GetCustomAttribute<AssemblyVersionAttribute>();
-            return informationalVersion != null
-                ? informationalVersion.Version
-                : System.Diagnostics.FileVersionInfo.GetVersionInfo(entryAssembly.Location).ProductVersion;
-                */
-
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
+    public static string GetVersion() => BuildInfo.Version;
+    public static string GetCommitHash() => BuildInfo.CommitHash;
+    public static string GetCommitBranch() => BuildInfo.CommitBranch;
 
     public static class BuildInfo
     {
-        private static readonly Lazy<AssemblyMetadataAttribute[]> _metadata =
-            new Lazy<AssemblyMetadataAttribute[]>(
-                () => Assembly.GetEntryAssembly()?
-                    .GetCustomAttributes<AssemblyMetadataAttribute>()
-                    .ToArray() ?? [])
-                    // .Union(Assembly.GetEntryAssembly()?.GetCustomAttributes<AssemblyFileVersionAttribute>()
-                    ;
+        private static readonly Lazy<Dictionary<string, string?>> Metadata =
+            new(
+                () =>
+                {
+                    var assembly = Assembly.GetEntryAssembly();
+                    var result = assembly?
+                        .GetCustomAttributes<AssemblyMetadataAttribute>()
+                        .ToDictionary(x => x.Key, x => x.Value) ?? new Dictionary<string, string?>();
 
-        public static string? Get(string key)
+                    var version = assembly?.GetCustomAttributes<AssemblyFileVersionAttribute>().FirstOrDefault();
+                    result.Add("AssemblyFileVersion", version?.Version ?? "0.0.0.0");
+                    return result;
+                });
+
+        public static string Get(string key)
         {
-            return _metadata.Value
-                .FirstOrDefault(x => x.Key == key)
-                ?.Value;
+            var result = Metadata.Value.GetValueOrDefault(key, "unknown");
+            return string.IsNullOrEmpty(result) ? "unknown" : result;
         }
 
         // Удобные свойства
-        public static string CommitHash => Get("CommitHash") ?? "unknown";
-        public static string BuildTimestamp => Get("BuildTimestamp") ?? "unknown";
-        public static string Version => Get("ApplicationVersion") ?? "unknown";
+        public static string CommitHash => Get("CommitHash");
+        public static string CommitBranch => Get("CommitBranch");
+        public static string BuildTimestamp => Get("BuildTimestamp");
+        public static string Version => Get("AssemblyFileVersion");
     }
 }

@@ -55,7 +55,7 @@ public static class WebServerBuilderExtensions
         {
             var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
             int port = myConfigOptions?.Value.Http?.Port ?? 0;
-            serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
+           // serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
             serverOptions.Listen(IPAddress.Any, port > 0 ? port : 5000);
         });
         return builder;
