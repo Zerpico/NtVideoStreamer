@@ -26,7 +26,7 @@ class Build : NukeBuild
     readonly Configuration Configuration = IsLocalBuild ? Configuration.Debug : Configuration.Release;
 
     [Solution] readonly Solution Solution;
-   // [GitRepository] readonly GitRepository GitRepository;
+    [GitRepository] readonly GitRepository GitRepository;
 
     AbsolutePath BackendProject => RootDirectory / "src" / "NtStreamer.App" / "App.csproj";
     AbsolutePath FrontendProject => RootDirectory / "src" / "NtStreamer.Frontend.App" / "Frontend.App.csproj";
@@ -55,9 +55,13 @@ class Build : NukeBuild
         .DependsOn(Restore)
         .Executes(() =>
         {
-            DotNetBuild(s => s
-                .SetProjectFile(BackendProject)
+            DotNetPublish(s => s
+                .SetProject(BackendProject)
                 .SetConfiguration(Configuration)
+                .EnableSelfContained()
+                .EnablePublishSingleFile()  
+                .SetRuntime("win-x64")
+                .EnablePublishTrimmed()                
                 .EnableNoRestore()                
             );
         });
