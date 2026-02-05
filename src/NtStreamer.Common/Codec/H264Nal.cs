@@ -101,10 +101,11 @@ public unsafe static class H264Nal
         }
     }
 
-    public static bool h264_decode_sps(byte* buf, int nLen, ref int width, ref int height, ref int fps)
+    public static bool h264_decode_sps(byte* buf, int nLen, out int width, out int height, out int fps)
     {
         if (buf == null || nLen == 0)
         {
+            width = height = fps = 0;
             return false;
         }
 
@@ -186,6 +187,7 @@ public unsafe static class H264Nal
             }
             int vui_parameter_present_flag = U(1, buf, nLen, ref StartBit);
             Console.WriteLine("vui_parameter_present_flag:{0}", vui_parameter_present_flag);
+            fps = 0;
             if (vui_parameter_present_flag > 0)
             {
                 int aspect_ratio_info_present_flag = U(1, buf, nLen, ref StartBit);
@@ -230,13 +232,13 @@ public unsafe static class H264Nal
                     int fixed_frame_rate_flag = U(1, buf, nLen, ref StartBit);
                     if (fixed_frame_rate_flag > 0)
                     {
-                        fps = fps / 2;
+                        fps /= 2;
                     }
                 }
             }
             return true;
         }
-        else
-            return false;
+        width = height = fps = 0;
+        return false;
     }
 }

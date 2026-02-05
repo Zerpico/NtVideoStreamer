@@ -5,24 +5,25 @@
 
 <MudText Typo="Typo.h3" GutterBottom="true">Counter</MudText>
 
-<MudText Class="mb-4">Current count: @currentCount</MudText>
+<MudText Class="mb-4">Current count: @_currentCount</MudText>
 
 <MudButton Color="Color.Primary" Variant="Variant.Filled" @onclick="IncrementCount">Click me</MudButton>
 
-<MudButton @onclick="@(() => ShowVariant("Filled Snackbar"))" Color="Color.Secondary">Open filled snackbar variants</MudButton>
+<MudButton @onclick="@(() => ShowVariant("Filled Snackbar"))" Color="Color.Secondary">Open filled snackbar variants
+</MudButton>
 
 @code {
-    private int currentCount = 0;
+    private int _currentCount;
 
     private void IncrementCount()
     {
-        currentCount++;
+        _currentCount++;
     }
 
     private void ShowVariant(string message)
     {
         Snackbar.Configuration.MaxDisplayedSnackbars = 10;
-        Snackbar.Add($"Normal {message}", Severity.Normal);
+        Snackbar.Add($"Normal {message}");
         Snackbar.Add($"Info {message}", Severity.Info);
         Snackbar.Add($"Success {message}", Severity.Success);
         Snackbar.Add($"Warning {message}", Severity.Warning);

@@ -1,13 +1,6 @@
 ﻿using FFmpeg.AutoGen;
 using NtStreamer.Codec.Common;
 using NtStreamer.Codec.Helpers;
-using NtStreamer.Codec.MediaEncoder;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace NtStreamer.Codec.Format;
 
@@ -21,7 +14,7 @@ public unsafe class FormatContext : Wrapper<AVFormatContext>
     public long DurationMcs => Pointer->duration;
     public long BitRate => Pointer->bit_rate;
 
-    protected List<MediaStream> Streams = [];
+    public List<MediaStream> Streams = [];
 
     public AVCodecID AudioCodecId => Streams.FirstOrDefault(x=>x.CodecType == AVMediaType.AVMEDIA_TYPE_AUDIO)?.CodecId ?? AVCodecID.AV_CODEC_ID_NONE; 
     public AVCodecID VideoCodecId => Streams.FirstOrDefault(x => x.CodecType == AVMediaType.AVMEDIA_TYPE_VIDEO)?.CodecId ?? AVCodecID.AV_CODEC_ID_NONE;

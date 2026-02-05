@@ -118,7 +118,7 @@ public ref struct ImageData
     /// <param name="format">The image pixel format.</param>
     /// <returns>The size of a single line of the image measured in bytes.</returns>
     public static int EstimateStride(int width, FramePixelFormat format) => 4 * ((GetBitsPerPixel(format) * width + 31) / 32);
-
+    
     private static unsafe Span<byte> CreateSpan(IntPtr pointer, Size imageSize, FramePixelFormat pixelFormat)
     {
         var size = EstimateStride(imageSize.Width, pixelFormat) * imageSize.Height;

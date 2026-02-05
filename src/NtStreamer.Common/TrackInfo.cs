@@ -1,9 +1,6 @@
 ﻿using NtStreamer.Common.Buffers;
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using NtStreamer.Common.Codec;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace NtStreamer.Common;
 
@@ -40,9 +37,41 @@ public enum TrackType: int
 
 public class H264Track : TrackInfo
 {
+    private FrameBuffer? _sps;
+    private FrameBuffer? _pps;
+    private string _avcc = string.Empty;
     public override string GetSdp()
     {
-        throw new NotImplementedException();
+        StringBuilder ss = new StringBuilder();
+        ss.AppendLine($"m=video 0 RTP/AVP {PayloadType}");
+        // ss << "b=AS:" << bitrate << "\r\n";
+        ss.AppendLine($"a=rtpmap:{PayloadType} H264/{Samplerate}");
+        ss.Append($"a=fmtp:{PayloadType} packetization-mode=1");
+
+        if (_sps != null && _pps != null && _sps.Size > _sps.StartSize && _pps.Size > _pps.StartSize)
+        {
+            //char strTemp[100];
+            int profileLevelId = 0;
+            int length = _sps.Size - _sps.StartSize;
+            if (length >= 4)
+            { // sanity check
+                profileLevelId = ((_sps.Data[1]) << 16) |
+                                   ((_sps.Data[2]) << 8) |
+                                   ((_sps.Data[3])); // profile_idc|constraint_setN_flag|level_idc
+            }
+
+
+            ss.Append($"; profile-level-id={profileLevelId:D6}");
+            ss.Append("; sprop-parameter-sets=");
+            ss.Append($"{Convert.ToBase64String(_sps.Data)},{Convert.ToBase64String(_pps.Data)}");
+            ss.AppendLine();
+        }
+        else
+        {
+            ss.AppendLine();
+        }
+        ss.AppendLine($"a=control:trackID={Index}");
+        return ss.ToString();
     }
 
     public override string GetConfig()
@@ -57,32 +86,86 @@ public class H264Track : TrackInfo
 
     public override void GetWidthAndHeight(out int width, out int height, out int fps)
     {
-        throw new NotImplementedException();
+        if (Width > 0 && Height > 0)
+        {
+            width = Width;
+            height = Height;
+            fps = Fps;
+
+            return;
+        }
+        if (_sps == null || _pps == null)
+        {
+            width = height = fps = 0;
+            return;
+        }
+        var sps = _sps.Data[_sps.StartSize..];
+        var size = _sps.Size - _sps.StartSize;
+        if (size <= 0)
+        {
+            width = height = fps = 0;
+            return;
+        }
+
+        var spsBuffer = new byte[size];
+        unsafe
+        {
+            fixed (byte* sbsBufferPtr = &spsBuffer[0])
+            {
+                H264Nal.h264_decode_sps(sbsBufferPtr, size, out width, out height, out fps);
+                Width = width;
+                Height = height;
+                Fps = fps;
+            }
+        }
     }
 
-    public override bool IsBFrame(byte[] data, int size)
+    public override void GetVpsSpsPps(out FrameBuffer sps, out FrameBuffer pps, out FrameBuffer? vps)
     {
-        throw new NotImplementedException();
-    }
-
-    public override void GetVpsSpsPps(out FrameBuffer vps, out FrameBuffer sps, out FrameBuffer pps)
-    {
-        throw new NotImplementedException();
+        sps = _sps;
+        pps = _pps;
+        vps = null;
     }
 
     public override void SetVps(FrameBuffer vps)
     {
-        throw new NotImplementedException();
     }
 
     public override void SetSps(FrameBuffer sps)
     {
-        throw new NotImplementedException();
+        _sps = sps;
     }
 
     public override void SetPps(FrameBuffer pps)
     {
-        throw new NotImplementedException();
+        pps.Split(subFrame =>
+        {
+            if (subFrame.GetNalType() == 8)
+            {
+                _pps = subFrame;
+            }
+        });
+    }
+
+    public override void OnFrame(FrameBuffer? frame)
+    {
+        if(_sps != null && _pps != null) 
+        {
+            _hasReady = true;
+        }
+
+        if (frame == null || frame.Size < 5)
+        {
+            return;
+        }
+        if (frame.GetNalType() == 7)
+        {
+            SetSps(frame);
+        }
+        else if (frame.GetNalType() == 8)
+        {
+            SetPps(frame);
+        }
     }
 }
 
@@ -90,7 +173,7 @@ public abstract class TrackInfo
 {
     public delegate TrackInfo FuncCreateTrackInfo(int trackType, int payloadType, int samplerate);
     public static Dictionary<string, FuncCreateTrackInfo> MapCreateTrack = new Dictionary<string, FuncCreateTrackInfo>();
-    private bool _hasReady = false;    
+    protected bool _hasReady = false;    
 
     // Публичные поля 
     public virtual int PayloadType { get; }
@@ -101,9 +184,9 @@ public abstract class TrackInfo
     public virtual int Ssrc { get; }
     public virtual int BitPerSample { get; } = 16;
     public virtual int Bitrate { get; } = 0;
-    public virtual int Width { get; } = 0;
-    public virtual int Height { get; } = 0;
-    public virtual int Fps { get; } = 0;
+    public virtual int Width { get; protected set; } = 0;
+    public virtual int Height { get; protected set; } = 0;
+    public virtual int Fps { get; protected set; } = 0;
     public virtual byte DependentSliceSegmentsEnabledFlag { get; } = 0;
     public virtual byte NumExtraSliceHeaderBits { get; } = 0;
     public virtual uint PicSizeInCtbsY { get; } = 0;
@@ -117,8 +200,8 @@ public abstract class TrackInfo
     public abstract string GetConfig();
     public abstract void SetConfig(string config);
     public abstract void GetWidthAndHeight(out int width, out int height, out int fps);
-    public abstract bool IsBFrame(byte[] data, int size);
-    public abstract void GetVpsSpsPps(out FrameBuffer vps, out FrameBuffer sps, out FrameBuffer pps);
+    public virtual bool IsBFrame(byte[] data, int size) => false;
+    public abstract void GetVpsSpsPps(out FrameBuffer sps, out FrameBuffer pps, out FrameBuffer? vps);
     public abstract void SetVps(FrameBuffer vps);
     public abstract void SetSps(FrameBuffer sps);
     public abstract void SetPps(FrameBuffer pps);

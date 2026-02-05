@@ -30,7 +30,7 @@ public class UrlParser
         Url = uri.ToString();
         Protocol = uri.Scheme;
         Port = uri.Port;
-        Path = Protocol == Uri.UriSchemeFile ? uri.AbsolutePath : uri.LocalPath;
+        Path = Protocol == Uri.UriSchemeFile ? uri.LocalPath : uri.AbsolutePath;
 
         var host = uri.Host;
         var vecUser = uri.UserInfo.Split(':');

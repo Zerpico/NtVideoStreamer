@@ -4,11 +4,13 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-		<AssemblyName>NtStreamer.Sources</AssemblyName>
-		<RootNamespace>NtStreamer.Sources</RootNamespace>
+	<AssemblyName>NtStreamer.Sources</AssemblyName>
+	<RootNamespace>NtStreamer.Sources</RootNamespace>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\NtStreamer.Codec\Codec.csproj" />
     <ProjectReference Include="..\NtStreamer.Common\Common.csproj" />
   </ItemGroup>
 

@@ -89,55 +89,22 @@ public class FrameBuffer : IDisposable
 
     private IWritableBuffer _buffer;
 
-    /*private GCHandle _pinnedHandle;
-    private bool _isPinned = false;
-    private bool _disposed = false;
-
-    // props
-    public long Dts = 0;
-
-    public long Pts = 0;
-
-    public int StartSizeValue { get; private set; } = 0;
-
-    public string Codec { get; protected internal set; } = "";
-
-    public int TrackType { get; protected set; } = 0;
-
-    public int TrackIndex { get; set; }
-
-    // Virtual methods
-    public virtual bool KeyFrame => false;
-    public virtual bool MetaFrame => false;
-    public virtual bool StartFrame => false;
-    public virtual NalType GetNalType() => NalType.H264_UNSPECIFIED;
-
-    public virtual bool IsBFrame => false;
-    public virtual bool IsNewNalu => true;
-    public virtual bool IsNonPicNalu => false;
-
-    */
-
     private bool _isKeyframe;
-    private int _profile;
-    private int _index;
-    private int _trackType;
     private ulong _dts;
     private ulong _pts;
-    private int _startSize;
-    private string _codec;
 
     public Span<byte> Data => _buffer.Data;
     public int Size => _buffer.Size;
     public long Dts;
     public long Pts;
-    public int StartSize => _startSize;
+    public int StartSize { get; protected internal set; } = 0;
     public string Codec { get; protected internal set; } = "";
-    public int TrackType => _trackType;
+    public int TrackType { get; protected internal set; } = 0;
     public int TrackIndex { get; protected internal set; } = 0;
+    public int Profile { get; protected internal set; } = 0;
     public IWritableBuffer Buffer => _buffer;
-    public bool IsKeyFrame => _isKeyframe;
-    public bool MetaFrame => _isKeyframe;
+    public virtual bool IsKeyFrame => _isKeyframe;
+    public virtual bool IsMetaFrame => _isKeyframe;
 
 
 
@@ -145,10 +112,8 @@ public class FrameBuffer : IDisposable
     public virtual bool IsNewNalu => true;
     public virtual bool IsNonPicNalu => false;
     public virtual bool IsStartFrame => false;
-    public virtual byte GetNalType() => 0;
+    public virtual int GetNalType() => 0;
     public void SetKeyframe(bool isKeyframe) => _isKeyframe = isKeyframe;
-    public void SetProfile(int profile) => _profile = profile;
-    public void SetTrackType(int trackType) => _trackType = trackType;
     public void SetTiming(ulong dts, ulong pts)
     {
         _dts = dts;
@@ -175,10 +140,10 @@ public class FrameBuffer : IDisposable
 
         var frame = new FrameBuffer
         {
-            _startSize = startSize,
-            _codec = codecName,
-            _index = index,
-            _trackType = 1 // AudioTrackType
+            StartSize = startSize,
+            Codec = codecName,
+            TrackIndex = index,
+            TrackType = 1 // AudioTrackType
         };
 
         return frame;
