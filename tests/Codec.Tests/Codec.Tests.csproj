@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\NtStreamer.Codec\Codec.csproj" />
+    <ProjectReference Include="..\..\src\NtStreamer.Codec\Codec.csproj" />
   </ItemGroup>
 
   <ItemGroup>

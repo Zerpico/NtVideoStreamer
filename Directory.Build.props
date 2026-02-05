@@ -1,0 +1,42 @@
+<Project>
+  <!-- Общие настройки анализа кода -->
+  <PropertyGroup>
+  	<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  	<AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+	<!-- Базовые настройки путей -->
+  <PropertyGroup>  
+    <SolutionDir Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)</SolutionDir>
+    <RepositoryRoot>$(SolutionDir)</RepositoryRoot>
+	<DefaultProjectRootPath>src</DefaultProjectRootPath>
+    
+    <!-- Определяем тип проекта по имени -->
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.Tests'))">true</IsTestProject>
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.Test'))">true</IsTestProject>
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.UnitTests'))">true</IsTestProject>
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.IntegrationTests'))">true</IsTestProject>
+    
+    <!-- Определяем, где находится проект относительно корня -->
+    <ProjectRelativeDir>$([MSBuild]::MakeRelative($(SolutionDir), $(MSBuildProjectDirectory)))</ProjectRelativeDir>
+    
+    <!-- Проверяем, находится ли проект в правильной папке -->
+    <IsInSrcFolder>$(ProjectRelativeDir.StartsWith('src\'))</IsInSrcFolder>
+    <IsInTestsFolder>$(ProjectRelativeDir.StartsWith('tests\'))</IsInTestsFolder>
+    
+    <!-- Выводим предупреждение, если проект не в той папке -->
+    <ShouldWarnAboutLocation>false</ShouldWarnAboutLocation>
+    <ShouldWarnAboutLocation Condition="'$(IsTestProject)' == 'true' and '$(IsInTestsFolder)' != 'true'">true</ShouldWarnAboutLocation>
+    <ShouldWarnAboutLocation Condition="'$(IsTestProject)' != 'true' and '$(IsInSrcFolder)' != 'true'">true</ShouldWarnAboutLocation>
+  </PropertyGroup>
+
+  <!-- Выводим предупреждение при сборке, если проект не в правильной папке -->
+  <Target Name="CheckProjectLocation" BeforeTargets="Build">
+    <Warning Condition="'$(ShouldWarnAboutLocation)' == 'true' and '$(IsTestProject)' == 'true'"
+             Text="Тестовый проект '$(MSBuildProjectName)' должен находиться в папке 'tests/', а не '$(ProjectRelativeDir)'" />
+    
+    <Warning Condition="'$(ShouldWarnAboutLocation)' == 'true' and '$(IsTestProject)' != 'true'"
+             Text="Основной проект '$(MSBuildProjectName)' должен находиться в папке 'src/', а не '$(ProjectRelativeDir)'" />
+  </Target>
+
+</Project>
