@@ -50,6 +50,7 @@ internal static class Program
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
+                .MinimumLevel.Override("NtStreamer.Codec.FFmpegEngine", LogEventLevel.Information)
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
                 .MinimumLevel.Override("NtStreamer.Common", commonLogLevel)
@@ -72,8 +73,8 @@ internal static class Program
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
         EventLoopPool.Create();
 
-        //var transcode = new Sources.Generator.TranscodeTask("file:///D:/Framecount.mp4", "H264", null, app.Logger);
-        //transcode.StartAsync(app.Lifetime.ApplicationStarted);
+        var transcode = new Sources.Generator.TranscodeTask("file:///E:/testVideo/Framecount.mp4", app.Logger);
+        await transcode.StartAsync(app.Lifetime.ApplicationStarted);
         //var mux = FormatContext.Open(@"E:\testVideo\auto.mp4");
         //mux.TryReadNextPacket(out var packet);
 
