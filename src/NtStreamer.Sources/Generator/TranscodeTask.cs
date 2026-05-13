@@ -4,8 +4,11 @@ using NtStreamer.Common.EventLoops;
 using System.Net.Sockets;
 using NtStreamer.Common.Buffers;
 using MediaSource = NtStreamer.Common.MediaSource;
-using NtStreamer.Codec.Format;
 using NtStreamer.Codec.MediaDemuxer;
+using FFmpeg.AutoGen;
+using NtStreamer.Codec.Utils;
+using NtStreamer.Common.Log;
+using NtStreamer.Codec.MediaStream;
 
 namespace NtStreamer.Sources.Generator;
 
@@ -18,6 +21,11 @@ public class TranscodeTask
     private CancellationTokenSource _lifetime = new();
     private Demuxer? _context;
     private readonly UrlParser _urlParser;
+
+    public long StartTime { get; private set; }
+    public long StartRealTime { get; private set; }
+    public long Duration { get; private set; }
+
     public TranscodeTask(string uri, ILogger? logger = null)
     {
         _uri = new Uri(uri);
@@ -33,41 +41,19 @@ public class TranscodeTask
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        return _task = Task.Factory
-             .StartNew(cancellation =>
-                     ExecuteAsync((CancellationToken)cancellation!),
-                 _lifetime.Token, cancellationToken)
-             .Unwrap();
+        // return _task = Task.Factory
+        //      .StartNew(cancellation =>
+        //              ExecuteAsync((CancellationToken)cancellation!),
+        //          _lifetime.Token, cancellationToken)
+        //      .Unwrap();
+        var decoder = new DecoderContext();
+        decoder.Open(_urlParser.Path);
+        decoder.MainDemuxer.EnableStream(decoder.MainDemuxer.VideoStreams.First());
+        decoder.Start();
+        return Task.CompletedTask;
     }
 
-    private async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        await Task.Delay(100, stoppingToken);
-        var task = Interlocked.Exchange(ref _task, null);
-        if (task == null)
-            return;
-        
-        _context = Demuxer.Open(_urlParser.Path);
-        int index = 0;
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            var packet = _context.GetNextPacket();
-            if (packet == null)
-                continue;
-            unsafe
-            {
-                if (packet.Pointer != null && packet.Pointer->size > 0)
-                    SplitFrame(new ReadOnlySpan<byte>(packet.Pointer->data, packet.Pointer->size), (c) =>
-                    {
-                        var f = c.nalType;
-                        var d = c.data;
 
-                        Console.WriteLine($"Get {index++:D4} frame, {f} type, {c.data.Length} bytes");
-                    });
-            }
-        }
-        // _server.Start();
-    }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -83,7 +69,7 @@ public class TranscodeTask
         _lifetime.Dispose();
     }
 
-    unsafe void SplitFrame(ReadOnlySpan<byte> data, Action<(int nalType,byte[] data)> onSplitFrame)
+    unsafe void SplitFrame(ReadOnlySpan<byte> data, Action<(int nalType, byte[] data)> onSplitFrame)
     {
         int buffer_lenght = 0;
         int pbgn = 0;
@@ -108,7 +94,7 @@ public class TranscodeTask
             pend = FindNextNal(data, pbgn);
 
             fixed (byte* srcPtr = &data[nalStart])
-                onSplitFrame.Invoke((frameType,new Span<byte>(srcPtr, pend - nalStart).ToArray()));
+                onSplitFrame.Invoke((frameType, new Span<byte>(srcPtr, pend - nalStart).ToArray()));
 
             pbgn = pend;
         }

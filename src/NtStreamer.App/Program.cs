@@ -73,7 +73,7 @@ internal static class Program
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
         EventLoopPool.Create();
 
-        var transcode = new Sources.Generator.TranscodeTask("file:///E:/testVideo/Framecount.mp4", app.Logger);
+        var transcode = new Sources.Generator.TranscodeTask("C:\\temp\\Framecount.mp4", app.Logger);
         await transcode.StartAsync(app.Lifetime.ApplicationStarted);
         //var mux = FormatContext.Open(@"E:\testVideo\auto.mp4");
         //mux.TryReadNextPacket(out var packet);

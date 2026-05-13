@@ -3,13 +3,23 @@ using NtStreamer.Codec.Common;
 
 namespace NtStreamer.Codec.MediaStream;
 
-public unsafe class Stream : Wrapper<AVStream>
+public enum MediaType
+{
+    Audio,
+    Video,
+    Subs
+}
+
+public unsafe class StreamBase : Wrapper<AVStream>
 {
     public int Id => Pointer->id;
-    public long Duration => Pointer->duration;
+    public long Duration => (long)(Pointer->duration * TimebaseD);
     public long Frames => Pointer->nb_frames;
+
     public long StartTime => Pointer->start_time;
+    public long StartTimeD => (long)(Pointer->start_time * TimebaseD);
     public AVRational Timebase => Pointer->time_base;
+    public double TimebaseD => ffmpeg.av_q2d(Pointer->time_base) * 10000.0 * 1000.0;
 
     public int Index => Pointer->index;
     public int PtsWrapBits => Pointer->pts_wrap_bits;
@@ -23,13 +33,11 @@ public unsafe class Stream : Wrapper<AVStream>
     public byte* ExtraData => CodecPair->extradata;
     public int ExtraDataSize => CodecPair->extradata_size;
 
-    //public CodecDescriptor? CodecDescriptor => FindCodecDescriptor(CodecId); // CodecId might change/update from decoders
     public AVCodecID CodecId => CodecPair->codec_id;
     public AVMediaType CodecType => CodecPair->codec_type; // hide (except unknown/generic)?
     public uint CodecTag => CodecPair->codec_tag; // ??
-   // public CodecParserView? CodecParser { get { var parser = av_stream_get_parser(_ptr); return parser == null ? null : new(parser); } }
 
-    public Stream(AVStream* pointer) : base(pointer)
+    public StreamBase(AVStream* pointer) : base(pointer)
     {
     }
 
@@ -38,7 +46,7 @@ public unsafe class Stream : Wrapper<AVStream>
         ffmpeg.av_free(Pointer);
     }
 
-    public static implicit operator AVStream*(Stream stream) => stream.Pointer;
+    public static implicit operator AVStream*(StreamBase stream) => stream.Pointer;
 
-    public static implicit operator AVCodecParameters*(Stream stream) => stream.CodecPair;
+    public static implicit operator AVCodecParameters*(StreamBase stream) => stream.CodecPair;
 }

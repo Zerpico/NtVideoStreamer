@@ -2,7 +2,7 @@
 
 namespace NtStreamer.Codec.MediaStream;
 
-public unsafe class AudioStream : Stream
+public unsafe class AudioStream : StreamBase
 {
     public int BlockAlign => CodecPair->block_align;
     public AVChannelLayout ChannelLayout => CodecPair->ch_layout;

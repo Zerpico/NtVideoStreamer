@@ -1,8 +1,10 @@
 ﻿using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.MediaStream;
-public unsafe class VideoStream : Stream
+
+public unsafe class VideoStream : StreamBase
 {
+    private readonly AVFormatContext* _formatContext;
     public AVRational AvgFrameRate => Pointer->avg_frame_rate;
     public AVRational FrameRate => CodecPair->framerate;
     public double FrameRateD => ffmpeg.av_q2d(Pointer->r_frame_rate);
@@ -11,8 +13,21 @@ public unsafe class VideoStream : Stream
 
     public int Width => CodecPair->width;
     public int Height => CodecPair->height;
+    public AVPixelFormat PixelFormat => (AVPixelFormat)CodecPair->format;
 
-    public VideoStream(AVStream* pointer) : base(pointer)
+    public double FPS => GetFps();
+    public double FrameDuration => FPS > 0 ? (long)(10000000 / FPS) : 0;
+
+    private double GetFps()
     {
+        var fps = ffmpeg.av_q2d(ffmpeg.av_guess_frame_rate(_formatContext, this, null));
+        if (fps == 0)
+            fps = 25;
+        return fps;
+    }
+
+    public VideoStream(AVStream* pointer, AVFormatContext* formatContext) : base(pointer)
+    {
+        _formatContext = formatContext;
     }
 }
