@@ -1,14 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using NtStreamer.Common;
-using NtStreamer.Common.EventLoops;
-using System.Net.Sockets;
-using NtStreamer.Common.Buffers;
-using MediaSource = NtStreamer.Common.MediaSource;
 using NtStreamer.Codec.MediaDemuxer;
-using FFmpeg.AutoGen;
-using NtStreamer.Codec.Utils;
-using NtStreamer.Common.Log;
-using NtStreamer.Codec.MediaStream;
 
 namespace NtStreamer.Sources.Generator;
 

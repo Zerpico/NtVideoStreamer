@@ -5,7 +5,6 @@ using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
-using NtStreamer.Common.EventLoops;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
@@ -71,7 +70,6 @@ internal static class Program
         app.Logger.LogInformation("Start ..");
         Common.Log.Logger.SetLoggerFactory(app.Services.GetRequiredService<ILoggerFactory>());
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
-        EventLoopPool.Create();
 
         var transcode = new Sources.Generator.TranscodeTask("C:\\temp\\Framecount.mp4", app.Logger);
         await transcode.StartAsync(app.Lifetime.ApplicationStarted);

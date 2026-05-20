@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using NetCoreServer;
 using NtStreamer.Common;
-using NtStreamer.Common.EventLoops;
 using NtStreamer.Rtsp.Messages;
 using System.Net.Sockets;
 
@@ -12,7 +11,6 @@ internal class RtspSession : TcpSession
     private readonly ILogger _logger;
     private readonly RtspRtpParser _parser = new();
     private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
-    private readonly EventLoop _loop;
 
     //{"DESCRIBE", &RtspConnection::handleDescribe},
     //{ "ANNOUNCE", &RtspConnection::handleAnnounce},
@@ -27,15 +25,18 @@ internal class RtspSession : TcpSession
     //{ "GET_PARAMETER", &RtspConnection::handleGetParam}
 
 
-    public RtspSession(EventLoop loop, TcpServer server, ILogger logger) : base(server)
+    public RtspSession(TcpServer server, ILogger logger) : base(server)
     {
-        _loop = loop;
         _logger = logger;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>()
         {
             ["OPTIONS"] = HandleOption,
-            ["DESCRIBE"] = HandleDescribe
+            ["DESCRIBE"] = HandleDescribe,
+            ["SETUP"] = HandleSetup,
+            ["PLAY"] = HandlePlay,
+            ["PAUSE"] = HandlePause,
+            ["TEARDOWN"] = HandleTeardown
         };
     }
     protected override void OnConnected()
@@ -88,6 +89,38 @@ internal class RtspSession : TcpSession
         //    null, this);
     }
 
-    
-    
+    private Task HandleSetup(RtspRequestMessage message)
+    {
+        var response = message.CreateResponse();
+        response.ReturnCode = 200;
+        response.Headers["Transport"] = "RTP/AVP/TCP;unicast;client_port=554";
+        SendAsync(response.GetResponseRaw());
+        return Task.CompletedTask;
+    }
+
+    private Task HandlePlay(RtspRequestMessage message)
+    {
+        var response = message.CreateResponse();
+        response.ReturnCode = 200;
+        SendAsync(response.GetResponseRaw());
+        return Task.CompletedTask;
+    }
+
+    private Task HandlePause(RtspRequestMessage message)
+    {
+        var response = message.CreateResponse();
+        response.ReturnCode = 200;
+        SendAsync(response.GetResponseRaw());
+        return Task.CompletedTask;
+    }
+
+    private Task HandleTeardown(RtspRequestMessage message)
+    {
+        var response = message.CreateResponse();
+        response.ReturnCode = 200;
+        SendAsync(response.GetResponseRaw());
+        // Close the connection after teardown
+      //  DisconnectAsync();
+        return Task.CompletedTask;
+    }
 }
