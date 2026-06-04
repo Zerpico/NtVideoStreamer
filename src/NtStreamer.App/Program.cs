@@ -5,9 +5,12 @@ using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
+using NtStreamer.Core;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Media;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
+using NtStreamer.Sources.Generator;
 using Serilog;
 using Serilog.Events;
 
@@ -49,7 +52,7 @@ internal static class Program
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
-                .MinimumLevel.Override("NtStreamer.Codec.FFmpegEngine", LogEventLevel.Information)
+                .MinimumLevel.Override("NtStreamer.Codec.FFmpegEngine", LogEventLevel.Warning)
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
                 .MinimumLevel.Override("NtStreamer.Common", commonLogLevel)
@@ -62,6 +65,7 @@ internal static class Program
                 .Enrich.WithMachineName();
         });
 
+        builder.UseStreamingCore();
         builder.UseHttpServer();
         builder.UseRtspServer();
 
@@ -71,10 +75,41 @@ internal static class Program
         Common.Log.Logger.SetLoggerFactory(app.Services.GetRequiredService<ILoggerFactory>());
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
 
-        var transcode = new Sources.Generator.TranscodeTask("C:\\temp\\Framecount.mp4", app.Logger);
-        await transcode.StartAsync(app.Lifetime.ApplicationStarted);
-        //var mux = FormatContext.Open(@"E:\testVideo\auto.mp4");
-        //mux.TryReadNextPacket(out var packet);
+        // ─── DEMO: запускаем синтетический H264-источник как продьюсера StreamingCore ───
+        // После запуска любое RTSP/WebRTC/... подключение к каналу "/live/ch0" будет
+        // получать живой H.264 поток 640x480@25fps.
+        var streamingCore = app.Services.GetRequiredService<StreamingCore>();
+        var generatorLogger = app.Services.GetRequiredService<ILogger<H264GeneratorProducer>>();
+        var demoProducer = new H264GeneratorProducer("/live/ch0", 640, 480, 25, generatorLogger);
+
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await streamingCore.AttachProducerAsync(demoProducer, app.Lifetime.ApplicationStopping);
+                    app.Logger.LogInformation("Demo H264 generator producer attached to /live/ch0");
+                }
+                catch (Exception ex)
+                {
+                    app.Logger.LogError(ex, "Failed to attach demo H264 generator producer");
+                }
+            });
+        });
+
+        app.Lifetime.ApplicationStopping.Register(() =>
+        {
+            try
+            {
+                streamingCore.DetachProducerAsync(demoProducer, CancellationToken.None)
+                             .GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                app.Logger.LogWarning(ex, "Failed to detach demo H264 generator producer");
+            }
+        });
 
         await app.RunAsync();
     }

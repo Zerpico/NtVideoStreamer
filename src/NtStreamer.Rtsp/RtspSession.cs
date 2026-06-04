@@ -1,16 +1,22 @@
 ﻿using Microsoft.Extensions.Logging;
 using NetCoreServer;
 using NtStreamer.Common;
+using NtStreamer.Core;
+using NtStreamer.Core.Media;
 using NtStreamer.Rtsp.Messages;
 using System.Net.Sockets;
+using System.Text;
 
 namespace NtStreamer.Rtsp.Session;
 
 internal class RtspSession : TcpSession
 {
     private readonly ILogger _logger;
+    private readonly StreamingCore _streamingCore;
     private readonly RtspRtpParser _parser = new();
     private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
+
+    private readonly RtspSdpParser _sdpParser = new();
 
     //{"DESCRIBE", &RtspConnection::handleDescribe},
     //{ "ANNOUNCE", &RtspConnection::handleAnnounce},
@@ -25,9 +31,10 @@ internal class RtspSession : TcpSession
     //{ "GET_PARAMETER", &RtspConnection::handleGetParam}
 
 
-    public RtspSession(TcpServer server, ILogger logger) : base(server)
+    public RtspSession(TcpServer server, StreamingCore streamingCore, ILogger logger) : base(server)
     {
         _logger = logger;
+        _streamingCore = streamingCore;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>()
         {
@@ -75,18 +82,35 @@ internal class RtspSession : TcpSession
     }
     private async Task HandleDescribe(RtspRequestMessage message)
     {
-        var response = message.CreateResponse();
         var urlParser = new UrlParser(message.RtspUri);
-       
-        //await MediaSource.GetOrCreateAsync(urlParser.Path, urlParser.Vhost, urlParser.Protocol, urlParser.Type,
-        //    (c) =>
-        //    {
-        //        _loop.Async(() =>
-        //        {
+        var channel = _streamingCore.TryGetChannel(urlParser.Path);
 
-        //        });
-        //    },
-        //    null, this);
+        if (channel == null)
+        {
+            await SendStreamNotFound(message);
+            return;
+        }
+
+        var sdp = (channel.Tracks[0] as H264Track).BuildSdpMediaSection(96);
+        _sdpParser.Parse(sdp);
+
+        if (_sdpParser.SdpMedia.Count == 0)
+        {
+            await SendStreamNotFound(message);
+            return;
+        }
+
+        var response = message.CreateResponse();
+        response.Data = new Memory<byte>(Encoding.ASCII.GetBytes(sdp));
+        SendAsync(response.GetResponseRaw());
+    }
+
+    private async Task SendStreamNotFound(RtspRequestMessage message)
+    {
+        var response = message.CreateResponse();
+        response.ReturnCode = 404;
+        response.AddHeader("Connection: Close");
+        SendAsync(response.GetResponseRaw());
     }
 
     private Task HandleSetup(RtspRequestMessage message)
@@ -120,7 +144,7 @@ internal class RtspSession : TcpSession
         response.ReturnCode = 200;
         SendAsync(response.GetResponseRaw());
         // Close the connection after teardown
-      //  DisconnectAsync();
+        //  DisconnectAsync();
         return Task.CompletedTask;
     }
 }

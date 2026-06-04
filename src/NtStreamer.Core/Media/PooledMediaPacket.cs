@@ -39,13 +39,19 @@ namespace NtStreamer.Core.Media
         /// <summary>
         /// Длительность пакета (в единицах timebase)
         /// </summary>
-        public long Duration { get; set; }
+       // public long Duration { get; set; }
 
         /// <summary>
-        /// Тип медиа (видео/аудио)
+        /// Тип медиа (видео/аудио). Определяется по диапазону CodecType:
+        /// 0 — None, 1..999 — Video, 1000..1999 — Audio, 2000+ — Subtitle.
         /// </summary>
-        public MediaType MediaType => CodecType == CodecType.NONE ? MediaType.None :
-            (int)CodecType > ushort.MaxValue ? MediaType.Audio : MediaType.Video;
+        public MediaType MediaType => CodecType switch
+        {
+            CodecType.NONE => MediaType.None,
+            >= (CodecType)2000 => MediaType.Subtitle,
+            >= (CodecType)1000 => MediaType.Audio,
+            _ => MediaType.Video
+        };
 
         /// <summary>
         /// Получает Memory<byte> для данных

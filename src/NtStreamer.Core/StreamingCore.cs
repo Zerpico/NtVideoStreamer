@@ -1,350 +1,257 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Media;
 
-namespace NtStreamer.Core
+namespace NtStreamer.Core;
+
+/// <summary>
+/// Центральный хаб трансляций. Управляет реестром каналов (по URL-path)
+/// и привязкой продьюсеров.
+///
+/// Архитектура (потокобезопасная, lock-free на горячем пути):
+///
+///   IMediaProducer  ──Publish──►  MediaChannel  ──Deliver──►  IMediaSubscriber*  ──►  socket
+///                                    ▲                                   ▲
+///                                    │                                   │
+///                          AttachProducerAsync                    GetOrCreateChannel
+///                                    │                                   │
+///                                StreamingCore  ◄──────────────────  RTSP/RTMP/WebRTC adapter
+///
+/// Правила:
+///   * Один канал на путь. Канал создаётся либо продьюсером (push), либо
+///     подписчиком (subscriber приходит раньше, и ждёт продьюсера).
+///   * Один продьюсер на канал. Повторная попытка вызывает исключение.
+///   * Подписчиков сколько угодно.
+/// </summary>
+public sealed class StreamingCore : IHostedService, IDisposable
 {
-    /// <summary>
-    /// Основной класс ядра трансляций.
-    /// Управляет всеми источниками, потоками и клиентами.
-    /// Реализует IHostedService для интеграции с ASP.NET Core DI.
-    /// </summary>
-    public sealed class StreamingCore : IHostedService, IDisposable
+    private readonly ILogger<StreamingCore> _logger;
+    private readonly ILoggerFactory _loggerFactory;
+
+    private readonly ConcurrentDictionary<string, ChannelEntry> _channels =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private volatile bool _isRunning;
+
+    public StreamingCore(ILogger<StreamingCore>? logger = null, ILoggerFactory? loggerFactory = null)
     {
-        private readonly ILogger<StreamingCore> _logger;
-        private readonly ConcurrentDictionary<string, MediaStreamManager> _streamManagers = new();
-        private readonly ConcurrentDictionary<string, IStreamSource> _sources = new();
-        private readonly object _lock = new();
-        private volatile bool _isRunning;
-        private CancellationTokenSource _cancellationTokenSource;
+        _logger = logger ?? NullLogger<StreamingCore>.Instance;
+        _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+    }
 
-        /// <summary>
-        /// Все активные менеджеры потоков
-        /// </summary>
-        public IReadOnlyDictionary<string, MediaStreamManager> StreamManagers => _streamManagers;
-
-        /// <summary>
-        /// Все зарегистрированные источники
-        /// </summary>
-        public IReadOnlyDictionary<string, IStreamSource> Sources => _sources;
-
-        /// <summary>
-        /// Количество активных трансляций
-        /// </summary>
-        public int ActiveStreamsCount => _streamManagers.Count(sm => sm.Value.IsRunning);
-
-        /// <summary>
-        /// Количество подключенных клиентов
-        /// </summary>
-        public int ConnectedClientsCount => _streamManagers.Sum(sm => 0); // TODO: реализовать подсчет
-
-        /// <summary>
-        /// Событие регистрации нового источника
-        /// </summary>
-        public event Action<string, IStreamSource> OnSourceRegistered;
-
-        /// <summary>
-        /// Событие удаления источника
-        /// </summary>
-        public event Action<string> OnSourceRemoved;
-
-        /// <summary>
-        /// Событие запуска трансляции
-        /// </summary>
-        public event Action<string, MediaStreamManager> OnStreamStarted;
-
-        /// <summary>
-        /// Событие остановки трансляции
-        /// </summary>
-        public event Action<string> OnStreamStopped;
-
-        /// <summary>
-        /// Создает экземпляр ядра трансляций
-        /// </summary>
-        public StreamingCore(ILogger<StreamingCore> logger)
+    /// <summary> Все известные каналы (диагностика). </summary>
+    public IEnumerable<MediaChannel> Channels
+    {
+        get
         {
-            _logger = logger;
+            foreach (var e in _channels.Values)
+                yield return e.Channel;
         }
+    }
 
-        /// <summary>
-        /// Запуск сервиса
-        /// </summary>
-        public Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        _isRunning = true;
+        _logger.LogInformation("StreamingCore started");
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        _isRunning = false;
+        _logger.LogInformation("StreamingCore stopping, closing {Count} channels...", _channels.Count);
+
+        var snapshot = _channels.Values.ToArray();
+        _channels.Clear();
+
+        foreach (var entry in snapshot)
         {
-            _logger.LogInformation("Starting StreamingCore service...");
-            _isRunning = true;
-            _cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-
-            _logger.LogInformation("StreamingCore service started");
-            return Task.CompletedTask;
-        }
-
-        /// <summary>
-        /// Остановка сервиса
-        /// </summary>
-        public Task StopAsync(CancellationToken cancellationToken)
-        {
-            _logger.LogInformation("Stopping StreamingCore service...");
-            _isRunning = false;
-            _cancellationTokenSource?.Cancel();
-
-            // Останавливаем все источники
-            foreach (var source in _sources.Values)
-            {
-                try
-                {
-                    source.Stop();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error stopping source {SourceId}", source.SourceId);
-                }
-            }
-
-            // Очищаем все менеджеры
-            foreach (var manager in _streamManagers.Values)
-            {
-                try
-                {
-                    manager.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error disposing stream manager for {SourceId}", manager.SourceId);
-                }
-            }
-
-            _streamManagers.Clear();
-            _sources.Clear();
-
-            _logger.LogInformation("StreamingCore service stopped");
-            return Task.CompletedTask;
-        }
-
-        /// <summary>
-        /// Регистрирует новый источник
-        /// </summary>
-        /// <param name="source">Источник потока</param>
-        /// <returns>Менеджер потоков для данного источника</returns>
-        public MediaStreamManager RegisterSource(IStreamSource source)
-        {
-            if (source == null)
-                throw new ArgumentNullException(nameof(source));
-
-            if (_sources.ContainsKey(source.SourceId))
-                throw new InvalidOperationException($"Source with ID '{source.SourceId}' is already registered");
-
-            // Создаем менеджер потоков
-            var streamManager = new MediaStreamManager(source.SourceId);
-
-            if (!_streamManagers.TryAdd(source.SourceId, streamManager))
-            {
-                streamManager.Dispose();
-                throw new InvalidOperationException($"Failed to register source '{source.SourceId}'");
-            }
-
-            if (!_sources.TryAdd(source.SourceId, source))
-            {
-                _streamManagers.TryRemove(source.SourceId, out _);
-                streamManager.Dispose();
-                throw new InvalidOperationException($"Failed to register source '{source.SourceId}'");
-            }
-
-            // Подписываемся на пакеты от источника
-            source.OnPacketAvailable += (streamIndex, packet) =>
-            {
-                streamManager.EnqueuePacket(streamIndex, packet);
-            };
-
-            _logger.LogInformation("Source '{SourceId}' registered", source.SourceId);
-            OnSourceRegistered?.Invoke(source.SourceId, source);
-
-            return streamManager;
-        }
-
-        /// <summary>
-        /// Удаляет источник
-        /// </summary>
-        /// <param name="sourceId">Идентификатор источника</param>
-        public void UnregisterSource(string sourceId)
-        {
-            if (string.IsNullOrEmpty(sourceId))
-                throw new ArgumentException("Source ID cannot be null or empty", nameof(sourceId));
-
-            if (!_sources.TryRemove(sourceId, out var source))
-                return;
-
             try
             {
-                source.Stop();
+                if (entry.Producer is { } prod)
+                {
+                    await prod.StopAsync(cancellationToken).ConfigureAwait(false);
+                    await prod.DisposeAsync().ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error stopping source {SourceId}", sourceId);
+                _logger.LogWarning(ex, "Error stopping producer on '{Path}'", entry.Channel.Path);
             }
 
-            if (_streamManagers.TryRemove(sourceId, out var manager))
-            {
-                try
-                {
-                    manager.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error disposing stream manager for {SourceId}", sourceId);
-                }
-            }
-
-            _logger.LogInformation("Source '{SourceId}' unregistered", sourceId);
-            OnSourceRemoved?.Invoke(sourceId);
+            try { entry.Channel.Dispose(); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Error disposing channel '{Path}'", entry.Channel.Path); }
         }
 
-        /// <summary>
-        /// Запускает трансляцию от источника
-        /// </summary>
-        /// <param name="sourceId">Идентификатор источника</param>
-        public async Task StartStream(string sourceId)
+        _logger.LogInformation("StreamingCore stopped");
+    }
+
+    // ------------------------------------------------------------------
+    // Channel registry
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Получить (или создать) канал по пути. Канал будет существовать даже без
+    /// продьюсера — это нормальный сценарий для RTSP DESCRIBE, который пришёл
+    /// до того, как издатель опубликовал поток.
+    /// </summary>
+    public MediaChannel GetOrCreateChannel(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var entry = _channels.GetOrAdd(path, CreateEntry);
+        return entry.Channel;
+    }
+
+    /// <summary>
+    /// Найти канал, не создавая. Возвращает null, если такого канала нет.
+    /// </summary>
+    public MediaChannel? TryGetChannel(string path)
+    {
+        return _channels.TryGetValue(path, out var entry) ? entry.Channel : null;
+    }
+
+    /// <summary>
+    /// Дождаться появления продьюсера на канале (треки опубликованы).
+    /// Если канал ещё не существует — создаст его. Полезно для протокол-адаптеров,
+    /// которые принимают подключение клиента и хотят сразу отдать ему SDP.
+    /// </summary>
+    public Task<MediaChannel> WaitForProducerAsync(string path, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var channel = GetOrCreateChannel(path);
+        if (channel.HasProducer)
+            return Task.FromResult(channel);
+
+        var tcs = new TaskCompletionSource<MediaChannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void OnReady(MediaChannel c) => tcs.TrySetResult(c);
+        void OnClosed(MediaChannel c) => tcs.TrySetException(
+            new InvalidOperationException($"Channel '{c.Path}' closed before producer attached."));
+
+        channel.Ready += OnReady;
+        channel.Closed += OnClosed;
+
+        // Гонка: продьюсер мог появиться между проверкой и подпиской.
+        if (channel.HasProducer)
         {
-            if (!_sources.TryGetValue(sourceId, out var source))
-                throw new InvalidOperationException($"Source '{sourceId}' not found");
-
-            if (source.IsRunning)
-                return;
-
-            _logger.LogInformation("Starting stream for source '{SourceId}'", sourceId);
-
-            await source.Start();
-
-            if (_streamManagers.TryGetValue(sourceId, out var manager))
-            {
-                OnStreamStarted?.Invoke(sourceId, manager);
-            }
-
-            _logger.LogInformation("Stream started for source '{SourceId}'", sourceId);
+            tcs.TrySetResult(channel);
         }
 
-        /// <summary>
-        /// Останавливает трансляцию
-        /// </summary>
-        /// <param name="sourceId">Идентификатор источника</param>
-        public void StopStream(string sourceId)
+        // Таймаут + отмена.
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeout);
+        cts.Token.Register(() => tcs.TrySetCanceled(cts.Token));
+
+        return tcs.Task.ContinueWith(t =>
         {
-            if (!_sources.TryGetValue(sourceId, out var source))
-                return;
+            channel.Ready -= OnReady;
+            channel.Closed -= OnClosed;
+            cts.Dispose();
+            return t.GetAwaiter().GetResult();
+        }, TaskScheduler.Default);
+    }
 
-            if (!source.IsRunning)
-                return;
+    // ------------------------------------------------------------------
+    // Producer attach
+    // ------------------------------------------------------------------
 
-            _logger.LogInformation("Stopping stream for source '{SourceId}'", sourceId);
+    /// <summary>
+    /// Привязать продьюсера к каналу. Запрещает второго продьюсера на том же пути.
+    /// Возвращает канал, в который продьюсер уже стартовал.
+    /// </summary>
+    public async Task<MediaChannel> AttachProducerAsync(IMediaProducer producer, CancellationToken cancellationToken)
+    {
+        if (producer == null) throw new ArgumentNullException(nameof(producer));
+        if (!_isRunning) throw new InvalidOperationException("StreamingCore is not running.");
 
-            source.Stop();
+        var entry = _channels.GetOrAdd(producer.Path, CreateEntry);
 
-            OnStreamStopped?.Invoke(sourceId);
-
-            _logger.LogInformation("Stream stopped for source '{SourceId}'", sourceId);
+        // Захватываем «слот продьюсера» атомарно.
+        var prev = Interlocked.CompareExchange(ref entry.Producer, producer, null);
+        if (prev != null)
+        {
+            throw new InvalidOperationException(
+                $"Channel '{producer.Path}' already has producer '{prev.GetType().Name}'. " +
+                "Two simultaneous producers per path are not allowed.");
         }
 
-        /// <summary>
-        /// Получает менеджер потоков для источника
-        /// </summary>
-        /// <param name="sourceId">Идентификатор источника</param>
-        /// <returns>Менеджер потоков или null</returns>
-        public MediaStreamManager GetStreamManager(string sourceId)
+        try
         {
-            _streamManagers.TryGetValue(sourceId, out var manager);
-            return manager;
+            entry.Channel.InitializeTracks(producer.Tracks);
+            await producer.StartAsync(entry.Channel, cancellationToken).ConfigureAwait(false);
+
+            _logger.LogInformation("Producer '{Type}' attached to channel '{Path}' with {Tracks} tracks",
+                producer.GetType().Name, producer.Path, producer.Tracks.Count);
+
+            return entry.Channel;
         }
-
-        /// <summary>
-        /// Получает источник по идентификатору
-        /// </summary>
-        /// <param name="sourceId">Идентификатор источника</param>
-        /// <returns>Источник или null</returns>
-        public IStreamSource GetSource(string sourceId)
+        catch
         {
-            _sources.TryGetValue(sourceId, out var source);
-            return source;
-        }
-
-        /// <summary>
-        /// Получает список всех активных трансляций
-        /// </summary>
-        public IEnumerable<StreamInfo> GetActiveStreams()
-        {
-            foreach (var kvp in _streamManagers)
-            {
-                var source = _sources.GetValueOrDefault(kvp.Key);
-                yield return new StreamInfo
-                {
-                    SourceId = kvp.Key,
-                    IsRunning = source?.IsRunning ?? false,
-                    TrackCount = kvp.Value.Tracks.Count,
-                    Tracks = kvp.Value.GetTrackInfos().ToList()
-                };
-            }
-        }
-
-        public void Dispose()
-        {
-            _cancellationTokenSource?.Dispose();
-
-            foreach (var source in _sources.Values)
-            {
-                source?.Dispose();
-            }
-
-            foreach (var manager in _streamManagers.Values)
-            {
-                manager?.Dispose();
-            }
+            // Откат: освобождаем слот.
+            Interlocked.CompareExchange(ref entry.Producer, null, producer);
+            throw;
         }
     }
 
     /// <summary>
-    /// Информация о трансляции
+    /// Отвязать продьюсера и удалить канал (со всеми подписчиками).
     /// </summary>
-    public sealed class StreamInfo
+    public async Task DetachProducerAsync(IMediaProducer producer, CancellationToken cancellationToken)
     {
-        public string SourceId { get; set; }
-        public bool IsRunning { get; set; }
-        public int TrackCount { get; set; }
-        public List<TrackInfo> Tracks { get; set; } = new();
+        if (producer == null) return;
+        if (!_channels.TryGetValue(producer.Path, out var entry))
+            return;
+
+        if (!ReferenceEquals(entry.Producer, producer))
+            return;
+
+        try { await producer.StopAsync(cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Producer '{Path}' StopAsync threw", producer.Path); }
+
+        Interlocked.Exchange(ref entry.Producer, null);
+
+        // Если на канале не осталось ни продьюсера, ни подписчиков — удаляем.
+        if (entry.Channel.SubscriberCount == 0)
+        {
+            _channels.TryRemove(producer.Path, out _);
+            entry.Channel.Dispose();
+            _logger.LogInformation("Channel '{Path}' removed", producer.Path);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "Channel '{Path}' kept (still has {Subs} subscribers), producer detached",
+                producer.Path, entry.Channel.SubscriberCount);
+        }
     }
 
-    /// <summary>
-    /// Интерфейс источника потока
-    /// </summary>
-    public interface IStreamSource : IDisposable
+    // ------------------------------------------------------------------
+    // Internals
+    // ------------------------------------------------------------------
+
+    private ChannelEntry CreateEntry(string path)
     {
-        /// <summary>
-        /// Уникальный идентификатор источника
-        /// </summary>
-        string SourceId { get; }
+        var logger = _loggerFactory.CreateLogger($"NtStreamer.Core.MediaChannel[{path}]");
+        var ch = new MediaChannel(path, options: null, logger: logger);
+        _logger.LogInformation("Channel '{Path}' created", path);
+        return new ChannelEntry { Channel = ch };
+    }
 
-        /// <summary>
-        /// Показывает, работает ли источник
-        /// </summary>
-        bool IsRunning { get; }
+    public void Dispose()
+    {
+        try { StopAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+        catch { /* ignore */ }
+    }
 
-        /// <summary>
-        /// Событие доступности нового пакета
-        /// </summary>
-        event Action<int, PooledMediaPacket> OnPacketAvailable;
-
-        /// <summary>
-        /// Запуск источника
-        /// </summary>
-        Task Start();
-
-        /// <summary>
-        /// Остановка источника
-        /// </summary>
-        void Stop();
+    private sealed class ChannelEntry
+    {
+        public MediaChannel Channel = default!;
+        // Доступ через Interlocked.* — это reference, поэтому ok.
+        public IMediaProducer? Producer;
     }
 }

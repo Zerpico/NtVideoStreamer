@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetCoreServer;
+using NtStreamer.Core;
 using NtStreamer.Core.Configuration;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -13,16 +14,16 @@ public class RtspServerService : IHostedService
 {
     private readonly TcpServer _server;
     private readonly ILogger _logger;
-    
+
     private Task? _task;
     private CancellationTokenSource _lifetime = new();
-    public RtspServerService(IOptions<ServerConfig> config, ILoggerFactory loggerFactory)
+    public RtspServerService(IOptions<ServerConfig> config, StreamingCore streamingCore, ILoggerFactory loggerFactory)
     {
         int rtspPort = config.Value.Rtsp?.Port ?? 0;
         rtspPort = rtspPort > 0 ? rtspPort : 554;
 
         _logger = loggerFactory.CreateLogger<RtspServerService>();
-        _server = new RtspServer(GetPhysicalIpAddress(), rtspPort, loggerFactory);
+        _server = new RtspServer(GetPhysicalIpAddress(), rtspPort, streamingCore, loggerFactory);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -87,17 +88,19 @@ public class RtspServerService : IHostedService
 public class RtspServer : TcpServer
 {
     private readonly ILoggerFactory _loggerFactory;
+    private readonly StreamingCore _streamingCore;
     private readonly ILogger _logger;
 
-    public RtspServer(IPAddress address, int port, ILoggerFactory loggerFactory) : base(address, port)
+    public RtspServer(IPAddress address, int port, StreamingCore streamingCore, ILoggerFactory loggerFactory) : base(address, port)
     {
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtspServer>();
+        _streamingCore = streamingCore;
     }
 
     protected override TcpSession CreateSession()
     {
-        return new Session.RtspSession(this, _loggerFactory.CreateLogger<Session.RtspSession>()); 
+        return new Session.RtspSession(this, _streamingCore, _loggerFactory.CreateLogger<Session.RtspSession>());
     }
 
     protected override void OnError(SocketError error)
@@ -157,7 +160,7 @@ public class RtspServer : TcpServer
 //    {
 //        var ip = session.RemoteEndPoint as IPEndPoint;
 //        var iiip = ip.Address.ToString();
-        
+
 //        //server.Options.GetLogWriter().Add();
 //        Console.WriteLine("session token init");
 //    }
