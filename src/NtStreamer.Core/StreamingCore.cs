@@ -1,11 +1,8 @@
-using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Media;
 
 namespace NtStreamer.Core;
@@ -33,16 +30,18 @@ public sealed class StreamingCore : IHostedService, IDisposable
 {
     private readonly ILogger<StreamingCore> _logger;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly IOptions<CommonConfig> _channelOptions;
 
     private readonly ConcurrentDictionary<string, ChannelEntry> _channels =
         new(StringComparer.OrdinalIgnoreCase);
 
     private volatile bool _isRunning;
 
-    public StreamingCore(ILogger<StreamingCore>? logger = null, ILoggerFactory? loggerFactory = null)
+    public StreamingCore(IOptions<CommonConfig> channelOptions, ILoggerFactory loggerFactory)
     {
-        _logger = logger ?? NullLogger<StreamingCore>.Instance;
-        _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+        _channelOptions = channelOptions;
+        _loggerFactory = loggerFactory;
+        _logger = loggerFactory.CreateLogger<StreamingCore>();
     }
 
     /// <summary> Все известные каналы (диагностика). </summary>
@@ -237,7 +236,7 @@ public sealed class StreamingCore : IHostedService, IDisposable
     private ChannelEntry CreateEntry(string path)
     {
         var logger = _loggerFactory.CreateLogger($"NtStreamer.Core.MediaChannel[{path}]");
-        var ch = new MediaChannel(path, options: null, logger: logger);
+        var ch = new MediaChannel(path, options: _channelOptions.Value, logger: logger);
         _logger.LogInformation("Channel '{Path}' created", path);
         return new ChannelEntry { Channel = ch };
     }

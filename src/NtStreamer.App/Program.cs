@@ -37,16 +37,21 @@ internal static class Program
 
         builder.AddCustomConfiguration<ServerConfig>();
         builder.Services.Configure<ServerConfig>(builder.Configuration);
+        builder.Services.Configure<CommonConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Common)));
+        builder.Services.Configure<HttpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Http)));
+        builder.Services.Configure<RtspConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtsp)));
 
         builder.Services.AddHttpClient();
         builder.Services.AddSerilog((c, loggerConfiguration) =>
         {
             var config = c.GetRequiredService<IOptions<ServerConfig>>().Value;
+
             var httpLogLevel = (LogEventLevel)config.Http.LogLevel;
             var rtspLogLevel = (LogEventLevel)config.Rtsp.LogLevel;
             var commonLogLevel = (LogEventLevel)config.Common.LogLevel;
 
             loggerConfiguration
+                .MinimumLevel.Is(commonLogLevel)
                 .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)

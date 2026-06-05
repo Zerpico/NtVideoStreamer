@@ -1,10 +1,8 @@
-using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NtStreamer.Core.Configuration;
 
 namespace NtStreamer.Core.Media;
 
@@ -35,7 +33,7 @@ public sealed class MediaChannel : IDisposable
 {
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IMediaSubscriber> _subscribers = new();
-    private readonly MediaChannelOptions _options;
+    private readonly CommonConfig _options;
 
     // _tracks фиксируется один раз продьюсером и больше не меняется.
     // Volatile-чтение достаточно, потому что писатель всегда один (StreamingCore.AttachProducer).
@@ -44,21 +42,38 @@ public sealed class MediaChannel : IDisposable
     // GOP-кеш создаётся в InitializeTracks, когда уже известно — есть ли видео-трек.
     private GopCache? _gopCache;
 
+    // Кешированный snapshot подписчиков, пересчитывается лениво при Subscribe/Unsubscribe.
+    // Это позволяет не делать .Values каждый Publish и не аллоцировать IEnumerator.
+    // Volatile read — потому что обновляется из разных потоков.
+    private IMediaSubscriber[] _subscribersSnapshot = Array.Empty<IMediaSubscriber>();
+    private int _snapshotDirty; // 0/1
+
+    // Опции параллельного fan-out, считанные один раз — для горячего пути.
+    private readonly ParallelOptions _parallelOptions;
+    private readonly int _parallelThreshold;
+    private readonly int _slowPublishWarningMs;
+
     private volatile bool _disposed;
     private long _publishedPackets;
+    private long _slowPublishes;
 
-    internal MediaChannel(string path, MediaChannelOptions? options = null, ILogger? logger = null)
+    internal MediaChannel(string path, CommonConfig options, ILogger? logger = null)
     {
-        Path = path ?? throw new ArgumentNullException(nameof(path));
-        _options = options ?? MediaChannelOptions.Default;
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options;
         _logger = logger ?? NullLogger.Instance;
+
+        _parallelThreshold = _options.ParallelFanoutThreshold <= 0 ? int.MaxValue : _options.ParallelFanoutThreshold;
+        _parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2),
+        };
+        _slowPublishWarningMs = Math.Max(0, 500);
     }
 
     /// <summary> Путь канала, например "/live/ch0". </summary>
     public string Path { get; }
-
-    /// <summary> Опции канала. </summary>
-    public MediaChannelOptions Options => _options;
 
     /// <summary> Текущий список треков. Пуст, пока продьюсер не привязан. </summary>
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
@@ -71,6 +86,9 @@ public sealed class MediaChannel : IDisposable
 
     /// <summary> Сколько всего пакетов прошло через канал (диагностика). </summary>
     public long PublishedPacketsCount => Interlocked.Read(ref _publishedPackets);
+
+    /// <summary> Сколько Publish'ей было дольше <see cref="MediaChannelOptions.SlowPublishWarningMs"/>. </summary>
+    public long SlowPublishCount => Interlocked.Read(ref _slowPublishes);
 
     /// <summary>
     /// Событие готовности канала: треки опубликованы.
@@ -163,31 +181,82 @@ public sealed class MediaChannel : IDisposable
         _gopCache?.Add(packet);
 
         // 2) Раздать всем существующим подписчикам.
-        //    _subscribers.Values возвращает snapshot ICollection — безопасно.
-        foreach (var sub in _subscribers.Values)
+        //    Используем массив-snapshot: чтение lock-free, обновляется только при
+        //    Subscribe/Unsubscribe. Это критично при сотнях/тысячах подписчиков —
+        //    ConcurrentDictionary.Values на каждом пакете создаёт мусор.
+        var subs = GetSubscribersSnapshot();
+
+        long startTs = (_slowPublishWarningMs > 0) ? Stopwatch.GetTimestamp() : 0;
+
+        if (subs.Length >= _parallelThreshold)
         {
-            if (!sub.SubscribedTrackIndices.Contains(packet.StreamIndex))
-                continue;
+            // Параллельный fan-out.
+            // КОНТРАКТ: IMediaSubscriber.Deliver обязан быть non-blocking (TryWrite в Channel<T>).
+            //          Это гарантировано MediaSubscriberBase. Если кто-то напишет блокирующий
+            //          Deliver — он замедлит только свой партиш Parallel.For, а не весь продьюсер.
+            // ВАЖНО: внутри одного подписчика порядок пакетов сохраняется — Publish следующего
+            //        пакета ждёт завершения текущего Parallel.For, и за один Publish для одного
+            //        подписчика вызывается ровно один Deliver.
+            Parallel.For(0, subs.Length, _parallelOptions, i => DeliverOne(subs[i], packet));
+        }
+        else
+        {
+            for (int i = 0; i < subs.Length; i++)
+                DeliverOne(subs[i], packet);
+        }
 
-            packet.AddReference();
-            try
+        if (startTs != 0)
+        {
+            var elapsedMs = (Stopwatch.GetTimestamp() - startTs) * 1000.0 / Stopwatch.Frequency;
+            if (elapsedMs >= _slowPublishWarningMs)
             {
-                sub.Deliver(packet);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex,
-                    "Subscriber '{SubscriberId}' threw while delivering packet on channel '{Path}'",
-                    sub.SubscriberId, Path);
-
-                // Подписчик не принял пакет — освобождаем ссылку за него.
-                packet.ReleaseReference();
+                Interlocked.Increment(ref _slowPublishes);
+                _logger.LogWarning(
+                    "Slow Publish on '{Path}': {Elapsed:F1} ms for {SubCount} subscribers (packet stream={Stream}, key={Key})",
+                    Path, elapsedMs, subs.Length, packet.StreamIndex, packet.IsKeyPacket);
             }
         }
 
         // 3) Освобождаем «исходную» ссылку продьюсера.
         packet.ReleaseReference();
     }
+
+    private void DeliverOne(IMediaSubscriber sub, PooledMediaPacket packet)
+    {
+        if (!sub.SubscribedTrackIndices.Contains(packet.StreamIndex))
+            return;
+
+        packet.AddReference();
+        try
+        {
+            // Контракт Deliver — non-blocking (внутри TryWrite в bounded Channel<T>).
+            sub.Deliver(packet);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Subscriber '{SubscriberId}' threw while delivering packet on channel '{Path}'",
+                sub.SubscriberId, Path);
+            packet.ReleaseReference();
+        }
+    }
+
+    private IMediaSubscriber[] GetSubscribersSnapshot()
+    {
+        // Пересоздаём массив только когда подписчик добавился/удалился.
+        if (Interlocked.Exchange(ref _snapshotDirty, 0) == 1)
+        {
+            var values = _subscribers.Values;
+            var arr = new IMediaSubscriber[values.Count];
+            int i = 0;
+            foreach (var v in values) arr[i++] = v;
+            Volatile.Write(ref _subscribersSnapshot, arr);
+            return arr;
+        }
+        return Volatile.Read(ref _subscribersSnapshot);
+    }
+
+    private void InvalidateSubscribersSnapshot() => Interlocked.Exchange(ref _snapshotDirty, 1);
 
     // ------------------------------------------------------------------
     // Subscriber side
@@ -210,6 +279,8 @@ public sealed class MediaChannel : IDisposable
         if (!_subscribers.TryAdd(subscriber.SubscriberId, subscriber))
             throw new InvalidOperationException(
                 $"Subscriber '{subscriber.SubscriberId}' already subscribed to channel '{Path}'.");
+
+        InvalidateSubscribersSnapshot();
 
         _logger.LogDebug("Subscriber '{Id}' joined channel '{Path}' (total={Count})",
             subscriber.SubscriberId, Path, _subscribers.Count);
@@ -265,6 +336,7 @@ public sealed class MediaChannel : IDisposable
     {
         if (_subscribers.TryRemove(subscriberId, out var sub))
         {
+            InvalidateSubscribersSnapshot();
             _logger.LogDebug("Subscriber '{Id}' left channel '{Path}' (total={Count})",
                 subscriberId, Path, _subscribers.Count);
         }

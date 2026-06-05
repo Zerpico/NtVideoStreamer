@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using NtStreamer.Core.Configuration;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 
@@ -15,6 +16,7 @@ public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource 
     internal bool IsCreateDefault { get; set; }
     internal JsonSerializerOptions? JsonOptions { get; set; }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
     public IConfigurationProvider Build(IConfigurationBuilder builder)
     {
         EnsureDefaults(builder);
@@ -53,6 +55,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
 {
     private CustomJsonConfigurationSource<TConfigModel> Source { get; }
 
+    [RequiresUnreferencedCode("Calls NtStreamer.App.Configuration.CustomJsonConfigurationProvider<TConfigModel>.OnConfigUpdated(Object, TConfigModel)")]
     public CustomJsonConfigurationProvider(CustomJsonConfigurationSource<TConfigModel> source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -61,9 +64,10 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
         Source.UpdaterProvider.OnUpdated += OnConfigUpdated;
     }
 
+    [RequiresUnreferencedCode("Calls System.Text.Json.JsonSerializer.SerializeToElement<TValue>(TValue, JsonSerializerOptions)")]
     private void OnConfigUpdated(object? sender, TConfigModel newConfig)
     {
-        JsonElement jsonElement = JsonSerializer.SerializeToElement<TConfigModel>(newConfig, Source.JsonOptions);
+        JsonElement jsonElement = JsonSerializer.SerializeToElement(newConfig, Source.JsonOptions);
         Data = CustomJsonConfigurationParser.Parse(jsonElement);
         OnReload();
     }
