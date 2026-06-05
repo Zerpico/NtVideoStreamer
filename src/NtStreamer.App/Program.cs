@@ -7,7 +7,6 @@ using NtStreamer.App.Configuration;
 using NtStreamer.Codec;
 using NtStreamer.Core;
 using NtStreamer.Core.Configuration;
-using NtStreamer.Core.Media;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
 using NtStreamer.Sources.Generator;
@@ -110,6 +109,39 @@ internal static class Program
                 app.Logger.LogWarning(ex, "Failed to detach demo H264 generator producer");
             }
         });
+
+        // ─── DEMO: пишем видео-трек "/live/ch0" в файл (Annex-B .h264) ───
+        // Просто пример использования MediaSubscriberBase.
+        // _ = Task.Run(async () =>
+        // {
+        //     var stopping = app.Lifetime.ApplicationStopping;
+        //     try
+        //     {
+        //         // Дождаться, пока продьюсер привяжется и канал появится.
+        //         MediaChannel? channel = null;
+        //         while (!stopping.IsCancellationRequested)
+        //         {
+        //             channel = streamingCore.TryGetChannel("/live/ch0");
+        //             if (channel != null && channel.HasProducer) break;
+        //             await Task.Delay(200, stopping);
+        //         }
+        //         if (channel == null) return;
+
+        //         var dumpPath = Path.Combine(AppContext.BaseDirectory, "dump.h264");
+        //         var sinkLogger = app.Services.GetRequiredService<ILogger<FileVideoSinkSubscriber>>();
+        //         var sink = new FileVideoSinkSubscriber(channel, dumpPath, videoTrackIndex: 0, logger: sinkLogger);
+        //         channel.Subscribe(sink);
+
+        //         app.Logger.LogInformation("FileVideoSink subscribed; dumping to '{Path}'", dumpPath);
+
+        //         stopping.Register(() => sink.Dispose());
+        //     }
+        //     catch (OperationCanceledException) { /* shutdown */ }
+        //     catch (Exception ex)
+        //     {
+        //         app.Logger.LogError(ex, "Failed to start file sink subscriber");
+        //     }
+        // });
 
         await app.RunAsync();
     }

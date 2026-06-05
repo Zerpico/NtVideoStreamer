@@ -105,8 +105,8 @@ public sealed class GopCache : IDisposable
 
             // Запоминаем временную метку (для time-window режима).
             if (_packets.Count == 1)
-                _firstTimestamp = TimeSpan.FromTicks(packet.Timestamp);
-            _lastTimestamp = TimeSpan.FromTicks(packet.Timestamp);
+                _firstTimestamp = packet.Timestamp;
+            _lastTimestamp = packet.Timestamp;
 
             // Новый видео-keyframe — это начало нового GOP.
             bool isNewGop = _hasVideoTrack &&
@@ -169,7 +169,7 @@ public sealed class GopCache : IDisposable
         _keyframeCount--;
 
         if (_packets.Count > 0)
-            _firstTimestamp = TimeSpan.FromTicks(_packets[0].Timestamp);
+            _firstTimestamp = _packets[0].Timestamp;
         return true;
     }
 
@@ -191,7 +191,7 @@ public sealed class GopCache : IDisposable
             _packets.RemoveRange(0, toDrop);
 
             if (_packets.Count > 0)
-                _firstTimestamp = TimeSpan.FromTicks(_packets[0].Timestamp);
+                _firstTimestamp = _packets[0].Timestamp;
         }
 
         // Лимит по длительности (для time-window режима, или если поток только аудио).
@@ -204,7 +204,7 @@ public sealed class GopCache : IDisposable
             int dropTo = 0;
             for (int i = 0; i < _packets.Count; i++)
             {
-                if (_lastTimestamp - TimeSpan.FromTicks(_packets[i].Timestamp) <= _maxDurationMs)
+                if (_lastTimestamp - _packets[i].Timestamp <= _maxDurationMs)
                 {
                     dropTo = i;
                     break;
@@ -221,7 +221,7 @@ public sealed class GopCache : IDisposable
                 }
                 _packets.RemoveRange(0, dropTo);
                 if (_packets.Count > 0)
-                    _firstTimestamp = TimeSpan.FromTicks(_packets[0].Timestamp);
+                    _firstTimestamp = _packets[0].Timestamp;
             }
         }
     }

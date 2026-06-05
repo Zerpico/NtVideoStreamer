@@ -32,14 +32,11 @@ namespace NtStreamer.Core.Media
         public int StreamIndex { get; set; }
 
         /// <summary>
-        /// Временная метка пакета (в единицах timebase)
+        /// Презентационная метка пакета (PTS), приведённая к универсальной единице — <see cref="TimeSpan"/>.
+        /// Это абсолютное время от старта потока продьюсера (а не от старта подписчика),
+        /// нормализацию делает RTP-State / WebRTC-State при упаковке.
         /// </summary>
-        public long Timestamp { get; set; }
-
-        /// <summary>
-        /// Длительность пакета (в единицах timebase)
-        /// </summary>
-       // public long Duration { get; set; }
+        public TimeSpan Timestamp { get; set; }
 
         /// <summary>
         /// Тип медиа (видео/аудио). Определяется по диапазону CodecType:
@@ -96,7 +93,12 @@ namespace NtStreamer.Core.Media
         /// <param name="streamIndex">Индекс потока</param>
         /// <param name="timestamp">Временная метка</param>
         /// <param name="isKeyPacket">Является ли ключевым кадром</param>
-        public static PooledMediaPacket Create(ReadOnlySpan<byte> data, CodecType codecType, int streamIndex, long timestamp, bool isKeyPacket = false)
+        public static PooledMediaPacket Create(
+            ReadOnlySpan<byte> data,
+            CodecType codecType,
+            int streamIndex,
+            TimeSpan timestamp,
+            bool isKeyPacket = false)
         {
             // Rent память из пула (может выделить больше чем запрошено)
             var memoryOwner = MemoryPool<byte>.Shared.Rent(data.Length);
@@ -112,6 +114,18 @@ namespace NtStreamer.Core.Media
                 IsKeyPacket = isKeyPacket
             };
         }
+
+        /// <summary>
+        /// Legacy-перегрузка: PTS в «тиках» <see cref="TimeSpan"/> (100 нс).
+        /// Используется только источниками, которые ещё не перешли на TimeSpan-API.
+        /// </summary>
+        public static PooledMediaPacket Create(
+            ReadOnlySpan<byte> data,
+            CodecType codecType,
+            int streamIndex,
+            long timestampTicks,
+            bool isKeyPacket = false)
+            => Create(data, codecType, streamIndex, TimeSpan.FromTicks(timestampTicks), isKeyPacket);
 
         /// <summary>
         /// Создает пустой пакет с заданной емкостью
