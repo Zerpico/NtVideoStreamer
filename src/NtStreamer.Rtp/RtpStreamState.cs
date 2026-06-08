@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 
-namespace NtStreamer.Rtsp.Rtp;
+namespace NtStreamer.Rtp;
 
 /// <summary>
 /// Состояние одного RTP-потока (одного трека одного подписчика):

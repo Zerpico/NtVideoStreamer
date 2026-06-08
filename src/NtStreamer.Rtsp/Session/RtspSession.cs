@@ -3,8 +3,9 @@ using NetCoreServer;
 using NtStreamer.Common;
 using NtStreamer.Core;
 using NtStreamer.Core.Media;
+using NtStreamer.Rtp;
 using NtStreamer.Rtsp.Messages;
-using NtStreamer.Rtsp.Rtp;
+using NtStreamer.Rtsp.Transport;
 using System.Buffers;
 using System.Net.Sockets;
 using System.Text;
@@ -262,18 +263,16 @@ internal class RtspSession : TcpSession
         byte payloadType = (byte)System.Threading.Interlocked.Increment(ref _nextDynamicPayloadType);
         payloadType -= 1; // компенсируем «увеличили перед чтением»
 
-        H264RtpPacketizer? h264Packetizer = null;
-        if (track.CodecType == CodecType.H264)
-            h264Packetizer = new H264RtpPacketizer(payloadType, rtpState.Ssrc);
+        // Фабрика сама подбирает пакетизатор по кодеку трека.
+        var packetizer = RtpPacketizer.Create(track, payloadType);
 
         var binding = new PendingTrackBinding
         {
             Track = track,
             RtpChannel = rtpChannel,
             RtcpChannel = rtcpChannel,
-            PayloadType = payloadType,
             State = rtpState,
-            H264Packetizer = h264Packetizer
+            Packetizer = packetizer
         };
 
         lock (_stateLock)
@@ -325,9 +324,8 @@ internal class RtspSession : TcpSession
                 TrackIndex = b.Track.Index,
                 RtpChannel = b.RtpChannel,
                 RtcpChannel = b.RtcpChannel,
-                PayloadType = b.PayloadType,
                 State = b.State,
-                H264Packetizer = b.H264Packetizer,
+                Packetizer = b.Packetizer,
             });
         }
 
@@ -508,8 +506,7 @@ internal class RtspSession : TcpSession
         public required MediaTrack Track { get; init; }
         public required byte RtpChannel { get; init; }
         public required byte RtcpChannel { get; init; }
-        public required byte PayloadType { get; init; }
         public required RtpStreamState State { get; init; }
-        public H264RtpPacketizer? H264Packetizer { get; init; }
+        public required RtpPacketizer Packetizer { get; init; }
     }
 }

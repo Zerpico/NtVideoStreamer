@@ -16,6 +16,16 @@ namespace NtStreamer.Core.Media
         private readonly object _lock = new();
         private bool _isDisposed;
 
+        // ── Диагностика утечек ───────────────────────────────────────────────
+        // Число «живых» пакетов: +1 в конструкторе, -1 когда память реально
+        // вернулась в пул (DisposeInternal). Если значение растёт без предела —
+        // где-то теряется ReleaseReference (настоящая утечка). Если выходит на
+        // плато — это нормальное удержание буферов пулом, не утечка.
+        private static long _aliveCount;
+
+        /// <summary>Текущее число не освобождённых <see cref="PooledMediaPacket"/> (для диагностики утечек).</summary>
+        public static long AliveCount => Interlocked.Read(ref _aliveCount);
+
         /// <summary>
         /// Тип кодека
         /// </summary>
@@ -83,6 +93,7 @@ namespace NtStreamer.Core.Media
             _memoryOwner = memoryOwner;
             _actualDataLength = dataLength;
             _referenceCount = 1;
+            Interlocked.Increment(ref _aliveCount);
         }
 
         /// <summary>
@@ -216,6 +227,7 @@ namespace NtStreamer.Core.Media
             _memoryOwner = null;
             _actualDataLength = 0;
             _isDisposed = true;
+            Interlocked.Decrement(ref _aliveCount);
         }
 
         /// <summary>

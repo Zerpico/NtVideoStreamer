@@ -1,7 +1,7 @@
 
 using System.Net;
 
-namespace NtStreamer.Rtsp;
+namespace NtStreamer.Rtsp.Transport;
 
 /// <summary> Interface for Transport of Rtsp (TCP, UDP,..) </summary>
 public interface IRtspTransport

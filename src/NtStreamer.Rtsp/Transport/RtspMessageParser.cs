@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using NtStreamer.Rtsp.Messages;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
-namespace NtStreamer.Rtsp;
+namespace NtStreamer.Rtsp.Transport;
 
 public class RtspRtpParser : IDisposable
 {

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NtStreamer.Codec.Media;
 using NtStreamer.Core.Media;
 
 namespace NtStreamer.Sources.Generator;

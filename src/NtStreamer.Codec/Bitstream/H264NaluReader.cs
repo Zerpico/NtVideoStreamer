@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace NtStreamer.Rtsp.Rtp;
+namespace NtStreamer.Codec.Bitstream;
 
 /// <summary>
 /// Утилита для извлечения NALU из access-unit'а в одном из двух форматов:

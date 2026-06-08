@@ -1,7 +1,7 @@
 using System;
 using System.Buffers.Binary;
 
-namespace NtStreamer.Rtsp.Rtp;
+namespace NtStreamer.Rtp;
 
 /// <summary>
 /// Утилита для сериализации фиксированного 12-байтового RTP-заголовка (RFC 3550).

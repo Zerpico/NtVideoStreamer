@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace NtStreamer.Rtsp;
+namespace NtStreamer.Rtsp.Transport;
 
 public interface IRtpTransport : IDisposable
 {

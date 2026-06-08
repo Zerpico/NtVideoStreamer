@@ -1,7 +1,6 @@
-
 using System;
 
-namespace NtStreamer.Core.Media;
+namespace NtStreamer.Codec.Bitstream;
 
 public static class H264NalParser
 {
@@ -179,8 +178,6 @@ public static class H264NalParser
             uint picWidthInMbsMinus1 = Ue(mutableBuffer, nLenBits, ref startBit);
             uint picHeightInMapUnitsMinus1 = Ue(mutableBuffer, nLenBits, ref startBit);
 
-            Console.WriteLine($"num_ref_frames: {numRefFrames}");
-
             width = (int)(picWidthInMbsMinus1 + 1) * 16;
             height = (int)(picHeightInMapUnitsMinus1 + 1) * 16;
 
@@ -202,7 +199,6 @@ public static class H264NalParser
             }
 
             uint vuiParameterPresentFlag = U(1, mutableBuffer, nLenBits, ref startBit);
-            Console.WriteLine($"vui_parameter_present_flag: {vuiParameterPresentFlag}");
 
             if (vuiParameterPresentFlag != 0)
             {
