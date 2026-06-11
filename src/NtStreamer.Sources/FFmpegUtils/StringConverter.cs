@@ -2,7 +2,7 @@
 using System.Text;
 using FFmpeg.AutoGen;
 
-namespace NtStreamer.Codec.Helpers;
+namespace NtStreamer.Sources.FFmpegUtils;
 
 /// <summary>
 /// Contains string conversion methods.
@@ -23,7 +23,7 @@ internal static class StringConverter
 
         var buffer = new byte[length];
         Marshal.Copy(pointer, buffer, 0, length);
-        
+
         return Encoding.UTF8.GetString(buffer);
     }
 

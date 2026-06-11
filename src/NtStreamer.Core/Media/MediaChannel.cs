@@ -61,6 +61,7 @@ public sealed class MediaChannel : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(options);
+        Path = path;
         _options = options;
         _logger = logger ?? NullLogger.Instance;
 

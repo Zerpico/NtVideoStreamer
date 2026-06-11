@@ -6,7 +6,7 @@ namespace NtStreamer.Codec.Configuration;
 public class VideoEncoderConfig
 {
     public string CodecName { get; set; }
-    public CodecType CodecID { get; set; }
+    public CodecType CodecId { get; set; }
 
     /// <summary> Resolution of Width </summary>
     public int Width { get; set; }
@@ -34,7 +34,7 @@ public class VideoEncoderConfig
         Width = width;
         Height = height;
         CodecName = "libx264";
-        CodecID = CodecType.H264;
+        CodecId = CodecType.H264;
         FramePixelFormat = FramePixelFormat.YUV420P;
         Fps = fps;
         GopSize = 12;
@@ -46,7 +46,7 @@ public class VideoEncoderConfig
         Width = width,
         Height = height,
         CodecName = "libx264",
-        CodecID = CodecType.H264,
+        CodecId = CodecType.H264,
         FramePixelFormat = FramePixelFormat.YUV420P,
         Fps = fps,
         GopSize = (int)(fps / 2),
@@ -65,7 +65,7 @@ public class VideoEncoderConfig
         Width = width,
         Height = height,
         CodecName = "libx265",
-        CodecID = CodecType.HEVC,
+        CodecId = CodecType.HEVC,
         FramePixelFormat = FramePixelFormat.YUV420P,
         Fps = fps,
         GopSize = (int)(fps / 2),
@@ -84,7 +84,7 @@ public class VideoEncoderConfig
         Width = width,
         Height = height,
         CodecName = "ffv1",
-        CodecID = CodecType.FFV1,
+        CodecId = CodecType.FFV1,
         FramePixelFormat = FramePixelFormat.GRAY16LE,
         Fps = fps,
         GopSize = 1,
@@ -101,7 +101,7 @@ public class VideoEncoderConfig
         Width = width,
         Height = height,
         CodecName = "mjpeg",
-        CodecID = CodecType.MJPEG,
+        CodecId = CodecType.MJPEG,
         FramePixelFormat = FramePixelFormat.YUVJ420P,
         Fps = fps,
         GopSize = (int)(fps / 2),
@@ -109,5 +109,5 @@ public class VideoEncoderConfig
     };
 
     public override string ToString()
-        => $"Codec: {CodecName}/{(CodecID == CodecType.NONE ? CodecName.ToUpper() : CodecID.ToString())}, Size: {Width}x{Height}, Fps: {Fps}";
+        => $"Codec: {CodecName}/{(CodecId == CodecType.NONE ? CodecName.ToUpper() : CodecId.ToString())}, Size: {Width}x{Height}, Fps: {Fps}";
 }

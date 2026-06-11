@@ -101,7 +101,7 @@ public static class H264NalParser
         fps = 0;
         profileIdc = 0;
 
-        if (buffer == null || buffer.Length <= 0)
+        if (buffer.Length <= 0)
             return false;
 
 

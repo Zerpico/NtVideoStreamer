@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
-using NtStreamer.Codec;
 using NtStreamer.Core;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http;
@@ -76,7 +75,8 @@ internal static class Program
         var app = builder.Build().ConfigureHttp();
         app.UseSerilogRequestLogging();
         app.Logger.LogInformation("Start ..");
-        Common.Log.Logger.SetLoggerFactory(app.Services.GetRequiredService<ILoggerFactory>());
+        app.MapSwagger();
+        app.MapSwaggerUI();
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
 
         // ─── DEMO: запускаем синтетический H264-источник как продьюсера StreamingCore ───
@@ -86,6 +86,7 @@ internal static class Program
         var generatorLogger = app.Services.GetRequiredService<ILogger<H264GeneratorProducer>>();
         var demoProducer = new H264GeneratorProducer("/live/ch0", 640, 480, 25, generatorLogger);
 
+        var ff = new Sources.File.FileSource(@"E:\testVideo\Framecount.mp4");
         app.Lifetime.ApplicationStarted.Register(() =>
         {
             _ = Task.Run(async () =>

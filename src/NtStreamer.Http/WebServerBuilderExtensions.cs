@@ -55,7 +55,7 @@ public static class WebServerBuilderExtensions
         {
             var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
             int port = myConfigOptions?.Value.Http?.Port ?? 0;
-           // serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
+            // serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
             serverOptions.Listen(IPAddress.Any, port > 0 ? port : 5000);
         });
         return builder;
@@ -106,9 +106,8 @@ public static class WebServerBuilderExtensions
                 options.GroupNameFormat = "'v'V";
                 options.SubstituteApiVersionInUrl = true;
                 options.DefaultApiVersion = new ApiVersion(1);
-            })
-            .EnableApiVersionBinding();
-        
+            });
+
         services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializerOptions(options.SerializerOptions));
         services.Configure<JsonOptions>(options => ConfigureJsonSerializerOptions(options.JsonSerializerOptions));
         services.Configure<JsonSerializerOptions>(ConfigureJsonSerializerOptions);
@@ -143,7 +142,7 @@ public static class WebServerBuilderExtensions
                .Build();
 
         app.MapMinimalEndpoints(apiVersionSet);
-        
+
         if (app.Environment.IsDevelopment())
         {
             app.UseCors("wasm");
@@ -161,9 +160,9 @@ public static class WebServerBuilderExtensions
                 }
             });
         }
-       
+
         var cachePeriod = app.Environment.IsDevelopment() ? "600" : "2592000";
-        
+
         app.AddHealthChecks();
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions

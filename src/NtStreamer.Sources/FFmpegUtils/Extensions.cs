@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using FFmpeg.AutoGen;
 using NtStreamer.Core.Media;
 
-namespace NtStreamer.Codec.Helpers;
+namespace NtStreamer.Sources.FFmpegUtils;
 
 internal static class Extensions
 {
@@ -76,5 +76,13 @@ internal static class Extensions
             throw new FFmpegException(exceptionMessage, errorCode);
         }
     }
+
+    /// <summary> Gets video frame rate as a FFmpeg <see cref="AVRational"/> value. </summary>
+    internal static AVRational GetFramerateRational(this VideoEncoderSettings config) =>
+        new() { num = config.Framerate, den = 1 };
+
+    /// <summary> Gets the calculated time base for the video stream. </summary>
+    internal static AVRational GetTimeBase(this VideoEncoderSettings config) =>
+        new() { num = config.GetFramerateRational().den, den = config.GetFramerateRational().num };
 }
 
