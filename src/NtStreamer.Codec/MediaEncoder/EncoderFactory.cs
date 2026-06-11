@@ -1,5 +1,4 @@
-﻿using NtStreamer.Codec.Configuration;
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using NtStreamer.Codec.Common;
 using NtStreamer.Codec.Helpers;
 using NtStreamer.Core.Media;
@@ -80,7 +79,7 @@ public static unsafe class EncoderFactory
         var codecContext = ffmpeg.avcodec_alloc_context3(codec);
         if (codecContext == null)
             throw new InvalidOperationException("Cannot allocate AVCodecContext");
-      
+
         codecContext->codec_type = AVMediaType.AVMEDIA_TYPE_VIDEO;
         codecContext->codec_id = codec->id;
         codecContext->width = config.VideoWidth;
