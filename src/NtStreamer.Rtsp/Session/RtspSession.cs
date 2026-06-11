@@ -1,0 +1,512 @@
+﻿using Microsoft.Extensions.Logging;
+using NetCoreServer;
+using NtStreamer.Common;
+using NtStreamer.Core;
+using NtStreamer.Core.Media;
+using NtStreamer.Rtp;
+using NtStreamer.Rtsp.Messages;
+using NtStreamer.Rtsp.Transport;
+using System.Buffers;
+using System.Net.Sockets;
+using System.Text;
+
+namespace NtStreamer.Rtsp.Session;
+
+/// <summary>
+/// RTSP-сессия одного TCP-клиента (RFC 2326).
+/// </summary>
+internal class RtspSession : TcpSession
+{
+    private readonly ILogger _logger;
+    private readonly StreamingCore _streamingCore;
+    private readonly RtspRtpParser _parser = new();
+    private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
+
+    private readonly object _stateLock = new();
+    private string? _sessionId;
+    private MediaChannel? _channel;
+    private readonly Dictionary<string, PendingTrackBinding> _pendingBindings = new(StringComparer.OrdinalIgnoreCase);
+    private RtspRtpSubscriber? _subscriber;
+
+    // Динамические RTP payload types начинаются с 96.
+    private int _nextDynamicPayloadType = 96;
+
+    public RtspSession(TcpServer server, StreamingCore streamingCore, ILogger logger) : base(server)
+    {
+        _logger = logger;
+        _streamingCore = streamingCore;
+        _parser.OnNewRtspMessage += OnNewRtspMessage;
+        _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["OPTIONS"] = HandleOptions,
+            ["DESCRIBE"] = HandleDescribe,
+            ["SETUP"] = HandleSetup,
+            ["PLAY"] = HandlePlay,
+            ["PAUSE"] = HandlePause,
+            ["TEARDOWN"] = HandleTeardown
+        };
+    }
+
+    protected override void OnConnected()
+    {
+        _logger.LogInformation("Client {Id} from {Ip} connected", Id, this.Socket.RemoteEndPoint);
+    }
+
+    protected override void OnDisconnected()
+    {
+        if (!IsSocketDisposed)
+            _logger.LogInformation("Client {Id} from {Ip} disconnected", Id, this.Socket?.RemoteEndPoint);
+        else
+            _logger.LogInformation("Client {Id} disconnected", Id);
+
+        TryUnsubscribe();
+    }
+
+    protected override void OnReceived(byte[] buffer, long offset, long size)
+    {
+        try
+        {
+            _parser.Parse(buffer, (int)offset, (int)size);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "RTSP parse error from client {Id}", Id);
+            Disconnect();
+        }
+    }
+
+    protected override void OnError(SocketError error)
+    {
+        _logger.LogWarning("RTSP TCP session {Id} caught an error: {Error}", Id, error);
+    }
+
+    private void OnNewRtspMessage(RtspRequestMessage message)
+    {
+        _logger.LogDebug("RTSP < {Method} {Uri} CSeq={CSeq}", message.Method, message.RtspUri, message.CSeq);
+
+        if (_rtspMessageHandle.TryGetValue(message.Method, out var handler))
+        {
+            try
+            {
+                handler(message).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error handling RTSP {Method} from client {Id}", message.Method, Id);
+                SendSimpleResponse(message, 500);
+            }
+        }
+        else
+        {
+            _logger.LogWarning("Unsupported RTSP method {Method} from client {Id}", message.Method, Id);
+            SendSimpleResponse(message, 501); // Not Implemented
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // OPTIONS
+    // ─────────────────────────────────────────────────────────────────────
+
+    private Task HandleOptions(RtspRequestMessage message)
+    {
+        var response = message.CreateResponse();
+        response.Headers[RtspHeaderNames.Public] = "OPTIONS, DESCRIBE, SETUP, PLAY, PAUSE, TEARDOWN";
+        SendRtsp(response);
+        return Task.CompletedTask;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // DESCRIBE
+    // ─────────────────────────────────────────────────────────────────────
+
+    private Task HandleDescribe(RtspRequestMessage message)
+    {
+        var urlParser = new UrlParser(message.RtspUri.ToString());
+        var path = NormalizePath(urlParser.Path);
+
+        var channel = _streamingCore.TryGetChannel(path);
+        if (channel == null || !channel.HasProducer)
+        {
+            _logger.LogWarning("DESCRIBE {Path}: channel not found / no producer", path);
+            SendSimpleResponse(message, 404);
+            return Task.CompletedTask;
+        }
+
+        // Ждём, пока продьюсер не выдаст конфиги (SPS/PPS / AudioSpecificConfig)
+        // для всех треков канала. Без этого SDP бесполезен и ffmpeg отвалится.
+        if (!WaitTracksReady(channel, TimeSpan.FromSeconds(5)))
+        {
+            _logger.LogWarning("DESCRIBE {Path}: tracks are not ready (no SPS/PPS yet)", path);
+            SendSimpleResponse(message, 503); // Service Unavailable
+            return Task.CompletedTask;
+        }
+
+        lock (_stateLock)
+        {
+            _channel = channel;
+        }
+
+        var sdp = BuildSdp(channel);
+        if (sdp.Length == 0)
+        {
+            SendSimpleResponse(message, 503);
+            return Task.CompletedTask;
+        }
+
+        var response = message.CreateResponse();
+        response.Headers[RtspHeaderNames.ContentType] = "application/sdp";
+        response.Headers[RtspHeaderNames.ContentBase] = message.RtspUri.ToString().TrimEnd('/') + "/";
+        var sdpBytes = Encoding.ASCII.GetBytes(sdp);
+        SendRtsp(response, sdpBytes);
+        return Task.CompletedTask;
+    }
+
+    private static bool WaitTracksReady(MediaChannel channel, TimeSpan timeout)
+    {
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (channel.Tracks.Count > 0 && channel.Tracks.All(t => t.IsConfigReady))
+                return true;
+            Thread.Sleep(20);
+        }
+        return channel.Tracks.Count > 0 && channel.Tracks.All(t => t.IsConfigReady);
+    }
+
+    private static string BuildSdp(MediaChannel channel)
+    {
+        var sb = new StringBuilder();
+        sb.Append("v=0\r\n");
+        sb.Append("o=- 0 0 IN IP4 0.0.0.0\r\n");
+        sb.Append("s=").Append(channel.Path).Append("\r\n");
+        sb.Append("c=IN IP4 0.0.0.0\r\n");
+        sb.Append("t=0 0\r\n");
+        sb.Append("a=control:*\r\n");
+
+        int pt = 96;
+        bool any = false;
+        foreach (var track in channel.Tracks)
+        {
+            if (!track.IsConfigReady) continue;
+            sb.Append(track.BuildSdpMediaSection(pt++));
+            any = true;
+        }
+        return any ? sb.ToString() : string.Empty;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // SETUP
+    // ─────────────────────────────────────────────────────────────────────
+
+    private Task HandleSetup(RtspRequestMessage message)
+    {
+        var channel = _channel;
+        if (channel == null)
+        {
+            var urlParser = new UrlParser(message.RtspUri.ToString());
+            var path = NormalizePath(StripTrackSuffix(urlParser.Path));
+            channel = _streamingCore.TryGetChannel(path);
+            if (channel == null)
+            {
+                SendSimpleResponse(message, 404);
+                return Task.CompletedTask;
+            }
+            lock (_stateLock)
+            {
+                _channel = channel;
+            }
+        }
+
+        var trackId = ExtractTrackId(message.RtspUri.ToString());
+        if (string.IsNullOrEmpty(trackId))
+        {
+            SendSimpleResponse(message, 400);
+            return Task.CompletedTask;
+        }
+
+        var track = channel.GetTrackById(trackId);
+        if (track == null)
+        {
+            SendSimpleResponse(message, 404);
+            return Task.CompletedTask;
+        }
+
+        if (!message.Headers.TryGetValue(RtspHeaderNames.Transport, out var transportLine) || transportLine == null)
+        {
+            SendSimpleResponse(message, 400);
+            return Task.CompletedTask;
+        }
+
+        RtspTransport transport;
+        try
+        {
+            transport = RtspTransport.Parse(transportLine);
+        }
+        catch
+        {
+            SendSimpleResponse(message, 461); // Unsupported transport
+            return Task.CompletedTask;
+        }
+
+        if (transport.LowerTransport != RtspTransport.LowerTransportType.TCP || transport.Interleaved == null)
+        {
+            _logger.LogWarning("SETUP rejected: only RTP/AVP/TCP interleaved is supported (got {Transport})", transportLine);
+            SendSimpleResponse(message, 461);
+            return Task.CompletedTask;
+        }
+
+        byte rtpChannel = (byte)transport.Interleaved.First;
+        byte rtcpChannel = (byte)(transport.Interleaved.IsSecondPortPresent ? transport.Interleaved.Second : (transport.Interleaved.First + 1));
+
+        var clockRate = (uint)Math.Max(1, track.TimebaseDen);
+        var rtpState = new RtpStreamState(clockRate);
+        byte payloadType = (byte)System.Threading.Interlocked.Increment(ref _nextDynamicPayloadType);
+        payloadType -= 1; // компенсируем «увеличили перед чтением»
+
+        // Фабрика сама подбирает пакетизатор по кодеку трека.
+        var packetizer = RtpPacketizer.Create(track, payloadType);
+
+        var binding = new PendingTrackBinding
+        {
+            Track = track,
+            RtpChannel = rtpChannel,
+            RtcpChannel = rtcpChannel,
+            State = rtpState,
+            Packetizer = packetizer
+        };
+
+        lock (_stateLock)
+        {
+            _pendingBindings[trackId] = binding;
+            if (_sessionId == null)
+                _sessionId = Id.ToString("N").Substring(0, 16);
+        }
+
+        var response = message.CreateResponse();
+        response.Session = _sessionId;
+        response.Headers[RtspHeaderNames.Transport] =
+            $"RTP/AVP/TCP;unicast;interleaved={rtpChannel}-{rtcpChannel};ssrc={rtpState.Ssrc:X8}";
+        SendRtsp(response);
+        return Task.CompletedTask;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // PLAY
+    // ─────────────────────────────────────────────────────────────────────
+
+    private Task HandlePlay(RtspRequestMessage message)
+    {
+        MediaChannel? channel;
+        List<PendingTrackBinding> bindings;
+        lock (_stateLock)
+        {
+            channel = _channel;
+            bindings = _pendingBindings.Values.ToList();
+        }
+
+        if (channel == null || bindings.Count == 0)
+        {
+            SendSimpleResponse(message, 455); // Method Not Valid in This State
+            return Task.CompletedTask;
+        }
+
+        if (_subscriber != null)
+        {
+            SendSimpleResponse(message, 200);
+            return Task.CompletedTask;
+        }
+
+        var subscriberBindings = new List<RtspRtpSubscriber.TrackBinding>(bindings.Count);
+        foreach (var b in bindings)
+        {
+            subscriberBindings.Add(new RtspRtpSubscriber.TrackBinding
+            {
+                TrackIndex = b.Track.Index,
+                RtpChannel = b.RtpChannel,
+                RtcpChannel = b.RtcpChannel,
+                State = b.State,
+                Packetizer = b.Packetizer,
+            });
+        }
+
+        var subscriber = new RtspRtpSubscriber(
+            channel,
+            subscriberId: $"rtsp:{Id:N}",
+            bindings: subscriberBindings,
+            sendDelegate: SendInterleaved,
+            logger: _logger);
+
+        try
+        {
+            channel.Subscribe(subscriber);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to subscribe RTSP client {Id} to channel {Channel}", Id, channel.Path);
+            SendSimpleResponse(message, 503);
+            return Task.CompletedTask;
+        }
+
+        _subscriber = subscriber;
+
+        var rtpInfoParts = new List<string>(bindings.Count);
+        var baseUri = message.RtspUri.ToString().TrimEnd('/');
+        foreach (var b in bindings)
+        {
+            rtpInfoParts.Add($"url={baseUri}/{b.Track.TrackId};seq={(ushort)(b.State.LastSequence + 1)};rtptime={b.State.BaseTimestamp}");
+        }
+
+        var response = message.CreateResponse();
+        response.Session = _sessionId;
+        response.Headers[RtspHeaderNames.Range] = "npt=0.000-";
+        if (rtpInfoParts.Count > 0)
+            response.Headers["RTP-Info"] = string.Join(",", rtpInfoParts);
+        SendRtsp(response);
+        return Task.CompletedTask;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // PAUSE / TEARDOWN
+    // ─────────────────────────────────────────────────────────────────────
+
+    private Task HandlePause(RtspRequestMessage message)
+    {
+        TryUnsubscribe();
+        SendSimpleResponse(message, 200);
+        return Task.CompletedTask;
+    }
+
+    private Task HandleTeardown(RtspRequestMessage message)
+    {
+        TryUnsubscribe();
+        SendSimpleResponse(message, 200);
+        Disconnect();
+        return Task.CompletedTask;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Helpers
+    // ─────────────────────────────────────────────────────────────────────
+
+    private void TryUnsubscribe()
+    {
+        RtspRtpSubscriber? sub;
+        MediaChannel? channel;
+        lock (_stateLock)
+        {
+            sub = _subscriber;
+            channel = _channel;
+            _subscriber = null;
+        }
+
+        if (sub != null && channel != null)
+        {
+            try { channel.Unsubscribe(sub); } catch { /* ignore */ }
+            try { sub.Dispose(); } catch { /* ignore */ }
+        }
+    }
+
+    private void SendSimpleResponse(RtspRequestMessage message, int code)
+    {
+        var resp = message.CreateResponse();
+        resp.ReturnCode = code;
+        if (_sessionId != null) resp.Session = _sessionId;
+        SendRtsp(resp);
+    }
+
+    /// <summary>
+    /// Сериализует RTSP-ответ без лишних символов. Содержит CSeq (берётся из request
+    /// в <see cref="RtspRequestMessage.CreateResponse"/>) и Content-Length, если есть body.
+    /// </summary>
+    private bool SendRtsp(RtspResponseMessage response, byte[]? body = null)
+    {
+        var bodyLen = body?.Length ?? 0;
+        if (bodyLen > 0)
+            response.Headers["Content-Length"] = bodyLen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else
+            response.Headers.Remove("Content-Length");
+
+        var sb = new StringBuilder(256);
+        sb.Append(response.Command).Append("\r\n");
+        foreach (var (key, value) in response.Headers)
+            sb.Append(key).Append(": ").Append(value).Append("\r\n");
+        sb.Append("\r\n");
+
+        var head = Encoding.ASCII.GetBytes(sb.ToString());
+        var total = head.Length + bodyLen;
+
+        if (!IsConnected || IsSocketDisposed) return false;
+
+        var buf = ArrayPool<byte>.Shared.Rent(total);
+        try
+        {
+            System.Buffer.BlockCopy(head, 0, buf, 0, head.Length);
+            if (bodyLen > 0) System.Buffer.BlockCopy(body!, 0, buf, head.Length, bodyLen);
+
+            _logger.LogDebug("RTSP > {Status} CSeq={CSeq} bodyLen={Body}", response.Command, response.CSeq, bodyLen);
+            return SendAsync(buf, 0, total);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buf);
+        }
+    }
+
+    /// <summary>
+    /// Делегат для <see cref="RtspRtpSubscriber"/>. NetCoreServer SendAsync — thread-safe
+    /// (внутри кладёт в очередь под локом), поэтому ОК вызывать из воркера подписчика.
+    /// </summary>
+    private bool SendInterleaved(ReadOnlySpan<byte> frame)
+    {
+        if (!IsConnected || IsSocketDisposed) return false;
+        var tmp = ArrayPool<byte>.Shared.Rent(frame.Length);
+        try
+        {
+            frame.CopyTo(tmp);
+            return SendAsync(tmp, 0, frame.Length);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(tmp);
+        }
+    }
+
+    private static string NormalizePath(string p)
+    {
+        if (string.IsNullOrEmpty(p)) return "/";
+        if (!p.StartsWith('/')) p = "/" + p;
+        return StripTrackSuffix(p);
+    }
+
+    private static string StripTrackSuffix(string p)
+    {
+        var idx = p.LastIndexOf('/');
+        if (idx < 0) return p;
+        var last = p.AsSpan(idx + 1);
+        if (last.StartsWith("trackID=") || last.StartsWith("track"))
+            return p.Substring(0, idx);
+        return p;
+    }
+
+    private static string ExtractTrackId(string uri)
+    {
+        var idx = uri.LastIndexOf('/');
+        if (idx < 0) return string.Empty;
+        var last = uri.Substring(idx + 1);
+        var qIdx = last.IndexOf('?');
+        if (qIdx >= 0) last = last.Substring(0, qIdx);
+        return last;
+    }
+
+    /// <summary>
+    /// Промежуточное состояние трека между SETUP и PLAY.
+    /// </summary>
+    private sealed class PendingTrackBinding
+    {
+        public required MediaTrack Track { get; init; }
+        public required byte RtpChannel { get; init; }
+        public required byte RtcpChannel { get; init; }
+        public required RtpStreamState State { get; init; }
+        public required RtpPacketizer Packetizer { get; init; }
+    }
+}

@@ -135,7 +135,7 @@ internal static class LogExtention
             ffmpeg.AV_LOG_ERROR => LogLevel.Error,
             ffmpeg.AV_LOG_WARNING => LogLevel.Warning,
             ffmpeg.AV_LOG_INFO => LogLevel.Information,
-            ffmpeg.AV_LOG_VERBOSE => LogLevel.Information,
+            ffmpeg.AV_LOG_VERBOSE => LogLevel.Debug,
             ffmpeg.AV_LOG_DEBUG => LogLevel.Debug,
             ffmpeg.AV_LOG_TRACE => LogLevel.Trace,
             _ => LogLevel.None

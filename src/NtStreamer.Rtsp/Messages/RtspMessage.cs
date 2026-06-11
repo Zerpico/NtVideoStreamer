@@ -244,6 +244,11 @@ public partial class RtspMessage : RtspChunk
             outputString.Append(key).Append(": ").Append(value).Append("\r\n");
         }
         outputString.Append("\r\n");
+        if (!Data.IsEmpty)
+        {
+            outputString.Append(Encoding.UTF8.GetString(Data.Span));
+            outputString.Append("\r\n");
+        }
         var output = outputString.ToString();
         return Encoding.UTF8.GetBytes(output);
     }
