@@ -64,7 +64,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
         Tracks = new MediaTrack[] { VideoTrack };
     }
 
-    public string Path { get; }
+    public string Path { get; init; }
     public IReadOnlyList<MediaTrack> Tracks { get; }
 
     /// <summary> Типизированный H264-трек (для прямого доступа к SPS/PPS). </summary>

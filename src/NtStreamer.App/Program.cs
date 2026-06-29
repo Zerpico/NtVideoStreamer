@@ -83,31 +83,31 @@ internal static class Program
         // После запуска любое RTSP/WebRTC/... подключение к каналу "/live/ch0" будет
         // получать живой H.264 поток 640x480@25fps.
         var streamingCore = app.Services.GetRequiredService<StreamingCore>();
-        var generatorLogger = app.Services.GetRequiredService<ILogger<H264GeneratorProducer>>();
-        var demoProducer = new H264GeneratorProducer("/live/ch0", 640, 480, 25, generatorLogger);
+        // var generatorLogger = app.Services.GetRequiredService<ILogger<H264GeneratorProducer>>();
+        // var demoProducer = new H264GeneratorProducer("/live/ch0", 640, 480, 25, generatorLogger);
 
-        var ff = new Sources.File.FileSource(@"E:\testVideo\Framecount.mp4");
+        var fileSource = new Sources.File.FileSource("/live/ch0", @"C:\Users\Zerpi\Videos\lara_jump.mp4", app.Services.GetRequiredService<ILogger<Sources.File.FileSource>>());
         app.Lifetime.ApplicationStarted.Register(() =>
-        {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await streamingCore.AttachProducerAsync(demoProducer, app.Lifetime.ApplicationStopping);
-                    app.Logger.LogInformation("Demo H264 generator producer attached to /live/ch0");
-                }
-                catch (Exception ex)
-                {
-                    app.Logger.LogError(ex, "Failed to attach demo H264 generator producer");
-                }
-            });
-        });
+         {
+             _ = Task.Run(async () =>
+             {
+                 try
+                 {
+                     await streamingCore.AttachProducerAsync(fileSource, app.Lifetime.ApplicationStopping);
+                     // app.Logger.LogInformation("Demo H264 generator producer attached to /live/ch0");
+                 }
+                 catch (Exception ex)
+                 {
+                     app.Logger.LogError(ex, "Failed to attach demo H264 generator producer");
+                 }
+             });
+         });
 
         app.Lifetime.ApplicationStopping.Register(() =>
         {
             try
             {
-                streamingCore.DetachProducerAsync(demoProducer, CancellationToken.None)
+                streamingCore.DetachProducerAsync(fileSource, CancellationToken.None)
                              .GetAwaiter().GetResult();
             }
             catch (Exception ex)

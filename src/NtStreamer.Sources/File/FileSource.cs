@@ -1,12 +1,15 @@
 using FFmpeg.AutoGen;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Helpers;
+using NtStreamer.Codec.Media;
 using NtStreamer.Core.Media;
 using NtStreamer.Sources.FFmpegUtils;
 using NtStreamer.Sources.Types;
 
 namespace NtStreamer.Sources.File;
 
-public unsafe class FileSource : IDisposable
+public class FileSource : IMediaProducer
 {
     private static readonly Dictionary<string, string> _videoFormatOpt = new()
     {
@@ -27,38 +30,106 @@ public unsafe class FileSource : IDisposable
         { "rtsp_transport",     "tcp" },
     };
 
-    private AVFormatContext* _fmtCtx;
-    private AVPacket* _packet;
+    private unsafe AVFormatContext* _fmtCtx;
+    private unsafe AVPacket* _packet, _filteredPacket;
 
     private bool _isDisposed;
     private Dictionary<int, IntPtr> _bsfContexts = new();
+    private Dictionary<int, TimeSpan> _initTimeSpans = new();
+    private Dictionary<int, TimeSpan> _lastTimeSpans = new();
     private TimeSpan _duration;
     private TimeSpan _startTime;
     private readonly List<MediaStream> _streams = [];
+    private MediaChannel? _channel;
+    private CancellationTokenSource? _runCts;
+    private Task? _runTask;
+    private readonly ILogger<FileSource> _logger;
 
-    public FileSource(string filePath)
+    public string Path { get; init; }
+
+    public IReadOnlyList<MediaTrack> Tracks { get; }
+
+    public FileSource(string path, string filePath, ILogger<FileSource>? logger = null)
     {
-        AVDictionary* avopt = null;
-        foreach (var optKv in _videoFormatOpt)
-            ffmpeg.av_dict_set(&avopt, optKv.Key, optKv.Value, 0);
-
-        fixed (AVFormatContext** fmtCtxPtr = &_fmtCtx)
+        _logger = logger ?? NullLogger<FileSource>.Instance;
+        Path = path;
+        unsafe
         {
-            ffmpeg.avformat_open_input(fmtCtxPtr, filePath, null, avopt == null ? null : &avopt)
-                .ThrowIfError("An error occurred while opening the file");
+            AVDictionary* avopt = null;
+            foreach (var optKv in _videoFormatOpt)
+                ffmpeg.av_dict_set(&avopt, optKv.Key, optKv.Value, 0);
+
+            fixed (AVFormatContext** fmtCtxPtr = &_fmtCtx)
+            {
+                ffmpeg.avformat_open_input(fmtCtxPtr, filePath, null, avopt == null ? null : &avopt)
+                    .ThrowIfError("An error occurred while opening the file");
+            }
+
+            ffmpeg.avformat_find_stream_info(_fmtCtx, null)
+                .ThrowIfError("Cannot find stream info");
         }
-
-
-        ffmpeg.avformat_find_stream_info(_fmtCtx, null)
-            .ThrowIfError("Cannot find stream info");
 
         FillStreams();
         FillFilters();
 
-        _packet = ffmpeg.av_packet_alloc();
+        List<MediaTrack> mediaTracks = new();
+
+        var videoStream = _streams.FirstOrDefault(s => s.CodecType == AVMediaType.AVMEDIA_TYPE_VIDEO);
+        if (videoStream == null) throw new InvalidOperationException("No video stream found in the file");
+
+        VideoTrack videoTrack;
+        if (videoStream.CodecId == AVCodecID.AV_CODEC_ID_H264)
+            videoTrack = new H264Track()
+            {
+                Index = videoStream.StreamIndex,
+                TrackId = "trackID=0",
+                TimebaseNum = 1,
+                TimebaseDen = 90000,
+                PacketizationMode = 1,
+            };
+        else if (videoStream.CodecId == AVCodecID.AV_CODEC_ID_HEVC)
+            videoTrack = new H265Track()
+            {
+                Index = videoStream.StreamIndex,
+                TrackId = "trackID=0",
+                TimebaseNum = 1,
+                TimebaseDen = 90000,
+            };
+        else
+            throw new NotSupportedException($"Video codec {videoStream.CodecId} is not supported");
+
+        mediaTracks.Add(videoTrack);
+        foreach (var stream in _streams)
+        {
+            _initTimeSpans[stream.StreamIndex] = TimeSpan.Zero;
+            _lastTimeSpans[stream.StreamIndex] = TimeSpan.Zero;
+        }
+
+
+        var audioStream = _streams.FirstOrDefault(s => s.CodecType == AVMediaType.AVMEDIA_TYPE_AUDIO);
+        if (audioStream != null && audioStream.CodecId == AVCodecID.AV_CODEC_ID_AAC)
+        {
+            var audioTrack = new AACTrack()
+            {
+                Index = audioStream.StreamIndex,
+                TrackId = "trackID=1",
+            };
+            unsafe
+            {
+                audioTrack.Configure((audioStream as AudioStream).SampleRate, (audioStream as AudioStream).Channels, new Span<byte>(audioStream.ExtraData, audioStream.ExtraDataSize).ToArray());
+            }
+            mediaTracks.Add(audioTrack);
+        }
+
+        Tracks = mediaTracks;
+        unsafe
+        {
+            _packet = ffmpeg.av_packet_alloc();
+            _filteredPacket = ffmpeg.av_packet_alloc();
+        }
     }
 
-    public void Dispose()
+    public unsafe void Dispose()
     {
         if (_isDisposed) return;
         foreach (var bsf in _bsfContexts)
@@ -73,10 +144,16 @@ public unsafe class FileSource : IDisposable
             fixed (AVFormatContext** fmtCtxPtr = &_fmtCtx)
                 ffmpeg.avformat_close_input(fmtCtxPtr);
         }
+
+        fixed (AVPacket** p1 = &_packet, p2 = &_filteredPacket)
+        {
+            ffmpeg.av_packet_free(p1);
+            ffmpeg.av_packet_free(p2);
+        }
         _isDisposed = true;
     }
 
-    private void FillStreams()
+    private unsafe void FillStreams()
     {
         if (_streams.Count >= _fmtCtx->nb_streams)
             return;
@@ -105,7 +182,7 @@ public unsafe class FileSource : IDisposable
         }
     }
 
-    private void FillFilters()
+    private unsafe void FillFilters()
     {
         foreach (var videoStream in _streams.Where(x => x.CodecType == AVMediaType.AVMEDIA_TYPE_VIDEO))
         {
@@ -142,88 +219,106 @@ public unsafe class FileSource : IDisposable
     public async IAsyncEnumerable<PooledMediaPacket> ReadPacketsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
     {
         Queue<PooledMediaPacket> readPackets = new(2);
-        try
+
+        while (!token.IsCancellationRequested)
         {
-            while (!token.IsCancellationRequested)
+            // Read the next packet from the file (blocking call, but runs in its own task)
+            int result;
+            unsafe
             {
-                // Read the next packet from the file (blocking call, but runs in its own task)
-                int result;
-                unsafe
+                result = ffmpeg.av_read_frame(_fmtCtx, _packet);
+            }
+            if (result < 0)
+            {
+                if (result == ffmpeg.AVERROR_EOF)
                 {
-                    result = ffmpeg.av_read_frame(_fmtCtx, _packet);
-                }
-                if (result < 0)
-                {
-                    if (result == ffmpeg.AVERROR_EOF)
-                    {
-                        Console.WriteLine("End of file reached.");
-                    }
-                    else
-                    {
-                        Console.WriteLine($"Error reading frame: {result}");
-                    }
-                    break;
-                }
-
-                IntPtr bsfPtr;
-                unsafe
-                {
-                    _bsfContexts.TryGetValue(_packet->stream_index, out bsfPtr);
-                }
-
-                if (bsfPtr != IntPtr.Zero)
-                {
+                    Console.WriteLine("End of file reached.");
                     unsafe
                     {
-                        var bsf = (AVBSFContext*)bsfPtr;
-                        if (ffmpeg.av_bsf_send_packet(bsf, _packet) != 0)
+                        ffmpeg.av_seek_frame(_fmtCtx, -1, 0, ffmpeg.AVSEEK_FLAG_BACKWARD);
+                        foreach (var pkt in _lastTimeSpans)
                         {
-                            Console.WriteLine("Failed to send packet to bitstream filter.");
-                            ffmpeg.av_packet_unref(_packet);
-                            continue;
+                            AVRational p;
+                            if (_streams[pkt.Key] is VideoStream v)
+                                p = v.FrameRate;
+                            else p = _streams[pkt.Key].Timebase;
+                            _initTimeSpans[pkt.Key] = pkt.Value + MathHelper.ToTimeSpan(1, MathHelper.ToDouble(p));
                         }
-
-
-                        // Receive the filtered packet (now in Annex B format)
-                        var filteredPacket = ffmpeg.av_packet_alloc();
-                        while (ffmpeg.av_bsf_receive_packet(bsf, filteredPacket) == 0)
-                        {
-                            var codec = _streams[filteredPacket->stream_index].CodecId;
-                            var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(filteredPacket->data, filteredPacket->size),
-                            Convert(codec), 0, GetTicksFromPacket(filteredPacket->time_base, filteredPacket->pts),
-                            (filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
-
-                            ffmpeg.av_packet_unref(filteredPacket);
-                            readPackets.Enqueue(readPacket);
-                        }
-                        ffmpeg.av_packet_free(&filteredPacket);
                     }
-
+                    continue;
                 }
                 else
                 {
-                    unsafe
+                    Console.WriteLine($"Error reading frame: {result}");
+                }
+                break;
+            }
+
+            IntPtr bsfPtr;
+            unsafe
+            {
+                _bsfContexts.TryGetValue(_packet->stream_index, out bsfPtr);
+            }
+
+            if (bsfPtr != IntPtr.Zero)
+            {
+                unsafe
+                {
+                    var bsf = (AVBSFContext*)bsfPtr;
+                    if (ffmpeg.av_bsf_send_packet(bsf, _packet) != 0)
                     {
-                        var codec = _streams[_packet->stream_index].CodecId;
-                        var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
-                        Convert(codec), 0, GetTicksFromPacket(_packet->time_base, _packet->pts),
-                        (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                        Console.WriteLine("Failed to send packet to bitstream filter.");
+                        ffmpeg.av_packet_unref(_packet);
+                        continue;
+                    }
+
+                    // Receive the filtered packet (now in Annex B format)
+                    while (ffmpeg.av_bsf_receive_packet(bsf, _filteredPacket) == 0)
+                    {
+                        var lastPts = MathHelper.ToTimeSpan(_filteredPacket->pts, _streams[_filteredPacket->stream_index].Timebase);
+                        _lastTimeSpans[_filteredPacket->stream_index] = lastPts + _initTimeSpans[_filteredPacket->stream_index];
+
+                        var codec = _streams[_filteredPacket->stream_index].CodecId;
+                        var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size),
+                            Convert(codec), _packet->stream_index, _lastTimeSpans[_filteredPacket->stream_index],
+                            (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+
+                        //  _initTimeSpans[_filteredPacket->stream_index] = _initTimeSpans[_filteredPacket->stream_index] + lastPts;
+                        ffmpeg.av_packet_unref(_filteredPacket);
                         readPackets.Enqueue(readPacket);
                     }
-                }
-
-                while (readPackets.Count > 0)
-                {
-                    yield return readPackets.Dequeue();
+                    //ffmpeg.av_packet_free(&filteredPacket);
                 }
             }
-        }
-        finally
-        {
+            else
+            {
+                unsafe
+                {
+                    var lastPts = MathHelper.ToTimeSpan(_packet->pts, _streams[_packet->stream_index].Timebase);
+                    _lastTimeSpans[_packet->stream_index] = lastPts;
+
+                    //_initTimeSpans[_packet->stream_index] = lastPts;
+                    var codec = _streams[_packet->stream_index].CodecId;
+                    var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
+                        Convert(codec), _packet->stream_index, lastPts,
+                        (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+
+                    //_initTimeSpans[_packet->stream_index] = _initTimeSpans[_packet->stream_index] + lastPts;
+                    ffmpeg.av_packet_unref(_packet);
+                    readPackets.Enqueue(readPacket);
+                }
+            }
+
             while (readPackets.Count > 0)
             {
-                readPackets.Dequeue().Dispose();
+                yield return readPackets.Dequeue();
             }
+        }
+
+
+        while (readPackets.Count > 0)
+        {
+            readPackets.Dequeue().Dispose();
         }
     }
 
@@ -239,8 +334,83 @@ public unsafe class FileSource : IDisposable
         {
             AVCodecID.AV_CODEC_ID_H264 => CodecType.H264,
             AVCodecID.AV_CODEC_ID_HEVC => CodecType.HEVC,
+            AVCodecID.AV_CODEC_ID_AAC => CodecType.AAC,
             _ => CodecType.NONE
         };
     }
 
+    public async Task StartAsync(MediaChannel channel, CancellationToken cancellationToken)
+    {
+        _channel = channel;
+        _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _runTask = Task.Factory.StartNew(
+            () => RunLoop(_runCts.Token),
+            _runCts.Token,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
+
+        _logger.LogInformation(
+            "File Source started on '{Path}' ({CodecType})",
+            Path, Tracks.First().CodecType);
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        try { _runCts?.Cancel(); }
+        catch (ObjectDisposedException) { }
+
+        if (_runTask != null)
+        {
+            try { await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { _logger.LogWarning(ex, "Generator stop wait failed"); }
+        }
+        Dispose();
+        _channel = null;
+    }
+
+    private async Task RunLoop(CancellationToken ct)
+    {
+        var videoTrack = Tracks.First(t => t is VideoTrack vt);
+
+        await foreach (var pkt in ReadPacketsAsync(ct).WithCancellation(ct))
+        {
+            if (_channel == null) break;
+
+            try
+            {
+                if (!(pkt.CodecType == CodecType.H264 || pkt.CodecType == CodecType.HEVC || pkt.CodecType == CodecType.AAC))
+                {
+                    pkt.Dispose();
+                    continue;
+                }
+                // await Task.Delay(1, ct);
+
+                //pkt.StreamIndex = videoTrack.Index;
+
+                if (pkt.StreamIndex == videoTrack.Index && pkt.IsKeyPacket)
+                {
+                    Console.WriteLine($"Key packet: {pkt.Timestamp}");
+                    videoTrack.TryUpdateFromAccessUnit(pkt.Data);
+                }
+
+                // Передаём канал «как есть»: refcount=1 от Create() уйдёт к каналу,
+                // канал сам распределит +1 на каждого подписчика.
+                _channel.Publish(pkt);
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to publish packet from file source");
+                break;
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await ((IMediaProducer)this).StopAsync(CancellationToken.None).ConfigureAwait(false);
+        _runCts?.Dispose();
+        _runCts = null;
+    }
 }
