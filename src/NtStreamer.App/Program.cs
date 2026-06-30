@@ -86,7 +86,7 @@ internal static class Program
         // var generatorLogger = app.Services.GetRequiredService<ILogger<H264GeneratorProducer>>();
         // var demoProducer = new H264GeneratorProducer("/live/ch0", 640, 480, 25, generatorLogger);
 
-        var fileSource = new Sources.File.FileSource("/live/ch0", @"C:\Users\Zerpi\Videos\lara_jump.mp4", app.Services.GetRequiredService<ILogger<Sources.File.FileSource>>());
+        var fileSource = new Sources.File.FileSource("/live/ch0", @"E:\testVideo\audio_video_sync_test3.mp4", app.Services.GetRequiredService<ILogger<Sources.File.FileSource>>());
         app.Lifetime.ApplicationStarted.Register(() =>
          {
              _ = Task.Run(async () =>

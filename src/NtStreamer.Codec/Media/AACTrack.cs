@@ -1,7 +1,5 @@
-using System;
 using System.Globalization;
 using System.Text;
-using System.Threading;
 using NtStreamer.Core.Media;
 
 namespace NtStreamer.Codec.Media;
@@ -20,6 +18,15 @@ public sealed class AACTrack : AudioTrack
     public override bool IsConfigReady => AudioSpecificConfig != null;
 
     /// <summary>
+    /// Таблица частот дискретизации по sampling_frequency_index (ISO/IEC 14496-3).
+    /// </summary>
+    private static readonly int[] SamplingFrequencies =
+    {
+        96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050,
+        16000, 12000, 11025, 8000, 7350, 0, 0, 0
+    };
+
+    /// <summary>
     /// Установить параметры (обычно вызывается продьюсером один раз после парсинга adts/контейнера).
     /// </summary>
     public void Configure(int sampleRate, int channels, byte[] audioSpecificConfig)
@@ -33,6 +40,42 @@ public sealed class AACTrack : AudioTrack
             Volatile.Write(ref _audioSpecificConfig, (byte[])audioSpecificConfig.Clone());
             RaiseChanged();
         }
+    }
+
+    /// <summary>
+    /// Inband-обновление для источников, отдающих AAC в ADTS-обёртке (RTSP/RTMP/live):
+    /// из ADTS-заголовка восстанавливаем AudioSpecificConfig, частоту и число каналов.
+    ///
+    /// В mp4 access-unit'ы — «сырой» AAC без ADTS, поэтому здесь обычно ничего не
+    /// происходит (конфиг приходит из контейнера через <see cref="Configure"/>).
+    /// </summary>
+    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    {
+        // Заголовок ADTS — минимум 7 байт. Syncword: 0xFFF (12 бит), layer == 00.
+        if (accessUnit.Length < 7) return false;
+        if (accessUnit[0] != 0xFF || (accessUnit[1] & 0xF6) != 0xF0) return false;
+
+        // profile (audioObjectType-1): 2 бита; sampling_frequency_index: 4 бита;
+        // channel_configuration: 3 бита (1 бит в [2], 2 бита в [3]).
+        int profile = (accessUnit[2] >> 6) & 0x03;
+        int freqIndex = (accessUnit[2] >> 2) & 0x0F;
+        int channelConfig = ((accessUnit[2] & 0x01) << 2) | ((accessUnit[3] >> 6) & 0x03);
+
+        if (freqIndex >= SamplingFrequencies.Length || SamplingFrequencies[freqIndex] == 0)
+            return false;
+        if (channelConfig == 0)
+            return false;
+
+        int audioObjectType = profile + 1;
+
+        // AudioSpecificConfig (2 байта): AOT(5) | freqIdx(4) | chanCfg(4) | GASpecificConfig(3 нуля).
+        byte ascByte0 = (byte)((audioObjectType << 3) | ((freqIndex >> 1) & 0x07));
+        byte ascByte1 = (byte)(((freqIndex & 0x01) << 7) | ((channelConfig & 0x0F) << 3));
+        var asc = new[] { ascByte0, ascByte1 };
+
+        // Configure поднимет Changed только если ASC реально изменился.
+        Configure(SamplingFrequencies[freqIndex], channelConfig, asc);
+        return true;
     }
 
     public override string BuildSdpMediaSection(int rtpPayloadType)

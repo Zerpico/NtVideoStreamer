@@ -1,6 +1,5 @@
-using System;
 using System.Text;
-using System.Threading;
+using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Media;
 
 namespace NtStreamer.Codec.Media;
@@ -32,6 +31,46 @@ public sealed class H265Track : VideoTrack
         if (changed) RaiseChanged();
     }
 
+    /// <summary>
+    /// Inband-обновление: вытащить VPS/SPS/PPS NALU из access unit (Annex-B или HVCC).
+    /// Разбиение на NALU делегируется кодек-нейтральному <see cref="H264NaluReader"/>
+    /// (он лишь режет по start-code/длине). Тип NALU в HEVC — это биты (header[0] &gt;&gt; 1) &amp; 0x3F:
+    /// 32 = VPS, 33 = SPS, 34 = PPS.
+    /// </summary>
+    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    {
+        if (accessUnit.IsEmpty) return false;
+
+        var nalus = H264NaluReader.ExtractNalus(accessUnit.ToArray());
+
+        bool changed = false;
+        foreach (var naluMem in nalus)
+        {
+            var nalu = naluMem.Span;
+            if (nalu.Length < 2) continue; // HEVC NAL header — 2 байта
+
+            int nalType = (nalu[0] >> 1) & 0x3F;
+            switch (nalType)
+            {
+                case 32 when !SpanEquals(_vps, nalu): // VPS
+                    Volatile.Write(ref _vps, nalu.ToArray());
+                    changed = true;
+                    break;
+                case 33 when !SpanEquals(_sps, nalu): // SPS
+                    Volatile.Write(ref _sps, nalu.ToArray());
+                    changed = true;
+                    break;
+                case 34 when !SpanEquals(_pps, nalu): // PPS
+                    Volatile.Write(ref _pps, nalu.ToArray());
+                    changed = true;
+                    break;
+            }
+        }
+
+        if (changed) RaiseChanged();
+        return changed;
+    }
+
     public override string BuildSdpMediaSection(int rtpPayloadType)
     {
         var sb = new StringBuilder();
@@ -56,7 +95,7 @@ public sealed class H265Track : VideoTrack
         return sb.ToString();
     }
 
-    private static bool SpanEquals(byte[]? a, byte[] b)
+    private static bool SpanEquals(byte[]? a, ReadOnlySpan<byte> b)
     {
         if (a == null) return false;
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);

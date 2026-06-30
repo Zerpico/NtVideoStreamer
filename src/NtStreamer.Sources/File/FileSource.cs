@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -35,15 +36,33 @@ public class FileSource : IMediaProducer
 
     private bool _isDisposed;
     private Dictionary<int, IntPtr> _bsfContexts = new();
-    private Dictionary<int, TimeSpan> _initTimeSpans = new();
-    private Dictionary<int, TimeSpan> _lastTimeSpans = new();
     private TimeSpan _duration;
     private TimeSpan _startTime;
+
+    // ── Монотонное время при зацикливании файла ───────────────────────────────
+    // Времена пакетов из контейнера («сырой» PTS) после перемотки на начало снова
+    // идут с ~0. Чтобы поток оставался непрерывным (и видео/аудио НЕ рассинхронились),
+    // ко ВСЕМ трекам единообразно прибавляем одно общее смещение _loopOffset.
+    // На каждом проходе оно увеличивается на длительность пройденного цикла, поэтому
+    // относительный сдвиг между треками сохраняется в точности.
+    private TimeSpan _loopOffset = TimeSpan.Zero;
+    private TimeSpan _maxRawPtsThisLoop = TimeSpan.Zero;
+    private readonly TimeSpan _loopGap;
     private readonly List<MediaStream> _streams = [];
     private MediaChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
     private readonly ILogger<FileSource> _logger;
+
+    // Какие треки публикуем (объявленные продьюсером) и какой трек задаёт темп (якорь).
+    private readonly HashSet<int> _trackIndices;
+    private readonly int _primaryTrackIndex;
+
+    // Состояние realtime-пейсинга. База устанавливается по первому пакету якорного трека.
+    private long _paceBaseTicks = -1;
+    private TimeSpan _paceBasePts;
+    // Защита от аномальных скачков PTS (разрывы/перемотка) — не спим дольше, чем нужно.
+    private static readonly TimeSpan MaxPaceSleep = TimeSpan.FromSeconds(5);
 
     public string Path { get; init; }
 
@@ -99,27 +118,41 @@ public class FileSource : IMediaProducer
             throw new NotSupportedException($"Video codec {videoStream.CodecId} is not supported");
 
         mediaTracks.Add(videoTrack);
-        foreach (var stream in _streams)
-        {
-            _initTimeSpans[stream.StreamIndex] = TimeSpan.Zero;
-            _lastTimeSpans[stream.StreamIndex] = TimeSpan.Zero;
-        }
 
-
+        // AAC-аудио (если есть): AudioSpecificConfig в mp4 лежит ТОЛЬКО в контейнере
+        // (raw AAC AU не содержат его inband), поэтому конфигурируем трек сразу из ExtraData.
+        // Inband-обновление (для ADTS-источников) есть в AACTrack.TryUpdateFromAccessUnit.
         var audioStream = _streams.FirstOrDefault(s => s.CodecType == AVMediaType.AVMEDIA_TYPE_AUDIO);
-        if (audioStream != null && audioStream.CodecId == AVCodecID.AV_CODEC_ID_AAC)
+        if (audioStream is AudioStream aac && aac.CodecId == AVCodecID.AV_CODEC_ID_AAC)
         {
-            var audioTrack = new AACTrack()
+            var audioTrack = new AACTrack
             {
-                Index = audioStream.StreamIndex,
+                Index = aac.StreamIndex,
                 TrackId = "trackID=1",
+                TimebaseNum = 1,
+                TimebaseDen = aac.SampleRate > 0 ? aac.SampleRate : 90000,
             };
             unsafe
             {
-                audioTrack.Configure((audioStream as AudioStream).SampleRate, (audioStream as AudioStream).Channels, new Span<byte>(audioStream.ExtraData, audioStream.ExtraDataSize).ToArray());
+                byte[] asc = aac.ExtraDataSize > 0
+                    ? new ReadOnlySpan<byte>(aac.ExtraData, aac.ExtraDataSize).ToArray()
+                    : Array.Empty<byte>();
+                audioTrack.Configure(aac.SampleRate, aac.Channels, asc);
             }
             mediaTracks.Add(audioTrack);
         }
+
+        // Небольшой зазор между циклами проигрывания (≈ один видеокадр), чтобы первый
+        // пакет нового прохода был строго позже последнего пакета предыдущего.
+        double fps = (videoStream as VideoStream)?.Fps ?? 0;
+        _loopGap = fps > 1 ? TimeSpan.FromSeconds(1.0 / fps) : TimeSpan.FromMilliseconds(33);
+
+        // Индексы объявленных треков — публикуем только их пакеты.
+        _trackIndices = new HashSet<int>(mediaTracks.Select(t => t.Index));
+
+        // Якорь пейсинга: видео-трек, если он есть; иначе первый трек (аудио-only).
+        _primaryTrackIndex = mediaTracks.FirstOrDefault(t => t.MediaType == MediaType.Video)?.Index
+                             ?? mediaTracks[0].Index;
 
         Tracks = mediaTracks;
         unsafe
@@ -232,19 +265,20 @@ public class FileSource : IMediaProducer
             {
                 if (result == ffmpeg.AVERROR_EOF)
                 {
-                    Console.WriteLine("End of file reached.");
                     unsafe
                     {
                         ffmpeg.av_seek_frame(_fmtCtx, -1, 0, ffmpeg.AVSEEK_FLAG_BACKWARD);
-                        foreach (var pkt in _lastTimeSpans)
-                        {
-                            AVRational p;
-                            if (_streams[pkt.Key] is VideoStream v)
-                                p = v.FrameRate;
-                            else p = _streams[pkt.Key].Timebase;
-                            _initTimeSpans[pkt.Key] = pkt.Value + MathHelper.ToTimeSpan(1, MathHelper.ToDouble(p));
-                        }
                     }
+
+                    // Сдвигаем общее смещение на длительность пройденного цикла (+зазор),
+                    // ОДИНАКОВО для всех треков — относительный A/V-сдвиг сохраняется, а
+                    // времена остаются строго возрастающими (без отката аудио к нулю).
+                    var advance = _maxRawPtsThisLoop + _loopGap;
+                    if (advance <= TimeSpan.Zero) advance = _loopGap;
+                    _loopOffset += advance;
+                    _maxRawPtsThisLoop = TimeSpan.Zero;
+
+                    _logger.LogDebug("File '{Path}' looped, new time offset = {Offset}", Path, _loopOffset);
                     continue;
                 }
                 else
@@ -275,35 +309,27 @@ public class FileSource : IMediaProducer
                     // Receive the filtered packet (now in Annex B format)
                     while (ffmpeg.av_bsf_receive_packet(bsf, _filteredPacket) == 0)
                     {
-                        var lastPts = MathHelper.ToTimeSpan(_filteredPacket->pts, _streams[_filteredPacket->stream_index].Timebase);
-                        _lastTimeSpans[_filteredPacket->stream_index] = lastPts + _initTimeSpans[_filteredPacket->stream_index];
-
+                        var ts = NextTimestamp(_filteredPacket->stream_index, _filteredPacket->pts);
                         var codec = _streams[_filteredPacket->stream_index].CodecId;
                         var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size),
-                            Convert(codec), _packet->stream_index, _lastTimeSpans[_filteredPacket->stream_index],
+                            Convert(codec), _filteredPacket->stream_index, ts,
                             (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
 
-                        //  _initTimeSpans[_filteredPacket->stream_index] = _initTimeSpans[_filteredPacket->stream_index] + lastPts;
                         ffmpeg.av_packet_unref(_filteredPacket);
                         readPackets.Enqueue(readPacket);
                     }
-                    //ffmpeg.av_packet_free(&filteredPacket);
                 }
             }
             else
             {
                 unsafe
                 {
-                    var lastPts = MathHelper.ToTimeSpan(_packet->pts, _streams[_packet->stream_index].Timebase);
-                    _lastTimeSpans[_packet->stream_index] = lastPts;
-
-                    //_initTimeSpans[_packet->stream_index] = lastPts;
+                    var ts = NextTimestamp(_packet->stream_index, _packet->pts);
                     var codec = _streams[_packet->stream_index].CodecId;
                     var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
-                        Convert(codec), _packet->stream_index, lastPts,
+                        Convert(codec), _packet->stream_index, ts,
                         (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
 
-                    //_initTimeSpans[_packet->stream_index] = _initTimeSpans[_packet->stream_index] + lastPts;
                     ffmpeg.av_packet_unref(_packet);
                     readPackets.Enqueue(readPacket);
                 }
@@ -326,6 +352,26 @@ public class FileSource : IMediaProducer
     {
         var ts = ffmpeg.av_q2d(timebase);
         return (long)(ts * TimeSpan.TicksPerSecond * pts);
+    }
+
+    /// <summary>
+    /// Вычислить выходное время пакета: «сырой» PTS из контейнера + общее смещение цикла.
+    /// Смещение одинаково для всех треков, поэтому A/V-синхронизация сохраняется при
+    /// зацикливании файла. Попутно обновляем максимум «сырого» PTS текущего прохода —
+    /// он задаёт, на сколько сдвинуть смещение при следующей перемотке.
+    /// </summary>
+    private TimeSpan NextTimestamp(int streamIndex, long rawPts)
+    {
+        TimeSpan raw;
+        if (rawPts == ffmpeg.AV_NOPTS_VALUE)
+            raw = _maxRawPtsThisLoop; // нет PTS — переиспользуем последнее известное время
+        else
+            raw = MathHelper.ToTimeSpan(rawPts, _streams[streamIndex].Timebase);
+
+        if (raw > _maxRawPtsThisLoop)
+            _maxRawPtsThisLoop = raw;
+
+        return raw + _loopOffset;
     }
 
     private CodecType Convert(AVCodecID codec)
@@ -371,7 +417,7 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        var videoTrack = Tracks.First(t => t is VideoTrack vt);
+        var primaryTrack = Tracks.First(t => t.Index == _primaryTrackIndex);
 
         await foreach (var pkt in ReadPacketsAsync(ct).WithCancellation(ct))
         {
@@ -379,19 +425,23 @@ public class FileSource : IMediaProducer
 
             try
             {
-                if (!(pkt.CodecType == CodecType.H264 || pkt.CodecType == CodecType.HEVC || pkt.CodecType == CodecType.AAC))
+                // Публикуем только объявленные/поддерживаемые треки.
+                if (pkt.CodecType == CodecType.NONE || !_trackIndices.Contains(pkt.StreamIndex))
                 {
                     pkt.Dispose();
                     continue;
                 }
-                // await Task.Delay(1, ct);
 
-                //pkt.StreamIndex = videoTrack.Index;
-
-                if (pkt.StreamIndex == videoTrack.Index && pkt.IsKeyPacket)
+                // Realtime-пейсинг с якорем на видео (или на единственном треке, если аудио-only):
+                // ждём только перед пакетами якорного трека. Пакеты остальных треков
+                // (аудио/субтитры, которые демуксер часто отдаёт «пачкой вперёд») публикуем
+                // сразу — они «едут» вместе с текущим видео-окном и не тормозят темп.
+                if (pkt.StreamIndex == _primaryTrackIndex)
                 {
-                    Console.WriteLine($"Key packet: {pkt.Timestamp}");
-                    videoTrack.TryUpdateFromAccessUnit(pkt.Data);
+                    await PaceAsync(pkt.Timestamp, ct);
+
+                    if (pkt.IsKeyPacket)
+                        primaryTrack.TryUpdateFromAccessUnit(pkt.Data);
                 }
 
                 // Передаём канал «как есть»: refcount=1 от Create() уйдёт к каналу,
@@ -405,6 +455,34 @@ public class FileSource : IMediaProducer
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// Выждать до момента презентации <paramref name="pts"/> относительно стартовой
+    /// точки (первый пакет якорного трека = wall-clock 0). Так пакеты якоря уходят в
+    /// канал в реальном времени, имитируя live-трансляцию.
+    /// </summary>
+    private async Task PaceAsync(TimeSpan pts, CancellationToken ct)
+    {
+        if (_paceBaseTicks < 0)
+        {
+            // Первый якорный пакет задаёт нулевую точку отсчёта.
+            _paceBaseTicks = Stopwatch.GetTimestamp();
+            _paceBasePts = pts;
+            return;
+        }
+
+        var target = pts - _paceBasePts;                      // желаемое прошедшее время
+        var elapsed = Stopwatch.GetElapsedTime(_paceBaseTicks); // фактически прошедшее
+        var wait = target - elapsed;
+
+        if (wait <= TimeSpan.Zero)
+            return; // мы уже отстаём — публикуем без задержки (догоняем)
+
+        if (wait > MaxPaceSleep)
+            wait = MaxPaceSleep; // защита от аномальных скачков PTS (разрыв/перемотка)
+
+        await Task.Delay(wait, ct);
     }
 
     public async ValueTask DisposeAsync()

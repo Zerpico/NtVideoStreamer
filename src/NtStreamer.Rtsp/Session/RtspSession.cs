@@ -36,6 +36,7 @@ internal class RtspSession : TcpSession
         _logger = logger;
         _streamingCore = streamingCore;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
+        _parser.OnInterleavedFrame += OnInterleavedFrame;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>(StringComparer.OrdinalIgnoreCase)
         {
             ["OPTIONS"] = HandleOptions,
@@ -78,6 +79,28 @@ internal class RtspSession : TcpSession
     protected override void OnError(SocketError error)
     {
         _logger.LogWarning("RTSP TCP session {Id} caught an error: {Error}", Id, error);
+    }
+
+    /// <summary>
+    /// Interleaved RTP/RTCP от клиента (обычно RTCP receiver report). Разбираем RR/SR ради
+    /// статистики приёма (потери/джиттер) и заодно засчитываем кадр как признак живости клиента.
+    /// </summary>
+    private void OnInterleavedFrame(byte channel, byte[] data)
+    {
+        var reports = Rtp.Rtcp.ParseReports(data);
+        if (reports.Count == 0)
+        {
+            _logger.LogTrace("RTSP < interleaved frame: channel={Channel} len={Len}", channel, data.Length);
+            return;
+        }
+
+        foreach (var rb in reports)
+        {
+            _logger.LogDebug(
+                "RTCP {Kind} from client {Id}: source=0x{Source:X8} lost={LostPct:F1}% (cum={Cum}) jitter={Jitter}",
+                rb.PacketType == Rtp.Rtcp.PtSenderReport ? "SR" : "RR",
+                Id, rb.SourceSsrc, rb.FractionLost * 100.0 / 256.0, rb.CumulativeLost, rb.Jitter);
+        }
     }
 
     private void OnNewRtspMessage(RtspRequestMessage message)

@@ -50,6 +50,16 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     private long _sentPackets;
     private volatile bool _disposed;
 
+    // ── Priming (устранение гонки snapshot↔live) ────────────────────────────
+    // Пока подписчик не получил GOP-snapshot, live-пакеты не идут в очередь, а
+    // копятся в _primeHold. Как только DeliverSnapshot отдал snapshot — холд
+    // сливается (с дедупликацией по SequenceNumber) и подписчик переходит в live.
+    // _priming: 1 = копим, 0 = обычный режим. Проверяется первым в Deliver,
+    // поэтому для уже-live подписчиков накладные расходы — один volatile-read.
+    private volatile int _priming = 1;
+    private readonly object _primeLock = new();
+    private List<PooledMediaPacket>? _primeHold = new();
+
     protected ILogger Logger { get; }
     protected MediaChannel Channel { get; }
 
@@ -127,6 +137,32 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
             return;
         }
 
+        // Priming: пока не получили snapshot — копим live-пакеты, а не отдаём в очередь.
+        // Это исключает гонку "snapshot пришёл позже первых live-пакетов".
+        if (_priming == 1)
+        {
+            lock (_primeLock)
+            {
+                if (_priming == 1)
+                {
+                    // _primeHold != null, пока _priming == 1.
+                    _primeHold!.Add(packet);
+                    return;
+                }
+            }
+            // _priming успел стать 0, пока мы брали лок — падаем в обычный путь ниже.
+        }
+
+        EnqueueLive(packet);
+    }
+
+    /// <summary>
+    /// Обычная доставка одного live-пакета: keyframe-gate + запись в очередь.
+    /// Канал/холд уже сделали AddReference; здесь мы либо передаём владение очереди,
+    /// либо освобождаем ссылку при дропе.
+    /// </summary>
+    private void EnqueueLive(PooledMediaPacket packet)
+    {
         // Per-track keyframe gate (safety net; GOP-кеш обычно уже отдал snapshot с keyframe).
         if (!_keyFrameSeen.TryGetValue(packet.StreamIndex, out var seen))
         {
@@ -163,7 +199,7 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     /// </summary>
     public void DeliverSnapshot(PooledMediaPacket[] snapshot)
     {
-        if (snapshot == null || snapshot.Length == 0) return;
+        snapshot ??= Array.Empty<PooledMediaPacket>();
 
         if (_disposed)
         {
@@ -171,9 +207,15 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
             {
                 try { p.ReleaseReference(); } catch { /* ignore */ }
             }
+            // Холд тоже надо освободить — на случай если Deliver успел в него положить.
+            FlushHoldOnDispose();
             return;
         }
 
+        // 1) Отдаём snapshot в очередь и запоминаем максимальный SequenceNumber —
+        //    это «граница»: всё, что в накопленном live-холде имеет номер ≤ cut,
+        //    уже присутствует в snapshot и является дубликатом.
+        long cut = -1;
         for (int i = 0; i < snapshot.Length; i++)
         {
             var packet = snapshot[i];
@@ -185,6 +227,9 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
                 continue;
             }
 
+            if (packet.SequenceNumber > cut)
+                cut = packet.SequenceNumber;
+
             // Для всех треков, у которых пришёл хотя бы один пакет из snapshot,
             // считаем gate открытым: для видео — потому что snapshot начинается с keyframe;
             // для аудио — потому что аудио всегда «играет».
@@ -195,6 +240,53 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
                 Interlocked.Increment(ref _droppedPackets);
                 packet.ReleaseReference();
             }
+        }
+
+        // 2) Сливаем накопленный live-холд и переключаемся в обычный режим.
+        List<PooledMediaPacket>? hold;
+        lock (_primeLock)
+        {
+            hold = _primeHold;
+            _primeHold = null;
+            _priming = 0;
+        }
+
+        if (hold == null || hold.Count == 0)
+            return;
+
+        // Порядок холда — порядок прихода (= порядок SequenceNumber), но на всякий
+        // случай сортируем, т.к. Deliver мог вызываться из нескольких потоков продьюсера.
+        hold.Sort(static (a, b) => a.SequenceNumber.CompareTo(b.SequenceNumber));
+
+        foreach (var packet in hold)
+        {
+            // Дубликат snapshot'а — отбрасываем.
+            if (packet.SequenceNumber <= cut)
+            {
+                Interlocked.Increment(ref _droppedPackets);
+                packet.ReleaseReference();
+                continue;
+            }
+
+            // Новый пакет — через обычный путь (с keyframe-gate, если snapshot был пуст).
+            EnqueueLive(packet);
+        }
+    }
+
+    /// <summary>Освободить накопленный priming-холд (при dispose до перехода в live).</summary>
+    private void FlushHoldOnDispose()
+    {
+        List<PooledMediaPacket>? hold;
+        lock (_primeLock)
+        {
+            hold = _primeHold;
+            _primeHold = null;
+            _priming = 0;
+        }
+        if (hold == null) return;
+        foreach (var p in hold)
+        {
+            try { p.ReleaseReference(); } catch { /* ignore */ }
         }
     }
 
@@ -267,6 +359,9 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     {
         if (_disposed) return;
         _disposed = true;
+
+        // Освобождаем priming-холд, если подписчик умер до получения snapshot.
+        FlushHoldOnDispose();
 
         _queue.Writer.TryComplete();
         try { _cts.Cancel(); }
