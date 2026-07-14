@@ -1,9 +1,8 @@
 ﻿using System.Runtime.InteropServices;
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Codec.Utils;
 
-namespace NtStreamer.Codec;
+namespace NtStreamer.App;
 
 // Для библиотеки FFmpeg.AutoGen ОБЯЗАТЕЛЬНО нужно указать директорию с библиотеками для привязки
 // иначе это просто не будет работать
@@ -12,9 +11,9 @@ namespace NtStreamer.Codec;
 public class FFmpegEngine
 {
     private const int AvLogBufferSize = 1 * 1024;
-    private static bool _isInitialized = false;
+    private static bool _isInitialized;
 
-    public static void Initialize(ILogger<FFmpegEngine>? logger = null, LogLevel level = LogLevel.Information)
+    public static void Initialize(ILogger<FFmpegEngine> logger)
     {
         if (_isInitialized) return;
 
@@ -23,7 +22,7 @@ public class FFmpegEngine
 
         if (!_isInitialized)
         {
-            logger?.LogError("Loading FFmpeg libraries failed");
+            logger.LogError("Loading FFmpeg libraries failed");
             throw new Exception("Loading FFmpeg libraries failed");
         }
 
@@ -32,16 +31,11 @@ public class FFmpegEngine
 
 
         //set logger for ffmpeg
-        if (logger != null)
-        {
-            Logger.SetExternalLogger(logger);
-        }
-        else Logger.SetLogLevel(level);
+        Logger.SetExternalLogger(logger);
         SetLoggerFFmpeg(Logger.GetLogLevel());
 
         try
         {
-            var ver = ffmpeg.avcodec_version();
             Logger.Log($"FFmpeg loaded version: {ffmpeg.av_version_info()}", LogLevel.Information);
         }
         catch
@@ -51,15 +45,16 @@ public class FFmpegEngine
         }
     }
 
-    public FFmpegEngine(ILogger<FFmpegEngine>? logger = null, LogLevel level = LogLevel.Information)
+    public FFmpegEngine(ILogger<FFmpegEngine> logger)
     {
-        Initialize();
+        Initialize(logger);
     }
 
     /// <summary> Метод ищем библиотеки ffmpeg нужных версий </summary>
+    /// <param name="logger"></param>
     /// <param name="rootDir">искомая папка</param>
     /// <returns>true - если путь до библиотек найден</returns>
-    private static bool FindFFmpegDir(ILogger? logger, out string rootDir)
+    private static bool FindFFmpegDir(ILogger logger, out string rootDir)
     {
         rootDir = string.Empty;
         bool result = false;
@@ -67,7 +62,7 @@ public class FFmpegEngine
 
         Dictionary<string, bool> foundLibraries = FunctionResolverBase.LibraryDependenciesMap
             .Where(x => x.Key != "postproc")
-            .ToDictionary(k => k.Key, k => false);
+            .ToDictionary(k => k.Key, _ => false);
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
         {
             result = FindForExternalPath(logger, ref rootDir, foundLibraries);
@@ -84,7 +79,7 @@ public class FFmpegEngine
 
 
         //читаем все файлы
-        List<string> paths = new List<string>();
+        List<string> paths = [];
         if (File.Exists(globLdConfFile))
         {
             paths.AddRange(ParseConfigFile(globLdConfFile));
@@ -97,7 +92,7 @@ public class FFmpegEngine
             }
         }
 
-        paths.AddRange(new[] { "/lib", "/lib64" });
+        paths.AddRange(["/lib", "/lib64"]);
 
         logger?.LogDebug($"Find {paths.Count} paths to find ffmpeg library");
 
@@ -129,7 +124,7 @@ public class FFmpegEngine
                     rootDir = path;
                     logger?.LogDebug($"Find {fullLibraryName} in path: '{path}'");
                 }
-                if (keyIterator == FunctionResolverBase.LibraryDependenciesMap.Count && foundLibraries[library.Key] != true)
+                if (keyIterator == FunctionResolverBase.LibraryDependenciesMap.Count && !foundLibraries[library.Key])
                     logger?.LogDebug($"Can't find libraries in path '{path}'");
             }
             if (foundLibraries.All(k => k.Value))
@@ -208,7 +203,7 @@ public class FFmpegEngine
         byte* buffer = stackalloc byte[AvLogBufferSize];
         int printPrefix = 1;
         ffmpeg.av_log_format_line2(p0, level, format, vl, buffer, AvLogBufferSize, &printPrefix);
-        var line = PtrHelpers.BytePtrToStringUtf8(buffer);
+        var line = Marshal.PtrToStringUTF8((IntPtr)buffer);
         if (line == null)
             return;
 
@@ -220,4 +215,75 @@ public class FFmpegEngine
     private static string GetNameBitProcess() => RuntimeInformation.ProcessArchitecture.ToString().ToLower();
     private static string GetNativeLibraryNameLinux(string libraryName, int version) => $"lib{libraryName}.so.{version}";
     private static string GetNativeLibraryNameWindows(string libraryName, int version) => $"{libraryName}-{version}.dll";
+}
+
+internal static class Logger
+{
+    private static LogLevel _logLevel = LogLevel.Information;
+    private static ILogger? _logger;
+
+    internal static void SetExternalLogger(ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+        _logLevel = _logger.GetLogLevel();
+    }
+
+    internal static LogLevel GetLogLevel() => _logLevel;
+
+    internal static void Log(string msg, LogLevel logLevel)
+    {
+        _logger?.Log(logLevel, msg);
+    }
+}
+
+internal static class LogExtention
+{
+    internal static int Convert(this LogLevel level)
+    {
+        return level switch
+        {
+            LogLevel.Trace => ffmpeg.AV_LOG_TRACE,
+            LogLevel.Debug => ffmpeg.AV_LOG_DEBUG,
+            LogLevel.Information => ffmpeg.AV_LOG_INFO,
+            LogLevel.Warning => ffmpeg.AV_LOG_WARNING,
+            LogLevel.Error => ffmpeg.AV_LOG_ERROR,
+            LogLevel.Critical => ffmpeg.AV_LOG_FATAL,
+            _ => ffmpeg.AV_LOG_QUIET
+        };
+    }
+
+    internal static LogLevel Convert(this int level)
+    {
+        return level switch
+        {
+            ffmpeg.AV_LOG_QUIET => LogLevel.None,
+            ffmpeg.AV_LOG_FATAL => LogLevel.Critical,
+            ffmpeg.AV_LOG_ERROR => LogLevel.Error,
+            ffmpeg.AV_LOG_WARNING => LogLevel.Warning,
+            ffmpeg.AV_LOG_INFO => LogLevel.Information,
+            ffmpeg.AV_LOG_VERBOSE => LogLevel.Debug,
+            ffmpeg.AV_LOG_DEBUG => LogLevel.Debug,
+            ffmpeg.AV_LOG_TRACE => LogLevel.Trace,
+            _ => LogLevel.None
+        };
+    }
+
+    internal static LogLevel GetLogLevel(this ILogger logger)
+    {
+        if (logger.IsEnabled(LogLevel.Trace))
+            return LogLevel.Trace;
+        if (logger.IsEnabled(LogLevel.Debug))
+            return LogLevel.Debug;
+        if (logger.IsEnabled(LogLevel.Information))
+            return LogLevel.Information;
+        if (logger.IsEnabled(LogLevel.Warning))
+            return LogLevel.Warning;
+        if (logger.IsEnabled(LogLevel.Error))
+            return LogLevel.Error;
+        if (logger.IsEnabled(LogLevel.Critical))
+            return LogLevel.Critical;
+        //and another
+        return LogLevel.None;
+    }
 }

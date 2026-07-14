@@ -1,14 +1,6 @@
-﻿using NtStreamer.Common;
-using System;
-using System.Buffers;
-using System.Collections.Generic;
-using System.Globalization;
-using System.IO.Pipelines;
-using System.Linq;
+﻿using System.Buffers;
 using System.Text;
-using System.Threading.Tasks;
 using NtStreamer.Rtsp.Messages;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace NtStreamer.Rtsp.Transport;
 
@@ -17,11 +9,18 @@ public class RtspRtpParser : IDisposable
     private byte[] _buffer;
     private int _bufferLength = 0;
     private readonly object _lockObject = new object();
-    private bool _expectRtp = false;
     private bool _disposed = false;
 
+    /// <summary>Текстовое RTSP-сообщение разобрано целиком.</summary>
     public event Action<RtspRequestMessage> OnNewRtspMessage;
-    public event Action<RtpMessage> OnNewRtpMessage;
+
+    /// <summary>
+    /// Получен interleaved-кадр (RFC 2326 §10.12): <c>'$' | channel(1) | length(2 BE) | data</c>.
+    /// Это бинарный RTP/RTCP, который клиент мультиплексирует в ту же TCP-связь, что и RTSP
+    /// (как правило — RTCP receiver report для keep-alive/статистики).
+    /// <paramref name="channel"/> — идентификатор interleaved-канала, второй аргумент — копия данных.
+    /// </summary>
+    public event Action<byte, byte[]>? OnInterleavedFrame;
 
     public RtspRtpParser(int initialBufferSize = 4096)
     {
@@ -49,108 +48,46 @@ public class RtspRtpParser : IDisposable
 
     private bool ProcessBuffer()
     {
-        // Если ожидаем RTP, сначала проверяем на RTP
-        if (_expectRtp && _bufferLength >= 12) // Минимальный размер RTP заголовка
-        {
-            if (IsRtpMessage())
-            {
-                return TryParseRtpMessage();
-            }
-            else
-            {
-                _expectRtp = false; // Это не RTP, переключаемся на RTSP
-            }
-        }
+        if (_bufferLength == 0)
+            return false;
 
-        // Пытаемся распарсить RTSP сообщение
+        // RTSP по TCP мультиплексирует в одной связи два вида данных:
+        //   * текстовые RTSP-сообщения (OPTIONS/DESCRIBE/SETUP/...);
+        //   * бинарные interleaved-кадры RTP/RTCP, начинающиеся с '$' (0x24) —
+        //     RFC 2326 §10.12. Клиент шлёт сюда обычно RTCP receiver report.
+        // Если не различать их по '$', RTCP читается как RTSP-текст (поиск \r\n\r\n
+        // внутри бинарных данных) → рассинхрон буфера и «битые» последующие OPTIONS.
+        if (_buffer[0] == (byte)'$')
+            return TryParseInterleavedFrame();
+
         return TryParseRtspMessage();
     }
 
-    private bool IsRtpMessage()
+    /// <summary>
+    /// Разобрать interleaved-кадр: <c>'$' | channel(1) | length(2, big-endian) | data(length)</c>.
+    /// Возвращает false, если кадр ещё не получен целиком (ждём дочитку из сокета).
+    /// </summary>
+    private bool TryParseInterleavedFrame()
     {
-        if (_bufferLength < 12) return false;
-
-        byte firstByte = _buffer[0];
-        byte version = (byte)((firstByte >> 6) & 0x03);
-
-        // RTP version should be 2
-        return version == 2;
-    }
-
-    private bool TryParseRtpMessage()
-    {
-        if (_bufferLength < 12) return false;
-
-        byte firstByte = _buffer[0];
-        byte secondByte = _buffer[1];
-
-        // Парсим RTP заголовок
-        byte version = (byte)((firstByte >> 6) & 0x03);
-        bool padding = ((firstByte >> 5) & 0x01) == 1;
-        bool extension = ((firstByte >> 4) & 0x01) == 1;
-        byte csrcCount = (byte)(firstByte & 0x0F);
-        bool marker = ((secondByte >> 7) & 0x01) == 1;
-        byte payloadType = (byte)(secondByte & 0x7F);
-
-        // Базовый размер заголовка: 12 байт + CSRC * 4
-        int headerLength = 12 + (csrcCount * 4);
-
-        // Проверяем расширение заголовка
-        int extensionLength = 0;
-        if (extension && _bufferLength >= headerLength + 4)
-        {
-            extensionLength = (BitConverter.ToUInt16(_buffer, headerLength + 2) + 1) * 4;
-            headerLength += 4 + extensionLength;
-        }
-
-        // Проверяем padding
-        int totalLength = headerLength;
-        if (padding && _bufferLength > headerLength)
-        {
-            byte paddingSize = _buffer[_bufferLength - 1];
-            totalLength += paddingSize;
-        }
-
-        // Проверяем, есть ли полный RTP пакет
-        if (_bufferLength < totalLength)
+        // Заголовок кадра — 4 байта: '$', channel, и 2 байта длины.
+        if (_bufferLength < 4)
             return false;
 
-        // Извлекаем RTP пакет
-        var rtpMessage = new RtpMessage
-        {
-            Version = version,
-            Padding = padding,
-            Extension = extension,
-            CsrcCount = csrcCount,
-            Marker = marker,
-            PayloadType = payloadType,
-            SequenceNumber = BitConverter.ToUInt16(_buffer, 2),
-            Timestamp = BitConverter.ToUInt32(_buffer, 4),
-            Ssrc = BitConverter.ToUInt32(_buffer, 8),
-            Payload = new byte[totalLength - headerLength]
-        };
+        byte channel = _buffer[1];
+        int length = (_buffer[2] << 8) | _buffer[3]; // network byte order (big-endian)
 
-        // Копируем полезную нагрузку
-        if (rtpMessage.Payload.Length > 0)
-        {
-            Buffer.BlockCopy(_buffer, headerLength, rtpMessage.Payload, 0, rtpMessage.Payload.Length);
-        }
+        int total = 4 + length;
+        if (_bufferLength < total)
+            return false; // тело кадра ещё не пришло полностью
 
-        // Копируем CSRC если есть
-        if (csrcCount > 0)
-        {
-            rtpMessage.Csrc = new uint[csrcCount];
-            for (int i = 0; i < csrcCount; i++)
-            {
-                rtpMessage.Csrc[i] = BitConverter.ToUInt32(_buffer, 12 + i * 4);
-            }
-        }
+        // Копируем полезную нагрузку ДО RemoveFromBuffer (после него _buffer сдвинется).
+        byte[] payload = length > 0 ? new byte[length] : Array.Empty<byte>();
+        if (length > 0)
+            Buffer.BlockCopy(_buffer, 4, payload, 0, length);
 
-        // Удаляем обработанные данные из буфера
-        RemoveFromBuffer(totalLength);
+        RemoveFromBuffer(total);
 
-        OnNewRtpMessage?.Invoke(rtpMessage);
-        _expectRtp = true; // После RTP вероятно следующий тоже RTP
+        OnInterleavedFrame?.Invoke(channel, payload);
         return true;
     }
 
@@ -208,14 +145,6 @@ public class RtspRtpParser : IDisposable
         }
 
         OnNewRtspMessage?.Invoke(message as RtspRequestMessage);
-        _expectRtp = false; // После RTSP сообщения ожидаем следующее RTSP
-
-        // Если это SETUP команда, ожидаем RTP трафик
-        if (message is RtspRequestMessage && message.Method == "SETUP")
-        {
-            _expectRtp = true;
-        }
-
         return true;
     }
 
@@ -277,18 +206,12 @@ public class RtspRtpParser : IDisposable
         lock (_lockObject)
         {
             _bufferLength = 0;
-            _expectRtp = false;
         }
     }
 
     public void Reset()
     {
         ClearBuffer();
-    }
-
-    public void ExpectRtp(bool expectRtp)
-    {
-        _expectRtp = expectRtp;
     }
 
     public void Dispose()
@@ -449,22 +372,22 @@ public class RtspRtpParser : IDisposable
 //}
 
 /// <summary> Gets the associate OK response with the request </summary>
-    /// <returns>an Rtsp response corresponding to request.</returns>
-    //public virtual RtspResponseMessage CreateResponse()
-    //{
-    //    var returnValue = new RtspResponseMessage
-    //    {
-    //        ReturnCode = 200,
-    //        CSeq = CSeq,
-    //    };
-    //    if (Headers.TryGetValue(RtspHeaderNames.Session, out var value))
-    //    {
-    //        returnValue.Headers[RtspHeaderNames.Session] = value;
-    //    }
+/// <returns>an Rtsp response corresponding to request.</returns>
+//public virtual RtspResponseMessage CreateResponse()
+//{
+//    var returnValue = new RtspResponseMessage
+//    {
+//        ReturnCode = 200,
+//        CSeq = CSeq,
+//    };
+//    if (Headers.TryGetValue(RtspHeaderNames.Session, out var value))
+//    {
+//        returnValue.Headers[RtspHeaderNames.Session] = value;
+//    }
 
-    //    return returnValue;
-        
-    //}
+//    return returnValue;
+
+//}
 
 public class RtpMessage
 {

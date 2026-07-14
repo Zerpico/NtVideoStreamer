@@ -57,10 +57,15 @@ public sealed class MediaChannel : IDisposable
     private long _publishedPackets;
     private long _slowPublishes;
 
+    // Монотонный счётчик пакетов канала. Присваивается каждому пакету в Publish,
+    // используется подписчиками для дедупликации на стыке GOP-snapshot ↔ live.
+    private long _sequence;
+
     internal MediaChannel(string path, CommonConfig options, ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(options);
+        Path = path;
         _options = options;
         _logger = logger ?? NullLogger.Instance;
 
@@ -120,9 +125,8 @@ public sealed class MediaChannel : IDisposable
 
         _tracks = tracks.ToArray();
 
-        bool hasVideo = _tracks.Any(t => t.MediaType == MediaType.Video);
         _gopCache = new GopCache(
-            hasVideoTrack: hasVideo,
+            tracks: _tracks.Select(t => (t.Index, t.MediaType)),
             maxGops: _options.CacheGops,
             maxPackets: _options.CacheMaxPackets,
             maxDurationMs: _options.CacheMaxDurationMs);
@@ -157,6 +161,10 @@ public sealed class MediaChannel : IDisposable
         }
 
         Interlocked.Increment(ref _publishedPackets);
+
+        // Присваиваем монотонный номер ДО раздачи: и кеш, и подписчики увидят один и тот же
+        // SequenceNumber, что позволяет подписчику отбросить дубликаты на стыке snapshot/live.
+        packet.SequenceNumber = Interlocked.Increment(ref _sequence);
 
         // 0) Дать треку шанс обновить свою конфигурацию по содержимому пакета
         //    (например inband SPS/PPS у H.264 при смене резолюции). Каждый трек
@@ -286,36 +294,31 @@ public sealed class MediaChannel : IDisposable
             subscriber.SubscriberId, Path, _subscribers.Count);
 
         // Отдать snapshot из GOP-кеша.
-        // ВНИМАНИЕ: тут есть гонка — между моментом snapshot и первой Publish могут
-        // прийти 1-2 пакета. Это приведёт к тому, что подписчик получит:
-        //   snapshot [..keyframe..P..P..P..] + live [P..P..keyframe..]
-        // и в середине будет ОДНО дублирование/пропуск. Чтобы устранить —
-        // нужно было бы держать lock на канале (тяжело).
-        // На практике это безопасно: пакеты идут с монотонными DTS, дубли отфильтрует
-        // декодер клиента, а если потеряется один P-frame — клиент моргнёт макроблоком.
-        // Альтернативно: можно использовать sub.LastTimestamp как фильтр в Deliver
-        // (см. MediaSubscriberBase — там есть механизм).
+        //
+        // Гонка snapshot↔live устранена так:
+        //   * Подписчик уже добавлен в _subscribers (выше), поэтому с этого момента он
+        //     получает live-пакеты — но в режиме "priming" он их НЕ отдаёт клиенту,
+        //     а копит во внутреннем буфере.
+        //   * DeliverSnapshot вызывается ВСЕГДА (даже с пустым массивом). Он отдаёт
+        //     snapshot, затем сливает накопленный live-буфер, отбрасывая дубликаты по
+        //     SequenceNumber (всё, что ≤ максимального номера в snapshot — уже есть в нём),
+        //     и переключает подписчика в обычный режим.
+        // Итог: ни дублей, ни пропусков, и БЕЗ локов на горячем пути Publish.
         var cache = _gopCache;
-        if (cache != null && cache.HasKeyFrame)
+        var snapshot = cache?.Snapshot() ?? Array.Empty<PooledMediaPacket>();
+        try
         {
-            var snapshot = cache.Snapshot();
-            if (snapshot.Length > 0)
+            subscriber.DeliverSnapshot(snapshot);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Subscriber '{Id}' threw while accepting GOP snapshot on channel '{Path}'",
+                subscriber.SubscriberId, Path);
+            // Если подписчик не взял — освобождаем все ссылки.
+            foreach (var p in snapshot)
             {
-                try
-                {
-                    subscriber.DeliverSnapshot(snapshot);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex,
-                        "Subscriber '{Id}' threw while accepting GOP snapshot on channel '{Path}'",
-                        subscriber.SubscriberId, Path);
-                    // Если подписчик не взял — освобождаем все ссылки.
-                    foreach (var p in snapshot)
-                    {
-                        try { p.ReleaseReference(); } catch { /* ignore */ }
-                    }
-                }
+                try { p.ReleaseReference(); } catch { /* ignore */ }
             }
         }
     }

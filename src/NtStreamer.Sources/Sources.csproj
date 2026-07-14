@@ -1,13 +1,17 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-	<AssemblyName>NtStreamer.Sources</AssemblyName>
-	<RootNamespace>NtStreamer.Sources</RootNamespace>
-	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	  <AssemblyName>NtStreamer.Sources</AssemblyName>
+	  <RootNamespace>NtStreamer.Sources</RootNamespace>
+	  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+  	<PackageReference Include="FFmpeg.AutoGen" Version="6.1.0.1" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Codec\Codec.csproj" />

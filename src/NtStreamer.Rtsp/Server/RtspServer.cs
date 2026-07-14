@@ -23,7 +23,7 @@ public class RtspServerService : IHostedService
         rtspPort = rtspPort > 0 ? rtspPort : 554;
 
         _logger = loggerFactory.CreateLogger<RtspServerService>();
-        _server = new RtspServer(GetPhysicalIpAddress(), rtspPort, streamingCore, loggerFactory);
+        _server = new RtspServer(IPAddress.Any, rtspPort, streamingCore, loggerFactory);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)

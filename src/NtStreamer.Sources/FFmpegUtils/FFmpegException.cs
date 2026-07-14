@@ -1,6 +1,4 @@
-﻿using NtStreamer.Codec.Helpers;
-
-namespace NtStreamer.Codec;
+﻿namespace NtStreamer.Sources.FFmpegUtils;
 
 /// <summary> Represents an exception thrown when FFMpeg method call returns an error code. </summary>
 [Serializable]

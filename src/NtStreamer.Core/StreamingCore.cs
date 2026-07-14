@@ -235,7 +235,7 @@ public sealed class StreamingCore : IHostedService, IDisposable
 
     private ChannelEntry CreateEntry(string path)
     {
-        var logger = _loggerFactory.CreateLogger($"NtStreamer.Core.MediaChannel[{path}]");
+        var logger = _loggerFactory.CreateLogger($"NtStreamer.Core.MediaChannel({path})");
         var ch = new MediaChannel(path, options: _channelOptions.Value, logger: logger);
         _logger.LogInformation("Channel '{Path}' created", path);
         return new ChannelEntry { Channel = ch };

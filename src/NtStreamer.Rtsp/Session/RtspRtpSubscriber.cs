@@ -1,8 +1,5 @@
-using System;
 using System.Buffers;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Media;
@@ -52,6 +49,14 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
     private readonly Dictionary<int, TrackBinding> _bindings;
     private readonly SendInterleavedDelegate _send;
 
+    // ── RTCP Sender Report (A/V-синхронизация) ────────────────────────────────
+    private const double SrIntervalSeconds = 5.0;
+    // UTC, соответствующее PTS=0 продьюсера. Ставится по первому пакету ЛЮБОГО трека и
+    // общий для всех треков — поэтому SR разных треков ложатся на одни стенные часы.
+    private bool _epochSet;
+    private DateTime _mediaEpochUtc;
+    private readonly Dictionary<int, long> _lastSrTicks = new();
+
     public RtspRtpSubscriber(
         MediaChannel channel,
         string subscriberId,
@@ -97,7 +102,43 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
                 binding.State.OnPacketSent(rtpPacket.Length);
             });
 
+        // Периодически шлём RTCP SR с парой NTP↔RTP — для синхронизации видео/аудио на клиенте.
+        MaybeSendSenderReport(binding, packet.Timestamp);
+
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Отправить RTCP Sender Report для трека, если истёк интервал. SR несёт пару
+    /// «NTP-время ↔ RTP-timestamp»: NTP вычисляется из общего media-эпохи (<see cref="_mediaEpochUtc"/>)
+    /// и PTS пакета, поэтому видео и аудио ложатся на одни стенные часы → A/V-синхронизация.
+    /// </summary>
+    private void MaybeSendSenderReport(TrackBinding binding, TimeSpan pts)
+    {
+        if (!_epochSet)
+        {
+            // PTS=0 продьюсера соответствует «сейчас минус текущий PTS».
+            _mediaEpochUtc = DateTime.UtcNow - pts;
+            _epochSet = true;
+        }
+
+        long now = Stopwatch.GetTimestamp();
+        if (_lastSrTicks.TryGetValue(binding.TrackIndex, out long last) &&
+            Stopwatch.GetElapsedTime(last).TotalSeconds < SrIntervalSeconds)
+        {
+            return; // ещё рано
+        }
+        _lastSrTicks[binding.TrackIndex] = now;
+
+        var state = binding.State;
+        ulong ntp = Rtcp.ToNtpTimestamp(_mediaEpochUtc + pts);
+        uint rtpTs = state.ToRtpTimestamp(pts);
+
+        Span<byte> sr = stackalloc byte[Rtcp.SenderReportSize];
+        Rtcp.WriteSenderReport(sr, state.Ssrc, ntp, rtpTs,
+            (uint)state.PacketsSent, (uint)state.BytesSent);
+
+        EmitInterleaved(binding.RtcpChannel, sr);
     }
 
     // ───────────────── Interleaved framing ─────────────────

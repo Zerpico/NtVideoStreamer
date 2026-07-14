@@ -1,30 +1,38 @@
-namespace NtStreamer.Codec.Common;
+namespace NtStreamer.Sources.Types;
 
 /// <summary>
 /// A base class for wrappers of unmanaged objects with <see cref="IDisposable"/> implementation.
 /// </summary>
 /// <typeparam name="T">The type of the unmanaged object.</typeparam>
-public abstract unsafe class Wrapper<T> : IDisposable
+public abstract unsafe class UnsafeWrapper<T> : IDisposable
     where T : unmanaged
 {
     private IntPtr _pointer;
-    protected bool IsDisposed;
+    private bool _isDispose;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Wrapper{T}"/> class.
+    /// Initializes a new instance of the <see cref="UnsafeWrapper{T}"/> class.
     /// </summary>
     /// <param name="pointer">A pointer to a unmanaged object.</param>
-    protected Wrapper(T* pointer) => _pointer = new IntPtr(pointer);
+    protected UnsafeWrapper(T* pointer) => _pointer = new IntPtr(pointer);
 
     /// <summary>
-    /// Finalizes an instance of the <see cref="Wrapper{T}"/> class.
+    /// Finalizes an instance of the <see cref="UnsafeWrapper{T}"/> class.
     /// </summary>
-    ~Wrapper() => Disposing(false);
+    ~UnsafeWrapper()
+    {
+        Disposing(false);
+    }
 
     /// <summary>
     /// Gets a pointer to the underlying object.
     /// </summary>
-    public T* Pointer => IsDisposed ? null : (T*)_pointer;
+    public T* Pointer => _isDispose ? null : (T*)_pointer;
+
+    /// <summary>
+    /// Gets a value indicating whether this instance has been disposed.
+    /// </summary>
+    public bool IsDisposed => _isDispose;
 
     /// <summary>
     /// Gets a reference to the wrapped pointer field.
@@ -47,12 +55,13 @@ public abstract unsafe class Wrapper<T> : IDisposable
 
     private void Disposing(bool dispose)
     {
-        if (IsDisposed)
+        if (_isDispose)
             return;
 
         OnDisposing();
+        _pointer = IntPtr.Zero;
 
-        IsDisposed = true;
+        _isDispose = true;
 
         if (dispose)
             GC.SuppressFinalize(this);

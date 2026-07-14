@@ -34,7 +34,7 @@ public sealed class PushMediaProducer : IMediaProducer
             throw new ArgumentException("At least one track is required.", nameof(tracks));
     }
 
-    public string Path { get; }
+    public string Path { get; init; }
     public IReadOnlyList<MediaTrack> Tracks { get; }
 
     /// <summary> Канал, в который будем публиковать (заполняется StreamingCore). </summary>
