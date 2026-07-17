@@ -1,6 +1,7 @@
 using System.Text;
 using NtStreamer.Codec.Bitstream;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
 
@@ -136,3 +137,4 @@ public sealed class H264Track : VideoTrack
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);
     }
 }
+

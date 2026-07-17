@@ -1,6 +1,7 @@
 using System;
 using NtStreamer.Codec.Media;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Rtp;
 
@@ -94,3 +95,4 @@ public abstract class RtpPacketizer
         };
     }
 }
+

@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Media;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
+
 
 namespace NtStreamer.Sources.Generator;
 
@@ -33,7 +35,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
     private readonly ILogger<H264GeneratorProducer> _logger;
 
     private H264RealTimeGenerator? _generator;
-    private MediaChannel? _channel;
+    private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
 
@@ -70,7 +72,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
     /// <summary> Типизированный H264-трек (для прямого доступа к SPS/PPS). </summary>
     public H264Track VideoTrack { get; }
 
-    Task IMediaProducer.StartAsync(MediaChannel channel, CancellationToken cancellationToken)
+    Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
         _channel = channel;
         _generator = new H264RealTimeGenerator(_width, _height, _fps);
@@ -166,3 +168,5 @@ public sealed class H264GeneratorProducer : IMediaProducer
         _runCts = null;
     }
 }
+
+

@@ -1,9 +1,9 @@
-﻿using System.Net;
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NtStreamer.Core.Configuration;
+
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 

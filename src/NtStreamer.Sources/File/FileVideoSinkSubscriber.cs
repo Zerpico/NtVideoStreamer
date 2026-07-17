@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Media;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
+
 
 namespace NtStreamer.Sources.FileSink;
 
@@ -51,7 +53,7 @@ public sealed class FileVideoSinkSubscriber : MediaSubscriberBase
     /// <param name="queueCapacity">Глубина очереди подписчика.</param>
     /// <param name="logger">Логгер.</param>
     public FileVideoSinkSubscriber(
-        MediaChannel channel,
+        IMediaChannel channel,
         string filePath,
         int videoTrackIndex,
         int queueCapacity = 256,
@@ -140,7 +142,7 @@ public sealed class FileVideoSinkSubscriber : MediaSubscriberBase
         var data = packet.Data;
         if (data.IsEmpty) return;
 
-        bool needAnnexBConversion = _track.CodecType is CodecType.H264 or CodecType.H265;
+        bool needAnnexBConversion = _track.CodecType is CodecType.H264 or CodecType.HEVC;
 
         if (needAnnexBConversion && !LooksLikeAnnexB(data))
         {
@@ -206,3 +208,5 @@ public sealed class FileVideoSinkSubscriber : MediaSubscriberBase
         }
     }
 }
+
+

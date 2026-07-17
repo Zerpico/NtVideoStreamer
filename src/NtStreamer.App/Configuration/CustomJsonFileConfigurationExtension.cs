@@ -1,7 +1,7 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using NtStreamer.Core.Configuration;
+using NtStreamer.Application.Configuration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 

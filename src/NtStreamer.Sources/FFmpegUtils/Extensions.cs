@@ -1,7 +1,8 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using FFmpeg.AutoGen;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Sources.FFmpegUtils;
 
@@ -85,4 +86,5 @@ internal static class Extensions
     internal static AVRational GetTimeBase(this VideoEncoderSettings config) =>
         new() { num = config.GetFramerateRational().den, den = config.GetFramerateRational().num };
 }
+
 

@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NtStreamer.Core\Core.csproj" />
+    <ProjectReference Include="..\..\src\NtStreamer.Application\Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

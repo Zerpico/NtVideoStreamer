@@ -1,6 +1,7 @@
 using System.Text;
 using NtStreamer.Codec.Bitstream;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
 
@@ -9,7 +10,7 @@ namespace NtStreamer.Codec.Media;
 /// </summary>
 public sealed class H265Track : VideoTrack
 {
-    public override CodecType CodecType => CodecType.H265;
+    public override CodecType CodecType => CodecType.HEVC;
     public override string SdpCodecName => "H265";
 
     private byte[]? _vps;
@@ -101,3 +102,4 @@ public sealed class H265Track : VideoTrack
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);
     }
 }
+

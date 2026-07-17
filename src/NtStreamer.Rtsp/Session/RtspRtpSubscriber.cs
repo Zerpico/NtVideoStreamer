@@ -2,7 +2,9 @@ using System.Buffers;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
+
 using NtStreamer.Rtp;
 
 namespace NtStreamer.Rtsp.Session;
@@ -58,7 +60,7 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
     private readonly Dictionary<int, long> _lastSrTicks = new();
 
     public RtspRtpSubscriber(
-        MediaChannel channel,
+        IMediaChannel channel,
         string subscriberId,
         IReadOnlyList<TrackBinding> bindings,
         SendInterleavedDelegate sendDelegate,
@@ -167,3 +169,5 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         }
     }
 }
+
+

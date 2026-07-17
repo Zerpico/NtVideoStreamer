@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
-using NtStreamer.Core.Media;
+using NtStreamer.Application.Services;
+using NtStreamer.Core.Models;
 using Xunit;
 
 namespace NtStreamer.Core.Tests;

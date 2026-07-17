@@ -1,8 +1,8 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using NetCoreServer;
-using NtStreamer.Common;
-using NtStreamer.Core;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Utilities;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 using NtStreamer.Rtp;
 using NtStreamer.Rtsp.Messages;
 using NtStreamer.Rtsp.Transport;
@@ -18,23 +18,23 @@ namespace NtStreamer.Rtsp.Session;
 internal class RtspSession : TcpSession
 {
     private readonly ILogger _logger;
-    private readonly StreamingCore _streamingCore;
+    private readonly IChannelRegistry _channelRegistry;
     private readonly RtspRtpParser _parser = new();
     private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
 
     private readonly object _stateLock = new();
     private string? _sessionId;
-    private MediaChannel? _channel;
+    private IMediaChannel? _channel;
     private readonly Dictionary<string, PendingTrackBinding> _pendingBindings = new(StringComparer.OrdinalIgnoreCase);
     private RtspRtpSubscriber? _subscriber;
 
     // Динамические RTP payload types начинаются с 96.
     private int _nextDynamicPayloadType = 96;
 
-    public RtspSession(TcpServer server, StreamingCore streamingCore, ILogger logger) : base(server)
+    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ILogger logger) : base(server)
     {
         _logger = logger;
-        _streamingCore = streamingCore;
+        _channelRegistry = channelRegistry;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _parser.OnInterleavedFrame += OnInterleavedFrame;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>(StringComparer.OrdinalIgnoreCase)
@@ -147,7 +147,7 @@ internal class RtspSession : TcpSession
         var urlParser = new UrlParser(message.RtspUri.ToString());
         var path = NormalizePath(urlParser.Path);
 
-        var channel = _streamingCore.TryGetChannel(path);
+        var channel = _channelRegistry.TryGetChannel(path);
         if (channel == null || !channel.HasProducer)
         {
             _logger.LogWarning("DESCRIBE {Path}: channel not found / no producer", path);
@@ -184,7 +184,7 @@ internal class RtspSession : TcpSession
         return Task.CompletedTask;
     }
 
-    private static bool WaitTracksReady(MediaChannel channel, TimeSpan timeout)
+    private static bool WaitTracksReady(IMediaChannel channel, TimeSpan timeout)
     {
         var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
         while (Environment.TickCount64 < deadline)
@@ -196,7 +196,7 @@ internal class RtspSession : TcpSession
         return channel.Tracks.Count > 0 && channel.Tracks.All(t => t.IsConfigReady);
     }
 
-    private static string BuildSdp(MediaChannel channel)
+    private static string BuildSdp(IMediaChannel channel)
     {
         var sb = new StringBuilder();
         sb.Append("v=0\r\n");
@@ -228,7 +228,7 @@ internal class RtspSession : TcpSession
         {
             var urlParser = new UrlParser(message.RtspUri.ToString());
             var path = NormalizePath(StripTrackSuffix(urlParser.Path));
-            channel = _streamingCore.TryGetChannel(path);
+            channel = _channelRegistry.TryGetChannel(path);
             if (channel == null)
             {
                 SendSimpleResponse(message, 404);
@@ -319,7 +319,7 @@ internal class RtspSession : TcpSession
 
     private Task HandlePlay(RtspRequestMessage message)
     {
-        MediaChannel? channel;
+        IMediaChannel? channel;
         List<PendingTrackBinding> bindings;
         lock (_stateLock)
         {
@@ -414,7 +414,7 @@ internal class RtspSession : TcpSession
     private void TryUnsubscribe()
     {
         RtspRtpSubscriber? sub;
-        MediaChannel? channel;
+        IMediaChannel? channel;
         lock (_stateLock)
         {
             sub = _subscriber;
@@ -533,3 +533,5 @@ internal class RtspSession : TcpSession
         public required RtpPacketizer Packetizer { get; init; }
     }
 }
+
+
