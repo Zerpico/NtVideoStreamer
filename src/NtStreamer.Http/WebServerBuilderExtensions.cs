@@ -19,6 +19,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
+using NtStreamer.Application.Configuration;
 
 namespace NtStreamer.Http;
 
@@ -184,6 +185,7 @@ public static class WebServerBuilderExtensions
         options.ReferenceHandler = ReferenceHandler.IgnoreCycles;
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         options.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);
+        options.TypeInfoResolverChain.Insert(1, SerializationConfigContext.Default);
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)

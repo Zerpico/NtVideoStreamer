@@ -21,6 +21,8 @@
 
 	<ItemGroup>
 	  <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
+	  <ProjectReference Include="..\NtStreamer.Application\Application.csproj" />
+	  <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
 	</ItemGroup>  
 
 </Project>

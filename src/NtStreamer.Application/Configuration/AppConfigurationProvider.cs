@@ -15,6 +15,7 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
     {
         _sourceConfigPath = sourceConfigPath;
         _jsonOptions = jsonOptions;
+        //var jsonElement = JsonSerializer.Deserialize<TConfigModel>(File.ReadAllText(_sourceConfigPath), _jsonOptions);
     }
 
     public void CreateDefault()

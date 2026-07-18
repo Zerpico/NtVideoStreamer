@@ -10,7 +10,7 @@ using NtStreamer.Core.Models;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class StreamingCore : IHostedService, IChannelRegistry, IDisposable
+public sealed class StreamingCore : IHostedService, IChannelRegistry, IProducerRegistry, IDisposable
 {
     private readonly ILogger<StreamingCore> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -85,7 +85,7 @@ public sealed class StreamingCore : IHostedService, IChannelRegistry, IDisposabl
     public MediaChannel? TryGetChannel(string path) =>
         _channels.TryGetValue(path, out var entry) ? entry.Channel : null;
 
-    public async Task<MediaChannel> AttachProducerAsync(IMediaProducer producer, CancellationToken ct)
+    public async Task<IMediaChannel> AttachProducerAsync(IMediaProducer producer, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(producer);
         if (!_isRunning) throw new InvalidOperationException("StreamingCore is not running.");

@@ -15,10 +15,14 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     public HttpConfig Http { get; set; } = new();
     public RtspConfig Rtsp { get; set; } = new();
     public CommonConfig Common { get; set; } = new();
+    public List<SourceConfig> Sources { get; set; } = [];
 
     public ServerConfig CreateDefault() => new()
     {
-        Http = new(8080), Rtsp = new(8554), Common = new()
+        Http = new(8080),
+        Rtsp = new(8554),
+        Common = new(),
+        Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
 }
 
