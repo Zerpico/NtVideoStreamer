@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using NetCoreServer;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Infrastructure.Services;
 using System.Net;
 using System.Net.Sockets;
 

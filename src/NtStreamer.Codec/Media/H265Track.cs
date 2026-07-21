@@ -1,7 +1,7 @@
 using System.Text;
-using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Infrastructure.Bitstream;
 
 namespace NtStreamer.Codec.Media;
 
@@ -12,6 +12,18 @@ public sealed class H265Track : VideoTrack
 {
     public override CodecType CodecType => CodecType.HEVC;
     public override string SdpCodecName => "H265";
+
+    public override IReadOnlyList<byte[]> ParameterSets
+    {
+        get
+        {
+            var list = new List<byte[]>(3);
+            if (Vps is { } vps) list.Add(vps);
+            if (Sps is { } sps) list.Add(sps);
+            if (Pps is { } pps) list.Add(pps);
+            return list;
+        }
+    }
 
     private byte[]? _vps;
     private byte[]? _sps;
@@ -42,7 +54,7 @@ public sealed class H265Track : VideoTrack
     {
         if (accessUnit.IsEmpty) return false;
 
-        var nalus = H264NaluReader.ExtractNalus(accessUnit.ToArray());
+        var nalus = NalUnitReader.ExtractNalus(accessUnit.ToArray());
 
         bool changed = false;
         foreach (var naluMem in nalus)

@@ -21,6 +21,8 @@ public abstract class MediaTrack
     protected void RaiseChanged() { Interlocked.Increment(ref _configVersion); Changed?.Invoke(this); }
     public virtual bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit) => false;
     public abstract string BuildSdpMediaSection(int rtpPayloadType);
+
+    public virtual IReadOnlyList<byte[]> ParameterSets => Array.Empty<byte[]>();
 }
 
 public abstract class VideoTrack : MediaTrack

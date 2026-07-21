@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Application.Services;
+using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 

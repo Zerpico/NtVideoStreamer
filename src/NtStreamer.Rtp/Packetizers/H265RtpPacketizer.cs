@@ -1,8 +1,7 @@
-using System;
 using System.Buffers;
 using System.Collections.Generic;
-using NtStreamer.Codec.Bitstream;
-using NtStreamer.Codec.Media;
+using NtStreamer.Core.Models;
+using NtStreamer.Infrastructure.Bitstream;
 
 namespace NtStreamer.Rtp;
 
@@ -27,13 +26,14 @@ public sealed class H265RtpPacketizer : RtpPacketizer
     private const int FuType = 49;
     private const int FuPayloadHeaderSize = 3; // PayloadHdr(2) + FU header(1)
 
-    private readonly H265Track _track;
+    private readonly IReadOnlyList<byte[]> _parameterSets;
     private bool _parameterSetsSent;
 
-    public H265RtpPacketizer(H265Track track, byte payloadType, int maxPayloadSize = 1400)
+    public H265RtpPacketizer(MediaTrack track, byte payloadType, int maxPayloadSize = 1400)
         : base(payloadType, maxPayloadSize)
     {
-        _track = track ?? throw new ArgumentNullException(nameof(track));
+        ArgumentNullException.ThrowIfNull(track);
+        _parameterSets = track.ParameterSets;
     }
 
     protected override void PacketizeCore(
@@ -44,7 +44,7 @@ public sealed class H265RtpPacketizer : RtpPacketizer
         EmitDelegate emit)
     {
         // Разбиение на NALU (по start-code / length-префиксам) одинаково для H.264/H.265.
-        var nalus = H264NaluReader.ExtractNalus(accessUnit);
+        var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
         // Перед первым keyframe добавим VPS/SPS/PPS из трека, если их нет inband.
         if (!_parameterSetsSent && isKeyFrame)
@@ -59,10 +59,9 @@ public sealed class H265RtpPacketizer : RtpPacketizer
                 else if (t == 34) hasPps = true;   // PPS
             }
 
-            var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + 3);
-            if (!hasVps && _track.Vps != null) injected.Add(_track.Vps);
-            if (!hasSps && _track.Sps != null) injected.Add(_track.Sps);
-            if (!hasPps && _track.Pps != null) injected.Add(_track.Pps);
+            var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + _parameterSets.Count);
+            foreach (var ps in _parameterSets)
+                injected.Add(ps.AsMemory());
             injected.AddRange(nalus);
             nalus = injected;
 

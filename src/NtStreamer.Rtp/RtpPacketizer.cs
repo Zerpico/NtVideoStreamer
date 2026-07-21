@@ -1,5 +1,3 @@
-using System;
-using NtStreamer.Codec.Media;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 
@@ -86,11 +84,11 @@ public abstract class RtpPacketizer
     public static RtpPacketizer Create(MediaTrack track, byte payloadType, int maxPayloadSize = 1400)
     {
         ArgumentNullException.ThrowIfNull(track);
-        return track switch
+        return track.CodecType switch
         {
-            H264Track h264 => new H264RtpPacketizer(h264, payloadType, maxPayloadSize),
-            H265Track h265 => new H265RtpPacketizer(h265, payloadType, maxPayloadSize),
-            AACTrack       => new AacRtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.H264 => new H264RtpPacketizer(track, payloadType, maxPayloadSize),
+            CodecType.HEVC => new H265RtpPacketizer(track, payloadType, maxPayloadSize),
+            CodecType.AAC  => new AacRtpPacketizer(payloadType, maxPayloadSize),
             _              => new GenericRtpPacketizer(payloadType, maxPayloadSize),
         };
     }

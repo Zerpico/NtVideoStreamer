@@ -1,7 +1,7 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 
-namespace NtStreamer.Application.Services;
+namespace NtStreamer.Application.Abstractions;
 
 public interface ISourceFactory
 {

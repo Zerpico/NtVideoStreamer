@@ -1,9 +1,9 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 
-namespace NtStreamer.Application.Services;
+namespace NtStreamer.Application.Abstractions;
 
-public interface ISourceManager
+internal interface ISourceManager
 {
     IReadOnlyList<SourceConfig> Sources { get; }
     Task<IReadOnlyList<SourceConfig>> StartAllAsync(CancellationToken ct);

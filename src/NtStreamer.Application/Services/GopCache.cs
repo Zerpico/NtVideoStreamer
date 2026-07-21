@@ -35,7 +35,7 @@ namespace NtStreamer.Application.Services;
 ///   * <see cref="Snapshot"/> возвращает массив, где каждый пакет имеет +1 ссылку —
 ///     потребитель ОБЯЗАН вызвать ReleaseReference.
 /// </summary>
-public sealed class GopCache : IDisposable
+internal sealed class GopCache : IDisposable
 {
     /// <summary>Один GOP якорного (видео) трека: группа пакетов от keyframe до следующего keyframe.</summary>
     private sealed class Gop

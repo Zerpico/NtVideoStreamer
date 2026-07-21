@@ -1,8 +1,7 @@
-using System;
 using System.Buffers;
 using System.Collections.Generic;
-using NtStreamer.Codec.Bitstream;
-using NtStreamer.Codec.Media;
+using NtStreamer.Core.Models;
+using NtStreamer.Infrastructure.Bitstream;
 
 namespace NtStreamer.Rtp;
 
@@ -17,19 +16,20 @@ namespace NtStreamer.Rtp;
 /// пару SPS+PPS перед IDR пренебрежимо мал.
 ///
 /// Перед первым keyframe (один раз на подписчика) инжектит SPS/PPS из
-/// <see cref="H264Track"/>, если их нет inband — safety-net для клиента.
+/// <see cref="MediaTrack.ParameterSets"/>, если их нет inband — safety-net для клиента.
 ///
 /// Marker-бит ставится на ПОСЛЕДНЕМ RTP-пакете последнего NALU access-unit'а.
 /// </summary>
 public sealed class H264RtpPacketizer : RtpPacketizer
 {
-    private readonly H264Track _track;
+    private readonly IReadOnlyList<byte[]> _parameterSets;
     private bool _parameterSetsSent;
 
-    public H264RtpPacketizer(H264Track track, byte payloadType, int maxPayloadSize = 1400)
+    public H264RtpPacketizer(MediaTrack track, byte payloadType, int maxPayloadSize = 1400)
         : base(payloadType, maxPayloadSize)
     {
-        _track = track ?? throw new ArgumentNullException(nameof(track));
+        ArgumentNullException.ThrowIfNull(track);
+        _parameterSets = track.ParameterSets;
     }
 
     protected override void PacketizeCore(
@@ -39,7 +39,7 @@ public sealed class H264RtpPacketizer : RtpPacketizer
         RtpStreamState state,
         EmitDelegate emit)
     {
-        var nalus = H264NaluReader.ExtractNalus(accessUnit);
+        var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
         // Перед первым keyframe добавим SPS/PPS из трека, если их нет inband.
         if (!_parameterSetsSent && isKeyFrame)
@@ -53,9 +53,9 @@ public sealed class H264RtpPacketizer : RtpPacketizer
                 else if (t == 8) hasPps = true;   // PPS
             }
 
-            var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + 2);
-            if (!hasSps && _track.Sps != null) injected.Add(_track.Sps);
-            if (!hasPps && _track.Pps != null) injected.Add(_track.Pps);
+            var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + _parameterSets.Count);
+            foreach (var ps in _parameterSets)
+                injected.Add(ps.AsMemory());
             injected.AddRange(nalus);
             nalus = injected;
 

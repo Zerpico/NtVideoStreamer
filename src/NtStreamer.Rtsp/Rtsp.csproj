@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
     <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
+    <ProjectReference Include="..\NtStreamer.Infrastructure\Infrastructure.csproj" />
     <ProjectReference Include="..\NtStreamer.Rtp\Rtp.csproj" />
   </ItemGroup>
 
