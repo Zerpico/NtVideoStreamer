@@ -9,7 +9,6 @@ namespace NtStreamer.Core.Abstractions;
 public interface IMediaChannel
 {
     string Path { get; }
-    bool HasProducer { get; }
     IReadOnlyList<MediaTrack> Tracks { get; }
     int SubscriberCount { get; }
 

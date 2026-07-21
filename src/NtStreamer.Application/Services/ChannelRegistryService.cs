@@ -31,14 +31,14 @@ public sealed class ChannelRegistryService : IChannelRegistry
         string path, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var channel = GetOrCreateChannel(path);
-        if (channel.HasProducer) return channel;
+        if (channel.Tracks.Count > 0) return channel;
 
         var tcs = new TaskCompletionSource<IMediaChannel>(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnReady(MediaChannel c) => tcs.TrySetResult(c);
         void OnClosed(MediaChannel c) => tcs.TrySetException(
             new InvalidOperationException($"Channel '{c.Path}' closed before producer attached."));
         channel.Ready += OnReady; channel.Closed += OnClosed;
-        if (channel.HasProducer) tcs.TrySetResult(channel);
+        if (channel.Tracks.Count > 0) tcs.TrySetResult(channel);
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);

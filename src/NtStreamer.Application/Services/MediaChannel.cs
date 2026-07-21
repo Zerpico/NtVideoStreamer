@@ -38,7 +38,6 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
 
     public string Path { get; }
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
-    public bool HasProducer => _tracks.Length > 0;
     public int SubscriberCount => _subscribers.Count;
     public long PublishedPacketsCount => Interlocked.Read(ref _publishedPackets);
     public long SlowPublishCount => Interlocked.Read(ref _slowPublishes);

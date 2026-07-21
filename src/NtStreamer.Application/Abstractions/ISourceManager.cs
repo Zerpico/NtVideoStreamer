@@ -3,7 +3,7 @@ using NtStreamer.Core.Configuration;
 
 namespace NtStreamer.Application.Abstractions;
 
-internal interface ISourceManager
+public interface ISourceManager
 {
     IReadOnlyList<SourceConfig> Sources { get; }
     Task<IReadOnlyList<SourceConfig>> StartAllAsync(CancellationToken ct);

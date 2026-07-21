@@ -23,6 +23,8 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<ISourceManager, SourceManager>();
         builder.Services.AddHostedService(sp => (SourceManager)sp.GetRequiredService<ISourceManager>());
 
+        builder.Services.TryAddSingleton<IChannelService, ChannelService>();
+
         return builder;
     }
 }

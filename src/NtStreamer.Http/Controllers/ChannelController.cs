@@ -1,0 +1,128 @@
+using System.Net;
+using Asp.Versioning.Builder;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using NtStreamer.Application.Abstractions;
+using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Requests;
+using NtStreamer.Http.Responses;
+
+namespace NtStreamer.Http.Controllers;
+
+internal static class ChannelEndpoint
+{
+    internal static IEndpointRouteBuilder MapChannels(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
+    {
+        var channels = builder
+           .MapGroup("/api/v{version:apiVersion}/channels")
+           .WithTags("Channels")
+           .WithApiVersionSet(versionSet)
+           .MapToApiVersion(1);
+
+        channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfo>>();
+        channels.MapGet("/{path}", GetChannel).Produces<ChannelInfo>().Produces(404);
+        channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404);
+        channels.MapPatch("/{path}/disable", DisableChannel).Produces(200).Produces(404);
+        channels.MapPost("/", AddSource).Produces<ChannelInfo>(201).Produces(409);
+        channels.MapPut("/{path}", UpdateSource).Produces<ChannelInfo>().Produces(404).Produces(409);
+        channels.MapDelete("/{path}", RemoveSource).Produces(200).Produces(404);
+
+        return builder;
+    }
+
+    private static async Task<IResult> GetAllChannels(
+        IChannelService service, CancellationToken ct)
+    {
+        var states = await service.GetAllChannelsAsync(ct);
+        var result = states.Select(s => ChannelInfo.FromState(s.Source, s.ActiveChannel)).ToList();
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetChannel(
+        string path, IChannelService service, CancellationToken ct)
+    {
+        var state = await service.GetChannelAsync(WebUtility.UrlDecode(path), ct);
+        if (state == null) return Results.NotFound();
+        return Results.Ok(ChannelInfo.FromState(state.Source, state.ActiveChannel));
+    }
+
+    private static async Task<IResult> EnableChannel(
+        string path, IChannelService service, CancellationToken ct)
+    {
+        var success = await service.EnableAsync(path, ct);
+        return success ? Results.Ok() : Results.NotFound();
+    }
+
+    private static async Task<IResult> DisableChannel(
+        string path, IChannelService service, CancellationToken ct)
+    {
+        var success = await service.DisableAsync(path, ct);
+        return success ? Results.Ok() : Results.NotFound();
+    }
+
+    private static async Task<IResult> AddSource(
+        AddSourceRequest request, IChannelService service, CancellationToken ct)
+    {
+        var config = ToSourceConfig(request);
+        var state = await service.AddSourceAsync(config, ct);
+        if (state == null) return Results.Conflict(new { error = $"Channel '{request.Path}' already exists" });
+        return Results.Created($"/api/v1/channels/{state.Source.Path}", ChannelInfo.FromState(state.Source, state.ActiveChannel));
+    }
+
+    private static async Task<IResult> UpdateSource(
+        string path, UpdateSourceRequest request, IChannelService service, CancellationToken ct)
+    {
+        var config = ToSourceConfig(request);
+        var state = await service.UpdateSourceAsync(path, config, ct);
+        if (state == null) return Results.NotFound();
+        return Results.Ok(ChannelInfo.FromState(state.Source, state.ActiveChannel));
+    }
+
+    private static async Task<IResult> RemoveSource(
+        string path, IChannelService service, CancellationToken ct)
+    {
+        var success = await service.RemoveSourceAsync(path, ct);
+        return success ? Results.Ok() : Results.NotFound();
+    }
+
+    private static SourceConfig ToSourceConfig(AddSourceRequest request) => request.Type.ToLowerInvariant() switch
+    {
+        "file" => new FileSourceConfig
+        {
+            Path = request.Path,
+            Enabled = request.Enabled,
+            FilePath = request.FilePath ?? "",
+            Loop = request.Loop ?? true
+        },
+        "generator" => new GeneratorSourceConfig
+        {
+            Path = request.Path,
+            Enabled = request.Enabled,
+            Width = request.Width ?? 640,
+            Height = request.Height ?? 480,
+            Fps = request.Fps ?? 25
+        },
+        _ => throw new ArgumentException($"Unknown source type: {request.Type}")
+    };
+
+    private static SourceConfig ToSourceConfig(UpdateSourceRequest request) => request.Type.ToLowerInvariant() switch
+    {
+        "file" => new FileSourceConfig
+        {
+            Path = request.Path,
+            Enabled = request.Enabled,
+            FilePath = request.FilePath ?? "",
+            Loop = request.Loop ?? true
+        },
+        "generator" => new GeneratorSourceConfig
+        {
+            Path = request.Path,
+            Enabled = request.Enabled,
+            Width = request.Width ?? 640,
+            Height = request.Height ?? 480,
+            Fps = request.Fps ?? 25
+        },
+        _ => throw new ArgumentException($"Unknown source type: {request.Type}")
+    };
+}

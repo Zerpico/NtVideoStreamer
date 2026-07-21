@@ -148,7 +148,7 @@ internal class RtspSession : TcpSession
         var path = NormalizePath(urlParser.Path);
 
         var channel = _channelRegistry.TryGetChannel(path);
-        if (channel == null || !channel.HasProducer)
+        if (channel == null || channel.Tracks.Count == 0)
         {
             _logger.LogWarning("DESCRIBE {Path}: channel not found / no producer", path);
             SendSimpleResponse(message, 404);
