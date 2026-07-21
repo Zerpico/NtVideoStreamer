@@ -497,7 +497,7 @@ internal class RtspSession : TcpSession
     private static string NormalizePath(string p)
     {
         if (string.IsNullOrEmpty(p)) return "/";
-        if (!p.StartsWith('/')) p = "/" + p;
+        p = p.Trim('/').Trim('\\');
         return StripTrackSuffix(p);
     }
 

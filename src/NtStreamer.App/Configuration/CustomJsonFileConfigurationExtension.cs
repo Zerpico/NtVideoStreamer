@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using NtStreamer.Application.Configuration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -31,6 +32,12 @@ internal static class CustomJsonFileConfigurationExtension
         var customConfigProvider = new AppConfigurationProvider<TConfigModel>(configFilePath, jsonOptions);
         builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, jsonOptions, isCreateDefault);
         builder.Services.AddSingleton<IAppConfigurationProvider<TConfigModel>>(customConfigProvider);
+
+        // вместо builder.Services.Configure<TConfigModel>(builder.Configuration):
+        builder.Services.AddSingleton<IOptionsMonitor<TConfigModel>>(sp =>
+            new AppOptionsMonitor<TConfigModel>(customConfigProvider));
+        builder.Services.AddSingleton<IOptions<TConfigModel>>(sp =>
+            Microsoft.Extensions.Options.Options.Create(sp.GetRequiredService<IAppConfigurationProvider<TConfigModel>>().Current));
     }
 
     public static void AddCustomJsonFile<TConfigModel>(this IConfigurationBuilder builder,

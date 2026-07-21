@@ -27,6 +27,7 @@ public class UrlParser
         if (vecUser.Length == 2) { Username = vecUser[0]; Password = vecUser[1]; }
         Param = uri.Query.TrimStart('?');
         VecParam = ParseQuery(uri.Query.TrimStart('?'));
+        Host = uri.Host;
         if (Host.Length > 2 && Host[0] == '[')
         {
             Host = FindSubStr(Host, "[", "]");

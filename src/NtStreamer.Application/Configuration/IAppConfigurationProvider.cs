@@ -2,6 +2,7 @@ namespace NtStreamer.Application.Configuration;
 
 public interface IAppConfigurationProvider<TConfigModel> where TConfigModel : class, new()
 {
+    TConfigModel Current { get; }
     Task SaveAsync(TConfigModel modifyAction, CancellationToken cancellationToken);
 }
 

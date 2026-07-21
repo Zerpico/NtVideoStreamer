@@ -72,7 +72,7 @@ public class FileSource : IMediaProducer
     public FileSource(string path, string filePath, ILogger<FileSource>? logger = null)
     {
         _logger = logger ?? NullLogger<FileSource>.Instance;
-        Path = path;
+        Path = path.Trim('/').Trim('\\');
         unsafe
         {
             AVDictionary* avopt = null;

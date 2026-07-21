@@ -47,7 +47,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path required", nameof(path));
         if (fps <= 0) throw new ArgumentOutOfRangeException(nameof(fps));
 
-        Path = path;
+        Path = path.Trim('/').Trim('\\');
         _width = width;
         _height = height;
         _fps = fps;
