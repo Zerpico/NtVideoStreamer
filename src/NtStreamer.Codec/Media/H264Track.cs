@@ -1,6 +1,8 @@
 using System.Text;
 using NtStreamer.Codec.Bitstream;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
+using NtStreamer.Infrastructure.Bitstream;
 
 namespace NtStreamer.Codec.Media;
 
@@ -13,6 +15,17 @@ public sealed class H264Track : VideoTrack
 {
     public override CodecType CodecType => CodecType.H264;
     public override string SdpCodecName => "H264";
+
+    public override IReadOnlyList<byte[]> ParameterSets
+    {
+        get
+        {
+            var list = new List<byte[]>(2);
+            if (Sps is { } sps) list.Add(sps);
+            if (Pps is { } pps) list.Add(pps);
+            return list;
+        }
+    }
 
     // Хранение SPS/PPS под volatile-ссылками: писатель — продьюсер, читателей много (адаптеры).
     private byte[]? _sps;
@@ -55,12 +68,12 @@ public sealed class H264Track : VideoTrack
     /// Inband обновление: вытащить SPS/PPS NALU из access unit (Annex-B или AVCC).
     /// Разбор форматов делегируется <see cref="H264NaluReader"/>.
     /// </summary>
-    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
         if (accessUnit.IsEmpty) return false;
+        if (IsConfigReady && !isKeyFrame) return false;
 
-        // H264NaluReader работает с ReadOnlyMemory — копируем AU один раз.
-        var nalus = H264NaluReader.ExtractNalus(accessUnit.ToArray());
+        var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
         bool changed = false;
         foreach (var naluMem in nalus)
@@ -136,3 +149,4 @@ public sealed class H264Track : VideoTrack
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);
     }
 }
+

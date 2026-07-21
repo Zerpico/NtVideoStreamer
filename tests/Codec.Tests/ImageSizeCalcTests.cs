@@ -1,6 +1,6 @@
 ﻿
 using System;
-using NtStreamer.Core.Media.Video;
+using NtStreamer.Core.Models;
 
 
 public class FrameSizeTests

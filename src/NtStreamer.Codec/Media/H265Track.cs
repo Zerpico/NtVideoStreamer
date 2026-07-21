@@ -1,6 +1,7 @@
 using System.Text;
-using NtStreamer.Codec.Bitstream;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
+using NtStreamer.Infrastructure.Bitstream;
 
 namespace NtStreamer.Codec.Media;
 
@@ -9,8 +10,20 @@ namespace NtStreamer.Codec.Media;
 /// </summary>
 public sealed class H265Track : VideoTrack
 {
-    public override CodecType CodecType => CodecType.H265;
+    public override CodecType CodecType => CodecType.HEVC;
     public override string SdpCodecName => "H265";
+
+    public override IReadOnlyList<byte[]> ParameterSets
+    {
+        get
+        {
+            var list = new List<byte[]>(3);
+            if (Vps is { } vps) list.Add(vps);
+            if (Sps is { } sps) list.Add(sps);
+            if (Pps is { } pps) list.Add(pps);
+            return list;
+        }
+    }
 
     private byte[]? _vps;
     private byte[]? _sps;
@@ -37,11 +50,12 @@ public sealed class H265Track : VideoTrack
     /// (он лишь режет по start-code/длине). Тип NALU в HEVC — это биты (header[0] &gt;&gt; 1) &amp; 0x3F:
     /// 32 = VPS, 33 = SPS, 34 = PPS.
     /// </summary>
-    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
         if (accessUnit.IsEmpty) return false;
+        if (IsConfigReady && !isKeyFrame) return false;
 
-        var nalus = H264NaluReader.ExtractNalus(accessUnit.ToArray());
+        var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
         bool changed = false;
         foreach (var naluMem in nalus)
@@ -101,3 +115,4 @@ public sealed class H265Track : VideoTrack
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);
     }
 }
+

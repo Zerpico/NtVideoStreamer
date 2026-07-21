@@ -4,7 +4,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Helpers;
 using NtStreamer.Codec.Media;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 using NtStreamer.Sources.FFmpegUtils;
 using NtStreamer.Sources.Types;
 
@@ -49,7 +50,7 @@ public class FileSource : IMediaProducer
     private TimeSpan _maxRawPtsThisLoop = TimeSpan.Zero;
     private readonly TimeSpan _loopGap;
     private readonly List<MediaStream> _streams = [];
-    private MediaChannel? _channel;
+    private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
     private readonly ILogger<FileSource> _logger;
@@ -71,7 +72,7 @@ public class FileSource : IMediaProducer
     public FileSource(string path, string filePath, ILogger<FileSource>? logger = null)
     {
         _logger = logger ?? NullLogger<FileSource>.Instance;
-        Path = path;
+        Path = path.Trim('/').Trim('\\');
         unsafe
         {
             AVDictionary* avopt = null;
@@ -385,7 +386,7 @@ public class FileSource : IMediaProducer
         };
     }
 
-    public async Task StartAsync(MediaChannel channel, CancellationToken cancellationToken)
+    async Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
         _channel = channel;
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -439,9 +440,6 @@ public class FileSource : IMediaProducer
                 if (pkt.StreamIndex == _primaryTrackIndex)
                 {
                     await PaceAsync(pkt.Timestamp, ct);
-
-                    if (pkt.IsKeyPacket)
-                        primaryTrack.TryUpdateFromAccessUnit(pkt.Data);
                 }
 
                 // Передаём канал «как есть»: refcount=1 от Create() уйдёт к каналу,
@@ -492,3 +490,4 @@ public class FileSource : IMediaProducer
         _runCts = null;
     }
 }
+

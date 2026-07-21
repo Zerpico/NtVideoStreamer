@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
 
@@ -49,17 +50,18 @@ public sealed class AACTrack : AudioTrack
     /// В mp4 access-unit'ы — «сырой» AAC без ADTS, поэтому здесь обычно ничего не
     /// происходит (конфиг приходит из контейнера через <see cref="Configure"/>).
     /// </summary>
-    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
+        var span = accessUnit.Span;
         // Заголовок ADTS — минимум 7 байт. Syncword: 0xFFF (12 бит), layer == 00.
-        if (accessUnit.Length < 7) return false;
-        if (accessUnit[0] != 0xFF || (accessUnit[1] & 0xF6) != 0xF0) return false;
+        if (span.Length < 7) return false;
+        if (span[0] != 0xFF || (span[1] & 0xF6) != 0xF0) return false;
 
         // profile (audioObjectType-1): 2 бита; sampling_frequency_index: 4 бита;
         // channel_configuration: 3 бита (1 бит в [2], 2 бита в [3]).
-        int profile = (accessUnit[2] >> 6) & 0x03;
-        int freqIndex = (accessUnit[2] >> 2) & 0x0F;
-        int channelConfig = ((accessUnit[2] & 0x01) << 2) | ((accessUnit[3] >> 6) & 0x03);
+        int profile = (span[2] >> 6) & 0x03;
+        int freqIndex = (span[2] >> 2) & 0x0F;
+        int channelConfig = ((span[2] & 0x01) << 2) | ((span[3] >> 6) & 0x03);
 
         if (freqIndex >= SamplingFrequencies.Length || SamplingFrequencies[freqIndex] == 0)
             return false;
@@ -102,3 +104,4 @@ public sealed class AACTrack : AudioTrack
         return sb.ToString();
     }
 }
+

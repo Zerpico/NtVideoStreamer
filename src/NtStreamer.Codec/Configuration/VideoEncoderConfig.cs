@@ -1,5 +1,6 @@
-using NtStreamer.Core.Media;
-using NtStreamer.Core.Media.Video;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Configuration;
 

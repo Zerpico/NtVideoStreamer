@@ -1,8 +1,9 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using FFmpeg.AutoGen;
-using NtStreamer.Core.Media;
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 using static FFmpeg.AutoGen.ffmpeg;
 
 namespace NtStreamer.Sources.Generator
@@ -274,3 +275,4 @@ namespace NtStreamer.Sources.Generator
         }
     }
 }
+

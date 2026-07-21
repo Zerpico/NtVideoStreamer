@@ -1,6 +1,6 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
-using NtStreamer.Core.Configuration;
+using NtStreamer.Application.Configuration;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
