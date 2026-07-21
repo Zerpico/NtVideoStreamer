@@ -68,12 +68,12 @@ public sealed class H264Track : VideoTrack
     /// Inband обновление: вытащить SPS/PPS NALU из access unit (Annex-B или AVCC).
     /// Разбор форматов делегируется <see cref="H264NaluReader"/>.
     /// </summary>
-    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
         if (accessUnit.IsEmpty) return false;
+        if (IsConfigReady && !isKeyFrame) return false;
 
-        // H264NaluReader работает с ReadOnlyMemory — копируем AU один раз.
-        var nalus = NalUnitReader.ExtractNalus(accessUnit.ToArray());
+        var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
         bool changed = false;
         foreach (var naluMem in nalus)

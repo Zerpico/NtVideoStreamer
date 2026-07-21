@@ -440,9 +440,6 @@ public class FileSource : IMediaProducer
                 if (pkt.StreamIndex == _primaryTrackIndex)
                 {
                     await PaceAsync(pkt.Timestamp, ct);
-
-                    if (pkt.IsKeyPacket)
-                        primaryTrack.TryUpdateFromAccessUnit(pkt.Data);
                 }
 
                 // Передаём канал «как есть»: refcount=1 от Create() уйдёт к каналу,

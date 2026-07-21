@@ -50,11 +50,12 @@ public sealed class H265Track : VideoTrack
     /// (он лишь режет по start-code/длине). Тип NALU в HEVC — это биты (header[0] &gt;&gt; 1) &amp; 0x3F:
     /// 32 = VPS, 33 = SPS, 34 = PPS.
     /// </summary>
-    public override bool TryUpdateFromAccessUnit(ReadOnlySpan<byte> accessUnit)
+    public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
         if (accessUnit.IsEmpty) return false;
+        if (IsConfigReady && !isKeyFrame) return false;
 
-        var nalus = NalUnitReader.ExtractNalus(accessUnit.ToArray());
+        var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
         bool changed = false;
         foreach (var naluMem in nalus)

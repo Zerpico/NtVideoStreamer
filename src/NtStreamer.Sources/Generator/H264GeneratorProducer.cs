@@ -120,11 +120,6 @@ public sealed class H264GeneratorProducer : IMediaProducer
                 // Указываем индекс трека, к которому относится пакет.
                 pkt.StreamIndex = VideoTrackIndex;
 
-                if (pkt.IsKeyPacket)
-                {
-                    VideoTrack.TryUpdateFromAccessUnit(pkt.Data);
-                }
-
                 // Передаём канал «как есть»: refcount=1 от Create() уйдёт к каналу,
                 // канал сам распределит +1 на каждого подписчика.
                 channel.Publish(pkt);

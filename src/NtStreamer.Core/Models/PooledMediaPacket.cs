@@ -28,6 +28,7 @@ public sealed class PooledMediaPacket : IDisposable
     };
     public Memory<byte> Memory => _memoryOwner.Memory;
     public ReadOnlySpan<byte> Data => _memoryOwner.Memory.Span.Slice(0, _actualDataLength);
+    public ReadOnlyMemory<byte> DataMemory => _memoryOwner.Memory.Slice(0, _actualDataLength);
     public int DataLength => _actualDataLength;
     public int AllocatedSize => _memoryOwner.Memory.Length;
     public bool IsDisposed => _isDisposed;

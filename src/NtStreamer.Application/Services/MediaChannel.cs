@@ -67,7 +67,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
         for (int i = 0; i < tracksSnapshot.Length; i++)
             if (tracksSnapshot[i].Index == packet.StreamIndex)
             {
-                try { tracksSnapshot[i].TryUpdateFromAccessUnit(packet.Data); }
+                try { tracksSnapshot[i].TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket); }
                 catch (Exception ex) { _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path); }
                 break;
             }
