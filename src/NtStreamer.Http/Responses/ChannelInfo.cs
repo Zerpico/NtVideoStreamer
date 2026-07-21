@@ -104,24 +104,17 @@ public sealed class GenericTrackInfo : TrackInfo
 [JsonDerivedType(typeof(GeneratorSourceConfigInfo), typeDiscriminator: "generator")]
 public abstract class SourceConfigInfo
 {
-    public string Path { get; init; } = "";
-    public bool Enabled { get; init; }
-
     public static SourceConfigInfo FromConfig(SourceConfig config)
     {
         return config switch
         {
             FileSourceConfig fsc => new FileSourceConfigInfo
             {
-                Path = fsc.Path,
-                Enabled = fsc.Enabled,
                 FilePath = fsc.FilePath,
                 Loop = fsc.Loop
             },
             GeneratorSourceConfig gsc => new GeneratorSourceConfigInfo
             {
-                Path = gsc.Path,
-                Enabled = gsc.Enabled,
                 Width = gsc.Width,
                 Height = gsc.Height,
                 Fps = gsc.Fps

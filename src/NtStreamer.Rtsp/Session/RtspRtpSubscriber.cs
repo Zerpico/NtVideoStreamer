@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Telemetry.Connection;
 
 using NtStreamer.Rtp;
 
@@ -50,6 +51,7 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
 
     private readonly Dictionary<int, TrackBinding> _bindings;
     private readonly SendInterleavedDelegate _send;
+    private readonly ConnectionMetrics? _connectionMetrics;
 
     // ── RTCP Sender Report (A/V-синхронизация) ────────────────────────────────
     private const double SrIntervalSeconds = 5.0;
@@ -64,6 +66,8 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         string subscriberId,
         IReadOnlyList<TrackBinding> bindings,
         SendInterleavedDelegate sendDelegate,
+        string connectionId,
+        ConnectionMetrics? connectionMetrics = null,
         int queueCapacity = 512,
         ILogger? logger = null)
         : base(
@@ -71,9 +75,11 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
             subscriberId,
             trackIndices: ExtractIndices(bindings),
             queueCapacity: queueCapacity,
-            logger: logger ?? NullLogger.Instance)
+            logger: logger ?? NullLogger.Instance,
+            connectionId: connectionId)
     {
         _send = sendDelegate ?? throw new ArgumentNullException(nameof(sendDelegate));
+        _connectionMetrics = connectionMetrics;
         _bindings = new Dictionary<int, TrackBinding>(bindings.Count);
         foreach (var b in bindings) _bindings[b.TrackIndex] = b;
     }
@@ -102,7 +108,11 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
             {
                 EmitInterleaved(binding.RtpChannel, rtpPacket);
                 binding.State.OnPacketSent(rtpPacket.Length);
+                _connectionMetrics?.RecordSend(rtpPacket.Length + 4); // +4 for interleaved header
             });
+
+        // Записываем медиа-метрики (размер исходных медиа данных)
+        _connectionMetrics?.RecordMediaSend(packet.DataLength);
 
         // Периодически шлём RTCP SR с парой NTP↔RTP — для синхронизации видео/аудио на клиенте.
         MaybeSendSenderReport(binding, packet.Timestamp);

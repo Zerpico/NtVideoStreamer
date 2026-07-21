@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Configuration;
 using NtStreamer.Core.Abstractions;
@@ -42,55 +41,60 @@ public sealed class ChannelService : IChannelService
 
     public Task<ChannelState?> GetChannelAsync(string path, CancellationToken ct)
     {
-        var source = _configProvider.Current.Sources
-            .FirstOrDefault(s => s.Path.Trim('\\').Trim('/').Equals(path.Trim('\\').Trim('/'), StringComparison.OrdinalIgnoreCase));
+        var normalizedPath = SourceConfig.NormalizePath(path);
+        var source = FindSource(normalizedPath);
 
         if (source == null)
             return Task.FromResult<ChannelState?>(null);
 
-        var channel = _channelRegistry.TryGetChannel(path);
+        var channel = _channelRegistry.TryGetChannel(normalizedPath);
         return Task.FromResult<ChannelState?>(new ChannelState(source, channel));
     }
 
     public async Task<bool> EnableAsync(string path, CancellationToken ct)
     {
-        var source = FindSource(path);
+        var normalizedPath = SourceConfig.NormalizePath(path);
+        var source = FindSource(normalizedPath);
         if (source == null) return false;
         if (source.Enabled) return false;
 
-        var newSources = UpdateSourceInList(path, CloneWithEnabled);
+        var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = true; return c; });
         await SaveConfigAsync(newSources, ct);
 
         try
         {
-            await _sourceManager.AttachAsync(CloneWithEnabled(source, true), ct);
-            _logger.LogInformation("Channel '{Path}' enabled", path);
+            var enabledSource = source.Clone();
+            enabledSource.Enabled = true;
+            await _sourceManager.AttachAsync(enabledSource, ct);
+            _logger.LogInformation("Channel '{Path}' enabled", normalizedPath);
             return true;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to enable channel '{Path}'", path);
+            _logger.LogError(ex, "Failed to enable channel '{Path}'", normalizedPath);
             return false;
         }
     }
 
     public async Task<bool> DisableAsync(string path, CancellationToken ct)
     {
-        var source = FindSource(path);
+        var normalizedPath = SourceConfig.NormalizePath(path);
+        var source = FindSource(normalizedPath);
         if (source == null) return false;
         if (!source.Enabled) return false;
 
-        await _sourceManager.DetachAsync(path, ct);
+        await _sourceManager.DetachAsync(normalizedPath, ct);
 
-        var newSources = UpdateSourceInList(path, CloneWithEnabled);
+        var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = false; return c; });
         await SaveConfigAsync(newSources, ct);
 
-        _logger.LogInformation("Channel '{Path}' disabled", path);
+        _logger.LogInformation("Channel '{Path}' disabled", normalizedPath);
         return true;
     }
 
     public async Task<ChannelState?> AddSourceAsync(SourceConfig config, CancellationToken ct)
     {
+        config.Path = SourceConfig.NormalizePath(config.Path);
         var existing = FindSource(config.Path);
         if (existing != null)
             return null;
@@ -117,23 +121,27 @@ public sealed class ChannelService : IChannelService
 
     public async Task<bool> RemoveSourceAsync(string path, CancellationToken ct)
     {
-        var source = FindSource(path);
+        var normalizedPath = SourceConfig.NormalizePath(path);
+        var source = FindSource(normalizedPath);
         if (source == null) return false;
 
-        await _sourceManager.DetachAsync(path, ct);
+        await _sourceManager.DetachAsync(normalizedPath, ct);
 
         var newSources = _configProvider.Current.Sources
-            .Where(s => !s.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
+            .Where(s => !s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase))
             .ToList();
         await SaveConfigAsync(newSources, ct);
 
-        _logger.LogInformation("Channel '{Path}' removed", path);
+        _logger.LogInformation("Channel '{Path}' removed", normalizedPath);
         return true;
     }
 
     public async Task<ChannelState?> UpdateSourceAsync(string path, SourceConfig newConfig, CancellationToken ct)
     {
-        var existing = FindSource(path);
+        var normalizedPath = SourceConfig.NormalizePath(path);
+        newConfig.Path = SourceConfig.NormalizePath(newConfig.Path);
+
+        var existing = FindSource(normalizedPath);
         if (existing == null) return null;
 
         var pathChanged = !existing.Path.Equals(newConfig.Path, StringComparison.OrdinalIgnoreCase);
@@ -144,10 +152,10 @@ public sealed class ChannelService : IChannelService
             if (existingWithNewPath != null)
                 return null;
 
-            await _sourceManager.DetachAsync(path, ct);
+            await _sourceManager.DetachAsync(normalizedPath, ct);
 
             var newSources = _configProvider.Current.Sources
-                .Select(s => s.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
+                .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
                 .ToList();
             await SaveConfigAsync(newSources, ct);
 
@@ -169,13 +177,13 @@ public sealed class ChannelService : IChannelService
             var shouldBeEnabled = newConfig.Enabled;
 
             var newSources = _configProvider.Current.Sources
-                .Select(s => s.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
+                .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
                 .ToList();
             await SaveConfigAsync(newSources, ct);
 
             if (wasEnabled && !shouldBeEnabled)
             {
-                await _sourceManager.DetachAsync(path, ct);
+                await _sourceManager.DetachAsync(normalizedPath, ct);
             }
             else if (!wasEnabled && shouldBeEnabled)
             {
@@ -185,19 +193,19 @@ public sealed class ChannelService : IChannelService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Failed to start producer for '{Path}'", path);
+                    _logger.LogError(ex, "Failed to start producer for '{Path}'", normalizedPath);
                 }
             }
             else if (wasEnabled && shouldBeEnabled)
             {
-                await _sourceManager.DetachAsync(path, ct);
+                await _sourceManager.DetachAsync(normalizedPath, ct);
                 try
                 {
                     await _sourceManager.AttachAsync(newConfig, ct);
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Failed to restart producer for '{Path}'", path);
+                    _logger.LogError(ex, "Failed to restart producer for '{Path}'", normalizedPath);
                 }
             }
         }
@@ -217,29 +225,6 @@ public sealed class ChannelService : IChannelService
         return _configProvider.Current.Sources
             .Select(s => s.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ? updater(s, true) : s)
             .ToList();
-    }
-
-    private static SourceConfig CloneWithEnabled(SourceConfig source, bool enabled)
-    {
-        return source switch
-        {
-            FileSourceConfig fsc => new FileSourceConfig
-            {
-                Path = fsc.Path,
-                Enabled = enabled,
-                FilePath = fsc.FilePath,
-                Loop = fsc.Loop
-            },
-            GeneratorSourceConfig gsc => new GeneratorSourceConfig
-            {
-                Path = gsc.Path,
-                Enabled = enabled,
-                Width = gsc.Width,
-                Height = gsc.Height,
-                Fps = gsc.Fps
-            },
-            _ => throw new InvalidOperationException($"Unknown source type: {source.GetType().Name}")
-        };
     }
 
     private async Task SaveConfigAsync(List<SourceConfig> newSources, CancellationToken ct)

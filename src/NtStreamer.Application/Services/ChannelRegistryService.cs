@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Telemetry.Configuration;
 
 namespace NtStreamer.Application.Services;
 
@@ -12,11 +13,13 @@ public sealed class ChannelRegistryService : IChannelRegistry
     private readonly ConcurrentDictionary<string, MediaChannel> _channels = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILoggerFactory _loggerFactory;
     private readonly IOptions<CommonConfig> _options;
+    private readonly IOptions<TelemetryConfig> _telemetryOptions;
     private readonly ILogger<ChannelRegistryService> _logger;
 
-    public ChannelRegistryService(IOptions<CommonConfig> options, ILoggerFactory loggerFactory)
+    public ChannelRegistryService(IOptions<CommonConfig> options, IOptions<TelemetryConfig> telemetryOptions, ILoggerFactory loggerFactory)
     {
         _options = options;
+        _telemetryOptions = telemetryOptions;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<ChannelRegistryService>();
     }
@@ -83,6 +86,6 @@ public sealed class ChannelRegistryService : IChannelRegistry
     {
         var logger = _loggerFactory.CreateLogger($"NtStreamer.Application.MediaChannel({path})");
         _logger.LogInformation("Channel '{Path}' created", path);
-        return new MediaChannel(path, _options.Value, logger);
+        return new MediaChannel(path, _options.Value, _telemetryOptions.Value, logger);
     }
 }

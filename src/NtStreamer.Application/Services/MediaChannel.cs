@@ -5,6 +5,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Telemetry.Channels;
+using NtStreamer.Telemetry.Configuration;
+using NtStreamer.Telemetry.Diagnostics;
 
 namespace NtStreamer.Application.Services;
 
@@ -13,6 +16,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IMediaSubscriber> _subscribers = new();
     private readonly CommonConfig _options;
+    private readonly TelemetryConfig _telemetryConfig;
     private MediaTrack[] _tracks = Array.Empty<MediaTrack>();
     private GopCache? _gopCache;
     private IMediaSubscriber[] _subscribersSnapshot = Array.Empty<IMediaSubscriber>();
@@ -25,11 +29,17 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
     private long _slowPublishes;
     private long _sequence;
 
-    internal MediaChannel(string path, CommonConfig options, ILogger? logger = null)
+    private long[] _trackBytes = Array.Empty<long>();
+    private long[] _trackPackets = Array.Empty<long>();
+    private BitrateCalculator[] _trackBitrateCalculators = Array.Empty<BitrateCalculator>();
+    private int[] _streamIndexToTrackIndex = Array.Empty<int>();
+
+    internal MediaChannel(string path, CommonConfig options, TelemetryConfig? telemetryConfig = null, ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(options);
         Path = path; _options = options;
+        _telemetryConfig = telemetryConfig ?? new TelemetryConfig();
         _logger = logger ?? NullLogger.Instance;
         _parallelThreshold = _options.ParallelFanoutThreshold <= 0 ? int.MaxValue : _options.ParallelFanoutThreshold;
         _parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
@@ -49,6 +59,19 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
         if (_tracks.Length > 0) throw new InvalidOperationException($"Channel '{Path}' already has tracks initialized.");
         if (tracks == null || tracks.Count == 0) throw new ArgumentException("Producer must declare at least one track.", nameof(tracks));
         _tracks = tracks.ToArray();
+
+        var maxStreamIndex = _tracks.Max(t => t.Index) + 1;
+        _streamIndexToTrackIndex = new int[maxStreamIndex];
+        Array.Fill(_streamIndexToTrackIndex, -1);
+        for (int i = 0; i < _tracks.Length; i++)
+            _streamIndexToTrackIndex[_tracks[i].Index] = i;
+
+        _trackBytes = new long[_tracks.Length];
+        _trackPackets = new long[_tracks.Length];
+        _trackBitrateCalculators = new BitrateCalculator[_tracks.Length];
+        for (int i = 0; i < _tracks.Length; i++)
+            _trackBitrateCalculators[i] = new BitrateCalculator(_telemetryConfig.BitrateBufferSize, _telemetryConfig.BitrateCalculationIntervalMs);
+
         _gopCache = new GopCache(tracks: _tracks.Select(t => (t.Index, t.MediaType)),
             maxGops: _options.CacheGops, maxPackets: _options.CacheMaxPackets, maxDurationMs: _options.CacheMaxDurationMs);
         _logger.LogInformation("Channel '{Path}' initialized with {Count} tracks: {Tracks}",
@@ -63,13 +86,22 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
         Interlocked.Increment(ref _publishedPackets);
         packet.SequenceNumber = Interlocked.Increment(ref _sequence);
         var tracksSnapshot = _tracks;
-        for (int i = 0; i < tracksSnapshot.Length; i++)
-            if (tracksSnapshot[i].Index == packet.StreamIndex)
-            {
-                try { tracksSnapshot[i].TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path); }
-                break;
-            }
+
+        int trackIndex = -1;
+        if (packet.StreamIndex < _streamIndexToTrackIndex.Length)
+            trackIndex = _streamIndexToTrackIndex[packet.StreamIndex];
+
+        if (trackIndex >= 0)
+        {
+            Interlocked.Add(ref _trackBytes[trackIndex], packet.DataLength);
+            Interlocked.Increment(ref _trackPackets[trackIndex]);
+            if (_telemetryConfig.Enabled)
+                _trackBitrateCalculators[trackIndex].RecordPacket(packet.Timestamp.Ticks, packet.DataLength, packet.IsKeyPacket);
+
+            try { tracksSnapshot[trackIndex].TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path); }
+        }
+
         _gopCache?.Add(packet);
         var subs = GetSubscribersSnapshot();
         long startTs = _slowPublishWarningMs > 0 ? Stopwatch.GetTimestamp() : 0;
@@ -156,12 +188,36 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
         return null;
     }
 
+    public IReadOnlyList<TrackMetrics> GetAllTrackMetrics()
+    {
+        var result = new TrackMetrics[_tracks.Length];
+        for (int i = 0; i < _tracks.Length; i++)
+        {
+            result[i] = new TrackMetrics
+            {
+                TrackIndex = _tracks[i].Index,
+                Codec = _tracks[i].SdpCodecName,
+                MediaType = _tracks[i].MediaType,
+                Bitrate = _trackBitrateCalculators[i].GetBitrate(),
+                TotalBytes = Interlocked.Read(ref _trackBytes[i]),
+                TotalPackets = Interlocked.Read(ref _trackPackets[i])
+            };
+        }
+        return result;
+    }
+
+    public IEnumerable<IMediaSubscriber> GetSubscribers()
+    {
+        return _subscribers.Values;
+    }
+
     public void Dispose()
     {
         if (_disposed) return; _disposed = true;
         var snapshot = _subscribers.ToArray(); _subscribers.Clear();
         foreach (var kv in snapshot) try { kv.Value.Dispose(); } catch (Exception ex) { _logger.LogWarning(ex, "Subscriber dispose failed on '{Path}'", Path); }
         _gopCache?.Dispose(); _gopCache = null;
+        foreach (var calc in _trackBitrateCalculators) calc?.Clear();
         Closed?.Invoke(this); _tracks = Array.Empty<MediaTrack>();
     }
 }

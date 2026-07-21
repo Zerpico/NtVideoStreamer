@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Serialization;
 using NtStreamer.Http.Requests;
 using NtStreamer.Http.Responses;
+using NtStreamer.Telemetry.Channels;
 
 namespace NtStreamer.Http.JsonAccess;
 
@@ -18,6 +19,9 @@ namespace NtStreamer.Http.JsonAccess;
 [JsonSerializable(typeof(SourceConfigInfo))]
 [JsonSerializable(typeof(FileSourceConfigInfo))]
 [JsonSerializable(typeof(GeneratorSourceConfigInfo))]
+[JsonSerializable(typeof(ServerMetrics))]
+[JsonSerializable(typeof(ChannelMetrics))]
+[JsonSerializable(typeof(List<ChannelMetrics>))]
 internal partial class AppJsonSerializerContext : JsonSerializerContext
 {
 }

@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+﻿using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Models;
@@ -61,6 +61,7 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     protected IMediaChannel Channel { get; }
 
     public string SubscriberId { get; }
+    public string ConnectionId { get; }
 
     public IReadOnlyCollection<int> SubscribedTrackIndices => _trackFilter;
 
@@ -75,15 +76,18 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     /// <param name="trackIndices">Какие треки канала забирать.</param>
     /// <param name="queueCapacity">Максимум пакетов в очереди подписчика.</param>
     /// <param name="logger">Логгер.</param>
+    /// <param name="connectionId">Id подключения для метрик.</param>
     protected MediaSubscriberBase(
         IMediaChannel channel,
         string subscriberId,
         IEnumerable<int> trackIndices,
         int queueCapacity = 512,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        string? connectionId = null)
     {
         Channel = channel ?? throw new ArgumentNullException(nameof(channel));
         SubscriberId = subscriberId ?? throw new ArgumentNullException(nameof(subscriberId));
+        ConnectionId = connectionId ?? string.Empty;
         Logger = logger ?? NullLogger.Instance;
 
         _trackFilter = new HashSet<int>(trackIndices);

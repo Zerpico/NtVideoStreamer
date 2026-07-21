@@ -4,6 +4,7 @@ using NetCoreServer;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Infrastructure.Services;
+using NtStreamer.Telemetry.Connection;
 using System.Net;
 using System.Net.Sockets;
 
@@ -22,10 +23,10 @@ public sealed class RtspServerService : TcpProtocolServerService
 
     public override string ProtocolName => "RTSP";
 
-    public RtspServerService(IOptions<ServerConfig> config, IChannelRegistry channelRegistry, ILoggerFactory loggerFactory)
+    public RtspServerService(IOptions<ServerConfig> config, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory)
         : base(ResolvePort(config), loggerFactory.CreateLogger<RtspServerService>())
     {
-        _server = new RtspServer(IPAddress.Any, Port, channelRegistry, loggerFactory);
+        _server = new RtspServer(IPAddress.Any, Port, channelRegistry, connectionRegistry, loggerFactory);
     }
 
     private static int ResolvePort(IOptions<ServerConfig> config)
@@ -43,18 +44,20 @@ public class RtspServer : TcpServer
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly IChannelRegistry _channelRegistry;
+    private readonly ConnectionRegistry _connectionRegistry;
     private readonly ILogger _logger;
 
-    public RtspServer(IPAddress address, int port, IChannelRegistry channelRegistry, ILoggerFactory loggerFactory) : base(address, port)
+    public RtspServer(IPAddress address, int port, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory) : base(address, port)
     {
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtspServer>();
         _channelRegistry = channelRegistry;
+        _connectionRegistry = connectionRegistry;
     }
 
     protected override TcpSession CreateSession()
     {
-        return new Session.RtspSession(this, _channelRegistry, _loggerFactory.CreateLogger<Session.RtspSession>());
+        return new Session.RtspSession(this, _channelRegistry, _connectionRegistry, _loggerFactory.CreateLogger<Session.RtspSession>());
     }
 
     protected override void OnError(SocketError error)

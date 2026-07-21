@@ -23,8 +23,17 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
         _current = File.Exists(_sourceConfigPath)
             ? JsonSerializer.Deserialize<TConfigModel>(File.ReadAllText(_sourceConfigPath), _jsonOptions)
               ?? new TConfigModel()
-            : new TConfigModel(); // временная заглушка, если файла ещё нет —
-                                  // ниже CreateDefault() перезапишет её актуальным значением
+            : new TConfigModel();
+
+        NormalizeIfNeeded();
+    }
+
+    private void NormalizeIfNeeded()
+    {
+        if (_current is ServerConfig serverConfig)
+        {
+            serverConfig.NormalizePaths();
+        }
     }
 
     public void CreateDefault()

@@ -7,19 +7,35 @@ namespace NtStreamer.Core.Configuration;
 [JsonDerivedType(typeof(GeneratorSourceConfig), typeDiscriminator: "generator")]
 public abstract class SourceConfig
 {
-    public required string Path { get; init; }
-    public bool Enabled { get; init; } = true;
+    public required string Path { get; set; }
+    public bool Enabled { get; set; } = true;
+
+    public static string NormalizePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+        return path.Trim().Trim('/').Trim('\\');
+    }
+
+    public abstract SourceConfig Clone();
 }
 
 public class FileSourceConfig : SourceConfig
 {
-    public string FilePath { get; set; }
+    public string FilePath { get; set; } = string.Empty;
     public bool Loop { get; set; } = true;
 
     public FileSourceConfig()
     {
-
     }
+
+    public override SourceConfig Clone() => new FileSourceConfig
+    {
+        Path = Path,
+        Enabled = Enabled,
+        FilePath = FilePath,
+        Loop = Loop
+    };
 }
 
 public class GeneratorSourceConfig : SourceConfig
@@ -27,8 +43,17 @@ public class GeneratorSourceConfig : SourceConfig
     public int Width { get; set; } = 640;
     public int Height { get; set; } = 480;
     public int Fps { get; set; } = 25;
+
     public GeneratorSourceConfig()
     {
-
     }
+
+    public override SourceConfig Clone() => new GeneratorSourceConfig
+    {
+        Path = Path,
+        Enabled = Enabled,
+        Width = Width,
+        Height = Height,
+        Fps = Fps
+    };
 }

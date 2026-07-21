@@ -50,14 +50,14 @@ internal static class ChannelEndpoint
     private static async Task<IResult> EnableChannel(
         string path, IChannelService service, CancellationToken ct)
     {
-        var success = await service.EnableAsync(path, ct);
+        var success = await service.EnableAsync(WebUtility.UrlDecode(path), ct);
         return success ? Results.Ok() : Results.NotFound();
     }
 
     private static async Task<IResult> DisableChannel(
         string path, IChannelService service, CancellationToken ct)
     {
-        var success = await service.DisableAsync(path, ct);
+        var success = await service.DisableAsync(WebUtility.UrlDecode(path), ct);
         return success ? Results.Ok() : Results.NotFound();
     }
 
@@ -74,7 +74,7 @@ internal static class ChannelEndpoint
         string path, UpdateSourceRequest request, IChannelService service, CancellationToken ct)
     {
         var config = ToSourceConfig(request);
-        var state = await service.UpdateSourceAsync(path, config, ct);
+        var state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config, ct);
         if (state == null) return Results.NotFound();
         return Results.Ok(ChannelInfo.FromState(state.Source, state.ActiveChannel));
     }
@@ -82,7 +82,7 @@ internal static class ChannelEndpoint
     private static async Task<IResult> RemoveSource(
         string path, IChannelService service, CancellationToken ct)
     {
-        var success = await service.RemoveSourceAsync(path, ct);
+        var success = await service.RemoveSourceAsync(WebUtility.UrlDecode(path), ct);
         return success ? Results.Ok() : Results.NotFound();
     }
 
