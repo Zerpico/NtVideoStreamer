@@ -1,9 +1,12 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Telemetry.Configuration;
+using NtStreamer.Telemetry.Connection;
 
 namespace NtStreamer.Application;
 
@@ -17,11 +20,20 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<ProducerRegistryService>();
         builder.Services.TryAddSingleton<IProducerRegistry>(sp => sp.GetRequiredService<ProducerRegistryService>());
 
+        builder.Services.TryAddSingleton<ConnectionRegistry>();
+
         builder.Services.TryAddSingleton<StreamingCore>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<StreamingCore>());
 
         builder.Services.TryAddSingleton<ISourceManager, SourceManager>();
         builder.Services.AddHostedService(sp => (SourceManager)sp.GetRequiredService<ISourceManager>());
+
+        builder.Services.TryAddSingleton<IChannelService, ChannelService>();
+
+        builder.Services.TryAddSingleton<MetricsCollector>();
+        builder.Services.TryAddSingleton<StreamingMetrics>();
+
+        builder.Services.Configure<TelemetryConfig>(builder.Configuration.GetSection("Telemetry"));
 
         return builder;
     }

@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using NetCoreServer;
 using NtStreamer.Core.Utilities;
 using NtStreamer.Core.Abstractions;
@@ -6,6 +6,7 @@ using NtStreamer.Core.Models;
 using NtStreamer.Rtp;
 using NtStreamer.Rtsp.Messages;
 using NtStreamer.Rtsp.Transport;
+using NtStreamer.Telemetry.Connection;
 using System.Buffers;
 using System.Net.Sockets;
 using System.Text;
@@ -19,6 +20,7 @@ internal class RtspSession : TcpSession
 {
     private readonly ILogger _logger;
     private readonly IChannelRegistry _channelRegistry;
+    private readonly ConnectionRegistry _connectionRegistry;
     private readonly RtspRtpParser _parser = new();
     private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
 
@@ -27,14 +29,16 @@ internal class RtspSession : TcpSession
     private IMediaChannel? _channel;
     private readonly Dictionary<string, PendingTrackBinding> _pendingBindings = new(StringComparer.OrdinalIgnoreCase);
     private RtspRtpSubscriber? _subscriber;
+    private ConnectionMetrics? _connectionMetrics;
 
     // Динамические RTP payload types начинаются с 96.
     private int _nextDynamicPayloadType = 96;
 
-    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ILogger logger) : base(server)
+    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILogger logger) : base(server)
     {
         _logger = logger;
         _channelRegistry = channelRegistry;
+        _connectionRegistry = connectionRegistry;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _parser.OnInterleavedFrame += OnInterleavedFrame;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>(StringComparer.OrdinalIgnoreCase)
@@ -50,21 +54,30 @@ internal class RtspSession : TcpSession
 
     protected override void OnConnected()
     {
-        _logger.LogInformation("Client {Id} from {Ip} connected", Id, this.Socket.RemoteEndPoint);
+        var remoteEndPoint = Socket?.RemoteEndPoint?.ToString() ?? "unknown";
+        _connectionMetrics = _connectionRegistry.CreateConnection("rtsp", remoteEndPoint);
+        _logger.LogInformation("Client {Id} from {Ip} connected", Id, remoteEndPoint);
     }
 
     protected override void OnDisconnected()
     {
         if (!IsSocketDisposed)
-            _logger.LogInformation("Client {Id} from {Ip} disconnected", Id, this.Socket?.RemoteEndPoint);
+            _logger.LogInformation("Client {Id} from {Ip} disconnected", Id, Socket?.RemoteEndPoint);
         else
             _logger.LogInformation("Client {Id} disconnected", Id);
 
         TryUnsubscribe();
+
+        if (_connectionMetrics != null)
+        {
+            _connectionRegistry.RemoveConnection(_connectionMetrics.ConnectionId);
+            _connectionMetrics = null;
+        }
     }
 
     protected override void OnReceived(byte[] buffer, long offset, long size)
     {
+        _connectionMetrics?.RecordReceive((int)size);
         try
         {
             _parser.Parse(buffer, (int)offset, (int)size);
@@ -148,7 +161,7 @@ internal class RtspSession : TcpSession
         var path = NormalizePath(urlParser.Path);
 
         var channel = _channelRegistry.TryGetChannel(path);
-        if (channel == null || !channel.HasProducer)
+        if (channel == null || channel.Tracks.Count == 0)
         {
             _logger.LogWarning("DESCRIBE {Path}: channel not found / no producer", path);
             SendSimpleResponse(message, 404);
@@ -357,6 +370,8 @@ internal class RtspSession : TcpSession
             subscriberId: $"rtsp:{Id:N}",
             bindings: subscriberBindings,
             sendDelegate: SendInterleaved,
+            connectionId: _connectionMetrics?.ConnectionId ?? string.Empty,
+            connectionMetrics: _connectionMetrics,
             logger: _logger);
 
         try
@@ -481,7 +496,8 @@ internal class RtspSession : TcpSession
     /// </summary>
     private bool SendInterleaved(ReadOnlySpan<byte> frame)
     {
-        if (!IsConnected || IsSocketDisposed) return false;
+        if (IsSocketDisposed || !IsConnected) return false;
+     //   if (!IsConnected || IsSocketDisposed) return false;
         var tmp = ArrayPool<byte>.Shared.Rent(frame.Length);
         try
         {

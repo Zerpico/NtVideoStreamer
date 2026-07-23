@@ -24,6 +24,21 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
         Common = new(),
         Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
+
+    public bool NormalizePaths()
+    {
+        var changed = false;
+        foreach (var source in Sources)
+        {
+            var normalized = SourceConfig.NormalizePath(source.Path);
+            if (!string.Equals(source.Path, normalized, StringComparison.Ordinal))
+            {
+                source.Path = normalized;
+                changed = true;
+            }
+        }
+        return changed;
+    }
 }
 
 public record HttpConfig
