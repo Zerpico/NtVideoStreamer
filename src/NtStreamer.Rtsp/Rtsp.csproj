@@ -4,22 +4,22 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-	<AssemblyName>NtStreamer.Rtsp</AssemblyName>
-	<RootNamespace>NtStreamer.Rtsp</RootNamespace>
-	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>NtStreamer.Rtsp</AssemblyName>
+    <RootNamespace>NtStreamer.Rtsp</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9" />
-    <PackageReference Include="NetCoreServer" Version="8.0.7" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9"/>
+    <PackageReference Include="NetCoreServer" Version="8.0.7"/>
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
-    <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
-    <ProjectReference Include="..\NtStreamer.Infrastructure\Infrastructure.csproj" />
-    <ProjectReference Include="..\NtStreamer.Rtp\Rtp.csproj" />
-    <ProjectReference Include="..\NtStreamer.Telemetry\NtStreamer.Telemetry.csproj" />
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Infrastructure\Infrastructure.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Rtp\Rtp.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Telemetry\Telemetry.csproj"/>
   </ItemGroup>
 
 </Project>
