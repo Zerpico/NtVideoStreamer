@@ -31,7 +31,7 @@ public static class NtStreamerJsonOptions
 {
     public static JsonSerializerOptions Create()
     {
-        JsonSerializerOptions options = JsonSerializerOptions.Web;
+        JsonSerializerOptions options = new(JsonSerializerDefaults.Web);
         Configure(options);
         return options;
     }

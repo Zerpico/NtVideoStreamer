@@ -1,0 +1,156 @@
+<Card class="channel-detail-card">
+    @if (Channel is null)
+    {
+        <div class="channel-detail-placeholder">
+            <span>Выберите канал из списка слева</span>
+        </div>
+    }
+    else
+    {
+        <div class="channel-detail-header">
+            <Title Level="4" Style="margin:0;">@Channel.Path</Title>
+            <Space>
+                <Button Type="@ButtonType.Primary" Ghost OnClick="OnEditClick">
+                    Редактировать
+                </Button>
+                <Popconfirm Title="Удалить канал?"
+                             OkText="Удалить"
+                             CancelText="Отмена"
+                             OnConfirm="OnDeleteClick">
+                    <Button Danger>Удалить</Button>
+                </Popconfirm>
+            </Space>
+        </div>
+
+        <Descriptions Bordered Column="2">
+            <DescriptionsItem Title="Путь">
+                <Text Copyable>@Channel.Path</Text>
+            </DescriptionsItem>
+            <DescriptionsItem Title="Тип">
+                @SourceTypeText
+            </DescriptionsItem>
+            <DescriptionsItem Title="Состояние">
+                <Switch Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
+                <span class="channel-detail-status @StatusClass">@StatusText</span>
+            </DescriptionsItem>
+            <DescriptionsItem Title="Битрейт">
+                @BitrateDisplay
+            </DescriptionsItem>
+            <DescriptionsItem Title="Подписчиков">
+                @SubscriberCount
+            </DescriptionsItem>
+            @if (_fileSource is not null)
+            {
+                var fs = _fileSource;
+                <DescriptionsItem Title="Файл">
+                    <Text Ellipsis Style="max-width:300px;">@fs.FilePath</Text>
+                </DescriptionsItem>
+                <DescriptionsItem Title="Зациклено">
+                    @(fs.Loop ? "Да" : "Нет")
+                </DescriptionsItem>
+            }
+            @if (_generatorSource is not null)
+            {
+                var gs = _generatorSource;
+                <DescriptionsItem Title="Разрешение">
+                    @gs.Width x @gs.Height
+                </DescriptionsItem>
+                <DescriptionsItem Title="FPS">@gs.Fps</DescriptionsItem>
+            }
+        </Descriptions>
+
+        @if (Channel.Tracks is { Count: > 0 })
+        {
+            <Title Level="5" Style="margin-top:20px;">Треки</Title>
+            <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse">
+                <Column TData="TrackInfoResponse" Title="#" Width="60">
+                    <Template>
+                        @{
+                            var t = context as TrackInfoResponse;
+                            <span>@(t?.Index ?? 0)</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="TrackInfoResponse" Title="Кодек">
+                    <Template>
+                        @{
+                            var t = context as TrackInfoResponse;
+                            <span>@t?.SdpCodecName</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="TrackInfoResponse" Title="Тип">
+                    <Template>
+                        @{
+                            var t = context as TrackInfoResponse;
+                            <span>@t?.CodecType</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="TrackInfoResponse" Title="Детали">
+                    <Template>
+                        @{
+                            var t = context as TrackInfoResponse;
+                            if (t is VideoTrackInfoResponse v)
+                            {
+                                <span>@v.Width x @v.Height, @v.FrameRate fps</span>
+                            }
+                            else if (t is AudioTrackInfoResponse a)
+                            {
+                                <span>@a.SampleRate Hz, @a.Channels ch</span>
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+                        }
+                    </Template>
+                </Column>
+            </Table>
+        }
+    }
+</Card>
+
+@code {
+    [Parameter] public ChannelInfoResponse? Channel { get; set; }
+    [Parameter] public string BitrateDisplay { get; set; } = "—";
+    [Parameter] public string SubscriberCount { get; set; } = "—";
+    [Parameter] public EventCallback<bool> OnToggle { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+
+    private FileSourceConfigInfoResponse? _fileSource;
+    private GeneratorSourceConfigInfoResponse? _generatorSource;
+
+    private string SourceTypeText => Channel?.Source switch
+    {
+        FileSourceConfigInfoResponse => "Файл",
+        GeneratorSourceConfigInfoResponse => "Генератор",
+        _ => "—"
+    };
+
+    private string StatusText => Channel switch
+    {
+        { Enabled: true, IsActive: true } => "Активен",
+        { Enabled: true } => "Запускается",
+        { Enabled: false } => "Выключен",
+        _ => "—"
+    };
+
+    private string StatusClass => Channel switch
+    {
+        { Enabled: true, IsActive: true } => "detail-status--active",
+        { Enabled: true } => "detail-status--starting",
+        _ => "detail-status--off"
+    };
+
+    protected override void OnParametersSet()
+    {
+        _fileSource = Channel?.Source as FileSourceConfigInfoResponse;
+        _generatorSource = Channel?.Source as GeneratorSourceConfigInfoResponse;
+    }
+
+    private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
+    private void OnEditClick() => OnEdit.InvokeAsync();
+    private void OnDeleteClick() => OnDelete.InvokeAsync();
+}

@@ -1,4 +1,4 @@
-using Asp.Versioning;
+﻿using Asp.Versioning;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpLogging;
@@ -86,7 +86,7 @@ public static class WebServerBuilderExtensions
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
         services.AddCors(options =>
-            options.AddPolicy("wasm", policy => policy.WithOrigins("http://localhost:5183")
+            options.AddPolicy("wasm", policy => policy.WithOrigins("http://localhost:7255")
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 .AllowCredentials()

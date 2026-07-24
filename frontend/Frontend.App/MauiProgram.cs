@@ -1,6 +1,7 @@
 ﻿using NtStreamer.Frontend.Services;
 using NtStreamer.Frontend.Shared.Services;
 using Microsoft.Extensions.Logging;
+using NtStreamer.SDK;
 
 namespace NtStreamer.Frontend.App;
 
@@ -20,6 +21,7 @@ public static class MauiProgram
 		builder.Services.AddMauiBlazorWebView();
 		builder.Services.AddAntDesign();
 		builder.Services.AddSingleton<IFormFactor, FormFactor>();
+		builder.Services.AddNtStreamerClient("http://localhost:8080");
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();

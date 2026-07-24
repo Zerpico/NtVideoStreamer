@@ -15,6 +15,11 @@
   <ItemGroup>
     <PackageReference Include="AntDesign" Version="1.6.2" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.8" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NtStreamer.SDK\SDK.csproj" />
   </ItemGroup>
 
 </Project>

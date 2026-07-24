@@ -1,0 +1,6 @@
+.channels-layout {
+    display: flex;
+    gap: 16px;
+    height: calc(100vh - 200px);
+    min-height: 500px;
+}

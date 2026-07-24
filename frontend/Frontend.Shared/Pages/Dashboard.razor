@@ -1,0 +1,154 @@
+@page "/"
+@inject INtStreamerClient Client
+@inject NavigationManager Navigation
+
+<PageTitle>Дашборд — NtStreamer</PageTitle>
+
+<Spin Spinning="@_loading">
+    <div class="dashboard-stats">
+        <Card>
+            <Statistic Title="Версия сервера" Value="@_versionDisplay" />
+        </Card>
+        <Card>
+            <Statistic Title="Каналов" Value="@_totalChannels">
+                <span class="stat-detail stat-enabled">@_enabledCountDisplay</span>
+                <span class="stat-detail stat-disabled">@_disabledCountDisplay</span>
+            </Statistic>
+        </Card>
+        <Card>
+            <Statistic Title="Подписчиков" Value="@_totalSubscribers" />
+        </Card>
+        <Card>
+            <Statistic Title="Битрейт" Value="@_totalBitrateDisplay" />
+        </Card>
+    </div>
+
+    <Card Title="Каналы">
+        @if (_channels is { Count: > 0 })
+        {
+            <Table DataSource="@_channels" TItem="ChannelInfoResponse">
+                <Column TData="ChannelInfoResponse" Title="Путь">
+                    <Template>
+                        @{
+                            var ch = context as ChannelInfoResponse;
+                            <span>@ch?.Path</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="ChannelInfoResponse" Title="Тип">
+                    <Template>
+                        @{
+                            var ch = context as ChannelInfoResponse;
+                            <span>@GetSourceTypeText(ch)</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="ChannelInfoResponse" Title="Статус">
+                    <Template>
+                        @{
+                            var ch = context as ChannelInfoResponse;
+                            if (ch is not null && ch.Enabled && ch.IsActive)
+                            {
+                                <span class="tag tag-green">Активен</span>
+                            }
+                            else if (ch is not null && ch.Enabled)
+                            {
+                                <span class="tag tag-orange">Запускается</span>
+                            }
+                            else
+                            {
+                                <span class="tag tag-red">Выключен</span>
+                            }
+                        }
+                    </Template>
+                </Column>
+                <Column TData="ChannelInfoResponse" Title="Треков">
+                    <Template>
+                        @{
+                            var ch = context as ChannelInfoResponse;
+                            <span>@(ch?.Tracks?.Count ?? 0)</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="ChannelInfoResponse" Title="Битрейт">
+                    <Template>
+                        @{
+                            var ch = context as ChannelInfoResponse;
+                            var metric = ch is not null ? _metricCache.GetValueOrDefault(ch.Path) : null;
+                            <span>@FormatBitrate(metric?.TotalBitrate ?? 0)</span>
+                        }
+                    </Template>
+                </Column>
+            </Table>
+        }
+        else
+        {
+            <div class="placeholder-text">Нет каналов</div>
+        }
+    </Card>
+</Spin>
+
+@code {
+    private bool _loading = true;
+    private ServerInfoResponse? _serverInfo;
+    private IReadOnlyList<ChannelInfoResponse>? _channels;
+    private ServerMetricsResponse? _serverMetrics;
+    private Dictionary<string, ChannelMetricsResponse> _metricCache = new();
+
+    private string _versionDisplay = "—";
+    private int _totalChannels;
+    private string _enabledCountDisplay = "";
+    private string _disabledCountDisplay = "";
+    private int _totalSubscribers;
+    private string _totalBitrateDisplay = "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var infoTask = Client.GetServerInfoAsync();
+            var channelsTask = Client.GetChannelsAsync();
+            var metricsTask = Client.GetServerMetricsAsync();
+
+            await Task.WhenAll(infoTask, channelsTask, metricsTask);
+
+            _serverInfo = infoTask.Result;
+            _channels = channelsTask.Result;
+            _serverMetrics = metricsTask.Result;
+
+            var enabled = _channels?.Count(c => c.Enabled) ?? 0;
+            var total = _channels?.Count ?? 0;
+
+            _versionDisplay = _serverInfo?.Version ?? "—";
+            _totalChannels = total;
+            _enabledCountDisplay = enabled + " включено";
+            _disabledCountDisplay = (total - enabled) + " выключено";
+            _totalSubscribers = _serverMetrics?.TotalSubscribers ?? 0;
+            _totalBitrateDisplay = FormatBitrate(_serverMetrics?.TotalBitrate ?? 0);
+
+            _metricCache = _serverMetrics?.Channels.ToDictionary(c => c.ChannelPath) ?? new();
+        }
+        catch { }
+        finally { _loading = false; }
+    }
+
+    private static string GetSourceTypeText(ChannelInfoResponse? ch)
+    {
+        return ch?.Source switch
+        {
+            FileSourceConfigInfoResponse => "Файл",
+            GeneratorSourceConfigInfoResponse => "Генератор",
+            _ => "—"
+        };
+    }
+
+    private static string FormatBitrate(double bps)
+    {
+        return bps switch
+        {
+            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
+            >= 1_000 => $"{bps / 1_000:F1} Kbps",
+            _ => $"{bps:F0} bps"
+        };
+    }
+}
