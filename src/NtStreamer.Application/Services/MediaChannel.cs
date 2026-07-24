@@ -71,7 +71,10 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
         _trackPackets = new long[_tracks.Length];
         _trackBitrateCalculators = new BitrateCalculator[_tracks.Length];
         for (int i = 0; i < _tracks.Length; i++)
-            _trackBitrateCalculators[i] = new BitrateCalculator(_telemetryConfig.BitrateBufferSize, _telemetryConfig.BitrateCalculationIntervalMs);
+            _trackBitrateCalculators[i] = new BitrateCalculator(
+                _telemetryConfig.BitrateWindowSeconds,
+                _telemetryConfig.BitrateMinSamples,
+                _telemetryConfig.BitrateEwmaAlpha);
 
         _gopCache = new GopCache(tracks: _tracks.Select(t => (t.Index, t.MediaType)),
             maxGops: _options.CacheGops, maxPackets: _options.CacheMaxPackets, maxDurationMs: _options.CacheMaxDurationMs);

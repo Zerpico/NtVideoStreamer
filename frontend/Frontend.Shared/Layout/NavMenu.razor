@@ -3,9 +3,15 @@
 @implements IDisposable
 
 <Sider Collapsible @bind-Collapsed="@collapsed" Theme="@SiderTheme.Dark">
+    <Trigger>
+        <Icon Type="@(collapsed ? "menu-unfold" : "menu-fold")"
+              Theme="IconThemeType.Outline"
+              Style="color: white; font-size: 16px;" />
+    </Trigger>
+    <ChildContent>
     <div class="logo">
-        <h3 style="color: white; text-align: center; margin: 16px 0;">
-            NtStreamer
+        <h3 style="color: white; text-align: center; margin: 16px 0; white-space: nowrap; overflow: hidden;">
+            @(collapsed ? "NT" : "NtStreamer")
         </h3>
     </div>
     <Menu Theme="@MenuTheme.Dark" Mode="@MenuMode.Inline" SelectedKeys="@selectedKeys">
@@ -23,7 +29,7 @@
         </MenuItem>
         <MenuItem Key="/server">
             <NavLink href="/server" Match="NavLinkMatch.All">
-                <Icon Type="server" Theme="IconThemeType.Outline" />
+                <Icon Type="cloud-server" Theme="IconThemeType.Outline" />
                 <span>Сервер</span>
             </NavLink>
         </MenuItem>
@@ -34,10 +40,11 @@
             </NavLink>
         </MenuItem>
     </Menu>
+    </ChildContent>
 </Sider>
 
 @code {
-    private bool collapsed = false;
+    private bool collapsed;
     private string[] selectedKeys = new[] { "/" };
 
     protected override void OnInitialized()
