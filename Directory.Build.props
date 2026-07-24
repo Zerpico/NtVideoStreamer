@@ -16,27 +16,39 @@
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.Test'))">true</IsTestProject>
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.UnitTests'))">true</IsTestProject>
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.IntegrationTests'))">true</IsTestProject>
+
+    <IsFrontendProject Condition="$(MSBuildProjectName.Contains('Frontend.'))">true</IsFrontendProject>
     
     <!-- Определяем, где находится проект относительно корня -->
     <ProjectRelativeDir>$([MSBuild]::MakeRelative($(SolutionDir), $(MSBuildProjectDirectory)))</ProjectRelativeDir>
     
     <!-- Проверяем, находится ли проект в правильной папке -->
-    <IsInSrcFolder>$(ProjectRelativeDir.StartsWith('src\'))</IsInSrcFolder>
-    <IsInTestsFolder>$(ProjectRelativeDir.StartsWith('tests\'))</IsInTestsFolder>
+    <IsInSrcFolder>$(ProjectRelativeDir.StartsWith('src'))</IsInSrcFolder>
+    <IsInTestsFolder>$(ProjectRelativeDir.StartsWith('tests'))</IsInTestsFolder>
+    <IsInFrontendFolder>$(ProjectRelativeDir.StartsWith('frontend'))</IsInFrontendFolder>
     
     <!-- Выводим предупреждение, если проект не в той папке -->
-    <ShouldWarnAboutLocation>false</ShouldWarnAboutLocation>
-    <ShouldWarnAboutLocation Condition="'$(IsTestProject)' == 'true' and '$(IsInTestsFolder)' != 'true'">true</ShouldWarnAboutLocation>
-    <ShouldWarnAboutLocation Condition="'$(IsTestProject)' != 'true' and '$(IsInSrcFolder)' != 'true'">true</ShouldWarnAboutLocation>
+    <ShouldWarnAboutTests>false</ShouldWarnAboutTests>
+    <ShouldWarnAboutTests Condition="'$(IsTestProject)' == 'true' and '$(IsInTestsFolder)' != 'true'">true</ShouldWarnAboutTests>
+
+    <ShouldWarnAboutFronted>false</ShouldWarnAboutFronted>
+    <ShouldWarnAboutFronted Condition="'$(IsFrontendProject)' == 'true' and '$(IsInFrontendFolder)' != 'true'">true</ShouldWarnAboutFronted>
+
+    <ShouldWarnAboutSrc>false</ShouldWarnAboutSrc>
+    <ShouldWarnAboutSrc Condition="'$(IsTestProject)' != 'true' and '$(IsFrontendProject)' != 'true' and '$(IsInSrcFolder)' != 'true'">true</ShouldWarnAboutSrc>
   </PropertyGroup>
 
   <!-- Выводим предупреждение при сборке, если проект не в правильной папке -->
   <Target Name="CheckProjectLocation" BeforeTargets="Build">
-    <Warning Condition="'$(ShouldWarnAboutLocation)' == 'true' and '$(IsTestProject)' == 'true'"
+    <Warning Condition="'$(ShouldWarnAboutTests)' == 'true'"
              Text="Тестовый проект '$(MSBuildProjectName)' должен находиться в папке 'tests/', а не '$(ProjectRelativeDir)'" />
     
-    <Warning Condition="'$(ShouldWarnAboutLocation)' == 'true' and '$(IsTestProject)' != 'true'"
+    <Warning Condition="'$(ShouldWarnAboutSrc)' == 'true'"
              Text="Основной проект '$(MSBuildProjectName)' должен находиться в папке 'src/', а не '$(ProjectRelativeDir)'" />
+
+    <Warning Condition="'$(ShouldWarnAboutFronted)' == 'true'"
+             Text="Проект фронтенда '$(MSBuildProjectName)' должен находиться в папке 'frontend/', а не '$(ProjectRelativeDir)'" />
+           
   </Target>
 
 </Project>

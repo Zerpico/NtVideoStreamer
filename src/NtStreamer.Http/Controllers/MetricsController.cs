@@ -3,8 +3,9 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using NtStreamer.Application.Services;
-using NtStreamer.Telemetry.Channels;
+using NtStreamer.SDK.Models.Responses;
+using NtStreamer.Telemetry;
+using TelemetryMetrics = NtStreamer.Telemetry.Channels;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -18,24 +19,63 @@ internal static class MetricsEndpoint
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
 
-        metrics.MapGet("/", GetServerMetrics).Produces<ServerMetrics>();
-        metrics.MapGet("/channels/{path}", GetChannelMetrics).Produces<ChannelMetrics>().Produces(404);
+        metrics.MapGet("/", GetServerMetrics).Produces<ServerMetricsResponse>();
+        metrics.MapGet("/channels/{path}", GetChannelMetrics).Produces<ChannelMetricsResponse>().Produces(404);
 
         return builder;
     }
 
-    private static IResult GetServerMetrics(MetricsCollector collector)
+    private static IResult GetServerMetrics(IMetricsCollector collector)
     {
-        var metrics = collector.GetServerMetrics();
-        return Results.Ok(metrics);
+        var source = collector.GetServerMetrics();
+        var result = new ServerMetricsResponse
+        {
+            TotalChannels = source.TotalChannels,
+            TotalSubscribers = source.TotalSubscribers,
+            TotalBitrate = source.TotalBitrate,
+            SubscribersByProtocol = source.SubscribersByProtocol,
+            Channels = source.Channels.Select(MapChannelMetrics).ToList()
+        };
+        return Results.Ok(result);
     }
 
-    private static IResult GetChannelMetrics(string path, MetricsCollector collector)
+    private static IResult GetChannelMetrics(string path, IMetricsCollector collector)
     {
         var decodedPath = WebUtility.UrlDecode(path);
-        var metrics = collector.GetChannelMetrics(decodedPath);
-        if (metrics == null)
+        var source = collector.GetChannelMetrics(decodedPath);
+        if (source == null)
             return Results.NotFound();
-        return Results.Ok(metrics);
+        return Results.Ok(MapChannelMetrics(source));
+    }
+
+    private static ChannelMetricsResponse MapChannelMetrics(TelemetryMetrics.ChannelMetrics source)
+    {
+        return new ChannelMetricsResponse
+        {
+            ChannelPath = source.ChannelPath,
+            TotalBitrate = source.TotalBitrate,
+            SubscribersByProtocol = source.SubscribersByProtocol,
+            Tracks = source.Tracks.Select(t => new TrackMetricsResponse
+            {
+                TrackIndex = t.TrackIndex,
+                Codec = t.Codec,
+                MediaType = t.MediaType.ToString(),
+                Bitrate = t.Bitrate,
+                TotalBytes = t.TotalBytes,
+                TotalPackets = t.TotalPackets
+            }).ToList(),
+            Subscribers = source.Subscribers.Select(s => new SubscriberMetricsResponse
+            {
+                SubscriberId = s.SubscriberId,
+                Protocol = s.Protocol,
+                RemoteEndPoint = s.RemoteEndPoint,
+                ConnectedAt = s.ConnectedAt,
+                BytesSent = s.BytesSent,
+                BytesReceived = s.BytesReceived,
+                MediaBytesSent = s.MediaBytesSent,
+                MediaPacketsSent = s.MediaPacketsSent,
+                DroppedPackets = s.DroppedPackets
+            }).ToList()
+        };
     }
 }

@@ -5,13 +5,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Telemetry;
 using NtStreamer.Telemetry.Channels;
 using NtStreamer.Telemetry.Configuration;
 using NtStreamer.Telemetry.Diagnostics;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposable
+public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMetricsData, IDisposable
 {
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IMediaSubscriber> _subscribers = new();
@@ -70,7 +71,10 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
         _trackPackets = new long[_tracks.Length];
         _trackBitrateCalculators = new BitrateCalculator[_tracks.Length];
         for (int i = 0; i < _tracks.Length; i++)
-            _trackBitrateCalculators[i] = new BitrateCalculator(_telemetryConfig.BitrateBufferSize, _telemetryConfig.BitrateCalculationIntervalMs);
+            _trackBitrateCalculators[i] = new BitrateCalculator(
+                _telemetryConfig.BitrateWindowSeconds,
+                _telemetryConfig.BitrateMinSamples,
+                _telemetryConfig.BitrateEwmaAlpha);
 
         _gopCache = new GopCache(tracks: _tracks.Select(t => (t.Index, t.MediaType)),
             maxGops: _options.CacheGops, maxPackets: _options.CacheMaxPackets, maxDurationMs: _options.CacheMaxDurationMs);

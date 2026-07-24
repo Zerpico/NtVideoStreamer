@@ -1,0 +1,82 @@
+.diagnostics-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.diagnostics-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.diagnostics-summary > .ant-card {
+    min-width: 180px;
+    flex: 1;
+}
+
+.diagnostics-protocols {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.diagnostics-protocols-label {
+    font-size: 14px;
+    color: #8c8c8c;
+}
+
+.diagnostics-protocol-tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 20px;
+    background: #f0f0f0;
+    border: 1px solid #d9d9d9;
+    color: #595959;
+}
+
+.diagnostics-channels-detail {
+    margin-top: 16px;
+}
+
+.diagnostics-channel-card {
+    margin-bottom: 12px;
+}
+
+.diagnostics-channel-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.diagnostics-channel-card-title {
+    font-weight: 600;
+    font-size: 16px;
+}
+
+.diagnostics-channel-card-extra {
+    font-size: 13px;
+    color: #8c8c8c;
+}
+
+.diagnostics-dropped {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    background: #fff7e6;
+    color: #fa8c16;
+    border: 1px solid #ffd591;
+}
+
+.placeholder-text {
+    text-align: center;
+    padding: 20px;
+    color: #bfbfbf;
+}

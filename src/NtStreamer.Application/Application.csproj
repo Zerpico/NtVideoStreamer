@@ -10,19 +10,22 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.9" />
-    <PackageReference Include="OpenTelemetry.Api" Version="1.9.0" />
+    <InternalsVisibleTo Include="Core.Tests" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
-    <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
-    <ProjectReference Include="..\NtStreamer.Telemetry\NtStreamer.Telemetry.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9"/>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9"/>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.9"/>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.9"/>
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.9"/>
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.9"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Telemetry\Telemetry.csproj"/>
   </ItemGroup>
 
 </Project>

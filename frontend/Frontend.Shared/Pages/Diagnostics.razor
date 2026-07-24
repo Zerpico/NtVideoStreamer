@@ -1,0 +1,340 @@
+@page "/diagnostics"
+@inject INtStreamerClient Client
+@inject IConfiguration Config
+@implements IDisposable
+
+<PageTitle>Диагностика — NtStreamer</PageTitle>
+
+<div class="diagnostics-header">
+    <Title Level="4" Style="margin:0;">Метрики сервера</Title>
+    <Space>
+        <Button Type="@ButtonType.Default" OnClick="TogglePause">
+            @(_paused ? "Возобновить" : "Пауза")
+        </Button>
+        <Button Type="@ButtonType.Default" OnClick="RefreshNow" Loading="@_refreshing">
+            Обновить
+        </Button>
+    </Space>
+</div>
+
+<Spin Spinning="@(_loading && _metrics is null)">
+    @if (_metrics is not null)
+    {
+        <div class="diagnostics-summary">
+            <Card>
+                <Statistic Title="Каналов" Value="@_metrics.TotalChannels" />
+            </Card>
+            <Card>
+                <Statistic Title="Подписчиков" Value="@_metrics.TotalSubscribers" />
+            </Card>
+            <Card>
+                <Statistic Title="Битрейт" Value="@FormatBitrate(_metrics.TotalBitrate)" />
+            </Card>
+            <Card>
+                <div class="diagnostics-protocols">
+                    <span class="diagnostics-protocols-label">Протоколы:</span>
+                    @foreach (var kvp in _metrics.SubscribersByProtocol)
+                    {
+                        <span class="diagnostics-protocol-tag">@kvp.Key: @kvp.Value</span>
+                    }
+                </div>
+            </Card>
+        </div>
+
+        @if (_metrics.Channels.Count > 0)
+        {
+            <Card Title="Каналы">
+                <Table DataSource="@_metrics.Channels" TItem="ChannelMetricsResponse">
+                    <Column TData="ChannelMetricsResponse" Title="Канал">
+                        <Template>
+                            @{
+                                var ch = context as ChannelMetricsResponse;
+                                <span>@ch?.ChannelPath</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="ChannelMetricsResponse" Title="Битрейт">
+                        <Template>
+                            @{
+                                var ch = context as ChannelMetricsResponse;
+                                <span>@FormatBitrate(ch?.TotalBitrate ?? 0)</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="ChannelMetricsResponse" Title="Подписчиков">
+                        <Template>
+                            @{
+                                var ch = context as ChannelMetricsResponse;
+                                <span>@(ch?.Subscribers.Count ?? 0)</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="ChannelMetricsResponse" Title="Протоколы">
+                        <Template>
+                            @{
+                                var ch = context as ChannelMetricsResponse;
+                                if (ch?.SubscribersByProtocol is not null)
+                                {
+                                    foreach (var kvp in ch.SubscribersByProtocol)
+                                    {
+                                        <span class="diagnostics-protocol-tag">@kvp.Key: @kvp.Value</span>
+                                    }
+                                }
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="ChannelMetricsResponse" Title="Треков">
+                        <Template>
+                            @{
+                                var ch = context as ChannelMetricsResponse;
+                                <span>@(ch?.Tracks.Count ?? 0)</span>
+                            }
+                        </Template>
+                    </Column>
+                </Table>
+
+                <div class="diagnostics-channels-detail">
+                    @foreach (var channel in _metrics.Channels)
+                    {
+                        <Card class="diagnostics-channel-card">
+                            <Body>
+                                <div class="diagnostics-channel-card-header">
+                                    <span class="diagnostics-channel-card-title">Канал: @channel.ChannelPath</span>
+                                    <span class="diagnostics-channel-card-extra">Битрейт: @FormatBitrate(channel.TotalBitrate) | Подписчиков: @channel.Subscribers.Count</span>
+                                </div>
+                                <Tabs TabPosition="@TabPosition.Top">
+                                <TabPane Key="tracks" Tab="Треки">
+                                    @if (channel.Tracks.Count > 0)
+                                    {
+                                        <Table DataSource="@channel.Tracks" TItem="TrackMetricsResponse">
+                                            <Column TData="TrackMetricsResponse" Title="#" Width="60">
+                                                <Template>
+                                                    @{
+                                                        var t = context as TrackMetricsResponse;
+                                                        <span>@(t?.TrackIndex ?? 0)</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="TrackMetricsResponse" Title="Кодек">
+                                                <Template>
+                                                    @{
+                                                        var t = context as TrackMetricsResponse;
+                                                        <span>@t?.Codec</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="TrackMetricsResponse" Title="Тип">
+                                                <Template>
+                                                    @{
+                                                        var t = context as TrackMetricsResponse;
+                                                        <span>@t?.MediaType</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="TrackMetricsResponse" Title="Битрейт">
+                                                <Template>
+                                                    @{
+                                                        var t = context as TrackMetricsResponse;
+                                                        <span>@FormatBitrate(t?.Bitrate ?? 0)</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="TrackMetricsResponse" Title="Байт">
+                                                <Template>
+                                                    @{
+                                                        var t = context as TrackMetricsResponse;
+                                                        <span>@FormatBytes(t?.TotalBytes ?? 0)</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="TrackMetricsResponse" Title="Пакетов">
+                                                <Template>
+                                                    @{
+                                                        var t = context as TrackMetricsResponse;
+                                                        <span>@((t?.TotalPackets ?? 0).ToString("N0"))</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                        </Table>
+                                    }
+                                    else
+                                    {
+                                        <div class="placeholder-text">Нет треков</div>
+                                    }
+                                </TabPane>
+                                <TabPane Key="subscribers" Tab="Подписчики">
+                                    @if (channel.Subscribers.Count > 0)
+                                    {
+                                        <Table DataSource="@channel.Subscribers" TItem="SubscriberMetricsResponse">
+                                            <Column TData="SubscriberMetricsResponse" Title="ID">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        <span>@s?.SubscriberId</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="SubscriberMetricsResponse" Title="Протокол">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        <span>@s?.Protocol</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="SubscriberMetricsResponse" Title="Клиент">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        <span>@s?.RemoteEndPoint</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="SubscriberMetricsResponse" Title="Подключён">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        <span>@(s?.ConnectedAt.ToLocalTime().ToString("HH:mm:ss"))</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="SubscriberMetricsResponse" Title="Отправлено">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        <span>@FormatBytes(s?.BytesSent ?? 0)</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="SubscriberMetricsResponse" Title="Медиа">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        <span>@FormatBytes(s?.MediaBytesSent ?? 0)</span>
+                                                    }
+                                                </Template>
+                                            </Column>
+                                            <Column TData="SubscriberMetricsResponse" Title="Потери">
+                                                <Template>
+                                                    @{
+                                                        var s = context as SubscriberMetricsResponse;
+                                                        if (s is not null && s.DroppedPackets > 0)
+                                                        {
+                                                            <span class="diagnostics-dropped">@s.DroppedPackets</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span>0</span>
+                                                        }
+                                                    }
+                                                </Template>
+                                            </Column>
+                                        </Table>
+                                    }
+                                    else
+                                    {
+                                        <div class="placeholder-text">Нет подписчиков</div>
+                                    }
+                                </TabPane>
+                            </Tabs>
+                            </Body>
+                        </Card>
+                    }
+                </div>
+            </Card>
+        }
+        else
+        {
+            <div class="placeholder-text">Нет активных каналов</div>
+        }
+    }
+</Spin>
+
+@code {
+    private bool _loading = true;
+    private bool _paused;
+    private bool _refreshing;
+    private ServerMetricsResponse? _metrics;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+    private int _refreshIntervalMs = 1000;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _refreshIntervalMs = Config.GetValue("Metrics:RefreshIntervalMs", 1000);
+        await LoadMetricsAsync();
+
+        _cts = new CancellationTokenSource();
+        _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_refreshIntervalMs));
+        _ = RunTimerAsync(_cts.Token);
+    }
+
+    private async Task RunTimerAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await _timer!.WaitForNextTickAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            if (_paused) continue;
+            await LoadMetricsAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task LoadMetricsAsync()
+    {
+        try
+        {
+            _metrics = await Client.GetServerMetricsAsync();
+        }
+        catch { }
+        finally
+        {
+            _loading = false;
+            _refreshing = false;
+        }
+    }
+
+    private void TogglePause() => _paused = !_paused;
+
+    private async Task RefreshNow()
+    {
+        _refreshing = true;
+        await LoadMetricsAsync();
+    }
+
+    private static string FormatBitrate(double bps)
+    {
+        return bps switch
+        {
+            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
+            >= 1_000 => $"{bps / 1_000:F1} Kbps",
+            _ => $"{bps:F0} bps"
+        };
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        return bytes switch
+        {
+            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
+            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
+            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
+            _ => $"{bytes} B"
+        };
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _timer?.Dispose();
+    }
+}

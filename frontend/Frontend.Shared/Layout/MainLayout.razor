@@ -1,0 +1,16 @@
+﻿@inherits LayoutComponentBase
+
+<Layout Style="min-height: 100vh;">
+    <NavMenu />
+    <Layout>
+        <Header
+            Style="background: #fff; padding: 0 24px; display: flex; align-items: center; border-bottom: 1px solid #f0f0f0;">
+            <h2 style="margin: 0;">NtStreamer Admin</h2>
+        </Header>
+        <Content Style="margin: 16px;">
+            <div style="padding: 24px; background: #fff; min-height: 360px; border-radius: 4px;">
+                @Body
+            </div>
+        </Content>
+    </Layout>
+</Layout>

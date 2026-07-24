@@ -1,5 +1,3 @@
-using NtStreamer.Core.Abstractions;
-using NtStreamer.Core.Models;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Configuration;
@@ -42,73 +40,79 @@ public class VideoEncoderConfig
         BitRate = (long)(width * height * 30 * 0.09978f); //magic calculate bitrate
     }
 
-    public static VideoEncoderConfig DefaultH264Config(int width = 640, int height = 480, double fps = 25.0) => new VideoEncoderConfig(width, height, fps)
+    public static VideoEncoderConfig DefaultH264Config(int width = 640, int height = 480, double fps = 25.0)
     {
-        Width = width,
-        Height = height,
-        CodecName = "libx264",
-        CodecId = CodecType.H264,
-        FramePixelFormat = FramePixelFormat.YUV420P,
-        Fps = fps,
-        GopSize = (int)(fps / 2),
-        BitRate = (long)(width * height * 30 * 0.09978f), //magic calculate bitrate
-
-        Metadata = new()
+        return new VideoEncoderConfig(width, height, fps)
         {
-            ["profile"] = "baseline",
-            ["preset"] = "fast",
-            ["tune"] = "zerolatency"
-        }
-    };
+            Width = width,
+            Height = height,
+            CodecName = "libx264",
+            CodecId = CodecType.H264,
+            FramePixelFormat = FramePixelFormat.YUV420P,
+            Fps = fps,
+            GopSize = (int)(fps / 2),
+            BitRate = (long)(width * height * 30 * 0.09978f), //magic calculate bitrate
 
-    public static VideoEncoderConfig DefaultH265Config(int width = 640, int height = 480, double fps = 25.0) => new VideoEncoderConfig(width, height, fps)
+            Metadata = new Dictionary<string, object>
+            {
+                ["profile"] = "baseline", ["preset"] = "fast", ["tune"] = "zerolatency"
+            }
+        };
+    }
+
+    public static VideoEncoderConfig DefaultH265Config(int width = 640, int height = 480, double fps = 25.0)
     {
-        Width = width,
-        Height = height,
-        CodecName = "libx265",
-        CodecId = CodecType.HEVC,
-        FramePixelFormat = FramePixelFormat.YUV420P,
-        Fps = fps,
-        GopSize = (int)(fps / 2),
-        BitRate = (long)(width * height * 30 * 0.09978f), //magic calculate bitrate
-
-        Metadata = new()
+        return new VideoEncoderConfig(width, height, fps)
         {
-            ["profile"] = "main",
-            ["preset"] = "fast",
-            ["tune"] = "zerolatency"
-        }
-    };
+            Width = width,
+            Height = height,
+            CodecName = "libx265",
+            CodecId = CodecType.HEVC,
+            FramePixelFormat = FramePixelFormat.YUV420P,
+            Fps = fps,
+            GopSize = (int)(fps / 2),
+            BitRate = (long)(width * height * 30 * 0.09978f), //magic calculate bitrate
 
-    public static VideoEncoderConfig DefaultFFv1Config(int width = 640, int height = 480, double fps = 25.0) => new VideoEncoderConfig(width, height, fps)
+            Metadata = new Dictionary<string, object>
+            {
+                ["profile"] = "main", ["preset"] = "fast", ["tune"] = "zerolatency"
+            }
+        };
+    }
+
+    public static VideoEncoderConfig DefaultFFv1Config(int width = 640, int height = 480, double fps = 25.0)
     {
-        Width = width,
-        Height = height,
-        CodecName = "ffv1",
-        CodecId = CodecType.FFV1,
-        FramePixelFormat = FramePixelFormat.GRAY16LE,
-        Fps = fps,
-        GopSize = 1,
-        Metadata = new()
+        return new VideoEncoderConfig(width, height, fps)
         {
-            ["coder"] = 1,
-            ["context"] = 1,
-            ["g"] = 1
-        }
-    };
+            Width = width,
+            Height = height,
+            CodecName = "ffv1",
+            CodecId = CodecType.FFV1,
+            FramePixelFormat = FramePixelFormat.GRAY16LE,
+            Fps = fps,
+            GopSize = 1,
+            Metadata = new Dictionary<string, object> { ["coder"] = 1, ["context"] = 1, ["g"] = 1 }
+        };
+    }
 
-    public static VideoEncoderConfig DefaultMJpegConfig(int width = 640, int height = 480, double fps = 25.0) => new VideoEncoderConfig(width, height, fps)
+    public static VideoEncoderConfig DefaultMJpegConfig(int width = 640, int height = 480, double fps = 25.0)
     {
-        Width = width,
-        Height = height,
-        CodecName = "mjpeg",
-        CodecId = CodecType.MJPEG,
-        FramePixelFormat = FramePixelFormat.YUVJ420P,
-        Fps = fps,
-        GopSize = (int)(fps / 2),
-        BitRate = (long)(width * height * fps * 0.09978f), //magic calculate bitrate
-    };
+        return new VideoEncoderConfig(width, height, fps)
+        {
+            Width = width,
+            Height = height,
+            CodecName = "mjpeg",
+            CodecId = CodecType.MJPEG,
+            FramePixelFormat = FramePixelFormat.YUVJ420P,
+            Fps = fps,
+            GopSize = (int)(fps / 2),
+            BitRate = (long)(width * height * fps * 0.09978f) //magic calculate bitrate
+        };
+    }
 
     public override string ToString()
-        => $"Codec: {CodecName}/{(CodecId == CodecType.NONE ? CodecName.ToUpper() : CodecId.ToString())}, Size: {Width}x{Height}, Fps: {Fps}";
+    {
+        return
+            $"Codec: {CodecName}/{(CodecId == CodecType.NONE ? CodecName.ToUpper() : CodecId.ToString())}, Size: {Width}x{Height}, Fps: {Fps}";
+    }
 }

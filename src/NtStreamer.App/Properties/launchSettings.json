@@ -4,7 +4,8 @@
       "commandName": "Project",
       "commandLineArgs": "run",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://192.168.2.182:4317"
       },
       "dotnetRunMessages": true
     }

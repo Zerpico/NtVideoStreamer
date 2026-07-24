@@ -4,14 +4,18 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-	<AssemblyName>NtStreamer.Core</AssemblyName>
-	<RootNamespace>NtStreamer.Core</RootNamespace>
-	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>NtStreamer.Core</AssemblyName>
+    <RootNamespace>NtStreamer.Core</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9"/>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NtStreamer.SDK\SDK.csproj"/>
   </ItemGroup>
 
 </Project>

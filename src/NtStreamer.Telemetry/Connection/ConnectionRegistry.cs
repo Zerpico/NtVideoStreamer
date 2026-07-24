@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
+using NtStreamer.Telemetry.Abstractions;
 
 namespace NtStreamer.Telemetry.Connection;
 
-public class ConnectionRegistry
+public class ConnectionRegistry : IConnectionRegistry
 {
     private readonly ConcurrentDictionary<string, ConnectionMetrics> _connections = new();
 

@@ -1,0 +1,235 @@
+@page "/channels"
+@inject INtStreamerClient Client
+@inject NavigationManager Navigation
+
+<PageTitle>Каналы — NtStreamer</PageTitle>
+
+<Spin Spinning="@_loading">
+    <div class="channels-layout">
+        <ChannelListPanel Channels="@_channels"
+                          SelectedChannel="@_selectedChannel"
+                          OnSelected="SelectChannelAsync"
+                          OnAdd="OpenAddDrawer" />
+
+        <ChannelDetailPanel Channel="@_selectedChannel"
+                            BitrateDisplay="@_channelBitrate"
+                            SubscriberCount="@_channelSubscriberCount"
+                            OnToggle="ToggleChannelAsync"
+                            OnEdit="OpenEditDrawer"
+                            OnDelete="DeleteChannelAsync" />
+    </div>
+</Spin>
+
+<ChannelFormDrawer Visible="@_drawerVisible"
+                   IsEditing="@_isEditing"
+                   Saving="@_formSaving"
+                   FormData="@_formModel"
+                   OnClose="CloseDrawer"
+                   OnSave="SaveChannelAsync" />
+
+@code {
+    private bool _loading = true;
+    private bool _drawerVisible;
+    private bool _isEditing;
+    private bool _formSaving;
+
+    private ChannelInfoResponse? _selectedChannel;
+    private IReadOnlyList<ChannelInfoResponse>? _channels;
+    private string _channelBitrate = "—";
+    private string _channelSubscriberCount = "—";
+
+    private ChannelFormDrawer.ChannelFormModel _formModel = new();
+
+    [SupplyParameterFromQuery(Name = "path")]
+    public string? QueryPath { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadChannelsAsync();
+
+        if (!string.IsNullOrWhiteSpace(QueryPath))
+        {
+            var decoded = Uri.UnescapeDataString(QueryPath);
+            var channel = _channels?.FirstOrDefault(c => c.Path == decoded);
+            if (channel is not null)
+                await SelectChannelAsync(channel);
+        }
+    }
+
+    private async Task LoadChannelsAsync()
+    {
+        _loading = true;
+        try
+        {
+            _channels = await Client.GetChannelsAsync();
+
+            if (_selectedChannel is not null)
+            {
+                var updated = _channels.FirstOrDefault(c => c.Path == _selectedChannel.Path);
+                if (updated is not null)
+                    _selectedChannel = updated;
+            }
+
+            if (_selectedChannel is not null)
+                await RefreshChannelMetricsAsync(_selectedChannel.Path);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SelectChannelAsync(ChannelInfoResponse channel)
+    {
+        _selectedChannel = channel;
+        await RefreshChannelMetricsAsync(channel.Path);
+    }
+
+    private async Task RefreshChannelMetricsAsync(string path)
+    {
+        try
+        {
+            var metrics = await Client.GetChannelMetricsAsync(path);
+            if (metrics is not null)
+            {
+                _channelBitrate = FormatBitrate(metrics.TotalBitrate);
+                _channelSubscriberCount = metrics.Subscribers.Count.ToString();
+            }
+        }
+        catch
+        {
+            _channelBitrate = "—";
+            _channelSubscriberCount = "—";
+        }
+    }
+
+    private async Task ToggleChannelAsync(bool enabled)
+    {
+        if (_selectedChannel is null) return;
+        try
+        {
+            if (enabled)
+                await Client.EnableChannelAsync(_selectedChannel.Path);
+            else
+                await Client.DisableChannelAsync(_selectedChannel.Path);
+            await LoadChannelsAsync();
+        }
+        catch { }
+    }
+
+    private async Task DeleteChannelAsync()
+    {
+        if (_selectedChannel is null) return;
+        try
+        {
+            await Client.RemoveSourceAsync(_selectedChannel.Path);
+            _selectedChannel = null;
+            _channelBitrate = "—";
+            _channelSubscriberCount = "—";
+            await LoadChannelsAsync();
+        }
+        catch { }
+    }
+
+    private void OpenAddDrawer()
+    {
+        _isEditing = false;
+        _formModel = new ChannelFormDrawer.ChannelFormModel { Enabled = true };
+        _drawerVisible = true;
+    }
+
+    private void OpenEditDrawer()
+    {
+        if (_selectedChannel is null) return;
+        var src = _selectedChannel.Source;
+        _isEditing = true;
+        _formModel = new ChannelFormDrawer.ChannelFormModel
+        {
+            SourceType = GetSourceTypeString(src),
+            Path = _selectedChannel.Path,
+            Enabled = _selectedChannel.Enabled,
+            FilePath = (src as FileSourceConfigInfoResponse)?.FilePath,
+            FileLoop = (src as FileSourceConfigInfoResponse)?.Loop ?? false,
+            Width = (src as GeneratorSourceConfigInfoResponse)?.Width.ToString() ?? "",
+            Height = (src as GeneratorSourceConfigInfoResponse)?.Height.ToString() ?? "",
+            Fps = (src as GeneratorSourceConfigInfoResponse)?.Fps.ToString() ?? "",
+        };
+        _drawerVisible = true;
+    }
+
+    private void CloseDrawer()
+    {
+        _drawerVisible = false;
+    }
+
+    private async Task SaveChannelAsync(ChannelFormDrawer.ChannelFormModel model)
+    {
+        _formSaving = true;
+        try
+        {
+            if (_isEditing)
+            {
+                var update = new UpdateSourceRequest
+                {
+                    Type = model.SourceType,
+                    Path = model.Path,
+                    Enabled = model.Enabled,
+                    FilePath = model.FilePath,
+                    Loop = model.FileLoop,
+                    Width = ParseInt(model.Width),
+                    Height = ParseInt(model.Height),
+                    Fps = ParseInt(model.Fps),
+                };
+                await Client.UpdateSourceAsync(model.Path, update);
+            }
+            else
+            {
+                var add = new AddSourceRequest
+                {
+                    Type = model.SourceType,
+                    Path = model.Path,
+                    Enabled = model.Enabled,
+                    FilePath = model.FilePath,
+                    Loop = model.FileLoop,
+                    Width = ParseInt(model.Width),
+                    Height = ParseInt(model.Height),
+                    Fps = ParseInt(model.Fps),
+                };
+                await Client.AddSourceAsync(add);
+            }
+
+            _drawerVisible = false;
+            await LoadChannelsAsync();
+        }
+        catch { }
+        finally
+        {
+            _formSaving = false;
+        }
+    }
+
+    private static string GetSourceTypeString(SourceConfigInfoResponse? source)
+    {
+        return source switch
+        {
+            FileSourceConfigInfoResponse => "file",
+            GeneratorSourceConfigInfoResponse => "generator",
+            _ => "file"
+        };
+    }
+
+    private static int? ParseInt(string? value)
+    {
+        return int.TryParse(value, out var result) ? result : null;
+    }
+
+    private static string FormatBitrate(double bps)
+    {
+        return bps switch
+        {
+            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
+            >= 1_000 => $"{bps / 1_000:F1} Kbps",
+            _ => $"{bps:F0} bps"
+        };
+    }
+}
