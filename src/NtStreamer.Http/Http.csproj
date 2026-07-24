@@ -24,6 +24,7 @@
     <ProjectReference Include="..\NtStreamer.Application\Application.csproj"/>
     <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj"/>
     <ProjectReference Include="..\NtStreamer.Telemetry\Telemetry.csproj"/>
+    <ProjectReference Include="..\NtStreamer.SDK\SDK.csproj"/>
   </ItemGroup>
 
 </Project>

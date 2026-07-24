@@ -5,13 +5,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Telemetry;
 using NtStreamer.Telemetry.Channels;
 using NtStreamer.Telemetry.Configuration;
 using NtStreamer.Telemetry.Diagnostics;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposable
+public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMetricsData, IDisposable
 {
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IMediaSubscriber> _subscribers = new();

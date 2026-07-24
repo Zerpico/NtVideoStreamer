@@ -1,16 +1,17 @@
+using NtStreamer.Core.Abstractions;
+using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Channels;
-using NtStreamer.Telemetry.Connection;
 using OpenTelemetry;
 using System.Diagnostics.Metrics;
 
-namespace NtStreamer.Application.Services;
+namespace NtStreamer.Telemetry;
 
-public class MetricsCollector
+public class MetricsCollector : IMetricsCollector
 {
-    private readonly ConnectionRegistry _connections;
-    private readonly ChannelRegistryService _channels;
+    private readonly IConnectionRegistry _connections;
+    private readonly IChannelMetricsSource _channels;
 
-    public MetricsCollector(ConnectionRegistry connections, ChannelRegistryService channels)
+    public MetricsCollector(IConnectionRegistry connections, IChannelMetricsSource channels)
     {
         _connections = connections;
         _channels = channels;
@@ -41,7 +42,7 @@ public class MetricsCollector
                     BytesReceived = connection.BytesReceived,
                     MediaBytesSent = connection.MediaBytesSent,
                     MediaPacketsSent = connection.MediaPacketsSent,
-                    DroppedPackets = (sub as NtStreamer.Core.Abstractions.MediaSubscriberBase)?.DroppedPackets ?? 0
+                    DroppedPackets = (sub as MediaSubscriberBase)?.DroppedPackets ?? 0
                 });
             }
         }
@@ -62,7 +63,7 @@ public class MetricsCollector
 
     public ServerMetrics GetServerMetrics()
     {
-        var channels = _channels.Channels.ToList();
+        var channels = _channels.GetChannels().ToList();
         var channelMetrics = new List<ChannelMetrics>();
         var allSubscribers = new List<SubscriberMetrics>();
         double totalBitrate = 0;
@@ -92,7 +93,7 @@ public class MetricsCollector
 
     public IEnumerable<Measurement<double>> GetBitrates()
     {
-        foreach (var channel in _channels.Channels)
+        foreach (var channel in _channels.GetChannels())
         {
             var trackMetrics = channel.GetAllTrackMetrics();
             foreach (var track in trackMetrics)
@@ -108,7 +109,7 @@ public class MetricsCollector
 
     public IEnumerable<Measurement<int>> GetSubscriberCounts()
     {
-        var allSubscribers = _channels.Channels
+        var allSubscribers = _channels.GetChannels()
             .SelectMany(ch => ch.GetSubscribers())
             .ToList();
 

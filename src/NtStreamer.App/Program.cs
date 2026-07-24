@@ -9,6 +9,7 @@ using NtStreamer.Application;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
+using NtStreamer.Telemetry;
 using Serilog;
 using Serilog.Events;
 
@@ -70,6 +71,7 @@ internal static class Program
         builder.Services.AddSingleton<ISourceFactory, SourceFactory>();
         builder.UseHttpServer();
         builder.UseRtspServer();
+        builder.UseTelemetry();
 
         WebApplication app = builder.Build().ConfigureHttp();
         app.UseSerilogRequestLogging();

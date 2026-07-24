@@ -2,7 +2,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using NtStreamer.Http.Responses;
+using NtStreamer.SDK.Models.Responses;
 using System.Reflection;
 
 namespace NtStreamer.Http.Controllers;
@@ -17,13 +17,13 @@ internal static class ServerEndpoint
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
 
-        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfo>().AllowAnonymous();
+        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfoResponse>().AllowAnonymous();
         return builder;
     }
 
     private static Task<IResult> GetServerInfo(CancellationToken cancellationToken)
     {
-        var serverInfo = new ServerInfo
+        var serverInfo = new ServerInfoResponse
         {
             Version = GetVersion(),
             BuildTime = GetBuildTime(),
@@ -60,7 +60,6 @@ internal static class ServerEndpoint
             return string.IsNullOrEmpty(result) ? "unknown" : result;
         }
 
-        // Удобные свойства
         public static string CommitHash => Get("CommitHash");
         public static string CommitBranch => Get("CommitBranch");
         public static string BuildTimestamp => Get("BuildTimestamp");

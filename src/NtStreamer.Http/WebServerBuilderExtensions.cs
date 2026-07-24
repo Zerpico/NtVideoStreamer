@@ -10,8 +10,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Authentication;
-using NtStreamer.Http.JsonAccess;
 using NtStreamer.Http.Swagger;
+using NtStreamer.SDK.Serialization;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -56,7 +56,6 @@ public static class WebServerBuilderExtensions
         {
             var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
             int port = myConfigOptions?.Value.Http?.Port ?? 0;
-            // serverOptions.Listen(GetPhysicalIpAddress(), port > 0 ? port : 5000);
             serverOptions.Listen(IPAddress.Any, port > 0 ? port : 5000);
         });
         return builder;
@@ -94,7 +93,6 @@ public static class WebServerBuilderExtensions
             ));
 
         services.AddEndpointsApiExplorer();
-        //Добавляем поддержку версионирования
         services.AddApiVersioning(options =>
             {
                 options.DefaultApiVersion = new ApiVersion(1);
@@ -109,14 +107,13 @@ public static class WebServerBuilderExtensions
                 options.DefaultApiVersion = new ApiVersion(1);
             });
 
-        services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializerOptions(options.SerializerOptions));
-        services.Configure<JsonOptions>(options => ConfigureJsonSerializerOptions(options.JsonSerializerOptions));
-        services.Configure<JsonSerializerOptions>(ConfigureJsonSerializerOptions);
+        services.ConfigureHttpJsonOptions(options => NtStreamerJsonOptions.Configure(options.SerializerOptions));
+        services.Configure<JsonOptions>(options => NtStreamerJsonOptions.Configure(options.JsonSerializerOptions));
+        services.Configure<JsonSerializerOptions>(NtStreamerJsonOptions.Configure);
 
         services.Configure<HttpLoggingOptions>(options =>
         {
             options.LoggingFields = HttpLoggingFields.Request;
-            //  No need to filter here, the interceptor will handle that.
         });
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
         services.AddSwaggerGen(options =>
@@ -152,7 +149,6 @@ public static class WebServerBuilderExtensions
             app.UseSwaggerUI(options =>
             {
                 options.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
-                // Build a swagger endpoint for each discovered API version
                 foreach (var description in app.DescribeApiVersions())
                 {
                     var url = $"/swagger/{description.GroupName}/swagger.json";
@@ -176,16 +172,6 @@ public static class WebServerBuilderExtensions
         });
         app.MapFallbackToFile("/index.html");
         return app;
-    }
-
-    private static void ConfigureJsonSerializerOptions(JsonSerializerOptions options)
-    {
-        options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-        options.PropertyNameCaseInsensitive = true;
-        options.ReferenceHandler = ReferenceHandler.IgnoreCycles;
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
-        options.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);
-        options.TypeInfoResolverChain.Insert(1, SerializationConfigContext.Default);
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)

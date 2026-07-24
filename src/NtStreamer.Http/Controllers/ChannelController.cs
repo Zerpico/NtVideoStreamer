@@ -5,8 +5,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Configuration;
-using NtStreamer.Http.Requests;
-using NtStreamer.Http.Responses;
+using NtStreamer.Http.Mappers;
+using NtStreamer.SDK.Models.Requests;
+using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -20,12 +21,12 @@ internal static class ChannelEndpoint
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
 
-        channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfo>>();
-        channels.MapGet("/{path}", GetChannel).Produces<ChannelInfo>().Produces(404);
+        channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfoResponse>>();
+        channels.MapGet("/{path}", GetChannel).Produces<ChannelInfoResponse>().Produces(404);
         channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404);
         channels.MapPatch("/{path}/disable", DisableChannel).Produces(200).Produces(404);
-        channels.MapPost("/", AddSource).Produces<ChannelInfo>(201).Produces(409);
-        channels.MapPut("/{path}", UpdateSource).Produces<ChannelInfo>().Produces(404).Produces(409);
+        channels.MapPost("/", AddSource).Produces<ChannelInfoResponse>(201).Produces(409);
+        channels.MapPut("/{path}", UpdateSource).Produces<ChannelInfoResponse>().Produces(404).Produces(409);
         channels.MapDelete("/{path}", RemoveSource).Produces(200).Produces(404);
 
         return builder;
@@ -35,7 +36,7 @@ internal static class ChannelEndpoint
         IChannelService service, CancellationToken ct)
     {
         var states = await service.GetAllChannelsAsync(ct);
-        var result = states.Select(s => ChannelInfo.FromState(s.Source, s.ActiveChannel)).ToList();
+        var result = states.Select(s => DtoMapper.ToChannelInfo(s.Source, s.ActiveChannel)).ToList();
         return Results.Ok(result);
     }
 
@@ -44,7 +45,7 @@ internal static class ChannelEndpoint
     {
         var state = await service.GetChannelAsync(WebUtility.UrlDecode(path), ct);
         if (state == null) return Results.NotFound();
-        return Results.Ok(ChannelInfo.FromState(state.Source, state.ActiveChannel));
+        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
     }
 
     private static async Task<IResult> EnableChannel(
@@ -67,7 +68,7 @@ internal static class ChannelEndpoint
         var config = ToSourceConfig(request);
         var state = await service.AddSourceAsync(config, ct);
         if (state == null) return Results.Conflict(new { error = $"Channel '{request.Path}' already exists" });
-        return Results.Created($"/api/v1/channels/{state.Source.Path}", ChannelInfo.FromState(state.Source, state.ActiveChannel));
+        return Results.Created($"/api/v1/channels/{state.Source.Path}", DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
     }
 
     private static async Task<IResult> UpdateSource(
@@ -76,7 +77,7 @@ internal static class ChannelEndpoint
         var config = ToSourceConfig(request);
         var state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config, ct);
         if (state == null) return Results.NotFound();
-        return Results.Ok(ChannelInfo.FromState(state.Source, state.ActiveChannel));
+        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
     }
 
     private static async Task<IResult> RemoveSource(

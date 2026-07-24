@@ -1,0 +1,100 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using NtStreamer.SDK.Models.Requests;
+using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Serialization;
+
+namespace NtStreamer.SDK;
+
+public class NtStreamerClient : INtStreamerClient
+{
+    private readonly HttpClient _httpClient;
+    private readonly JsonSerializerOptions _jsonOptions;
+
+    public NtStreamerClient(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
+        _jsonOptions = NtStreamerJsonOptions.Create();
+    }
+
+    public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/server/", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ServerInfoResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
+
+    public async Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/channels/", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<ChannelInfoResponse>>(_jsonOptions, ct)
+               ?? new List<ChannelInfoResponse>();
+    }
+
+    public async Task<ChannelInfoResponse?> GetChannelAsync(string path, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.GetAsync($"api/v1/channels/{encoded}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<ChannelInfoResponse> AddSourceAsync(AddSourceRequest request, CancellationToken ct = default)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/v1/channels/", request, _jsonOptions, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
+
+    public async Task<ChannelInfoResponse?> UpdateSourceAsync(string path, UpdateSourceRequest request, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<bool> EnableChannelAsync(string path, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.PatchAsync($"api/v1/channels/{encoded}/enable", null, ct);
+        return response.StatusCode != HttpStatusCode.NotFound;
+    }
+
+    public async Task<bool> DisableChannelAsync(string path, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.PatchAsync($"api/v1/channels/{encoded}/disable", null, ct);
+        return response.StatusCode != HttpStatusCode.NotFound;
+    }
+
+    public async Task<bool> RemoveSourceAsync(string path, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.DeleteAsync($"api/v1/channels/{encoded}", ct);
+        return response.StatusCode != HttpStatusCode.NotFound;
+    }
+
+    public async Task<ServerMetricsResponse> GetServerMetricsAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/metrics/", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ServerMetricsResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
+
+    public async Task<ChannelMetricsResponse?> GetChannelMetricsAsync(string path, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.GetAsync($"api/v1/metrics/{encoded}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ChannelMetricsResponse>(_jsonOptions, ct);
+    }
+}
