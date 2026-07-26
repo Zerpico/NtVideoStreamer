@@ -12,6 +12,7 @@ using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Authentication;
 using NtStreamer.Http.Swagger;
 using NtStreamer.SDK.Serialization;
+using NtStreamer.WebRtc.Server;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -128,11 +129,11 @@ public static class WebServerBuilderExtensions
 
     public static WebApplication ConfigureHttp(this WebApplication app)
     {
+        app.UseWebSockets();
         app.UseRouting();
         app.UseAntiforgery();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.UseRouting();
 
         var apiVersionSet = app.NewApiVersionSet()
                .HasApiVersion(new ApiVersion(1))
@@ -140,6 +141,7 @@ public static class WebServerBuilderExtensions
                .Build();
 
         app.MapMinimalEndpoints(apiVersionSet);
+        app.MapWebRtcSignaling();
 
         if (app.Environment.IsDevelopment())
         {

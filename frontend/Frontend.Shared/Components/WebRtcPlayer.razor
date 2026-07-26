@@ -1,0 +1,123 @@
+@inject IJSRuntime JS
+@inject IConfiguration Config
+@implements IAsyncDisposable
+
+<div class="webrtc-player-container">
+    <video id="@_videoElementId" 
+           class="webrtc-player" 
+           autoplay 
+           muted 
+           playsinline>
+    </video>
+    
+    @if (_isLoading)
+    {
+        <div class="webrtc-player-loading">
+            <Spin Tip="Подключение..." />
+        </div>
+    }
+    
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="webrtc-player-error">
+            <Alert Type="@AlertType.Error" Message="@_errorMessage" />
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string ChannelPath { get; set; } = string.Empty;
+    [Parameter] public string? WebSocketUrl { get; set; }
+    [Parameter] public EventCallback<string?> OnError { get; set; }
+
+    private string _videoElementId = $"webrtc-video-{Guid.NewGuid():N}";
+    private IJSObjectReference? _jsModule;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _initialized;
+    private string? _currentChannelPath;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !string.IsNullOrEmpty(ChannelPath))
+        {
+            await InitializePlayerAsync();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_initialized && ChannelPath != _currentChannelPath)
+        {
+            await StopPlayerAsync();
+            await InitializePlayerAsync();
+        }
+    }
+
+    private async Task InitializePlayerAsync()
+    {
+        try
+        {
+            _isLoading = true;
+            _errorMessage = null;
+            _currentChannelPath = ChannelPath;
+            
+            _jsModule = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./js/webrtc-player.js");
+
+            var wsUrl = WebSocketUrl ?? BuildWebSocketUrl();
+            
+            await _jsModule.InvokeVoidAsync("start", _videoElementId, ChannelPath, wsUrl);
+            
+            _isLoading = false;
+            _initialized = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            _isLoading = false;
+            _errorMessage = $"Ошибка подключения: {ex.Message}";
+            await OnError.InvokeAsync(_errorMessage);
+            StateHasChanged();
+        }
+    }
+
+    private async Task StopPlayerAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+            }
+            catch
+            {
+            }
+        }
+        _initialized = false;
+    }
+
+    private string BuildWebSocketUrl()
+    {
+        var apiBaseUrl = Config["ApiBaseUrl"] ?? "http://localhost:8080";
+        var wsScheme = apiBaseUrl.StartsWith("https") ? "wss" : "ws";
+        var host = new Uri(apiBaseUrl).Authority;
+        return $"{wsScheme}://{host}/ws/webrtc/{ChannelPath}";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+                await _jsModule.DisposeAsync();
+            }
+            catch
+            {
+                // Ignore disposal errors
+            }
+        }
+    }
+}

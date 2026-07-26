@@ -10,6 +10,7 @@ using NtStreamer.Application.Abstractions;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
 using NtStreamer.Telemetry;
+using NtStreamer.WebRtc.Server;
 using Serilog;
 using Serilog.Events;
 
@@ -39,6 +40,7 @@ internal static class Program
         builder.Services.Configure<CommonConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Common)));
         builder.Services.Configure<HttpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Http)));
         builder.Services.Configure<RtspConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtsp)));
+        builder.Services.Configure<WebRtcConfig>(builder.Configuration.GetSection(nameof(ServerConfig.WebRtc)));
 
         builder.Services.AddHttpClient();
         builder.Services.AddSerilog((c, loggerConfiguration) =>
@@ -71,6 +73,7 @@ internal static class Program
         builder.Services.AddSingleton<ISourceFactory, SourceFactory>();
         builder.UseHttpServer();
         builder.UseRtspServer();
+        builder.UseWebRtcServer();
         builder.UseTelemetry();
 
         WebApplication app = builder.Build().ConfigureHttp();

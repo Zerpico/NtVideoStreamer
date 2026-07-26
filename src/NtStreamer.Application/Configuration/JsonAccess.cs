@@ -11,6 +11,7 @@ namespace NtStreamer.Application.Configuration;
 [JsonSerializable(typeof(CommonConfig))]
 [JsonSerializable(typeof(HttpConfig))]
 [JsonSerializable(typeof(RtspConfig))]
+[JsonSerializable(typeof(WebRtcConfig))]
 public partial class SerializationConfigContext : JsonSerializerContext
 {
 }

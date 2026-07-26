@@ -22,6 +22,11 @@
             </Space>
         </div>
 
+        @if (Channel is { Enabled: true, IsActive: true })
+        {
+            <WebRtcPlayer ChannelPath="@Channel.Path" />
+        }
+
         <Descriptions Bordered Column="2">
             <DescriptionsItem Title="Путь">
                 <Text Copyable>@Channel.Path</Text>

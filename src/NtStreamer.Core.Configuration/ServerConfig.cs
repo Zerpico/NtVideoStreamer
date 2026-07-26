@@ -14,6 +14,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
 {
     public HttpConfig Http { get; set; } = new();
     public RtspConfig Rtsp { get; set; } = new();
+    public WebRtcConfig WebRtc { get; set; } = new();
     public CommonConfig Common { get; set; } = new();
     public List<SourceConfig> Sources { get; set; } = [];
 
@@ -21,6 +22,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     {
         Http = new(8080),
         Rtsp = new(8554),
+        WebRtc = new(),
         Common = new(),
         Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
@@ -55,6 +57,16 @@ public record RtspConfig
     public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
     public RtspConfig() { }
     public RtspConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info) { Port = port; LogLevel = logLevel; }
+}
+
+public record WebRtcConfig
+{
+    public int MinUdpPort { get; init; } = 10000;
+    public int MaxUdpPort { get; init; } = 10100;
+    public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
+    public WebRtcConfig() { }
+    public WebRtcConfig(int minUdpPort = 10000, int maxUdpPort = 10100, LogLevelConfig logLevel = LogLevelConfig.Info)
+    { MinUdpPort = minUdpPort; MaxUdpPort = maxUdpPort; LogLevel = logLevel; }
 }
 
 public record CommonConfig
