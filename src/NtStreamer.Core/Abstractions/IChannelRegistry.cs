@@ -7,13 +7,9 @@ namespace NtStreamer.Core.Abstractions;
 /// </summary>
 public interface IChannelRegistry
 {
-    /// <summary>
-    /// Find a channel by path. Returns null if no channel exists.
-    /// </summary>
+    event Action<string>? ChannelRemoved;
+
     IMediaChannel? TryGetChannel(string path);
 
-    /// <summary>
-    /// Get or create a channel, then wait until a producer attaches and tracks become ready.
-    /// </summary>
     Task<IMediaChannel> WaitForProducerAsync(string path, TimeSpan timeout, CancellationToken cancellationToken);
 }

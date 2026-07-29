@@ -66,6 +66,7 @@ public static class WebServerBuilderExtensions
     {
         services.AddProblemDetails();
         services.AddAntiforgery();
+        /*
         services.AddAuthentication(opt =>
         {
             opt.DefaultAuthenticateScheme = BasicAuthenticationHandler.SchemeName;
@@ -73,7 +74,7 @@ public static class WebServerBuilderExtensions
         })
             .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>(BasicAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
-
+		*/
         services.AddRequestTimeouts(
             configure: static timeouts =>
                 timeouts.AddPolicy("HealthChecks", TimeSpan.FromSeconds(5)));
@@ -132,9 +133,10 @@ public static class WebServerBuilderExtensions
         app.UseWebSockets();
         app.UseRouting();
         app.UseAntiforgery();
+        /*
         app.UseAuthentication();
         app.UseAuthorization();
-
+		*/
         var apiVersionSet = app.NewApiVersionSet()
                .HasApiVersion(new ApiVersion(1))
                .ReportApiVersions()

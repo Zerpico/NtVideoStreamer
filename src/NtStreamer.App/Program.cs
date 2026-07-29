@@ -32,7 +32,8 @@ internal static class Program
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
-            Args = args, WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
+            Args = args,
+            WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
         });
 
         builder.AddCustomConfiguration<ServerConfig>();
@@ -77,6 +78,7 @@ internal static class Program
         builder.UseTelemetry();
 
         WebApplication app = builder.Build().ConfigureHttp();
+
         app.UseSerilogRequestLogging();
         app.Logger.LogInformation("Start ..");
         app.MapSwagger();

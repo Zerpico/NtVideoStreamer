@@ -16,6 +16,8 @@ public sealed class ChannelRegistryService : IChannelRegistry
     private readonly IOptions<TelemetryConfig> _telemetryOptions;
     private readonly ILogger<ChannelRegistryService> _logger;
 
+    public event Action<string>? ChannelRemoved;
+
     public ChannelRegistryService(IOptions<CommonConfig> options, IOptions<TelemetryConfig> telemetryOptions, ILoggerFactory loggerFactory)
     {
         _options = options;
@@ -68,6 +70,7 @@ public sealed class ChannelRegistryService : IChannelRegistry
         if (!_channels.TryRemove(path, out var channel))
             return false;
 
+        ChannelRemoved?.Invoke(path);
         channel.Dispose();
         _logger.LogInformation("Channel '{Path}' removed", path);
         return true;

@@ -59,10 +59,7 @@ public sealed class ProducerRegistryService : IProducerRegistry
         catch (Exception ex) { _logger.LogWarning(ex, "Producer '{Path}' StopAsync threw", producer.Path); }
 
         _producers.TryRemove(producer.Path, out _);
-
-        var channel = _channels.TryGetChannel(producer.Path);
-        if (channel != null && channel.SubscriberCount == 0)
-            _channels.RemoveChannel(producer.Path);
+        _channels.RemoveChannel(producer.Path);
     }
 
     // ── Internal ──────────────────────────────────────────────────
