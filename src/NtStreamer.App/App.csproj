@@ -26,7 +26,6 @@
         <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
         <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
         <ProjectReference Include="..\NtStreamer.Sources\Sources.csproj" />
-        <ProjectReference Include="..\NtStreamer.WebRtc\WebRtc.csproj" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Serilog" Version="4.3.1" />
@@ -39,8 +38,7 @@
         <PackageReference Include="FFmpeg.AutoGen" Version="6.1.0.1" />
     </ItemGroup>
     
-    <Target Name="AddGitMetadaAssemblyAttributes"
-            BeforeTargets="GetAssemblyAttributes">
+    <Target Name="AddGitMetadaAssemblyAttributes" BeforeTargets="GetAssemblyAttributes">
 
     <!--Executes the Git Commands to get the Hash and Branch-->
     <Exec Command="git rev-parse HEAD" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition=" '$(CommitHash)' == '' ">

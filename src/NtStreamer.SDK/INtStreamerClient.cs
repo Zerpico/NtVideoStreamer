@@ -17,4 +17,5 @@ public interface INtStreamerClient
 
     Task<ServerMetricsResponse> GetServerMetricsAsync(CancellationToken ct = default);
     Task<ChannelMetricsResponse?> GetChannelMetricsAsync(string path, CancellationToken ct = default);
+    Task<SystemMetricsResponse> GetSystemMetricsAsync(CancellationToken ct = default);
 }

@@ -1,12 +1,23 @@
-﻿<Router AppAssembly="@typeof(MainLayout).Assembly">
+﻿@using NtStreamer.Frontend.Shared.Layouts
+
+<Router AppAssembly="@typeof(NtStreamer.Frontend.Shared.Layouts.MainLayout).Assembly">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="@typeof(MainLayout)" />
+        <CascadingValue Value="routeData">
+            <RouteView RouteData="routeData" DefaultLayout="@typeof(NtStreamer.Frontend.Shared.Layouts.MainLayout)" />
+        </CascadingValue>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
     <NotFound>
-        <LayoutView Layout="@typeof(MainLayout)">
-            <Result Status="ResultStatus.Http404" />
-        </LayoutView>
+        <RouteView RouteData="@CreateNotFoundRouteData()"
+                   DefaultLayout="@typeof(NtStreamer.Frontend.Shared.Layouts.MainLayout)" />
     </NotFound>
 </Router>
 
 <AntContainer />
+
+@code {
+    private RouteData CreateNotFoundRouteData()
+    {
+        return new RouteData(typeof(NtStreamer.Frontend.Shared.Pages.NotFound), new Dictionary<string, object?>());
+    }
+}

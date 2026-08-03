@@ -1,0 +1,210 @@
+@inject IJSRuntime JS
+@inject IConfiguration Config
+@implements IAsyncDisposable
+
+<div class="mse-player-container" style="max-height: @(MaxHeight)px;">
+    <video id="@_videoElementId" 
+           class="mse-player" 
+           style="max-height: @(MaxHeight)px;"
+           playsinline
+           @ref="_videoElement">
+    </video>
+    
+    <div class="mse-player-controls">
+        <button class="mse-control-btn" @onclick="ToggleMute" title="@(_isMuted ? "Включить звук" : "Выключить звук")">
+            @if (_isMuted)
+            {
+                <span class="control-icon">&#x1F507;</span>
+            }
+            else
+            {
+                <span class="control-icon">&#x1F50A;</span>
+            }
+        </button>
+        <button class="mse-control-btn" @onclick="ToggleFullscreen" title="Полноэкранный режим">
+            <span class="control-icon">&#x26F6;</span>
+        </button>
+    </div>
+    
+    @if (_connectionState == "connecting" || _connectionState == "reconnecting")
+    {
+        <div class="mse-player-loading">
+            <Spin Tip="@(_connectionState == "reconnecting" ? "Переподключение..." : "Подключение...")" />
+        </div>
+    }
+    
+    @if (_connectionState == "failed")
+    {
+        <div class="mse-player-error">
+            <div class="error-content">
+                <span class="error-icon">&#x26A0;</span>
+                <span class="error-text">Ошибка подключения</span>
+                <button class="retry-btn" @onclick="Reconnect">Повторить</button>
+            </div>
+        </div>
+    }
+    
+    @if (!string.IsNullOrEmpty(_errorMessage) && _connectionState != "failed")
+    {
+        <div class="mse-player-error">
+            <Alert Type="@AlertType.Error" Message="@_errorMessage" />
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string ChannelPath { get; set; } = string.Empty;
+    [Parameter] public string? WebSocketUrl { get; set; }
+    [Parameter] public EventCallback<string?> OnError { get; set; }
+    [Parameter] public int MaxHeight { get; set; } = 600;
+
+    private string _videoElementId = $"mse-video-{Guid.NewGuid():N}";
+    private IJSObjectReference? _jsModule;
+    private DotNetObjectReference<MsePlayer>? _dotNetRef;
+    private string _connectionState = "connecting";
+    private string? _errorMessage;
+    private bool _initialized;
+    private string? _currentChannelPath;
+    private bool _isMuted = true;
+    private ElementReference _videoElement;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !string.IsNullOrEmpty(ChannelPath))
+        {
+            await InitializePlayerAsync();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_initialized && ChannelPath != _currentChannelPath)
+        {
+            await StopPlayerAsync();
+            await InitializePlayerAsync();
+        }
+        else if (!_initialized && !string.IsNullOrEmpty(ChannelPath))
+        {
+            await InitializePlayerAsync();
+        }
+    }
+
+    private async Task InitializePlayerAsync()
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        try
+        {
+            _connectionState = "connecting";
+            _errorMessage = null;
+            _currentChannelPath = ChannelPath;
+            
+            _dotNetRef = DotNetObjectReference.Create(this);
+            _jsModule = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./js/mse-player.js");
+
+            var wsUrl = WebSocketUrl ?? BuildWebSocketUrl();
+            
+            await _jsModule.InvokeVoidAsync("start", _videoElementId, ChannelPath, wsUrl, _dotNetRef);
+            
+            _initialized = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            _connectionState = "failed";
+            _errorMessage = $"Ошибка подключения: {ex.Message}";
+            await OnError.InvokeAsync(_errorMessage);
+            StateHasChanged();
+        }
+    }
+
+    private async Task StopPlayerAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+            }
+            catch
+            {
+            }
+        }
+        _initialized = false;
+    }
+
+    public async Task ReconnectAsync()
+    {
+        await StopPlayerAsync();
+        await InitializePlayerAsync();
+    }
+
+    [JSInvokable]
+    public void OnConnectionStateChanged(string state)
+    {
+        _connectionState = state;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnServerError(string message)
+    {
+        _errorMessage = message;
+        StateHasChanged();
+    }
+
+    private async Task ToggleMute()
+    {
+        _isMuted = !_isMuted;
+        if (_jsModule != null)
+        {
+            await _jsModule.InvokeVoidAsync("setMuted", _videoElementId, _isMuted);
+        }
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        if (_jsModule != null)
+        {
+            await _jsModule.InvokeVoidAsync("requestFullscreen", _videoElementId);
+        }
+    }
+
+    private async Task Reconnect()
+    {
+        await StopPlayerAsync();
+        await InitializePlayerAsync();
+    }
+
+    private string BuildWebSocketUrl()
+    {
+        var apiBaseUrl = Config["ApiBaseUrl"] ?? "http://localhost:8080";
+        var wsScheme = apiBaseUrl.StartsWith("https") ? "wss" : "ws";
+        var host = new Uri(apiBaseUrl).Authority;
+        return $"{wsScheme}://{host}/mse/{ChannelPath}";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+                await _jsModule.DisposeAsync();
+            }
+            catch
+            {
+            }
+        }
+        
+        _dotNetRef?.Dispose();
+        _initialized = false;
+        _jsModule = null;
+        _dotNetRef = null;
+    }
+}

@@ -97,4 +97,12 @@ public class NtStreamerClient : INtStreamerClient
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelMetricsResponse>(_jsonOptions, ct);
     }
+
+    public async Task<SystemMetricsResponse> GetSystemMetricsAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/system/metrics", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<SystemMetricsResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
 }

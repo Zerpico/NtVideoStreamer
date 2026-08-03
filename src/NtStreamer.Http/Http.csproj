@@ -9,23 +9,22 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Asp.Versioning.Http" Version="10.0.0"/>
-    <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.0.0"/>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9"/>
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3"/>
+    <PackageReference Include="Asp.Versioning.Http" Version="10.0.0" />
+    <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Core\Core.csproj"/>
-    <ProjectReference Include="..\NtStreamer.Application\Application.csproj"/>
-    <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj"/>
-    <ProjectReference Include="..\NtStreamer.Telemetry\Telemetry.csproj"/>
-    <ProjectReference Include="..\NtStreamer.SDK\SDK.csproj"/>
-    <ProjectReference Include="..\NtStreamer.WebRtc\WebRtc.csproj"/>
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
+    <ProjectReference Include="..\NtStreamer.Application\Application.csproj" />
+    <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
+    <ProjectReference Include="..\NtStreamer.Telemetry\Telemetry.csproj" />
+    <ProjectReference Include="..\NtStreamer.SDK\SDK.csproj" />
   </ItemGroup>
 
 </Project>
