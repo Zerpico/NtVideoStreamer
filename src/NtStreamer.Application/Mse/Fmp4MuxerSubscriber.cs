@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Infrastructure.Bitstream;
-using SharpISOBMFF;
 using SharpMP4.Builders;
 using SharpMP4.Tracks;
 
@@ -20,13 +19,23 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         public required MediaType MediaType { get; init; }
         public required uint TrackId { get; init; }
         public required uint Timescale { get; init; }
-        public TimeSpan? LastTimestamp { get; set; }
+        /// <summary>Номинальная длительность кадра в единицах <see cref="Timescale"/>.</summary>
+        public required int NominalSampleDuration { get; init; }
         public ITrack Track { get; internal set; }
 
+        /// <summary>
+        /// Тайминги пакетов, чьи access unit ещё не вышли из кодек-трека. SharpMP4 закрывает AU
+        /// только когда приходит первый NAL следующей картинки, поэтому очередной готовый сэмпл
+        /// относится к САМОМУ СТАРОМУ незакрытому пакету, а не к тому, который скармливаем сейчас.
+        /// </summary>
+        public Queue<(TimeSpan Dts, TimeSpan Pts)> PendingTimings { get; } = new();
     }
 
+    /// <summary>Используется, только если в SPS не оказалось VUI timing info.</summary>
+    private const double FallbackFps = 25.0;
+
     private readonly FragmentedBlobOutput _output;
-    private readonly FragmentedMp4Builder _builder;
+    private readonly CustomFragmentedMp4Builder _builder;
     private readonly Dictionary<int, TrackContext> _tracks;
 
     private readonly object _clientsLock = new();
@@ -45,7 +54,7 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     {
         _output = new FragmentedBlobOutput();
         _output.OnFragmentReady += OnFragmentReady;
-        _builder = new FragmentedMp4Builder(_output, maxFragmentLengthInMs, appendMovieFragmentRandomAccessBox: false);
+        _builder = new CustomFragmentedMp4Builder(_output, maxFragmentLengthInMs);
         _tracks = new Dictionary<int, TrackContext>();
         foreach (var index in SubscribedTrackIndices)
         {
@@ -62,7 +71,11 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
             {
                 MediaType = track.MediaType,
                 TrackId = sharpTrack.TrackID,
-                Timescale = (uint)Math.Max(1, track.TimebaseDen),
+                // Именно тот timescale, что уедет в mdhd: SharpMP4 может его переопределить
+                // (AACTrack, например, всегда приравнивает его к частоте дискретизации).
+                // Длительности сэмплов считаются в этих же единицах, расходиться нельзя.
+                Timescale = Math.Max(1u, sharpTrack.Timescale),
+                NominalSampleDuration = Math.Max(1, sharpTrack.DefaultSampleDuration),
                 Track = sharpTrack
             };
         }
@@ -78,14 +91,33 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     {
         var timescale = (uint)Math.Max(1, track.TimebaseDen);
 
-        ITrack? sharpTrack = track.CodecType switch
+        ITrack? sharpTrack = null;
+        if (track is VideoTrack videoTrack)
         {
-            CodecType.H264 => new H264Track(timescale, (int)(timescale / 25)),
-            CodecType.HEVC => new H265Track(timescale, (int)(timescale / 25)),
-            CodecType.AAC when track is AudioTrack aac =>
-                new AACTrack((byte)Math.Max(1, aac.Channels), timescale, (ushort)Math.Max(8, aac.BitsPerSample)),
-            _ => null
-        };
+            // FrameRate вычитывается из VUI timing info в SPS, которого во многих потоках нет —
+            // тогда парсер отдаёт 0. Делить на него напрямую нельзя: (int)(x / 0.0) в .NET
+            // насыщается до int.MaxValue, и трек получает чудовищный DefaultSampleDuration.
+            // Это только фолбэк: реальная длительность каждого сэмпла считается из таймстемпов.
+            var fps = videoTrack.FrameRate > 0 ? videoTrack.FrameRate : FallbackFps;
+            var defaultSampleDuration = (int)Math.Round(timescale / fps);
+
+            sharpTrack = videoTrack.CodecType switch
+            {
+                CodecType.H264 => new H264Track(timescale, defaultSampleDuration),
+                CodecType.HEVC => new H265Track(timescale, defaultSampleDuration),
+                CodecType.VVC => new H266Track(timescale, defaultSampleDuration),
+                CodecType.AV1 => new AV1Track(timescale, defaultSampleDuration),
+                _ => null
+            };
+        }
+        else if (track is AudioTrack audioTrack)
+        {
+            sharpTrack = audioTrack.CodecType switch
+            {
+                CodecType.AAC => new AACTrack((byte)Math.Max(1, audioTrack.Channels), timescale, (ushort)Math.Max(8, audioTrack.BitsPerSample)),
+                _ => null
+            };
+        }
 
         if (sharpTrack is H264Track or H265Track)
         {
@@ -105,16 +137,22 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
         if (ctx.MediaType == MediaType.Video)
         {
-            var sampleDuration = ComputeSampleDuration(ctx, packet.Timestamp);
+            var pts = packet.Timestamp;
+            var dts = packet.DecodeTimestamp ?? pts;
+
+            // Ставим тайминги текущего пакета в очередь ДО скармливания NAL-ов: вышедший следом
+            // access unit относится к предыдущему пакету, а его длительность — это дельта до
+            // только что добавленного DTS.
+            ctx.PendingTimings.Enqueue((dts, pts));
+
             foreach (var nal in NalUnitReader.ExtractNalus(packet.DataMemory))
             {
-                //_builder.ProcessTrackSample(ctx.TrackId, nal.ToArray(), sampleDuration);
-
                 ctx.Track.ProcessSample(nal.ToArray(), out var processedSample, out var isRandomAccessPoint);
-                if (processedSample != null)
-                {
-                    _builder.ProcessRawSample(ctx.TrackId, processedSample, sampleDuration, isRandomAccessPoint, new TemporaryMemory());
-                }
+                if (processedSample == null)
+                    continue;
+
+                var (duration, compositionOffset) = DequeueSampleTiming(ctx);
+                _builder.ProcessRawSample(ctx.TrackId, processedSample, duration, isRandomAccessPoint, compositionOffset);
             }
         }
         else
@@ -122,25 +160,47 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
             ctx.Track.ProcessSample(packet.DataMemory.ToArray(), out var processedSample, out var isRandomAccessPoint);
             if (processedSample != null)
             {
-                _builder.ProcessRawSample(ctx.TrackId, processedSample, -1, isRandomAccessPoint, new TemporaryMemory());
+                // Для AAC-LC длительность кадра ровно 1024 такта при timescale == частоте
+                // дискретизации, и трек уже знает это как DefaultSampleDuration: -1 точнее,
+                // чем дельта таймстемпов, которая гуляет из-за округления.
+                _builder.ProcessRawSample(ctx.TrackId, processedSample, -1, isRandomAccessPoint);
             }
-            //_builder.ProcessTrackSample(ctx.TrackId, packet.DataMemory.ToArray());
         }
 
         return ValueTask.CompletedTask;
     }
 
-    private static int ComputeSampleDuration(TrackContext ctx, TimeSpan timestamp)
+    /// <summary>
+    /// Забирает тайминги самого старого незакрытого пакета и переводит их в единицы timescale
+    /// трека: длительность — дельта времён ДЕКОДИРОВАНИЯ до следующего пакета, смещение —
+    /// PTS − DTS этого же пакета (для B-кадров оно ненулевое и уезжает в ctts).
+    ///
+    /// Медиавремя в fMP4 обязано расти монотонно, поэтому неположительная дельта (первый
+    /// пакет, немонотонный источник, два AU из одного пакета) заменяется номинальной
+    /// длительностью кадра, а не отдаётся как -1.
+    /// </summary>
+    private static (int Duration, int CompositionOffset) DequeueSampleTiming(TrackContext ctx)
     {
-        int duration = -1;
-        if (ctx.LastTimestamp is { } last && timestamp > last)
+        if (ctx.PendingTimings.Count == 0)
+            return (ctx.NominalSampleDuration, 0);
+
+        var sample = ctx.PendingTimings.Dequeue();
+
+        var duration = ctx.NominalSampleDuration;
+        if (ctx.PendingTimings.Count > 0)
         {
-            duration = (int)Math.Round((timestamp - last).TotalSeconds * ctx.Timescale);
+            var next = ctx.PendingTimings.Peek();
+            var ticks = ToTimescale(next.Dts - sample.Dts, ctx.Timescale);
+            if (ticks > 0)
+                duration = ticks;
         }
 
-        ctx.LastTimestamp = timestamp;
-        return duration;
+        var compositionOffset = Math.Max(0, ToTimescale(sample.Pts - sample.Dts, ctx.Timescale));
+        return (duration, compositionOffset);
     }
+
+    private static int ToTimescale(TimeSpan value, uint timescale) =>
+        (int)Math.Round(value.TotalSeconds * timescale);
 
     private void OnFragmentReady(object? sender, FragmentBlobEventArgs e)
     {

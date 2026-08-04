@@ -315,6 +315,7 @@ public class FileSource : IMediaProducer
                         var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size),
                             Convert(codec), _filteredPacket->stream_index, ts,
                             (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                        readPacket.DecodeTimestamp = DecodeTimestamp(_filteredPacket->stream_index, _filteredPacket->dts);
 
                         ffmpeg.av_packet_unref(_filteredPacket);
                         readPackets.Enqueue(readPacket);
@@ -330,6 +331,7 @@ public class FileSource : IMediaProducer
                     var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
                         Convert(codec), _packet->stream_index, ts,
                         (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                    readPacket.DecodeTimestamp = DecodeTimestamp(_packet->stream_index, _packet->dts);
 
                     ffmpeg.av_packet_unref(_packet);
                     readPackets.Enqueue(readPacket);
@@ -373,6 +375,19 @@ public class FileSource : IMediaProducer
             _maxRawPtsThisLoop = raw;
 
         return raw + _loopOffset;
+    }
+
+    /// <summary>
+    /// DTS в той же шкале, что и <see cref="NextTimestamp"/>. Отдельным методом, потому что
+    /// «максимум PTS за проход» (база для зацикливания) обновляется ТОЛЬКО по PTS: DTS всегда
+    /// меньше или равен PTS и сдвинул бы точку склейки назад.
+    /// </summary>
+    private TimeSpan? DecodeTimestamp(int streamIndex, long rawDts)
+    {
+        if (rawDts == ffmpeg.AV_NOPTS_VALUE)
+            return null;
+
+        return MathHelper.ToTimeSpan(rawDts, _streams[streamIndex].Timebase) + _loopOffset;
     }
 
     private CodecType Convert(AVCodecID codec)

@@ -21,6 +21,14 @@ public sealed class PooledMediaPacket : IDisposable
     public long SequenceNumber { get; set; }
     public TimeSpan Timestamp { get; set; }
 
+    /// <summary>
+    /// DTS — время декодирования. При B-кадрах пакеты приходят в порядке декодирования,
+    /// и <see cref="Timestamp"/> (PTS) в этом порядке НЕ монотонен. Всё, что считает
+    /// длительности сэмплов (fMP4-мьюксер), должно опираться на DTS.
+    /// <c>null</c> — источник его не сообщает, тогда считаем DTS == PTS.
+    /// </summary>
+    public TimeSpan? DecodeTimestamp { get; set; }
+
     public MediaType MediaType => CodecType switch
     {
         CodecType.NONE => MediaType.None,

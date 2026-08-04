@@ -108,6 +108,53 @@ public class Fmp4MuxerSubscriberTests
     }
 
     [Fact]
+    public async Task Muxer_WritesCompositionOffsets_WhenPtsDiffersFromDts()
+    {
+        // B-frame content arrives in DECODE order with PTS ahead of DTS. Without a ctts the
+        // browser treats composition time as decode time and shows frames out of order, so the
+        // fragment must carry per-sample composition offsets (trun flag 0x800).
+        using var subscriber = CreateSubscriber(Sps, Pps, out var socket, out var logger);
+
+        // Constant PTS-DTS skew of 40 ms; the track's timescale is 90000, so the expected
+        // offset on the wire is 0.040 * 90000 = 3600 ticks. Same 40 ms step between DTS values
+        // means the sample duration must come out to 3600 as well.
+        var packet1 = CreatePacket(IdrSlice, dtsMs: 0, ptsMs: 40);
+        var packet2 = CreatePacket(IdrSliceFrame1, dtsMs: 40, ptsMs: 80);
+        var packet3 = CreatePacket(IdrSliceFrame0Again, dtsMs: 80, ptsMs: 120);
+
+        subscriber.DeliverSnapshot(new[] { packet1 });
+        subscriber.Deliver(packet2);
+        subscriber.Deliver(packet3);
+
+        byte[] fragment;
+        try
+        {
+            await ReadNextAsync(socket); // init segment
+            fragment = await ReadNextAsync(socket);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new Exception("Timed out waiting for output. Logged messages:\n" + string.Join('\n', logger.Messages));
+        }
+
+        var trun = Mp4BoxReader.ReadTrun(fragment);
+        trun.Version.Should().Be(1, "signed composition offsets require trun version 1");
+        (trun.Flags & 0x800).Should().NotBe(0, "sample_composition_time_offset must be present");
+
+        trun.Entries.Should().NotBeEmpty();
+        trun.Entries[0].CompositionOffset.Should().Be(3600);
+        trun.Entries[0].Duration.Should().Be(3600);
+    }
+
+    private static PooledMediaPacket CreatePacket(byte[] nal, int dtsMs, int ptsMs)
+    {
+        var packet = PooledMediaPacket.Create(WrapAnnexB(nal), CodecType.H264, streamIndex: 0,
+            TimeSpan.FromMilliseconds(ptsMs), isKeyPacket: true);
+        packet.DecodeTimestamp = TimeSpan.FromMilliseconds(dtsMs);
+        return packet;
+    }
+
+    [Fact]
     public async Task Muxer_WithoutInjectedParameterSets_NeverProducesAFragment()
     {
         // Baseline: FakeH264VideoTrack's ParameterSets is the ONLY source of SPS/PPS here —
