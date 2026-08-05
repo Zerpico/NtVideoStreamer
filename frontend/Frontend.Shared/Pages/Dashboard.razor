@@ -2,91 +2,101 @@
 @inject INtStreamerClient Client
 @inject NavigationManager Navigation
 
-<PageTitle>Дашборд — NtStreamer</PageTitle>
+<PageTitle>Dashboard - NtStreamer</PageTitle>
 
-<Spin Spinning="@_loading">
-    <div class="dashboard-stats">
-        <Card>
-            <Statistic Title="Версия сервера" Value="@_versionDisplay" />
-        </Card>
-        <Card>
-            <Statistic Title="Каналов" Value="@_totalChannels">
-                <span class="stat-detail stat-enabled">@_enabledCountDisplay</span>
-                <span class="stat-detail stat-disabled">@_disabledCountDisplay</span>
-            </Statistic>
-        </Card>
-        <Card>
-            <Statistic Title="Подписчиков" Value="@_totalSubscribers" />
-        </Card>
-        <Card>
-            <Statistic Title="Битрейт" Value="@_totalBitrateDisplay" />
-        </Card>
-    </div>
+<PageContainer Title="Dashboard">
+    <ChildContent>
+        <Spin Spinning="@_loading">
+            <Row Gutter="16" Style="margin-bottom: 24px;">
+                <AntDesign.Col Xs="24" Sm="12" Md="6">
+                    <Card>
+                        <Statistic Title="Server Version" Value="@_versionDisplay" />
+                    </Card>
+                </AntDesign.Col>
+                <AntDesign.Col Xs="24" Sm="12" Md="6">
+                    <Card>
+                        <Statistic Title="Channels" Value="@_totalChannels" Suffix="@($"{_enabledCount} active")" />
+                    </Card>
+                </AntDesign.Col>
+                <AntDesign.Col Xs="24" Sm="12" Md="6">
+                    <Card>
+                        <Statistic Title="Subscribers" Value="@_totalSubscribers" />
+                    </Card>
+                </AntDesign.Col>
+                <AntDesign.Col Xs="24" Sm="12" Md="6">
+                    <Card>
+                        <Statistic Title="Total Bitrate" Value="@_totalBitrateDisplay" />
+                    </Card>
+                </AntDesign.Col>
+            </Row>
 
-    <Card Title="Каналы">
-        @if (_channels is { Count: > 0 })
-        {
-            <Table DataSource="@_channels" TItem="ChannelInfoResponse">
-                <Column TData="ChannelInfoResponse" Title="Путь">
-                    <Template>
-                        @{
-                            var ch = context as ChannelInfoResponse;
-                            <span>@ch?.Path</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="ChannelInfoResponse" Title="Тип">
-                    <Template>
-                        @{
-                            var ch = context as ChannelInfoResponse;
-                            <span>@GetSourceTypeText(ch)</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="ChannelInfoResponse" Title="Статус">
-                    <Template>
-                        @{
-                            var ch = context as ChannelInfoResponse;
-                            if (ch is not null && ch.Enabled && ch.IsActive)
-                            {
-                                <span class="tag tag-green">Активен</span>
-                            }
-                            else if (ch is not null && ch.Enabled)
-                            {
-                                <span class="tag tag-orange">Запускается</span>
-                            }
-                            else
-                            {
-                                <span class="tag tag-red">Выключен</span>
-                            }
-                        }
-                    </Template>
-                </Column>
-                <Column TData="ChannelInfoResponse" Title="Треков">
-                    <Template>
-                        @{
-                            var ch = context as ChannelInfoResponse;
-                            <span>@(ch?.Tracks?.Count ?? 0)</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="ChannelInfoResponse" Title="Битрейт">
-                    <Template>
-                        @{
-                            var ch = context as ChannelInfoResponse;
-                            var metric = ch is not null ? _metricCache.GetValueOrDefault(ch.Path) : null;
-                            <span>@FormatBitrate(metric?.TotalBitrate ?? 0)</span>
-                        }
-                    </Template>
-                </Column>
-            </Table>
-        }
-        else
-        {
-            <div class="placeholder-text">Нет каналов</div>
-        }
-    </Card>
-</Spin>
+            <Card Title="Channels">
+                @if (_channels is { Count: > 0 })
+                {
+                    <Table DataSource="@_channels" TItem="ChannelInfoResponse">
+                        <Column TData="ChannelInfoResponse" Title="Path">
+                            <Template>
+                                @{
+                                    var ch = context as ChannelInfoResponse;
+                                    <span>@ch?.Path</span>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TData="ChannelInfoResponse" Title="Source">
+                            <Template>
+                                @{
+                                    var ch = context as ChannelInfoResponse;
+                                    var isFile = ch?.Source is FileSourceConfigInfoResponse;
+                                    <Tag Color="@(isFile ? "blue" : "green")">@GetSourceTypeText(ch)</Tag>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TData="ChannelInfoResponse" Title="Status">
+                            <Template>
+                                @{
+                                    var ch = context as ChannelInfoResponse;
+                                    if (ch is not null && ch.Enabled && ch.IsActive)
+                                    {
+                                        <Tag Color="@("success")">Active</Tag>
+                                    }
+                                    else if (ch is not null && ch.Enabled)
+                                    {
+                                        <Tag Color="@("warning")">Starting</Tag>
+                                    }
+                                    else
+                                    {
+                                        <Tag Color="@("error")">Disabled</Tag>
+                                    }
+                                }
+                            </Template>
+                        </Column>
+                        <Column TData="ChannelInfoResponse" Title="Tracks">
+                            <Template>
+                                @{
+                                    var ch = context as ChannelInfoResponse;
+                                    <span>@(ch?.Tracks?.Count ?? 0)</span>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TData="ChannelInfoResponse" Title="Bitrate">
+                            <Template>
+                                @{
+                                    var ch = context as ChannelInfoResponse;
+                                    var metric = ch is not null ? _metricCache.GetValueOrDefault(ch.Path) : null;
+                                    <span>@FormatBitrate(metric?.TotalBitrate ?? 0)</span>
+                                }
+                            </Template>
+                        </Column>
+                    </Table>
+                }
+                else
+                {
+                    <Empty Description="@("No channels configured")" />
+                }
+            </Card>
+        </Spin>
+    </ChildContent>
+</PageContainer>
 
 @code {
     private bool _loading = true;
@@ -95,12 +105,11 @@
     private ServerMetricsResponse? _serverMetrics;
     private Dictionary<string, ChannelMetricsResponse> _metricCache = new();
 
-    private string _versionDisplay = "—";
+    private string _versionDisplay = "-";
     private int _totalChannels;
-    private string _enabledCountDisplay = "";
-    private string _disabledCountDisplay = "";
+    private int _enabledCount;
     private int _totalSubscribers;
-    private string _totalBitrateDisplay = "—";
+    private string _totalBitrateDisplay = "-";
 
     protected override async Task OnInitializedAsync()
     {
@@ -116,19 +125,19 @@
             _channels = channelsTask.Result;
             _serverMetrics = metricsTask.Result;
 
-            var enabled = _channels?.Count(c => c.Enabled) ?? 0;
+            _enabledCount = _channels?.Count(c => c.Enabled) ?? 0;
             var total = _channels?.Count ?? 0;
 
-            _versionDisplay = _serverInfo?.Version ?? "—";
+            _versionDisplay = _serverInfo?.Version ?? "-";
             _totalChannels = total;
-            _enabledCountDisplay = enabled + " включено";
-            _disabledCountDisplay = (total - enabled) + " выключено";
             _totalSubscribers = _serverMetrics?.TotalSubscribers ?? 0;
             _totalBitrateDisplay = FormatBitrate(_serverMetrics?.TotalBitrate ?? 0);
 
             _metricCache = _serverMetrics?.Channels.ToDictionary(c => c.ChannelPath) ?? new();
         }
-        catch { }
+        catch
+        {
+        }
         finally { _loading = false; }
     }
 
@@ -136,9 +145,9 @@
     {
         return ch?.Source switch
         {
-            FileSourceConfigInfoResponse => "Файл",
-            GeneratorSourceConfigInfoResponse => "Генератор",
-            _ => "—"
+            FileSourceConfigInfoResponse => "File",
+            GeneratorSourceConfigInfoResponse => "Generator",
+            _ => "-"
         };
     }
 

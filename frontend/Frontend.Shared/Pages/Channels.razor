@@ -14,6 +14,7 @@
         <ChannelDetailPanel Channel="@_selectedChannel"
                             BitrateDisplay="@_channelBitrate"
                             SubscriberCount="@_channelSubscriberCount"
+                            Subscribers="@_channelSubscribers"
                             OnToggle="ToggleChannelAsync"
                             OnEdit="OpenEditDrawer"
                             OnDelete="DeleteChannelAsync" />
@@ -37,6 +38,7 @@
     private IReadOnlyList<ChannelInfoResponse>? _channels;
     private string _channelBitrate = "—";
     private string _channelSubscriberCount = "—";
+    private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
     private ChannelFormDrawer.ChannelFormModel _formModel = new();
 
@@ -94,12 +96,18 @@
             {
                 _channelBitrate = FormatBitrate(metrics.TotalBitrate);
                 _channelSubscriberCount = metrics.Subscribers.Count.ToString();
+                _channelSubscribers = metrics.Subscribers;
+            }
+            else
+            {
+                _channelSubscribers = null;
             }
         }
         catch
         {
             _channelBitrate = "—";
             _channelSubscriberCount = "—";
+            _channelSubscribers = null;
         }
     }
 
@@ -126,6 +134,7 @@
             _selectedChannel = null;
             _channelBitrate = "—";
             _channelSubscriberCount = "—";
+            _channelSubscribers = null;
             await LoadChannelsAsync();
         }
         catch { }

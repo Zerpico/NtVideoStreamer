@@ -18,8 +18,6 @@ public class NtStreamerClient : INtStreamerClient
         _jsonOptions = NtStreamerJsonOptions.Create();
     }
 
-    public Uri? BaseAddress => _httpClient.BaseAddress;
-
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/server/", ct);
@@ -40,7 +38,8 @@ public class NtStreamerClient : INtStreamerClient
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.GetAsync($"api/v1/channels/{encoded}", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
     }
@@ -57,7 +56,8 @@ public class NtStreamerClient : INtStreamerClient
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
     }
@@ -95,8 +95,17 @@ public class NtStreamerClient : INtStreamerClient
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.GetAsync($"api/v1/metrics/{encoded}", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelMetricsResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<SystemMetricsResponse> GetSystemMetricsAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/system/metrics", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<SystemMetricsResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
     }
 }
