@@ -1,7 +1,22 @@
-// Minimal MSE player: consumes the fMP4 stream served by the backend's /mse/{path} WebSocket.
-// First message is the cached init segment (ftyp+moov), every later message is a moof+mdat fragment.
+// MSE-плеер: играет fMP4-поток из бэкендового WebSocket'а /mse/{path}.
+// Первое сообщение — init-сегмент (ftyp+moov), все последующие — фрагменты moof+mdat.
+//
+// Кодеки читаются разбором боксов прямо здесь, без mp4box.js: из всего парсера нужны
+// только avcC/hvcC/mp4a внутри stsd — ради этого тащить 230 КБ зависимости незачем.
+// Плюс mp4box.all.js — UMD-бандл, а не ES-модуль, и `import { MP4Box }` из него не работает.
 
 const players = new Map();
+
+// Задержки переподключения по номеру попытки; дальше — последняя из списка.
+const RECONNECT_DELAYS = [0, 500, 1000, 2000, 3000];
+const MAX_RECONNECT_ATTEMPTS = 5;
+
+// Насколько позволяем отстать от живого края, прежде чем прыгнуть к нему (сек).
+const LIVE_EDGE_TOLERANCE = 3;
+// Сколько секунд буфера держим позади позиции воспроизведения.
+const BUFFER_KEEP = 10;
+
+/* ─────────────────────────── разбор ISO-BMFF ─────────────────────────── */
 
 function readBoxes(view, start, end) {
     const boxes = [];
@@ -29,25 +44,25 @@ function findBoxPath(view, root, path) {
     return box;
 }
 
-// The profile/level bytes depend on what the source is actually encoding at, so they are read from
-// the init segment rather than hardcoded — a mismatch makes addSourceBuffer throw.
+// profile/level берём из avcC самого потока, а не хардкодим: несовпадение с реальным
+// содержимым — это исключение из addSourceBuffer.
 function detectCodecs(initSegment) {
     const view = new DataView(initSegment.buffer, initSegment.byteOffset, initSegment.byteLength);
     const moov = readBoxes(view, 0, initSegment.byteLength).find(b => b.type === 'moov');
-    if (!moov) return null;
+    if (!moov) return [];
 
     const codecs = [];
-    const traks = readBoxes(view, moov.bodyStart, moov.end).filter(b => b.type === 'trak');
-    for (const trak of traks) {
+    for (const trak of readBoxes(view, moov.bodyStart, moov.end).filter(b => b.type === 'trak')) {
         const stsd = findBoxPath(view, trak, ['mdia', 'minf', 'stbl', 'stsd']);
         if (!stsd) continue;
-        // stsd body: version+flags (4) + entry_count (4), then sample entries as normal boxes.
+        // Тело stsd: version+flags (4) + entry_count (4), дальше обычные боксы sample entry.
         for (const entry of readBoxes(view, stsd.bodyStart + 8, stsd.end)) {
             if (entry.type === 'avc1' || entry.type === 'avc3') {
+                // 78 байт VisualSampleEntry до вложенных боксов.
                 const avcC = readBoxes(view, entry.bodyStart + 78, entry.end).find(b => b.type === 'avcC');
                 if (avcC) {
                     const hex = n => n.toString(16).padStart(2, '0');
-                    codecs.push(`avc1.${hex(view.getUint8(avcC.bodyStart + 1))}` +
+                    codecs.push(`${entry.type}.${hex(view.getUint8(avcC.bodyStart + 1))}` +
                         `${hex(view.getUint8(avcC.bodyStart + 2))}${hex(view.getUint8(avcC.bodyStart + 3))}`);
                 }
             } else if (entry.type === 'hev1' || entry.type === 'hvc1') {
@@ -57,96 +72,269 @@ function detectCodecs(initSegment) {
             }
         }
     }
-    return codecs.length ? codecs.join(', ') : null;
+    return codecs;
 }
 
-class MsePlayer {
-    constructor(video, url, dotNetRef) {
-        this.video = video;
-        this.url = url;
-        this.dotNetRef = dotNetRef;
-        this.pending = [];
-        this.sourceBuffer = null;
-        this.stopped = false;
+/* ─────────────────────────── связь с Blazor ─────────────────────────── */
 
-        this.mediaSource = new MediaSource();
-        this.objectUrl = URL.createObjectURL(this.mediaSource);
-        video.src = this.objectUrl;
+function reportState(config, state) {
+    config.dotNetRef?.invokeMethodAsync('OnConnectionStateChanged', state).catch(() => { });
+}
 
-        this.mediaSource.addEventListener('sourceopen', () => this.openSocket(), { once: true });
+function reportError(config, message) {
+    console.warn(`[MSE ${config.videoElementId}] ${message}`);
+    config.dotNetRef?.invokeMethodAsync('OnServerError', message).catch(() => { });
+}
+
+/* ─────────────────────────── жизненный цикл ─────────────────────────── */
+
+export function start(videoElementId, channelPath, wsUrl, dotNetRef) {
+    stop(videoElementId);
+
+    const videoElement = document.getElementById(videoElementId);
+    if (!videoElement) {
+        console.error(`[MSE] Видео-элемент ${videoElementId} не найден`);
+        dotNetRef?.invokeMethodAsync('OnServerError', 'Видео-элемент не найден').catch(() => { });
+        return;
     }
 
-    report(state, message) {
-        if (this.dotNetRef) {
-            this.dotNetRef.invokeMethodAsync('OnPlayerState', state, message ?? '').catch(() => { });
-        }
-    }
+    const config = {
+        videoElementId, channelPath, wsUrl, dotNetRef, videoElement,
+        ws: null,
+        mediaSource: null,
+        sourceBuffer: null,
+        objectUrl: null,
+        queue: [],
+        stopped: false,
+        reconnectAttempts: 0,
+        reconnectTimer: null
+    };
 
-    openSocket() {
-        if (this.stopped) return;
-        this.ws = new WebSocket(this.url);
-        this.ws.binaryType = 'arraybuffer';
-        this.ws.onopen = () => this.report('connected', '');
-        this.ws.onerror = () => this.report('error', 'Ошибка WebSocket-соединения');
-        this.ws.onclose = e => { if (!this.stopped) this.report('closed', `Соединение закрыто (${e.code})`); };
-        this.ws.onmessage = e => this.onChunk(new Uint8Array(e.data));
-    }
+    players.set(videoElementId, config);
+    connect(config);
+}
 
-    onChunk(chunk) {
-        if (this.stopped) return;
-        if (!this.sourceBuffer) {
-            const codecs = detectCodecs(chunk);
-            if (!codecs) { this.report('error', 'Не удалось определить кодеки из init-сегмента'); return; }
-            const mime = `video/mp4; codecs="${codecs}"`;
-            if (!MediaSource.isTypeSupported(mime)) {
-                this.report('error', `Браузер не поддерживает ${mime}`);
-                return;
-            }
-            try {
-                this.sourceBuffer = this.mediaSource.addSourceBuffer(mime);
-            } catch (err) {
-                this.report('error', `addSourceBuffer: ${err}`);
-                return;
-            }
-            this.sourceBuffer.mode = 'segments';
-            this.sourceBuffer.addEventListener('updateend', () => this.flush());
-            this.report('playing', '');
-        }
-        this.pending.push(chunk);
-        this.flush();
-    }
+function connect(config) {
+    if (config.stopped) return;
 
-    flush() {
-        if (this.stopped || !this.sourceBuffer || this.sourceBuffer.updating || this.pending.length === 0) return;
-        try {
-            this.sourceBuffer.appendBuffer(this.pending.shift());
-        } catch (err) {
-            this.report('error', `appendBuffer: ${err}`);
-        }
-    }
+    console.log(`[MSE ${config.videoElementId}] Подключение к ${config.wsUrl}`);
+    reportState(config, 'connecting');
+    releaseMedia(config);
 
-    stop() {
-        this.stopped = true;
-        this.pending = [];
-        if (this.ws) { try { this.ws.close(); } catch { } this.ws = null; }
-        if (this.mediaSource && this.mediaSource.readyState === 'open') {
-            try { this.mediaSource.endOfStream(); } catch { }
-        }
-        URL.revokeObjectURL(this.objectUrl);
-        this.video.removeAttribute('src');
-        this.video.load();
+    // MediaSource поднимаем ДО сокета и ждём sourceopen: иначе первый пришедший
+    // init-сегмент некуда положить (addSourceBuffer до открытия бросает исключение).
+    config.mediaSource = new MediaSource();
+    config.objectUrl = URL.createObjectURL(config.mediaSource);
+    config.videoElement.src = config.objectUrl;
+    config.mediaSource.addEventListener('sourceopen', () => openSocket(config), { once: true });
+}
+
+function openSocket(config) {
+    if (config.stopped) return;
+    try {
+        const ws = new WebSocket(config.wsUrl);
+        ws.binaryType = 'arraybuffer';
+        ws.onopen = () => {
+            config.reconnectAttempts = 0;
+            reportState(config, 'connected');
+        };
+        ws.onmessage = event => handleMessage(config, event);
+        ws.onerror = () => reportError(config, 'Ошибка WebSocket-соединения');
+        ws.onclose = event => handleClose(config, event);
+        config.ws = ws;
+    } catch (err) {
+        reportError(config, `Не удалось открыть WebSocket: ${err}`);
+        scheduleReconnect(config);
     }
 }
 
-export function start(id, video, url, dotNetRef) {
-    stop(id);
-    players.set(id, new MsePlayer(video, url, dotNetRef));
+function handleClose(config, event) {
+    if (config.stopped) return;
+    console.log(`[MSE ${config.videoElementId}] Соединение закрыто: ${event.code}`);
+    config.ws = null;
+    reportState(config, 'disconnected');
+    scheduleReconnect(config);
 }
 
-export function stop(id) {
-    const player = players.get(id);
-    if (player) {
-        player.stop();
-        players.delete(id);
+function scheduleReconnect(config) {
+    if (config.stopped || config.reconnectTimer) return;
+
+    if (config.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+        reportState(config, 'failed');
+        return;
     }
+
+    const delay = RECONNECT_DELAYS[Math.min(config.reconnectAttempts, RECONNECT_DELAYS.length - 1)];
+    config.reconnectAttempts++;
+    reportState(config, 'reconnecting');
+
+    config.reconnectTimer = setTimeout(() => {
+        config.reconnectTimer = null;
+        connect(config);
+    }, delay);
+}
+
+/* ─────────────────────────── приём потока ─────────────────────────── */
+
+function handleMessage(config, event) {
+    if (config.stopped) return;
+
+    const chunk = new Uint8Array(event.data);
+    if (!config.sourceBuffer && !createSourceBuffer(config, chunk)) return;
+
+    config.queue.push(chunk);
+    flush(config);
+}
+
+function createSourceBuffer(config, initSegment) {
+    const codecs = detectCodecs(initSegment);
+    if (codecs.length === 0) {
+        reportError(config, 'Не удалось определить кодеки из init-сегмента');
+        return false;
+    }
+
+    // Буфер объявляем СО ВСЕМИ треками init-сегмента (видео + аудио): если объявить
+    // только видео, appendBuffer упадёт на moov с лишним треком.
+    const mime = `video/mp4; codecs="${codecs.join(', ')}"`;
+    if (!MediaSource.isTypeSupported(mime)) {
+        reportError(config, `Браузер не поддерживает ${mime}`);
+        return false;
+    }
+
+    try {
+        config.sourceBuffer = config.mediaSource.addSourceBuffer(mime);
+    } catch (err) {
+        reportError(config, `addSourceBuffer(${mime}): ${err}`);
+        return false;
+    }
+
+    // 'segments' — времена берутся из tfdt фрагментов, которые пишет наш мьюксер.
+    config.sourceBuffer.mode = 'segments';
+    config.sourceBuffer.addEventListener('updateend', () => onUpdateEnd(config));
+    console.log(`[MSE ${config.videoElementId}] MediaSource открыт: ${mime}`);
+    return true;
+}
+
+function flush(config) {
+    const sb = config.sourceBuffer;
+    if (config.stopped || !sb || sb.updating || config.queue.length === 0) return;
+
+    let data;
+    if (config.queue.length === 1) {
+        data = config.queue.shift();
+    } else {
+        // Пока предыдущий append «варился», накопилось несколько фрагментов — склеиваем
+        // в один буфер, это дешевле, чем по вызову на фрагмент.
+        const total = config.queue.reduce((sum, c) => sum + c.byteLength, 0);
+        data = new Uint8Array(total);
+        let offset = 0;
+        for (const c of config.queue) {
+            data.set(c, offset);
+            offset += c.byteLength;
+        }
+        config.queue.length = 0;
+    }
+
+    try {
+        sb.appendBuffer(data);
+    } catch (err) {
+        reportError(config, `appendBuffer: ${err}`);
+    }
+}
+
+function onUpdateEnd(config) {
+    if (config.stopped) return;
+    keepAtLiveEdge(config);
+    flush(config);
+}
+
+/// Живой поток: держим позицию у правого края буфера и подчищаем хвост,
+/// иначе за часы работы буфер вырастает, а задержка накапливается.
+function keepAtLiveEdge(config) {
+    const video = config.videoElement;
+    const sb = config.sourceBuffer;
+    const buffered = video.buffered;
+    if (!buffered.length) return;
+
+    const start = buffered.start(0);
+    const end = buffered.end(buffered.length - 1);
+    let pos = video.currentTime;
+
+    if (pos < start || pos > end) {
+        pos = start;
+        video.currentTime = pos;
+    } else if (end - pos > LIVE_EDGE_TOLERANCE) {
+        pos = end;
+        video.currentTime = pos;
+    }
+
+    if (!sb.updating && pos - start > BUFFER_KEEP) {
+        try { sb.remove(start, pos - LIVE_EDGE_TOLERANCE); } catch { }
+    }
+
+    if (video.paused && video.readyState >= 2) {
+        video.play().catch(err => console.warn(`[MSE ${config.videoElementId}] Автозапуск не удался:`, err));
+    }
+}
+
+/* ─────────────────────────── остановка ─────────────────────────── */
+
+function releaseMedia(config) {
+    config.queue.length = 0;
+    config.sourceBuffer = null;
+
+    if (config.mediaSource) {
+        if (config.mediaSource.readyState === 'open') {
+            try { config.mediaSource.endOfStream(); } catch { }
+        }
+        config.mediaSource = null;
+    }
+
+    if (config.objectUrl) {
+        URL.revokeObjectURL(config.objectUrl);
+        config.objectUrl = null;
+    }
+}
+
+export function stop(videoElementId) {
+    const config = players.get(videoElementId);
+    if (!config) return;
+
+    console.log(`[MSE ${videoElementId}] Остановка плеера`);
+    config.stopped = true;
+
+    if (config.reconnectTimer) {
+        clearTimeout(config.reconnectTimer);
+        config.reconnectTimer = null;
+    }
+
+    if (config.ws) {
+        config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
+        try { config.ws.close(); } catch { }
+        config.ws = null;
+    }
+
+    releaseMedia(config);
+
+    try {
+        config.videoElement.removeAttribute('src');
+        config.videoElement.load();
+    } catch { }
+
+    players.delete(videoElementId);
+}
+
+export function setMuted(videoElementId, muted) {
+    const config = players.get(videoElementId);
+    if (config) config.videoElement.muted = muted;
+}
+
+export function requestFullscreen(videoElementId) {
+    const config = players.get(videoElementId);
+    if (!config) return;
+
+    const el = config.videoElement;
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (el.webkitEnterFullscreen) el.webkitEnterFullscreen(); // iOS Safari
 }

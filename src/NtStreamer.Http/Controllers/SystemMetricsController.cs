@@ -32,13 +32,6 @@ internal static class SystemMetricsEndpoint
             ThreadCount = snapshot.ThreadCount,
             GcHeapSizeBytes = snapshot.GcHeapSizeBytes,
             GcAllocatedBytes = snapshot.GcAllocatedBytes,
-            Disks = snapshot.Disks.Select(d => new DiskInfoResponse
-            {
-                Name = d.Name,
-                DriveType = d.DriveType,
-                TotalBytes = d.TotalBytes,
-                FreeBytes = d.FreeBytes
-            }).ToList(),
             OsDescription = snapshot.OsDescription,
             Architecture = snapshot.Architecture,
             UptimeSeconds = snapshot.UptimeSeconds

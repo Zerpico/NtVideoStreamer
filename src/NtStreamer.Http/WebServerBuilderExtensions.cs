@@ -35,8 +35,10 @@ public static class WebServerBuilderExtensions
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
             var address = ni.GetIPProperties().GatewayAddresses.FirstOrDefault();
-            if (address == null || address.Address.ToString().Equals("0.0.0.0")) continue;
-            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+            if (address == null || address.Address.ToString().Equals("0.0.0.0"))
+                continue;
+            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                continue;
 
             foreach (var ip in ni.GetIPProperties().UnicastAddresses)
             {
@@ -65,6 +67,7 @@ public static class WebServerBuilderExtensions
     {
         services.AddProblemDetails();
         services.AddAntiforgery();
+        /*
         services.AddAuthentication(opt =>
         {
             opt.DefaultAuthenticateScheme = BasicAuthenticationHandler.SchemeName;
@@ -72,7 +75,7 @@ public static class WebServerBuilderExtensions
         })
             .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>(BasicAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
-
+        */
         services.AddRequestTimeouts(
             configure: static timeouts =>
                 timeouts.AddPolicy("HealthChecks", TimeSpan.FromSeconds(5)));
@@ -131,8 +134,8 @@ public static class WebServerBuilderExtensions
         app.UseRouting();
         app.UseWebSockets();
         app.UseAntiforgery();
-        app.UseAuthentication();
-        app.UseAuthorization();
+        //app.UseAuthentication();
+        //app.UseAuthorization();
         app.UseRouting();
 
         var apiVersionSet = app.NewApiVersionSet()

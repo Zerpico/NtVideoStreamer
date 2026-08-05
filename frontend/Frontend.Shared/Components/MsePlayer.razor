@@ -3,9 +3,13 @@
 @implements IAsyncDisposable
 
 <div class="mse-player-container" style="max-height: @(MaxHeight)px;">
-    <video id="@_videoElementId" 
-           class="mse-player" 
+    @* autoplay+muted обязательны: без muted браузер блокирует автозапуск,
+       и картинка стоит первым кадром, пока пользователь не ткнёт в неё. *@
+    <video id="@_videoElementId"
+           class="mse-player"
            style="max-height: @(MaxHeight)px;"
+           autoplay
+           muted
            playsinline
            @ref="_videoElement">
     </video>
@@ -64,34 +68,35 @@
     private string _connectionState = "connecting";
     private string? _errorMessage;
     private bool _initialized;
+    private bool _rendered;
     private string? _currentChannelPath;
     private bool _isMuted = true;
     private ElementReference _videoElement;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !string.IsNullOrEmpty(ChannelPath))
+        if (firstRender)
         {
+            _rendered = true;
             await InitializePlayerAsync();
         }
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_initialized && ChannelPath != _currentChannelPath)
+        // Только смена канала на уже отрисованном компоненте. Первый запуск — из
+        // OnAfterRenderAsync: OnParametersSetAsync выполняется ДО первого рендера,
+        // и document.getElementById в JS ещё не нашёл бы <video>.
+        if (_rendered && ChannelPath != _currentChannelPath)
         {
             await StopPlayerAsync();
-            await InitializePlayerAsync();
-        }
-        else if (!_initialized && !string.IsNullOrEmpty(ChannelPath))
-        {
             await InitializePlayerAsync();
         }
     }
 
     private async Task InitializePlayerAsync()
     {
-        if (_initialized)
+        if (_initialized || string.IsNullOrEmpty(ChannelPath))
         {
             return;
         }
@@ -101,15 +106,18 @@
             _connectionState = "connecting";
             _errorMessage = null;
             _currentChannelPath = ChannelPath;
-            
+
             _dotNetRef = DotNetObjectReference.Create(this);
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>(
-                "import", "./js/mse-player.js");
+            // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content —
+            // путь "./js/..." работал бы только там, где файл лежит в wwwroot самого хоста
+            // (в Web он есть, в MAUI-приложении — нет).
+            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/NtStreamer.Frontend.Shared/js/mse-player.js");
 
             var wsUrl = WebSocketUrl ?? BuildWebSocketUrl();
-            
+
             await _jsModule.InvokeVoidAsync("start", _videoElementId, ChannelPath, wsUrl, _dotNetRef);
-            
+
             _initialized = true;
             StateHasChanged();
         }
@@ -134,6 +142,9 @@
             {
             }
         }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
         _initialized = false;
     }
 
@@ -147,6 +158,12 @@
     public void OnConnectionStateChanged(string state)
     {
         _connectionState = state;
+        // Успешно переподключились — старое сообщение об ошибке уже неактуально,
+        // иначе оверлей с ним висел бы поверх играющего видео.
+        if (state is "connected" or "connecting")
+        {
+            _errorMessage = null;
+        }
         StateHasChanged();
     }
 
@@ -185,7 +202,9 @@
         var apiBaseUrl = Config["ApiBaseUrl"] ?? "http://localhost:8080";
         var wsScheme = apiBaseUrl.StartsWith("https") ? "wss" : "ws";
         var host = new Uri(apiBaseUrl).Authority;
-        return $"{wsScheme}://{host}/mse/{ChannelPath}";
+        // Маршрут на сервере — /mse/{path}, один сегмент: путь канала со слэшами
+        // должен приехать закодированным (эндпоинт делает UrlDecode).
+        return $"{wsScheme}://{host}/mse/{Uri.EscapeDataString(ChannelPath.Trim('/'))}";
     }
 
     public async ValueTask DisposeAsync()

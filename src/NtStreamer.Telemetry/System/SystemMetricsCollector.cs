@@ -61,7 +61,6 @@ public class SystemMetricsCollector : ISystemMetricsCollector, IHostedService, I
 
             var gcInfo = GC.GetGCMemoryInfo();
             var threadCount = ThreadPool.ThreadCount;
-            var disks = CollectDiskInfo();
 
             _snapshot = new SystemMetricsSnapshot
             {
@@ -71,7 +70,6 @@ public class SystemMetricsCollector : ISystemMetricsCollector, IHostedService, I
                 ThreadCount = threadCount,
                 GcHeapSizeBytes = gcInfo.HeapSizeBytes,
                 GcAllocatedBytes = GC.GetTotalAllocatedBytes(),
-                Disks = disks,
                 OsDescription = RuntimeInformation.OSDescription,
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 UptimeSeconds = (now - _startTime).TotalSeconds
@@ -81,29 +79,6 @@ public class SystemMetricsCollector : ISystemMetricsCollector, IHostedService, I
         {
             _logger.LogWarning(ex, "Failed to collect system metrics");
         }
-    }
-
-    private static IReadOnlyList<DiskSnapshot> CollectDiskInfo()
-    {
-        var result = new List<DiskSnapshot>();
-        try
-        {
-            foreach (var drive in DriveInfo.GetDrives())
-            {
-                if (!drive.IsReady) continue;
-                result.Add(new DiskSnapshot
-                {
-                    Name = drive.Name.TrimEnd(Path.DirectorySeparatorChar),
-                    DriveType = drive.DriveType.ToString(),
-                    TotalBytes = drive.TotalSize,
-                    FreeBytes = drive.TotalFreeSpace
-                });
-            }
-        }
-        catch
-        {
-        }
-        return result;
     }
 
     public void Dispose()
