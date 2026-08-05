@@ -25,6 +25,33 @@
         }
 
         <Descriptions Bordered Column="2">
+            <DescriptionsItem Title="Стримы">
+                @if (Channel.Links is { Count: > 0 })
+                {
+                    <Dropdown Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="@Placement.BottomRight">
+                        <Overlay>
+                            <Menu Class="channel-links-menu">
+                                @foreach (var link in Channel.Links)
+                                {
+                                    <MenuItem>
+                                        <div class="channel-link-row">
+                                            <Tag Color="@ProtocolColor(link.Protocol)">
+                                                @link.Protocol.ToUpperInvariant()
+                                            </Tag>
+                                            <Text Copyable Class="channel-link-url">@link.Url</Text>
+                                        </div>
+                                    </MenuItem>
+                                }
+                            </Menu>
+                        </Overlay>
+                        <ChildContent>
+                            <Button>Ссылки
+                                <Icon Type="down" />
+                            </Button>
+                        </ChildContent>
+                    </Dropdown>
+                }
+            </DescriptionsItem>
             <DescriptionsItem Title="Путь">
                 <Text Copyable>@Channel.Path</Text>
             </DescriptionsItem>
@@ -208,6 +235,15 @@
         _fileSource = Channel?.Source as FileSourceConfigInfoResponse;
         _generatorSource = Channel?.Source as GeneratorSourceConfigInfoResponse;
     }
+
+    /// <summary>Цвет тега протокола — тот же, что у подписчиков в таблице ниже.</summary>
+    private static string ProtocolColor(string protocol) => protocol switch
+    {
+        "rtsp" => "green",
+        "rtmp" => "orange",
+        "webrtc" => "blue",
+        _ => "default"
+    };
 
     private static string FormatBytes(long bytes)
     {

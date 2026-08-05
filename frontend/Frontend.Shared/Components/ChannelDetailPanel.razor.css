@@ -36,6 +36,23 @@
     border: 1px solid #ffa39e;
 }
 
+/* Меню со ссылками на потоки: протокол слева, сам URL — копируемым моноширинным
+   текстом. Пункты не «выбираются», это просто список для копирования. */
+.channel-link-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 0;
+}
+
+/* Через ::deep: класс висит на <Text> — это компонент, атрибут CSS-изоляции
+   на его разметку не попадает, и обычный селектор молча не сработал бы. */
+.channel-link-row ::deep .channel-link-url {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
 .channel-detail-placeholder {
     display: flex;
     align-items: center;
