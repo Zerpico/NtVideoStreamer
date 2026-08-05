@@ -5,6 +5,8 @@ namespace NtStreamer.SDK;
 
 public interface INtStreamerClient
 {
+    Uri? BaseAddress { get; }
+
     Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default);

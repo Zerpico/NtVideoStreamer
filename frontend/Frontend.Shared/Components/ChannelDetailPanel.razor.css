@@ -37,6 +37,20 @@
     border: 1px solid #ffa39e;
 }
 
+.channel-detail-player {
+    width: 100%;
+    max-width: 800px;
+    background: #000;
+    border-radius: 4px;
+    display: block;
+}
+
+.channel-detail-player-message {
+    margin-top: 8px;
+    color: #ff4d4f;
+    font-size: 12px;
+}
+
 .channel-detail-placeholder {
     display: flex;
     align-items: center;

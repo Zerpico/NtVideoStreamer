@@ -1,3 +1,7 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject INtStreamerClient Client
+
 <Card class="channel-detail-card">
     @if (Channel is null)
     {
@@ -58,6 +62,16 @@
                 <DescriptionsItem Title="FPS">@gs.Fps</DescriptionsItem>
             }
         </Descriptions>
+
+        @if (Channel.Enabled)
+        {
+            <Title Level="5" Style="margin-top:20px;">Просмотр</Title>
+            <video @ref="_videoElement" class="channel-detail-player" controls autoplay muted playsinline></video>
+            @if (!string.IsNullOrEmpty(_playerMessage))
+            {
+                <div class="channel-detail-player-message">@_playerMessage</div>
+            }
+        }
 
         @if (Channel.Tracks is { Count: > 0 })
         {
@@ -153,4 +167,61 @@
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
     private void OnEditClick() => OnEdit.InvokeAsync();
     private void OnDeleteClick() => OnDelete.InvokeAsync();
+
+    private ElementReference _videoElement;
+    private IJSObjectReference? _playerModule;
+    private DotNetObjectReference<ChannelDetailPanel>? _selfRef;
+    private readonly string _playerId = Guid.NewGuid().ToString("N");
+    private string? _playingPath;
+    private string? _playerMessage;
+
+    [JSInvokable]
+    public void OnPlayerState(string state, string message)
+    {
+        _playerMessage = state is "error" or "closed" ? message : null;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var wanted = Channel is { Enabled: true } ? Channel.Path : null;
+        if (wanted == _playingPath)
+            return;
+
+        _playingPath = wanted;
+        _playerMessage = null;
+
+        _playerModule ??= await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/NtStreamer.Frontend.Shared/js/mse-player.js");
+
+        if (wanted is null)
+        {
+            await _playerModule.InvokeVoidAsync("stop", _playerId);
+            return;
+        }
+
+        _selfRef ??= DotNetObjectReference.Create(this);
+        await _playerModule.InvokeVoidAsync("start", _playerId, _videoElement, BuildMseUrl(wanted), _selfRef);
+    }
+
+    private string BuildMseUrl(string path)
+    {
+        var baseUri = Client.BaseAddress ?? new Uri("http://localhost:8080");
+        var scheme = baseUri.Scheme == "https" ? "wss" : "ws";
+        return $"{scheme}://{baseUri.Authority}/mse/{Uri.EscapeDataString(path)}";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_playerModule is not null)
+        {
+            try
+            {
+                await _playerModule.InvokeVoidAsync("stop", _playerId);
+                await _playerModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+        _selfRef?.Dispose();
+    }
 }

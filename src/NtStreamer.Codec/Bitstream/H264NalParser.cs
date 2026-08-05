@@ -245,12 +245,13 @@ public static class H264NalParser
                 {
                     uint numUnitsInTick = U(32, mutableBuffer, nLenBits, ref startBit);
                     uint timeScale = U(32, mutableBuffer, nLenBits, ref startBit);
-                    fps = (timeScale / numUnitsInTick);
+                    // H.264 E.2.1: тик — это длительность ПОЛЯ, поэтому делитель 2 безусловный,
+                    // а не зависит от fixed_frame_rate_flag (так же считает и FFmpeg).
+                    // Считаем в double: 59.94 fps кодируется как 120000/1001, и целочисленное
+                    // деление давало бы 59 вместо 119.88.
+                    if (numUnitsInTick != 0)
+                        fps = timeScale / (2.0 * numUnitsInTick);
                     uint fixedFrameRateFlag = U(1, mutableBuffer, nLenBits, ref startBit);
-                    if (fixedFrameRateFlag != 0)
-                    {
-                        fps /= 2;
-                    }
                 }
             }
             return true;

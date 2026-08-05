@@ -129,6 +129,7 @@ public static class WebServerBuilderExtensions
     public static WebApplication ConfigureHttp(this WebApplication app)
     {
         app.UseRouting();
+        app.UseWebSockets();
         app.UseAntiforgery();
         app.UseAuthentication();
         app.UseAuthorization();

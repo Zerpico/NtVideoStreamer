@@ -18,6 +18,8 @@ public class NtStreamerClient : INtStreamerClient
         _jsonOptions = NtStreamerJsonOptions.Create();
     }
 
+    public Uri? BaseAddress => _httpClient.BaseAddress;
+
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/server/", ct);

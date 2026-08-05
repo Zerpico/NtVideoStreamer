@@ -17,6 +17,13 @@ public class MetricsCollector : IMetricsCollector
         _channels = channels;
     }
 
+    /// <summary>
+    /// Подписчик-группа (общий мьюксер) в метриках заменяется своими конечными клиентами:
+    /// для канала он один получатель пакетов, а для отчёта — N зрителей.
+    /// </summary>
+    private static IEnumerable<ISubscriberIdentity> Expand(IMediaSubscriber subscriber) =>
+        subscriber is ISubscriberGroup group ? group.GetMembers() : [subscriber];
+
     public ChannelMetrics? GetChannelMetrics(string channelPath)
     {
         var channel = _channels.TryGetChannel(channelPath);
@@ -24,10 +31,9 @@ public class MetricsCollector : IMetricsCollector
             return null;
 
         var trackMetrics = channel.GetAllTrackMetrics();
-        var subscribers = channel.GetSubscribers().ToList();
         var subscriberMetrics = new List<SubscriberMetrics>();
 
-        foreach (var sub in subscribers)
+        foreach (var sub in channel.GetSubscribers().SelectMany(Expand))
         {
             var connection = _connections.GetConnection(sub.ConnectionId);
             if (connection != null)
@@ -42,7 +48,7 @@ public class MetricsCollector : IMetricsCollector
                     BytesReceived = connection.BytesReceived,
                     MediaBytesSent = connection.MediaBytesSent,
                     MediaPacketsSent = connection.MediaPacketsSent,
-                    DroppedPackets = (sub as MediaSubscriberBase)?.DroppedPackets ?? 0
+                    DroppedPackets = sub.DroppedPackets
                 });
             }
         }
@@ -109,14 +115,16 @@ public class MetricsCollector : IMetricsCollector
 
     public IEnumerable<Measurement<int>> GetSubscriberCounts()
     {
-        var allSubscribers = _channels.GetChannels()
+        var connectionIds = _channels.GetChannels()
             .SelectMany(ch => ch.GetSubscribers())
+            .SelectMany(Expand)
+            .Select(sub => sub.ConnectionId)
             .ToList();
 
-        var grouped = allSubscribers
-            .GroupBy(sub =>
+        var grouped = connectionIds
+            .GroupBy(connectionId =>
             {
-                var connection = _connections.GetConnection(sub.ConnectionId);
+                var connection = _connections.GetConnection(connectionId);
                 return connection?.Protocol ?? "unknown";
             });
 
