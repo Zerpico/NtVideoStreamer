@@ -1,5 +1,5 @@
 @inject IJSRuntime JS
-@inject IConfiguration Config
+@inject ApiEndpoint Api
 @implements IAsyncDisposable
 
 <div class="mse-player-container" style="max-height: @(MaxHeight)px;">
@@ -199,12 +199,9 @@
 
     private string BuildWebSocketUrl()
     {
-        var apiBaseUrl = Config["ApiBaseUrl"] ?? "http://localhost:8080";
-        var wsScheme = apiBaseUrl.StartsWith("https") ? "wss" : "ws";
-        var host = new Uri(apiBaseUrl).Authority;
         // Маршрут на сервере — /mse/{path}, один сегмент: путь канала со слэшами
         // должен приехать закодированным (эндпоинт делает UrlDecode).
-        return $"{wsScheme}://{host}/mse/{Uri.EscapeDataString(ChannelPath.Trim('/'))}";
+        return Api.BuildWebSocketUrl($"mse/{Uri.EscapeDataString(ChannelPath.Trim('/'))}");
     }
 
     public async ValueTask DisposeAsync()

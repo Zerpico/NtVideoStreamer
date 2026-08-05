@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Serialization;
@@ -12,10 +13,10 @@ public class NtStreamerClient : INtStreamerClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
-    public NtStreamerClient(HttpClient httpClient)
+    public NtStreamerClient(HttpClient httpClient, IOptions<JsonSerializerOptions>? jsonOptions)
     {
         _httpClient = httpClient;
-        _jsonOptions = NtStreamerJsonOptions.Create();
+        _jsonOptions = jsonOptions != null ? jsonOptions.Value : NtStreamerJsonOptions.Create();
     }
 
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)

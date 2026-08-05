@@ -7,6 +7,8 @@ namespace NtStreamer.Frontend.App;
 
 public static class MauiProgram
 {
+	private const string ServerBaseAddress = "http://localhost:8080";
+
 	public static MauiApp CreateMauiApp()
 	{
 		var builder = MauiApp.CreateBuilder();
@@ -21,7 +23,10 @@ public static class MauiProgram
 		builder.Services.AddMauiBlazorWebView();
 		builder.Services.AddAntDesign();
 		builder.Services.AddSingleton<IFormFactor, FormFactor>();
-		builder.Services.AddNtStreamerClient("http://localhost:8080");
+		// У нативного хоста нет origin, от которого можно оттолкнуться, как в WASM, —
+		// адрес сервера задаётся явно и используется и REST-клиентом, и MSE-плеером.
+		builder.Services.AddSingleton(new ApiEndpoint(ServerBaseAddress));
+		builder.Services.AddNtStreamerClient(ServerBaseAddress);
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();
