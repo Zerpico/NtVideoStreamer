@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using NtStreamer.Application.Mse;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Telemetry.Abstractions;
+using NtStreamer.Telemetry.Connection;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -69,41 +70,50 @@ internal static class MseEndpoint
 
         var muxer = muxerRegistry.Acquire(channel);
 
-        var remoteEndPoint = context.Connection.RemoteIpAddress != null
-            ? $"{context.Connection.RemoteIpAddress}:{context.Connection.RemotePort}"
-            : "unknown";
+        WebSocket? socket = null;
+        MseWebSocketClient? client = null;
+        ConnectionMetrics? connectionMetrics = null;
 
-        var connectionMetrics = connectionRegistry.CreateConnection("mse", remoteEndPoint);
-        var socket = await context.WebSockets.AcceptWebSocketAsync();
-        var client = new MseWebSocketClient(socket, remoteEndPoint, connectionMetrics);
-
-        // Останавливаемся по любой из причин: клиент закрыл вкладку, мьюксер снёс клиента,
-        // приложение останавливается.
-        using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(
-            shutdownCts.Token, client.StopToken);
-
-        muxer.AddClient(client);
         try
         {
+            var remoteEndPoint = context.Connection.RemoteIpAddress != null
+                ? $"{context.Connection.RemoteIpAddress}:{context.Connection.RemotePort}"
+                : "unknown";
+
+            socket = await context.WebSockets.AcceptWebSocketAsync();
+            connectionMetrics = connectionRegistry.CreateConnection("mse", remoteEndPoint);
+            client = new MseWebSocketClient(socket, remoteEndPoint, connectionMetrics);
+
+            using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token, client.StopToken);
+
+            muxer.AddClient(client);
             await ReceiveUntilClosedAsync(socket, socketCts.Token);
         }
         finally
         {
-            muxer.RemoveClient(client);
-            client.Stop();
-            muxerRegistry.Release(decodedPath, muxer);
-            connectionRegistry.RemoveConnection(connectionMetrics.ConnectionId);
-
-            if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            if (client != null)
             {
-                // CloseAsync ждёт ответный close-фрейм — на остановке приложения ждать его
-                // некогда, поэтому ограничиваем время (и не берём shutdownCts: он уже сработал).
-                using var closeCts = new CancellationTokenSource(CloseHandshakeTimeout);
-                try { await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, closeCts.Token); }
-                catch { /* ignore */ }
+                muxer.RemoveClient(client);
+                client.Stop();
             }
 
-            socket.Dispose();
+            muxerRegistry.Release(decodedPath, muxer);
+            if (connectionMetrics != null)
+                connectionRegistry.RemoveConnection(connectionMetrics.ConnectionId);
+
+            if (socket != null)
+            {
+                if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                {
+                    using var closeCts = new CancellationTokenSource(CloseHandshakeTimeout);
+                    try
+                    {
+                        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, closeCts.Token);
+                    }
+                    catch { /* ignore */ }
+                }
+                socket.Dispose();
+            }
         }
     }
 
