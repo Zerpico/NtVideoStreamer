@@ -1,13 +1,14 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Http.Services;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Http.Mappers;
 
 internal static class DtoMapper
 {
-    public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel)
+    public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel, StreamLinkFactory links)
     {
         if (channel == null)
         {
@@ -26,7 +27,10 @@ internal static class DtoMapper
             Enabled = source.Enabled,
             IsActive = true,
             Source = ToSourceConfigInfo(source),
-            Tracks = channel.Tracks.Select(ToTrackInfo).ToList()
+            Tracks = channel.Tracks.Select(ToTrackInfo).ToList(),
+            // Только у активного канала: у выключенного пути реестр не отдаёт канал,
+            // и подключение по такой ссылке всё равно оборвалось бы.
+            Links = links.CreateLinks(channel.Path)
         };
     }
 

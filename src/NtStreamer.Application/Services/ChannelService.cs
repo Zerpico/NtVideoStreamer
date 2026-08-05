@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Configuration;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 
 namespace NtStreamer.Application.Services;
@@ -55,8 +54,10 @@ public sealed class ChannelService : IChannelService
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         var source = FindSource(normalizedPath);
-        if (source == null) return false;
-        if (source.Enabled) return false;
+        if (source == null)
+            return false;
+        if (source.Enabled)
+            return false;
 
         var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = true; return c; });
         await SaveConfigAsync(newSources, ct);
@@ -80,8 +81,10 @@ public sealed class ChannelService : IChannelService
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         var source = FindSource(normalizedPath);
-        if (source == null) return false;
-        if (!source.Enabled) return false;
+        if (source == null)
+            return false;
+        if (!source.Enabled)
+            return false;
 
         await _sourceManager.DetachAsync(normalizedPath, ct);
 
@@ -123,7 +126,8 @@ public sealed class ChannelService : IChannelService
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         var source = FindSource(normalizedPath);
-        if (source == null) return false;
+        if (source == null)
+            return false;
 
         await _sourceManager.DetachAsync(normalizedPath, ct);
 
@@ -142,7 +146,8 @@ public sealed class ChannelService : IChannelService
         newConfig.Path = SourceConfig.NormalizePath(newConfig.Path);
 
         var existing = FindSource(normalizedPath);
-        if (existing == null) return null;
+        if (existing == null)
+            return null;
 
         var pathChanged = !existing.Path.Equals(newConfig.Path, StringComparison.OrdinalIgnoreCase);
 

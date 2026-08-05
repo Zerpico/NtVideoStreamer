@@ -30,6 +30,7 @@ internal class RtspSession : TcpSession
     private readonly Dictionary<string, PendingTrackBinding> _pendingBindings = new(StringComparer.OrdinalIgnoreCase);
     private RtspRtpSubscriber? _subscriber;
     private ConnectionMetrics? _connectionMetrics;
+    private readonly Action<string> _onChannelRemoved;
 
     // Динамические RTP payload types начинаются с 96.
     private int _nextDynamicPayloadType = 96;
@@ -41,6 +42,8 @@ internal class RtspSession : TcpSession
         _connectionRegistry = connectionRegistry;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _parser.OnInterleavedFrame += OnInterleavedFrame;
+        _onChannelRemoved = OnChannelRemoved;
+        _channelRegistry.ChannelRemoved += _onChannelRemoved;
         _rtspMessageHandle = new Dictionary<string, Func<RtspRequestMessage, Task>>(StringComparer.OrdinalIgnoreCase)
         {
             ["OPTIONS"] = HandleOptions,
@@ -66,6 +69,7 @@ internal class RtspSession : TcpSession
         else
             _logger.LogInformation("Client {Id} disconnected", Id);
 
+        _channelRegistry.ChannelRemoved -= _onChannelRemoved;
         TryUnsubscribe();
 
         if (_connectionMetrics != null)
@@ -113,6 +117,22 @@ internal class RtspSession : TcpSession
                 "RTCP {Kind} from client {Id}: source=0x{Source:X8} lost={LostPct:F1}% (cum={Cum}) jitter={Jitter}",
                 rb.PacketType == Rtp.Rtcp.PtSenderReport ? "SR" : "RR",
                 Id, rb.SourceSsrc, rb.FractionLost * 100.0 / 256.0, rb.CumulativeLost, rb.Jitter);
+        }
+    }
+
+    private void OnChannelRemoved(string path)
+    {
+        IMediaChannel? channel;
+        lock (_stateLock)
+        {
+            channel = _channel;
+        }
+
+        if (channel != null && channel.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogInformation("Channel '{Path}' removed, disconnecting client {Id}", path, Id);
+            TryUnsubscribe();
+            Disconnect();
         }
     }
 

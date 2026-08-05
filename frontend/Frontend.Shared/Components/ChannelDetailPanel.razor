@@ -1,7 +1,3 @@
-@implements IAsyncDisposable
-@inject IJSRuntime JS
-@inject INtStreamerClient Client
-
 <Card class="channel-detail-card">
     @if (Channel is null)
     {
@@ -17,16 +13,45 @@
                 <Button Type="@ButtonType.Primary" Ghost OnClick="OnEditClick">
                     Редактировать
                 </Button>
-                <Popconfirm Title="Удалить канал?"
-                             OkText="Удалить"
-                             CancelText="Отмена"
-                             OnConfirm="OnDeleteClick">
+                <Popconfirm Title="Удалить канал?" OkText="Удалить" CancelText="Отмена" OnConfirm="OnDeleteClick">
                     <Button Danger>Удалить</Button>
                 </Popconfirm>
             </Space>
         </div>
 
+        @if (Channel is { Enabled: true, IsActive: true })
+        {
+            <MsePlayer ChannelPath="@Channel.Path" />
+        }
+
         <Descriptions Bordered Column="2">
+            <DescriptionsItem Title="Стримы">
+                @if (Channel.Links is { Count: > 0 })
+                {
+                    <Dropdown Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="@Placement.BottomRight">
+                        <Overlay>
+                            <Menu Class="channel-links-menu">
+                                @foreach (var link in Channel.Links)
+                                {
+                                    <MenuItem>
+                                        <div class="channel-link-row">
+                                            <Tag Color="@ProtocolColor(link.Protocol)">
+                                                @link.Protocol.ToUpperInvariant()
+                                            </Tag>
+                                            <Text Copyable Class="channel-link-url">@link.Url</Text>
+                                        </div>
+                                    </MenuItem>
+                                }
+                            </Menu>
+                        </Overlay>
+                        <ChildContent>
+                            <Button>Ссылки
+                                <Icon Type="down" />
+                            </Button>
+                        </ChildContent>
+                    </Dropdown>
+                }
+            </DescriptionsItem>
             <DescriptionsItem Title="Путь">
                 <Text Copyable>@Channel.Path</Text>
             </DescriptionsItem>
@@ -63,72 +88,119 @@
             }
         </Descriptions>
 
-        @if (Channel.Enabled)
+        @if (Subscribers is { Count: > 0 })
         {
-            <Title Level="5" Style="margin-top:20px;">Просмотр</Title>
-            <video @ref="_videoElement" class="channel-detail-player" controls autoplay muted playsinline></video>
-            @if (!string.IsNullOrEmpty(_playerMessage))
+            <Title Level="5" Style="margin-top:20px;">Подписчики (@Subscribers.Count)</Title>
+            <Table DataSource="@Subscribers" TItem="SubscriberMetricsResponse" Size="TableSize.Small" Pagination="false">
+                <Column TData="SubscriberMetricsResponse" Title="ID" Width="120">
+                    <Template>
+                        @{
+                            var s = context as SubscriberMetricsResponse;
+                            <span>@(s?.SubscriberId?.Length > 12 ? s.SubscriberId[..12] + "..." : s?.SubscriberId)</span>
+                        }
+                    </Template>
+                </Column>
+                <Column TData="SubscriberMetricsResponse" Title="Протокол" Width="80">
+                    <Template>
+                        @{
+                            var s = context as SubscriberMetricsResponse;
+                            <Tag Color="@(s?.Protocol == "webrtc" ? "blue" : s?.Protocol == "rtsp" ? "green" : "default")">
+                                @s?.Protocol?.ToUpper()</Tag>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="SubscriberMetricsResponse" Title="Трафик">
+                        <Template>
+                            @{
+                                var s = context as SubscriberMetricsResponse;
+                                <span>@FormatBytes(s?.MediaBytesSent ?? 0) / @FormatBytes(s?.BytesSent ?? 0)</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="SubscriberMetricsResponse" Title="Пакеты">
+                        <Template>
+                            @{
+                                var s = context as SubscriberMetricsResponse;
+                                <span>@s?.MediaPacketsSent</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="SubscriberMetricsResponse" Title="Дропнуто">
+                        <Template>
+                            @{
+                                var s = context as SubscriberMetricsResponse;
+                                <span class="@(s?.DroppedPackets > 0 ? "text-warning" : "")">@s?.DroppedPackets</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="SubscriberMetricsResponse" Title="Время">
+                        <Template>
+                            @{
+                                var s = context as SubscriberMetricsResponse;
+                                <span>@FormatDuration(DateTime.UtcNow - s?.ConnectedAt)</span>
+                            }
+                        </Template>
+                    </Column>
+                </Table>
+            }
+
+            @if (Channel.Tracks is { Count: > 0 })
             {
-                <div class="channel-detail-player-message">@_playerMessage</div>
+                <Title Level="5" Style="margin-top:20px;">Треки</Title>
+                <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse" HidePagination="true">
+                    <Column TData="TrackInfoResponse" Title="#" Width="60">
+                        <Template>
+                            @{
+                                var t = context as TrackInfoResponse;
+                                <span>@(t?.Index ?? 0)</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="TrackInfoResponse" Title="Кодек">
+                        <Template>
+                            @{
+                                var t = context as TrackInfoResponse;
+                                <span>@t?.SdpCodecName</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="TrackInfoResponse" Title="Тип">
+                        <Template>
+                            @{
+                                var t = context as TrackInfoResponse;
+                                <span>@t?.CodecType</span>
+                            }
+                        </Template>
+                    </Column>
+                    <Column TData="TrackInfoResponse" Title="Детали">
+                        <Template>
+                            @{
+                                var t = context as TrackInfoResponse;
+                                if (t is VideoTrackInfoResponse v)
+                                {
+                                    <span>@v.Width x @v.Height, @v.FrameRate fps</span>
+                                }
+                                else if (t is AudioTrackInfoResponse a)
+                                {
+                                    <span>@a.SampleRate Hz, @a.Channels ch</span>
+                                }
+                                else
+                                {
+                                    <span>—</span>
+                                }
+                            }
+                        </Template>
+                    </Column>
+                </Table>
             }
         }
-
-        @if (Channel.Tracks is { Count: > 0 })
-        {
-            <Title Level="5" Style="margin-top:20px;">Треки</Title>
-            <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse">
-                <Column TData="TrackInfoResponse" Title="#" Width="60">
-                    <Template>
-                        @{
-                            var t = context as TrackInfoResponse;
-                            <span>@(t?.Index ?? 0)</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="TrackInfoResponse" Title="Кодек">
-                    <Template>
-                        @{
-                            var t = context as TrackInfoResponse;
-                            <span>@t?.SdpCodecName</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="TrackInfoResponse" Title="Тип">
-                    <Template>
-                        @{
-                            var t = context as TrackInfoResponse;
-                            <span>@t?.CodecType</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="TrackInfoResponse" Title="Детали">
-                    <Template>
-                        @{
-                            var t = context as TrackInfoResponse;
-                            if (t is VideoTrackInfoResponse v)
-                            {
-                                <span>@v.Width x @v.Height, @v.FrameRate fps</span>
-                            }
-                            else if (t is AudioTrackInfoResponse a)
-                            {
-                                <span>@a.SampleRate Hz, @a.Channels ch</span>
-                            }
-                            else
-                            {
-                                <span>—</span>
-                            }
-                        }
-                    </Template>
-                </Column>
-            </Table>
-        }
-    }
-</Card>
+    </Card>
 
 @code {
     [Parameter] public ChannelInfoResponse? Channel { get; set; }
     [Parameter] public string BitrateDisplay { get; set; } = "—";
     [Parameter] public string SubscriberCount { get; set; } = "—";
+    [Parameter] public IReadOnlyList<SubscriberMetricsResponse>? Subscribers { get; set; }
     [Parameter] public EventCallback<bool> OnToggle { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
@@ -164,64 +236,36 @@
         _generatorSource = Channel?.Source as GeneratorSourceConfigInfoResponse;
     }
 
+    /// <summary>Цвет тега протокола — тот же, что у подписчиков в таблице ниже.</summary>
+    private static string ProtocolColor(string protocol) => protocol switch
+    {
+        "rtsp" => "green",
+        "rtmp" => "orange",
+        "webrtc" => "blue",
+        _ => "default"
+    };
+
+    private static string FormatBytes(long bytes)
+    {
+        return bytes switch
+        {
+            >= 1_073_741_824 => $"{bytes / 1_073_741_824.0:F2} GB",
+            >= 1_048_576 => $"{bytes / 1_048_576.0:F2} MB",
+            >= 1024 => $"{bytes / 1024.0:F1} KB",
+            _ => $"{bytes} B"
+        };
+    }
+
+    private static string FormatDuration(TimeSpan? duration)
+    {
+        if (duration == null) return "—";
+        var d = duration.Value;
+        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}ч {d.Minutes}м" :
+               d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}м {d.Seconds}с" :
+               $"{d.Seconds}с";
+    }
+
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
     private void OnEditClick() => OnEdit.InvokeAsync();
     private void OnDeleteClick() => OnDelete.InvokeAsync();
-
-    private ElementReference _videoElement;
-    private IJSObjectReference? _playerModule;
-    private DotNetObjectReference<ChannelDetailPanel>? _selfRef;
-    private readonly string _playerId = Guid.NewGuid().ToString("N");
-    private string? _playingPath;
-    private string? _playerMessage;
-
-    [JSInvokable]
-    public void OnPlayerState(string state, string message)
-    {
-        _playerMessage = state is "error" or "closed" ? message : null;
-        StateHasChanged();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        var wanted = Channel is { Enabled: true } ? Channel.Path : null;
-        if (wanted == _playingPath)
-            return;
-
-        _playingPath = wanted;
-        _playerMessage = null;
-
-        _playerModule ??= await JS.InvokeAsync<IJSObjectReference>(
-            "import", "./_content/NtStreamer.Frontend.Shared/js/mse-player.js");
-
-        if (wanted is null)
-        {
-            await _playerModule.InvokeVoidAsync("stop", _playerId);
-            return;
-        }
-
-        _selfRef ??= DotNetObjectReference.Create(this);
-        await _playerModule.InvokeVoidAsync("start", _playerId, _videoElement, BuildMseUrl(wanted), _selfRef);
-    }
-
-    private string BuildMseUrl(string path)
-    {
-        var baseUri = Client.BaseAddress ?? new Uri("http://localhost:8080");
-        var scheme = baseUri.Scheme == "https" ? "wss" : "ws";
-        return $"{scheme}://{baseUri.Authority}/mse/{Uri.EscapeDataString(path)}";
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_playerModule is not null)
-        {
-            try
-            {
-                await _playerModule.InvokeVoidAsync("stop", _playerId);
-                await _playerModule.DisposeAsync();
-            }
-            catch (JSDisconnectedException) { }
-        }
-        _selfRef?.Dispose();
-    }
 }

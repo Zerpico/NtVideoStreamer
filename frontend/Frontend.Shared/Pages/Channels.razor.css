@@ -4,3 +4,46 @@
     height: calc(100vh - 200px);
     min-height: 500px;
 }
+
+/* Обе панели — это <Card> из AntDesign, то есть КОМПОНЕНТЫ. Атрибут CSS-изоляции
+   Blazor вешает только на обычные html-элементы разметки, поэтому правила вида
+   .channel-detail-card в ChannelDetailPanel.razor.css до корня карточки не доходят
+   и молча не применяются. Здесь они работают через ::deep от .channels-layout. */
+
+.channels-layout ::deep .channel-list-card {
+    width: 280px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.channels-layout ::deep .channel-detail-card {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    /* Без hidden содержимое (плеер + таблицы) вылезает за пределы ряда фиксированной
+       высоты и рисуется поверх остальной страницы вместо того, чтобы прокручиваться. */
+    overflow: hidden;
+}
+
+/* Прокручивается тело карточки — заголовок остаётся на месте.
+   min-height: 0 обязателен: flex-элемент по умолчанию не сжимается меньше контента. */
+.channels-layout ::deep .channel-list-card > .ant-card-body,
+.channels-layout ::deep .channel-detail-card > .ant-card-body {
+    flex: 1;
+    min-height: 0;
+}
+
+.channels-layout ::deep .channel-detail-card > .ant-card-body {
+    overflow-y: auto;
+}
+
+/* У списка каналов скроллится только сам список (.channel-list-body),
+   кнопка «Добавить канал» в футере остаётся прижатой к низу. */
+.channels-layout ::deep .channel-list-card > .ant-card-body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}

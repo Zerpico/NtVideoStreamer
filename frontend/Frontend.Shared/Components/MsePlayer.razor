@@ -1,0 +1,226 @@
+@inject IJSRuntime JS
+@inject ApiEndpoint Api
+@implements IAsyncDisposable
+
+<div class="mse-player-container" style="max-height: @(MaxHeight)px;">
+    @* autoplay+muted обязательны: без muted браузер блокирует автозапуск,
+       и картинка стоит первым кадром, пока пользователь не ткнёт в неё. *@
+    <video id="@_videoElementId"
+           class="mse-player"
+           style="max-height: @(MaxHeight)px;"
+           autoplay
+           muted
+           playsinline
+           @ref="_videoElement">
+    </video>
+    
+    <div class="mse-player-controls">
+        <button class="mse-control-btn" @onclick="ToggleMute" title="@(_isMuted ? "Включить звук" : "Выключить звук")">
+            @if (_isMuted)
+            {
+                <span class="control-icon">&#x1F507;</span>
+            }
+            else
+            {
+                <span class="control-icon">&#x1F50A;</span>
+            }
+        </button>
+        <button class="mse-control-btn" @onclick="ToggleFullscreen" title="Полноэкранный режим">
+            <span class="control-icon">&#x26F6;</span>
+        </button>
+    </div>
+    
+    @if (_connectionState == "connecting" || _connectionState == "reconnecting")
+    {
+        <div class="mse-player-loading">
+            <Spin Tip="@(_connectionState == "reconnecting" ? "Переподключение..." : "Подключение...")" />
+        </div>
+    }
+    
+    @if (_connectionState == "failed")
+    {
+        <div class="mse-player-error">
+            <div class="error-content">
+                <span class="error-icon">&#x26A0;</span>
+                <span class="error-text">Ошибка подключения</span>
+                <button class="retry-btn" @onclick="Reconnect">Повторить</button>
+            </div>
+        </div>
+    }
+    
+    @if (!string.IsNullOrEmpty(_errorMessage) && _connectionState != "failed")
+    {
+        <div class="mse-player-error">
+            <Alert Type="@AlertType.Error" Message="@_errorMessage" />
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string ChannelPath { get; set; } = string.Empty;
+    [Parameter] public string? WebSocketUrl { get; set; }
+    [Parameter] public EventCallback<string?> OnError { get; set; }
+    [Parameter] public int MaxHeight { get; set; } = 600;
+
+    private string _videoElementId = $"mse-video-{Guid.NewGuid():N}";
+    private IJSObjectReference? _jsModule;
+    private DotNetObjectReference<MsePlayer>? _dotNetRef;
+    private string _connectionState = "connecting";
+    private string? _errorMessage;
+    private bool _initialized;
+    private bool _rendered;
+    private string? _currentChannelPath;
+    private bool _isMuted = true;
+    private ElementReference _videoElement;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _rendered = true;
+            await InitializePlayerAsync();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Только смена канала на уже отрисованном компоненте. Первый запуск — из
+        // OnAfterRenderAsync: OnParametersSetAsync выполняется ДО первого рендера,
+        // и document.getElementById в JS ещё не нашёл бы <video>.
+        if (_rendered && ChannelPath != _currentChannelPath)
+        {
+            await StopPlayerAsync();
+            await InitializePlayerAsync();
+        }
+    }
+
+    private async Task InitializePlayerAsync()
+    {
+        if (_initialized || string.IsNullOrEmpty(ChannelPath))
+        {
+            return;
+        }
+
+        try
+        {
+            _connectionState = "connecting";
+            _errorMessage = null;
+            _currentChannelPath = ChannelPath;
+
+            _dotNetRef = DotNetObjectReference.Create(this);
+            // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content —
+            // путь "./js/..." работал бы только там, где файл лежит в wwwroot самого хоста
+            // (в Web он есть, в MAUI-приложении — нет).
+            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/NtStreamer.Frontend.Shared/js/mse-player.js");
+
+            var wsUrl = WebSocketUrl ?? BuildWebSocketUrl();
+
+            await _jsModule.InvokeVoidAsync("start", _videoElementId, ChannelPath, wsUrl, _dotNetRef);
+
+            _initialized = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            _connectionState = "failed";
+            _errorMessage = $"Ошибка подключения: {ex.Message}";
+            await OnError.InvokeAsync(_errorMessage);
+            StateHasChanged();
+        }
+    }
+
+    private async Task StopPlayerAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+            }
+            catch
+            {
+            }
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+        _initialized = false;
+    }
+
+    public async Task ReconnectAsync()
+    {
+        await StopPlayerAsync();
+        await InitializePlayerAsync();
+    }
+
+    [JSInvokable]
+    public void OnConnectionStateChanged(string state)
+    {
+        _connectionState = state;
+        // Успешно переподключились — старое сообщение об ошибке уже неактуально,
+        // иначе оверлей с ним висел бы поверх играющего видео.
+        if (state is "connected" or "connecting")
+        {
+            _errorMessage = null;
+        }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnServerError(string message)
+    {
+        _errorMessage = message;
+        StateHasChanged();
+    }
+
+    private async Task ToggleMute()
+    {
+        _isMuted = !_isMuted;
+        if (_jsModule != null)
+        {
+            await _jsModule.InvokeVoidAsync("setMuted", _videoElementId, _isMuted);
+        }
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        if (_jsModule != null)
+        {
+            await _jsModule.InvokeVoidAsync("requestFullscreen", _videoElementId);
+        }
+    }
+
+    private async Task Reconnect()
+    {
+        await StopPlayerAsync();
+        await InitializePlayerAsync();
+    }
+
+    private string BuildWebSocketUrl()
+    {
+        // Маршрут на сервере — /mse/{path}, один сегмент: путь канала со слэшами
+        // должен приехать закодированным (эндпоинт делает UrlDecode).
+        return Api.BuildWebSocketUrl($"mse/{Uri.EscapeDataString(ChannelPath.Trim('/'))}");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+                await _jsModule.DisposeAsync();
+            }
+            catch
+            {
+            }
+        }
+        
+        _dotNetRef?.Dispose();
+        _initialized = false;
+        _jsModule = null;
+        _dotNetRef = null;
+    }
+}

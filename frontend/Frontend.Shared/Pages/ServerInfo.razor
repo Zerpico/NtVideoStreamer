@@ -1,0 +1,57 @@
+@page "/server-info"
+@inject INtStreamerClient Client
+
+<PageTitle>Server Info - NtStreamer</PageTitle>
+
+<PageContainer Title="Server Information">
+    <Breadcrumb>
+        <BreadcrumbItem>Home</BreadcrumbItem>
+        <BreadcrumbItem>Server Info</BreadcrumbItem>
+    </Breadcrumb>
+    <ChildContent>
+        @if (_error is not null)
+        {
+            <Alert Message="Error loading server info" Description="@_error" Type="@AlertType.Error" ShowIcon="true" />
+        }
+        else if (_info is not null)
+        {
+            <Card Title="Build Information">
+                <Descriptions Bordered Column="1">
+                    <DescriptionsItem Title="Version">
+                        <Tag Color="@("blue")">@_info.Version</Tag>
+                    </DescriptionsItem>
+                    <DescriptionsItem Title="Build Time">
+                        <Text>@_info.BuildTime</Text>
+                    </DescriptionsItem>
+                    <DescriptionsItem Title="Commit Hash">
+                        <Text Copyable>@_info.CommitHash</Text>
+                    </DescriptionsItem>
+                    <DescriptionsItem Title="Branch">
+                        <Tag>@_info.CommitBranch</Tag>
+                    </DescriptionsItem>
+                </Descriptions>
+            </Card>
+        }
+        else
+        {
+            <Spin Spinning="true" />
+        }
+    </ChildContent>
+</PageContainer>
+
+@code {
+    private ServerInfoResponse? _info;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _info = await Client.GetServerInfoAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

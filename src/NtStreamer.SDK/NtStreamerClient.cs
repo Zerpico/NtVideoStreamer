@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Serialization;
@@ -12,13 +13,11 @@ public class NtStreamerClient : INtStreamerClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
-    public NtStreamerClient(HttpClient httpClient)
+    public NtStreamerClient(HttpClient httpClient, IOptions<JsonSerializerOptions>? jsonOptions)
     {
         _httpClient = httpClient;
-        _jsonOptions = NtStreamerJsonOptions.Create();
+        _jsonOptions = jsonOptions != null ? jsonOptions.Value : NtStreamerJsonOptions.Create();
     }
-
-    public Uri? BaseAddress => _httpClient.BaseAddress;
 
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)
     {
@@ -40,7 +39,8 @@ public class NtStreamerClient : INtStreamerClient
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.GetAsync($"api/v1/channels/{encoded}", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
     }
@@ -57,7 +57,8 @@ public class NtStreamerClient : INtStreamerClient
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
     }
@@ -95,8 +96,17 @@ public class NtStreamerClient : INtStreamerClient
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.GetAsync($"api/v1/metrics/{encoded}", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelMetricsResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<SystemMetricsResponse> GetSystemMetricsAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/system/metrics", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<SystemMetricsResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
     }
 }

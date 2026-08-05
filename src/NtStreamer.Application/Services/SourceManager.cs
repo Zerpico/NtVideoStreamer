@@ -128,6 +128,11 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         {
             await _registry.DetachProducerAsync(producer, ct).ConfigureAwait(false);
             _activeProducers.Remove(producer);
+            // Detach отдаёт продьюсера нам обратно и больше о нём не помнит: если его не
+            // освободить здесь, ресурсы источника (файл, сокет к камере) переживут выключение
+            // канала и могут помешать повторному включению того же пути.
+            try { await producer.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Failed to dispose source '{Path}'", path); }
         }
         catch (Exception ex)
         {

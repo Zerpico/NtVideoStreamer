@@ -68,7 +68,17 @@ internal static class MseEndpoint
             return;
         }
 
-        var muxer = muxerRegistry.Acquire(channel);
+        Fmp4MuxerSubscriber muxer;
+        try
+        {
+            muxer = muxerRegistry.Acquire(channel);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Канал выключили, пока мы дожидались продьюсера — подписаться уже не на что.
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
 
         WebSocket? socket = null;
         MseWebSocketClient? client = null;

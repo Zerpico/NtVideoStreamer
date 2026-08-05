@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
+using NtStreamer.Telemetry.System;
 
 namespace NtStreamer.Telemetry;
 
@@ -19,6 +20,11 @@ public static class TelemetryBuilderExtensions
                 metrics.AddMeter("NtStreamer");
                 metrics.AddOtlpExporter();
             });
+
+        builder.Services.AddSingleton<SystemMetricsCollector>();
+        builder.Services.AddSingleton<ISystemMetricsCollector>(sp => sp.GetRequiredService<SystemMetricsCollector>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemMetricsCollector>());
+
         return builder;
     }
 }
