@@ -16,6 +16,11 @@ public sealed class ChannelRegistryService : IChannelRegistry
     private readonly IOptions<TelemetryConfig> _telemetryOptions;
     private readonly ILogger<ChannelRegistryService> _logger;
 
+    public event Action<string>? ChannelRemoved;
+
+    /// <summary>Канал получил треки от продьюсера — на это событие ждут <see cref="IChannelRegistry.WaitForProducerAsync"/>.</summary>
+    private event Action<MediaChannel>? ChannelReady;
+
     public ChannelRegistryService(IOptions<CommonConfig> options, IOptions<TelemetryConfig> telemetryOptions, ILoggerFactory loggerFactory)
     {
         _options = options;
@@ -33,23 +38,39 @@ public sealed class ChannelRegistryService : IChannelRegistry
     async Task<IMediaChannel> IChannelRegistry.WaitForProducerAsync(
         string path, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var channel = GetOrCreateChannel(path);
-        if (channel.Tracks.Count > 0) return channel;
+        ArgumentException.ThrowIfNullOrEmpty(path);
 
+        var existing = TryGetChannel(path);
+        if (existing != null && existing.Tracks.Count > 0) return existing;
+
+        // Канал под ожидание НЕ создаём: пустой «фантом» остался бы в реестре, если продьюсер
+        // так и не появился (путь выключен или его вообще нет), и TryGetChannel начал бы
+        // отдавать выключенный канал. Ждём по событию реестра, которое поднимает сам канал,
+        // когда продьюсер инициализировал треки.
         var tcs = new TaskCompletionSource<IMediaChannel>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnReady(MediaChannel c) => tcs.TrySetResult(c);
-        void OnClosed(MediaChannel c) => tcs.TrySetException(
-            new InvalidOperationException($"Channel '{c.Path}' closed before producer attached."));
-        channel.Ready += OnReady; channel.Closed += OnClosed;
-        if (channel.Tracks.Count > 0) tcs.TrySetResult(channel);
+        void OnReady(MediaChannel c)
+        {
+            if (string.Equals(c.Path, path, StringComparison.OrdinalIgnoreCase))
+                tcs.TrySetResult(c);
+        }
 
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(timeout);
-        cts.Token.Register(() => tcs.TrySetCanceled(cts.Token));
-        return await tcs.Task.ContinueWith(t => {
-            channel.Ready -= OnReady; channel.Closed -= OnClosed; cts.Dispose();
-            return t.GetAwaiter().GetResult();
-        }, TaskScheduler.Default).ConfigureAwait(false);
+        ChannelReady += OnReady;
+        try
+        {
+            // Продьюсер мог успеть подключиться, пока вешали обработчик.
+            var appeared = TryGetChannel(path);
+            if (appeared != null && appeared.Tracks.Count > 0) return appeared;
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(timeout);
+            using var registration = cts.Token.Register(
+                static state => ((TaskCompletionSource<IMediaChannel>)state!).TrySetCanceled(), tcs);
+            return await tcs.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            ChannelReady -= OnReady;
+        }
     }
 
     // ── Public API ────────────────────────────────────────────────
@@ -68,6 +89,7 @@ public sealed class ChannelRegistryService : IChannelRegistry
         if (!_channels.TryRemove(path, out var channel))
             return false;
 
+        ChannelRemoved?.Invoke(path);
         channel.Dispose();
         _logger.LogInformation("Channel '{Path}' removed", path);
         return true;
@@ -86,6 +108,8 @@ public sealed class ChannelRegistryService : IChannelRegistry
     {
         var logger = _loggerFactory.CreateLogger($"NtStreamer.Application.MediaChannel({path})");
         _logger.LogInformation("Channel '{Path}' created", path);
-        return new MediaChannel(path, _options.Value, _telemetryOptions.Value, logger);
+        var channel = new MediaChannel(path, _options.Value, _telemetryOptions.Value, logger);
+        channel.Ready += c => ChannelReady?.Invoke(c);
+        return channel;
     }
 }

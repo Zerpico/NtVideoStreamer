@@ -46,7 +46,19 @@ public sealed class Fmp4MuxerRegistry
             // (below) or because the underlying channel closed independently (MediaChannel.Dispose
             // disposes every subscriber directly) — either way the stale entry must go.
             muxer.Closed += () => RemoveEntry(channel.Path, muxer);
-            channel.Subscribe(muxer);
+
+            try
+            {
+                channel.Subscribe(muxer);
+            }
+            catch
+            {
+                // Канал успели выключить между ожиданием продьюсера и подпиской —
+                // запись в реестре останется мёртвой, если её не убрать прямо здесь.
+                _muxers.Remove(channel.Path);
+                muxer.Dispose();
+                throw;
+            }
 
             return muxer;
         }

@@ -1,7 +1,6 @@
-.channel-detail-card {
-    flex: 1;
-    overflow-y: auto;
-}
+/* Раскладка и прокрутка самой карточки (.channel-detail-card) — в Channels.razor.css:
+   корень этого компонента рендерит <Card> из AntDesign, и атрибут CSS-изоляции на него
+   не попадает, поэтому отсюда до него не достучаться. */
 
 .channel-detail-header {
     display: flex;

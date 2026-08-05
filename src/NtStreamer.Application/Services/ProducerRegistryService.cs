@@ -45,6 +45,10 @@ public sealed class ProducerRegistryService : IProducerRegistry
         catch
         {
             _producers.TryRemove(producer.Path, out _);
+            // Треки могли уже проинициализироваться (упал StartAsync) — такой канал одноразовый
+            // и без продьюсера бесполезен. Оставить его = получить «already has tracks initialized»
+            // на следующей попытке включения того же пути.
+            _channels.RemoveChannel(producer.Path);
             throw;
         }
     }
@@ -60,9 +64,14 @@ public sealed class ProducerRegistryService : IProducerRegistry
 
         _producers.TryRemove(producer.Path, out _);
 
-        var channel = _channels.TryGetChannel(producer.Path);
-        if (channel != null && channel.SubscriberCount == 0)
-            _channels.RemoveChannel(producer.Path);
+        // Канал убираем ВСЕГДА, даже если на нём висят зрители. Причины:
+        //   * MediaChannel.InitializeTracks одноразовый — переживший detach канал
+        //     с уже заполненными треками ломает повторный attach того же пути;
+        //   * без продьюсера канал всё равно мёртв, и подписчики (RTSP-сессии,
+        //     MSE-мьюксер) должны узнать об этом сразу — RemoveChannel диспозит их
+        //     и поднимает ChannelRemoved, по которому рвутся соединения;
+        //   * выключенный путь после этого не резолвится через TryGetChannel.
+        _channels.RemoveChannel(producer.Path);
     }
 
     // ── Internal ──────────────────────────────────────────────────

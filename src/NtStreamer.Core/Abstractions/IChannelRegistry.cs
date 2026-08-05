@@ -7,13 +7,17 @@ namespace NtStreamer.Core.Abstractions;
 /// </summary>
 public interface IChannelRegistry
 {
+    event Action<string>? ChannelRemoved;
     /// <summary>
     /// Find a channel by path. Returns null if no channel exists.
     /// </summary>
     IMediaChannel? TryGetChannel(string path);
 
     /// <summary>
-    /// Get or create a channel, then wait until a producer attaches and tracks become ready.
+    /// Wait until a producer attaches to the path and its tracks become ready.
+    /// Не создаёт канал: на выключенном/несуществующем пути ожидание просто истечёт
+    /// (<see cref="OperationCanceledException"/>), а <see cref="TryGetChannel"/> продолжит
+    /// отдавать null.
     /// </summary>
     Task<IMediaChannel> WaitForProducerAsync(string path, TimeSpan timeout, CancellationToken cancellationToken);
 }

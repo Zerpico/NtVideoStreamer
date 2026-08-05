@@ -1,9 +1,6 @@
-.channel-list-card {
-    width: 280px;
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-}
+/* Ширина и раскладка самой карточки (.channel-list-card) — в Channels.razor.css:
+   корень этого компонента рендерит <Card> из AntDesign, и атрибут CSS-изоляции на него
+   не попадает, поэтому отсюда до него не достучаться. */
 
 .channel-list-body {
     flex: 1;
