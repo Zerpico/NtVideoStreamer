@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
-using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Configuration;
 
 namespace NtStreamer.Application.Services;
@@ -41,7 +40,8 @@ public sealed class ChannelRegistryService : IChannelRegistry
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         var existing = TryGetChannel(path);
-        if (existing != null && existing.Tracks.Count > 0) return existing;
+        if (existing != null && existing.Tracks.Count > 0)
+            return existing;
 
         // Канал под ожидание НЕ создаём: пустой «фантом» остался бы в реестре, если продьюсер
         // так и не появился (путь выключен или его вообще нет), и TryGetChannel начал бы
@@ -59,7 +59,8 @@ public sealed class ChannelRegistryService : IChannelRegistry
         {
             // Продьюсер мог успеть подключиться, пока вешали обработчик.
             var appeared = TryGetChannel(path);
-            if (appeared != null && appeared.Tracks.Count > 0) return appeared;
+            if (appeared != null && appeared.Tracks.Count > 0)
+                return appeared;
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout);
@@ -99,7 +100,9 @@ public sealed class ChannelRegistryService : IChannelRegistry
     {
         foreach (var channel in _channels.Values)
         {
-            try { channel.Dispose(); } catch { /* ignore */ }
+            try
+            { channel.Dispose(); }
+            catch { /* ignore */ }
         }
         _channels.Clear();
     }

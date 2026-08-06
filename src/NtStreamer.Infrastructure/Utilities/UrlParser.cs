@@ -1,6 +1,6 @@
 using System.Web;
 
-namespace NtStreamer.Core.Utilities;
+namespace NtStreamer.Infrastructure.Utilities;
 
 public class UrlParser
 {

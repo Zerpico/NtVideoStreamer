@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace NtStreamer.Infrastructure.Bitstream;
+namespace NtStreamer.Codec.Bitstream;
 
 public static class NalUnitReader
 {

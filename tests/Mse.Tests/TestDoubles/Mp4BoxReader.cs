@@ -32,7 +32,7 @@ internal static class Mp4BoxReader
     /// <summary>
     /// Parses <c>moof &gt; traf &gt; trun</c> out of a fragment. Needed to assert that composition
     /// time offsets (the <c>0x800</c> flag) actually reach the wire — stock SharpMP4 omits them,
-    /// which is why <see cref="NtStreamer.Application.Mse.CustomFragmentedMp4Builder"/> exists.
+    /// which is why <see cref="NtStreamer.Codec.Mp4.CustomFragmentedMp4Builder"/> exists.
     /// </summary>
     public static Trun ReadTrun(byte[] fragment)
     {

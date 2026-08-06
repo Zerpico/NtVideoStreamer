@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using NetCoreServer;
-using NtStreamer.Core.Utilities;
+using NtStreamer.Infrastructure.Utilities;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Rtp;

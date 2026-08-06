@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Mse.Tests.TestDoubles;
 using NtStreamer.Application.Mse;
+using NtStreamer.Codec.Mp4;
 using NtStreamer.Core.Models;
 
 namespace Mse.Tests;
@@ -53,10 +54,9 @@ public class Fmp4MuxerSubscriberTests
         var track = new FakeH264VideoTrack(sps, pps) { Index = 0, TrackId = "v0" };
         var channel = new FakeMediaChannel("test-channel", track);
 
-        // maxFragmentLengthInMs = 0 makes every 2nd processed sample finalize the previous
-        // one as its own fragment — avoids waiting on a real timer in a unit test.
         logger = new CapturingLogger();
-        var subscriber = new Fmp4MuxerSubscriber(channel, maxFragmentLengthInMs: 0, logger: logger);
+        var engineFactory = new Fmp4MuxerEngineFactory(maxFragmentLengthInMs: 0);
+        var subscriber = new Fmp4MuxerSubscriber(channel, engineFactory, logger: logger);
 
         socket = new FakeWebSocket();
         var client = new MseWebSocketClient(socket, "127.0.0.1:1");

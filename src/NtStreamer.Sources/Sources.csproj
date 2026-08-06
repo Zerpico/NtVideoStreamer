@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
     <ProjectReference Include="..\NtStreamer.Codec\Codec.csproj" />
+    <ProjectReference Include="..\NtStreamer.Application\Application.csproj" />
   </ItemGroup>
 
 </Project>

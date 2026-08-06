@@ -1,7 +1,7 @@
 using System.Text;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
-using NtStreamer.Infrastructure.Bitstream;
+using NtStreamer.Codec.Bitstream;
 
 namespace NtStreamer.Codec.Media;
 
@@ -46,7 +46,7 @@ public sealed class H265Track : VideoTrack
 
     /// <summary>
     /// Inband-обновление: вытащить VPS/SPS/PPS NALU из access unit (Annex-B или HVCC).
-    /// Разбиение на NALU делегируется кодек-нейтральному <see cref="H264NaluReader"/>
+    /// Разбиение на NALU делегируется <see cref="NalUnitReader"/>
     /// (он лишь режет по start-code/длине). Тип NALU в HEVC — это биты (header[0] &gt;&gt; 1) &amp; 0x3F:
     /// 32 = VPS, 33 = SPS, 34 = PPS.
     /// </summary>

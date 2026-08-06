@@ -3,27 +3,9 @@ using SharpMP4.Builders;
 using SharpMP4.Common;
 using SharpMP4.Tracks;
 
-namespace NtStreamer.Application.Mse;
+namespace NtStreamer.Codec.Muxer;
 
-/// <summary>
-/// Порт <c>SharpMP4.Builders.FragmentedMp4Builder</c> из SharpMP4 0.3.1
-/// (MIT, https://github.com/jimm98y/SharpMP4) с правками под живой MSE-стрим.
-///
-/// Отличия от оригинала:
-///   * <b>ctts.</b> Оригинал пишет <c>trun</c> с флагами 0x305, без бита 0x800, поэтому
-///     composition time offsets не выражаются вовсе и B-кадры показываются в порядке
-///     ДЕКОДИРОВАНИЯ. Здесь у видеотреков <c>trun.Version = 1</c> и флаг 0x800, а смещение
-///     (PTS − DTS) приходит вместе с сэмплом.
-///   * <b>Только память.</b> Оригинал создаёт хранилище фрагмента через
-///     <c>TemporaryFileStorageFactory</c> — на диске копятся временные файлы, которые к тому
-///     же никто не удаляет. Здесь всегда <see cref="TemporaryMemoryStorageFactory"/>, а
-///     хранилище фрагмента освобождается сразу после записи.
-///   * <b>Без mfra.</b> Movie Fragment Random Access не нужен живому потоку, а списки
-///     смещений/времён moof росли бы бесконечно всё время работы канала.
-///   * Исправлено: <c>CreateNewFragment</c> в оригинале очищает <c>SampleSizes</c>, но не
-///     <c>SampleDurations</c>, из-за чего на финальном флаше списки разъезжаются.
-/// </summary>
-public sealed class CustomFragmentedMp4Builder : IMp4Builder
+internal sealed class CustomFragmentedMp4Builder : IMp4Builder
 {
     private sealed class MediaFragment
     {
@@ -77,9 +59,6 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
 
     private uint _moofSequenceNumber = 1;
 
-    /// <param name="output">Куда писать init-сегмент и фрагменты.</param>
-    /// <param name="maxFragmentLengthInMs">Целевая длительность одного фрагмента.</param>
-    /// <param name="durationInMs">Длительность фильма; 0 — живая трансляция.</param>
     public CustomFragmentedMp4Builder(IMp4Output output, ulong maxFragmentLengthInMs, ulong durationInMs = 0)
     {
         _output = output;
@@ -115,9 +94,6 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
         ProcessRawSample(trackID, sample, sampleDuration, isRandomAccessPoint, compositionTimeOffset: 0);
     }
 
-    /// <param name="compositionTimeOffset">
-    /// PTS − DTS сэмпла в timescale трека. 0 — порядок показа совпадает с порядком декодирования.
-    /// </param>
     public void ProcessRawSample(uint trackID, byte[] sample, int sampleDuration, bool isRandomAccessPoint,
         int compositionTimeOffset)
     {
@@ -142,8 +118,6 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
         track.CompositionOffsets.Add(compositionTimeOffset);
         track.EndTime += currentSampleDuration;
 
-        // Фрагмент уходит наружу только когда КАЖДЫЙ трек накопил свой — иначе дорожки
-        // разъедутся по времени.
         foreach (var ctx in _trackContexts.Values)
         {
             if (ctx.ReadyFragments.Count == 0)
@@ -175,7 +149,7 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
             var init = new Container();
             CreateMediaInitialization(init);
 
-            const uint initializationSegmentNumber = 0; // 0 — это init-сегмент (ftyp + moov)
+            const uint initializationSegmentNumber = 0;
             var stream = _output.GetStream(initializationSegmentNumber);
             init.Write(new IsoStream(stream));
             _output.Flush(stream, initializationSegmentNumber);
@@ -183,7 +157,6 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
 
         do
         {
-            // VLC требует, чтобы первый MOOF был видео, иначе картинка рвётся.
             foreach (var track in _trackContexts.Values)
             {
                 if (track.Track.HandlerType == HandlerTypes.Video)
@@ -216,7 +189,7 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
             else if (track.SampleSizes.Count > 0)
                 fragment = CreateNewFragment(track);
             else
-                return; // на самом конце у трека может не остаться сэмплов
+                return;
         }
         else
         {
@@ -232,7 +205,6 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
         fmp4.Write(new IsoStream(outputStream));
         _output.Flush(outputStream, sequenceNumber);
 
-        // Байты фрагмента уже ушли в output — держать хранилище больше незачем.
         fragment.Storage.Dispose();
     }
 
@@ -262,7 +234,7 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
         moov.Children = new List<Box> { mvhd };
         mvhd.Duration = _durationInMs * MovieTimescale / 1000;
         mvhd.NextTrackID = 0xFFFFFFFF;
-        mvhd.Timescale = MovieTimescale; // время фильма; у трека своя шкала в mdhd
+        mvhd.Timescale = MovieTimescale;
         mvhd.Reserved0 = new uint[2];
         mvhd.PreDefined = new uint[6];
 
@@ -289,7 +261,7 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
             var mdhd = new MediaHeaderBox();
             mdhd.SetParent(mdia);
             mdia.Children = new List<Box> { mdhd };
-            mdhd.Duration = 0; // у фрагментированного mp4 длительность живёт во фрагментах
+            mdhd.Duration = 0;
             mdhd.Timescale = track.Track.Timescale;
             mdhd.Language = track.Track.Language;
 
@@ -427,25 +399,23 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
         traf.Children.Add(tfhd);
         tfhd.TrackID = track.TrackID;
         tfhd.DefaultSampleFlags = track.DefaultSampleFlags;
-        tfhd.Flags |= 0x20000u; // DefaultBaseIsMoof
+        tfhd.Flags |= 0x20000u;
 
         bool isVideo = track.HandlerType == HandlerTypes.Video;
         if (isVideo)
-            tfhd.Flags |= 0x20; // DefaultSampleFlagsPresent
+            tfhd.Flags |= 0x20;
 
         var tfdt = new TrackFragmentBaseMediaDecodeTimeBox();
         tfdt.SetParent(traf);
         traf.Children.Add(tfdt);
         tfdt.Version = 1;
-        tfdt.BaseMediaDecodeTime = fragment.StartTime; // в timescale трека
+        tfdt.BaseMediaDecodeTime = fragment.StartTime;
 
         var trun = new TrackRunBox();
         trun.SetParent(traf);
         if (isVideo)
         {
             trun.FirstSampleFlags = 0x02000000;
-            // 0x800 = sample_composition_time_offset. Без него composition time == decode time,
-            // и B-кадры выводятся в порядке декодирования. Version = 1 => смещения знаковые.
             trun.Version = 1;
             trun.Flags = 0x305u | 0x800u;
         }
@@ -468,8 +438,7 @@ public sealed class CustomFragmentedMp4Builder : IMp4Builder
         trun.SampleCount = (uint)trun._TrunEntry.Length;
         traf.Children.Add(trun);
 
-        // Размер moof уже включает ctts-смещения, поэтому пересчитываем после заполнения записей.
-        ulong offset = (moof.CalculateSize() >> 3) + 8; // биты -> байты, +8 на заголовок mdat
+        ulong offset = (moof.CalculateSize() >> 3) + 8;
         trun.DataOffset = (int)offset;
 
         var mdat = new MediaDataBox();
