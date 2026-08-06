@@ -13,6 +13,7 @@ using NtStreamer.Telemetry;
 using Serilog;
 using Serilog.Events;
 using NtStreamer.Codec;
+using NtStreamer.Codec.Demuxer;
 
 namespace NtStreamer.App;
 
@@ -57,7 +58,7 @@ internal static class Program
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
-                .MinimumLevel.Override("NtStreamer.Codec.FFmpegEngine", LogEventLevel.Warning)
+                .MinimumLevel.Override("NtStreamer.App.FFmpegEngine", LogEventLevel.Warning)
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
@@ -71,6 +72,7 @@ internal static class Program
 
         builder.UseStreamingCore();
         builder.Services.AddSingleton<ISourceFactory, SourceFactory>();
+        builder.Services.AddSingleton<IFileDemuxerFactory, FileDemuxerFactory>();
         builder.UseHttpServer();
         builder.UseRtspServer();
         builder.UseTelemetry();
@@ -82,6 +84,8 @@ internal static class Program
         app.MapSwagger();
         app.MapSwaggerUI();
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
+        using FileStream stream = new FileStream(@"E:\testVideo\out.mp4", FileMode.Open, FileAccess.Read);
+        DemuxerMediaInfoBuilder.Build(stream);
         await app.RunAsync();
     }
 

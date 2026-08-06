@@ -1,4 +1,4 @@
-namespace NtStreamer.Sources.Types;
+namespace NtStreamer.Codec.Types;
 
 /// <summary>
 /// A base class for wrappers of unmanaged objects with <see cref="IDisposable"/> implementation.
