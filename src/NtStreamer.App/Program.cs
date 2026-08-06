@@ -12,6 +12,7 @@ using NtStreamer.Rtsp;
 using NtStreamer.Telemetry;
 using Serilog;
 using Serilog.Events;
+using NtStreamer.Codec;
 
 namespace NtStreamer.App;
 
@@ -31,7 +32,8 @@ internal static class Program
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
-            Args = args, WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
+            Args = args,
+            WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
         });
 
         builder.AddCustomConfiguration<ServerConfig>();
@@ -72,6 +74,7 @@ internal static class Program
         builder.UseHttpServer();
         builder.UseRtspServer();
         builder.UseTelemetry();
+        builder.UseCodecServices();
 
         WebApplication app = builder.Build().ConfigureHttp();
         app.UseSerilogRequestLogging();

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Infrastructure.Contracts;
 
 namespace NtStreamer.Infrastructure.Services;
 

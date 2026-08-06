@@ -2,7 +2,6 @@ using System.Text;
 using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
-using NtStreamer.Infrastructure.Bitstream;
 
 namespace NtStreamer.Codec.Media;
 
@@ -66,7 +65,7 @@ public sealed class H264Track : VideoTrack
 
     /// <summary>
     /// Inband обновление: вытащить SPS/PPS NALU из access unit (Annex-B или AVCC).
-    /// Разбор форматов делегируется <see cref="H264NaluReader"/>.
+    /// Разбор форматов делегируется <see cref="NalUnitReader"/>.
     /// </summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {

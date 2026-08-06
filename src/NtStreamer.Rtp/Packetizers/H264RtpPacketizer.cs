@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Collections.Generic;
 using NtStreamer.Core.Models;
-using NtStreamer.Infrastructure.Bitstream;
+using NtStreamer.Codec.Bitstream;
 
 namespace NtStreamer.Rtp;
 

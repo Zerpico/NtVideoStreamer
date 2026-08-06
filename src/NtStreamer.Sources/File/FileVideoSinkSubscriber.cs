@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NtStreamer.Application;
 using NtStreamer.Codec.Media;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;

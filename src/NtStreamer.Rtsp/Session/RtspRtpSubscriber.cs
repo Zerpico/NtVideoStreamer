@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NtStreamer.Application;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Connection;
