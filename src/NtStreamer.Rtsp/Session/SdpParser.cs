@@ -6,8 +6,8 @@ namespace NtStreamer.Rtsp.Session;
 
 internal class RtspSdpParser
 {
-    private string _sdp;
-    private SdpTitle _title;
+    private string _sdp = string.Empty;
+    private SdpTitle _title = new();
     public List<SdpMedia> SdpMedia = new List<SdpMedia>();
 
     public void Parse(string sdp)
@@ -15,7 +15,7 @@ internal class RtspSdpParser
         _sdp = sdp;
         int parseTitle = 1;
         _title = new SdpTitle();
-        SdpMedia media = null;
+        SdpMedia media = new();
 
         var sdpLines = Split(sdp, "\n");
         for (int i = 0; i < sdpLines.Count; i++)
@@ -148,15 +148,15 @@ internal class SdpTitle
 
 internal class SdpMedia
 {
-    public string TrackType_ { get; set; }
+    public string TrackType_ { get; set; } = string.Empty;
     public int Port_ { get; set; }
     public int PayloadType_ { get; set; }
     public int Index_ { get; set; }
-    public string Codec_ { get; set; }
+    public string Codec_ { get; set; } = string.Empty;
     public int Samplerate_ { get; set; }
     public int Channel_ { get; set; }
-    public string Fmtp_ { get; set; }
-    public string Control_ { get; set; }
+    public string Fmtp_ { get; set; } = string.Empty;
+    public string Control_ { get; set; } = string.Empty;
     public Dictionary<string, string> MapAttr_ { get; set; } = new Dictionary<string, string>();
     public Dictionary<char, string> Mapmedia_ { get; set; } = new Dictionary<char, string>();
 }

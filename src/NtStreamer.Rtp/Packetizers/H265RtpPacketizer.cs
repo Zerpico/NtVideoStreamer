@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Collections.Generic;
 using NtStreamer.Core.Models;
 using NtStreamer.Codec.Bitstream;
 
@@ -52,11 +51,15 @@ public sealed class H265RtpPacketizer : RtpPacketizer
             bool hasVps = false, hasSps = false, hasPps = false;
             foreach (var n in nalus)
             {
-                if (n.Length < HevcNalHeaderSize) continue;
+                if (n.Length < HevcNalHeaderSize)
+                    continue;
                 int t = (n.Span[0] >> 1) & 0x3F;
-                if (t == 32) hasVps = true;        // VPS
-                else if (t == 33) hasSps = true;   // SPS
-                else if (t == 34) hasPps = true;   // PPS
+                if (t == 32)
+                    hasVps = true;        // VPS
+                else if (t == 33)
+                    hasSps = true;   // SPS
+                else if (t == 34)
+                    hasPps = true;   // PPS
             }
 
             var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + _parameterSets.Count);
@@ -68,20 +71,24 @@ public sealed class H265RtpPacketizer : RtpPacketizer
             _parameterSetsSent = true;
         }
 
-        if (nalus.Count == 0) return;
+        if (nalus.Count == 0)
+            return;
 
         // Индекс последнего годного NALU — для marker-бита.
         int lastIdx = -1;
         for (int i = nalus.Count - 1; i >= 0; i--)
         {
-            if (nalus[i].Length >= HevcNalHeaderSize) { lastIdx = i; break; }
+            if (nalus[i].Length >= HevcNalHeaderSize)
+            { lastIdx = i; break; }
         }
-        if (lastIdx < 0) return;
+        if (lastIdx < 0)
+            return;
 
         for (int i = 0; i < nalus.Count; i++)
         {
             var nalu = nalus[i];
-            if (nalu.Length < HevcNalHeaderSize) continue;
+            if (nalu.Length < HevcNalHeaderSize)
+                continue;
             PacketizeOne(nalu.Span, state, rtpTimestamp, isLastInAu: i == lastIdx, emit);
         }
     }
@@ -174,8 +181,10 @@ public sealed class H265RtpPacketizer : RtpPacketizer
 
                 // FU header: [S(1)|E(1)|Type(6)]
                 byte fuHeader = naluType;
-                if (isFirst) fuHeader |= 0x80;        // S-bit
-                if (isLastFragment) fuHeader |= 0x40;  // E-bit
+                if (isFirst)
+                    fuHeader |= 0x80;        // S-bit
+                if (isLastFragment)
+                    fuHeader |= 0x40;  // E-bit
                 buffer[RtpHeader.HeaderSize + 2] = fuHeader;
 
                 payload.Slice(offset, fragLen).CopyTo(buffer.AsSpan(RtpHeader.HeaderSize + FuPayloadHeaderSize));

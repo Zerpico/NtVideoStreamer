@@ -12,7 +12,7 @@ public class RtspRtpParser : IDisposable
     private bool _disposed = false;
 
     /// <summary>Текстовое RTSP-сообщение разобрано целиком.</summary>
-    public event Action<RtspRequestMessage> OnNewRtspMessage;
+    public event Action<RtspRequestMessage>? OnNewRtspMessage;
 
     /// <summary>
     /// Получен interleaved-кадр (RFC 2326 §10.12): <c>'$' | channel(1) | length(2 BE) | data</c>.
@@ -42,7 +42,8 @@ public class RtspRtpParser : IDisposable
             _bufferLength += size;
 
             // Обрабатываем все полные сообщения в буфере
-            while (ProcessBuffer()) { }
+            while (ProcessBuffer())
+            { }
         }
     }
 
@@ -223,7 +224,6 @@ public class RtspRtpParser : IDisposable
                 if (_buffer != null)
                 {
                     ArrayPool<byte>.Shared.Return(_buffer);
-                    _buffer = null;
                 }
             }
             _disposed = true;

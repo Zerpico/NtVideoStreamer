@@ -20,7 +20,8 @@ public class SwaggerDefaultValues : IOperationFilter
         foreach (var responseType in context.ApiDescription.SupportedResponseTypes)
         {
             var responseKey = responseType.IsDefaultResponse ? "default" : responseType.StatusCode.ToString();
-            if (operation.Responses == null) continue;
+            if (operation.Responses == null)
+                continue;
             if (operation.Responses.TryGetValue(responseKey, out var response))
             {
                 foreach (var contentType in response.Content?.Keys)

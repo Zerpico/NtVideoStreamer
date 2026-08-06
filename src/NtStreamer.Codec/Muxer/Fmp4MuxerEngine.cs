@@ -16,7 +16,7 @@ public sealed class Fmp4MuxerEngine : IFmp4MuxerEngine
         public required MediaType MediaType { get; init; }
         public required uint Timescale { get; init; }
         public required int NominalSampleDuration { get; init; }
-        public ITrack Track { get; init; }
+        public required ITrack Track { get; init; }
         public Queue<(TimeSpan Dts, TimeSpan Pts)> PendingTimings { get; } = new();
     }
 
