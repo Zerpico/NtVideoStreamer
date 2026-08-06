@@ -1,11 +1,9 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Mse;
 using NtStreamer.Application.Services;
-//using NtStreamer.Codec.Muxer;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Telemetry;
 using NtStreamer.Telemetry.Abstractions;
@@ -30,7 +28,6 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<IChannelMetricsSource, ChannelMetricsSource>();
 
         builder.Services.TryAddSingleton<Fmp4MuxerRegistry>();
-        //builder.Services.TryAddSingleton<IFmp4MuxerEngineFactory, Fmp4MuxerEngineFactory>();
 
         builder.Services.TryAddSingleton<StreamingCore>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<StreamingCore>());
