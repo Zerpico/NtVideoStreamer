@@ -5,6 +5,9 @@ namespace NtStreamer.Codec.Demuxer.Helpers;
 /// <summary> Contains extension methods for math types. </summary>
 public static class MathHelper
 {
+    public const ulong AvChLayoutMono = 4;
+    public const ulong AvChLayoutStereo = 3;
+
     /// <summary> Converts a rational number to a double. </summary>
     /// <param name="rational">The <see cref="AVRational"/> to convert.</param>
     /// <returns>The <see cref="double"/> value.</returns>
