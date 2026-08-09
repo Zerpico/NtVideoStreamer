@@ -1,4 +1,4 @@
-@page "/channels"
+﻿@page "/channels"
 @inject INtStreamerClient Client
 @inject NavigationManager Navigation
 
@@ -157,12 +157,12 @@
             SourceType = GetSourceTypeString(src),
             Path = _selectedChannel.Path,
             Enabled = _selectedChannel.Enabled,
-            FilePath = (src as FileSourceConfigInfoResponse)?.FilePath,
-            FileLoop = (src as FileSourceConfigInfoResponse)?.Loop ?? false,
-            Width = (src as GeneratorSourceConfigInfoResponse)?.Width.ToString() ?? "",
-            Height = (src as GeneratorSourceConfigInfoResponse)?.Height.ToString() ?? "",
-            Fps = (src as GeneratorSourceConfigInfoResponse)?.Fps.ToString() ?? "",
-            Pattern = PatternToString((src as GeneratorSourceConfigInfoResponse)?.Pattern ?? FrameGeneratorType.Box),
+            FilePath = (src as FileSourceConfig)?.FilePath,
+            FileLoop = (src as FileSourceConfig)?.Loop ?? false,
+            Width = (src as GeneratorSourceConfig)?.Width.ToString() ?? "",
+            Height = (src as GeneratorSourceConfig)?.Height.ToString() ?? "",
+            Fps = (src as GeneratorSourceConfig)?.Fps.ToString() ?? "",
+            Pattern = PatternToString((src as GeneratorSourceConfig)?.Pattern ?? FrameGeneratorType.Box),
         };
         _drawerVisible = true;
     }
@@ -179,16 +179,16 @@
         {
             if (_isEditing)
             {
-                UpdateSourceRequest update = model.SourceType switch
+                SourceConfig update = model.SourceType switch
                 {
-                    "file" => new UpdateFileSourceRequest
+                    "file" => new FileSourceConfig
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
                         FilePath = model.FilePath ?? "",
                         Loop = model.FileLoop
                     },
-                    _ => new UpdateGeneratorSourceRequest
+                    _ => new GeneratorSourceConfig
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
@@ -202,16 +202,16 @@
             }
             else
             {
-                AddSourceRequest add = model.SourceType switch
+                SourceConfig add = model.SourceType switch
                 {
-                    "file" => new AddFileSourceRequest
+                    "file" => new FileSourceConfig
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
                         FilePath = model.FilePath ?? "",
                         Loop = model.FileLoop
                     },
-                    _ => new AddGeneratorSourceRequest
+                    _ => new GeneratorSourceConfig
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
@@ -234,12 +234,12 @@
         }
     }
 
-    private static string GetSourceTypeString(SourceConfigInfoResponse? source)
+    private static string GetSourceTypeString(SourceConfig? source)
     {
         return source switch
         {
-            FileSourceConfigInfoResponse => "file",
-            GeneratorSourceConfigInfoResponse => "generator",
+            FileSourceConfig => "file",
+            GeneratorSourceConfig => "generator",
             _ => "file"
         };
     }

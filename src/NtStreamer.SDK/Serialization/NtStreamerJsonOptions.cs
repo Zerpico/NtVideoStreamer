@@ -1,18 +1,15 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
-using NtStreamer.SDK.Models.Requests;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.SDK.Serialization;
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(ServerInfoResponse))]
-[JsonSerializable(typeof(AddSourceRequest))]
-[JsonSerializable(typeof(AddFileSourceRequest))]
-[JsonSerializable(typeof(AddGeneratorSourceRequest))]
-[JsonSerializable(typeof(UpdateSourceRequest))]
-[JsonSerializable(typeof(UpdateFileSourceRequest))]
-[JsonSerializable(typeof(UpdateGeneratorSourceRequest))]
+[JsonSerializable(typeof(SourceConfig))]
+[JsonSerializable(typeof(FileSourceConfig))]
+[JsonSerializable(typeof(GeneratorSourceConfig))]
 [JsonSerializable(typeof(ChannelInfoResponse))]
 [JsonSerializable(typeof(List<ChannelInfoResponse>))]
 [JsonSerializable(typeof(StreamLinkResponse))]
@@ -20,9 +17,6 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(VideoTrackInfoResponse))]
 [JsonSerializable(typeof(AudioTrackInfoResponse))]
 [JsonSerializable(typeof(GenericTrackInfoResponse))]
-[JsonSerializable(typeof(SourceConfigInfoResponse))]
-[JsonSerializable(typeof(FileSourceConfigInfoResponse))]
-[JsonSerializable(typeof(GeneratorSourceConfigInfoResponse))]
 [JsonSerializable(typeof(ServerMetricsResponse))]
 [JsonSerializable(typeof(ChannelMetricsResponse))]
 [JsonSerializable(typeof(List<ChannelMetricsResponse>))]
