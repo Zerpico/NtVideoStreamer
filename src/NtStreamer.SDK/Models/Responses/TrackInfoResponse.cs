@@ -1,4 +1,5 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
+using NtStreamer.SDK.Models.Requests;
 
 namespace NtStreamer.SDK.Models.Responses;
 
@@ -49,4 +50,5 @@ public sealed class GeneratorSourceConfigInfoResponse : SourceConfigInfoResponse
     public int Width { get; set; }
     public int Height { get; set; }
     public int Fps { get; set; }
+    public FrameGeneratorType Pattern { get; set; }
 }

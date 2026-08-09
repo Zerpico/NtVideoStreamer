@@ -85,6 +85,7 @@
                     @gs.Width x @gs.Height
                 </DescriptionsItem>
                 <DescriptionsItem Title="FPS">@gs.Fps</DescriptionsItem>
+                <DescriptionsItem Title="Паттерн">@PatternText(gs.Pattern)</DescriptionsItem>
             }
         </Descriptions>
 
@@ -253,6 +254,16 @@
             >= 1_048_576 => $"{bytes / 1_048_576.0:F2} MB",
             >= 1024 => $"{bytes / 1024.0:F1} KB",
             _ => $"{bytes} B"
+        };
+    }
+
+    private static string PatternText(FrameGeneratorType pattern)
+    {
+        return pattern switch
+        {
+            FrameGeneratorType.TvTest => "ТВ-полосы",
+            FrameGeneratorType.MovingBall => "Движущийся мяч",
+            _ => "Прямоугольники"
         };
     }
 

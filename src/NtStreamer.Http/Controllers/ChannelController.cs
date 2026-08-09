@@ -1,3 +1,4 @@
+﻿using System.Diagnostics;
 using System.Net;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
@@ -88,43 +89,55 @@ internal static class ChannelEndpoint
         return success ? Results.Ok() : Results.NotFound();
     }
 
-    private static SourceConfig ToSourceConfig(AddSourceRequest request) => request.Type.ToLowerInvariant() switch
+    private static SourceConfig ToSourceConfig(AddSourceRequest request) => request switch
     {
-        "file" => new FileSourceConfig
+        AddFileSourceRequest file => new FileSourceConfig
         {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            FilePath = request.FilePath ?? "",
-            Loop = request.Loop ?? true
+            Path = file.Path,
+            Enabled = file.Enabled,
+            FilePath = file.FilePath,
+            Loop = file.Loop
         },
-        "generator" => new GeneratorSourceConfig
+        AddGeneratorSourceRequest generator => new GeneratorSourceConfig
         {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            Width = request.Width ?? 640,
-            Height = request.Height ?? 480,
-            Fps = request.Fps ?? 25
+            Path = generator.Path,
+            Enabled = generator.Enabled,
+            Width = generator.Width,
+            Height = generator.Height,
+            Fps = generator.Fps,
+            Pattern = Convert(generator.Pattern)
         },
-        _ => throw new ArgumentException($"Unknown source type: {request.Type}")
+        _ => throw new ArgumentException($"Unknown source type: {request.GetType().Name}")
     };
 
-    private static SourceConfig ToSourceConfig(UpdateSourceRequest request) => request.Type.ToLowerInvariant() switch
+    private static SourceConfig ToSourceConfig(UpdateSourceRequest request) => request switch
     {
-        "file" => new FileSourceConfig
+        UpdateFileSourceRequest file => new FileSourceConfig
         {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            FilePath = request.FilePath ?? "",
-            Loop = request.Loop ?? true
+            Path = file.Path,
+            Enabled = file.Enabled,
+            FilePath = file.FilePath,
+            Loop = file.Loop
         },
-        "generator" => new GeneratorSourceConfig
+        UpdateGeneratorSourceRequest generator => new GeneratorSourceConfig
         {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            Width = request.Width ?? 640,
-            Height = request.Height ?? 480,
-            Fps = request.Fps ?? 25
+            Path = generator.Path,
+            Enabled = generator.Enabled,
+            Width = generator.Width,
+            Height = generator.Height,
+            Fps = generator.Fps,
+            Pattern = Convert(generator.Pattern)
         },
-        _ => throw new ArgumentException($"Unknown source type: {request.Type}")
+        _ => throw new ArgumentException($"Unknown source type: {request.GetType().Name}")
     };
+
+    private static Core.Models.FrameGeneratorType Convert(SDK.Models.Requests.FrameGeneratorType generatorType)
+    {
+        return generatorType switch
+        {
+            FrameGeneratorType.Box => Core.Models.FrameGeneratorType.Box,
+            FrameGeneratorType.TvTest =>  Core.Models.FrameGeneratorType.TvTest,
+            FrameGeneratorType.MovingBall =>  Core.Models.FrameGeneratorType.MovingBall,
+        };
+    }
 }

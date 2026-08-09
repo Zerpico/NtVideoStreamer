@@ -4,9 +4,10 @@ using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Encoder;
 
-internal unsafe class EncoderBuilder
+public static unsafe class EncoderBuilder
 {
-    public static MediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps)
+    public static MediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps,
+        bool globalHeader = false)
     {
         AVCodecContext* codecContext = null;
         try
@@ -31,7 +32,8 @@ internal unsafe class EncoderBuilder
             {
                 codecContext->gop_size = fps * 2;
                 codecContext->thread_count = Math.Max(1, Environment.ProcessorCount / 4);
-                codecContext->flags |= ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
+                if (globalHeader)
+                    codecContext->flags |= ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
             }
 
             var encOpts = new Dictionary<string, string>()
@@ -56,7 +58,7 @@ internal unsafe class EncoderBuilder
 
             ffmpeg.av_dict_free(&opts);
 
-            var encoder = new MediaEncoder(codecContext);
+            var encoder = new MediaEncoder(codecContext, codecType);
             return encoder;
         }
         catch (Exception)
@@ -122,7 +124,7 @@ internal unsafe class EncoderBuilder
 
             ffmpeg.av_dict_free(&opts);
 
-            return new MediaEncoder(codecContext);
+            return new MediaEncoder(codecContext, codecType);
         }
         catch (Exception)
         {
@@ -164,7 +166,7 @@ internal unsafe class EncoderBuilder
             if (ffmpeg.avcodec_open2(codecContext, selectedEncoder, null) < 0)
                 throw new Exception("Could not open subtitle codec");
 
-            return new MediaEncoder(codecContext);
+            return new MediaEncoder(codecContext, codecType);
         }
         catch (Exception)
         {

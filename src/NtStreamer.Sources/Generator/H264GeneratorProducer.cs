@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -32,6 +32,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
     private readonly int _width;
     private readonly int _height;
     private readonly int _fps;
+    private readonly FrameGeneratorType _pattern;
     private readonly ILogger<H264GeneratorProducer> _logger;
 
     private H264RealTimeGenerator? _generator;
@@ -39,9 +40,16 @@ public sealed class H264GeneratorProducer : IMediaProducer
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
 
+    public string Path { get; init; }
+    public IReadOnlyList<MediaTrack> Tracks { get; }
+
+    /// <summary> Типизированный H264-трек (для прямого доступа к SPS/PPS). </summary>
+    public H264Track VideoTrack { get; }
+
     private const int VideoTrackIndex = 0;
 
     public H264GeneratorProducer(string path, int width, int height, int fps,
+        FrameGeneratorType pattern = FrameGeneratorType.Box,
         ILogger<H264GeneratorProducer>? logger = null)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path required", nameof(path));
@@ -51,6 +59,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
         _width = width;
         _height = height;
         _fps = fps;
+        _pattern = pattern;
         _logger = logger ?? NullLogger<H264GeneratorProducer>.Instance;
 
         // Создаём типизированный H264-трек. SPS/PPS подтянутся inband из первого keyframe
@@ -66,16 +75,11 @@ public sealed class H264GeneratorProducer : IMediaProducer
         Tracks = new MediaTrack[] { VideoTrack };
     }
 
-    public string Path { get; init; }
-    public IReadOnlyList<MediaTrack> Tracks { get; }
-
-    /// <summary> Типизированный H264-трек (для прямого доступа к SPS/PPS). </summary>
-    public H264Track VideoTrack { get; }
 
     Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
         _channel = channel;
-        _generator = new H264RealTimeGenerator(_width, _height, _fps);
+        _generator = new H264RealTimeGenerator(_width, _height, _fps, _pattern);
 
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // Генератор блокирующий (Thread.Sleep/SpinWait), поэтому LongRunning =>
@@ -87,8 +91,8 @@ public sealed class H264GeneratorProducer : IMediaProducer
             TaskScheduler.Default).Unwrap();
 
         _logger.LogInformation(
-            "H264 generator started on '{Path}' ({W}x{H}@{Fps})",
-            Path, _width, _height, _fps);
+            "H264 generator started on '{Path}' ({W}x{H}@{Fps}, pattern {Pattern})",
+            Path, _width, _height, _fps, _pattern);
 
         return Task.CompletedTask;
     }

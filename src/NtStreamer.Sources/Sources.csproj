@@ -9,9 +9,9 @@
 	  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
-  <ItemGroup>
+  <!-- <ItemGroup>
   	<PackageReference Include="FFmpeg.AutoGen" Version="6.1.0.1" />
-  </ItemGroup>
+  </ItemGroup> -->
 
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
@@ -20,4 +20,3 @@
   </ItemGroup>
 
 </Project>
- 

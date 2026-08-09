@@ -1,3 +1,5 @@
+﻿namespace NtStreamer.Codec.Encoder;
+
 public static class FrameGenerator
 {
 
@@ -18,7 +20,7 @@ public static class FrameGenerator
         int yPlaneSize = width * height;
         int uvPlaneSize = width / 2 * (height / 2);
 
-        // Y 
+        // Y
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
@@ -28,7 +30,7 @@ public static class FrameGenerator
             }
         }
 
-        // Cb and Cr 
+        // Cb and Cr
         for (int y = 0; y < height / 2; y++)
         {
             for (int x = 0; x < width / 2; x++)
@@ -121,6 +123,54 @@ public static class FrameGenerator
                 // Мяч: синевато-фиолетовый, Фон: нейтрально-серый
                 buffer[uPos] = (byte)(inBall ? 200 : 128);
                 buffer[vPos] = (byte)(inBall ? 90 : 128);
+            }
+        }
+    }
+
+    public static void GenerateScrollingBarsYuvFrame(Span<byte> buffer, int index, int width, int height)
+    {
+        int yPlaneSize = width * height;
+        int uvPlaneSize = width / 2 * (height / 2);
+        int halfW = (width / 2) > 0 ? width / 2 : 1;
+        int halfH = (height / 2) > 0 ? height / 2 : 1;
+
+        int barHeight = 40;
+        // Смещение полос вниз в зависимости от индекса кадра
+        int scrollOffset = (index * 2) % (barHeight * 4);
+
+        byte[,] colors = new byte[4, 3]
+        {
+            { 235, 128, 128 }, // Белый
+            { 81, 90, 240 },   // Красный
+            { 145, 54, 34 },   // Зеленый
+            { 41, 240, 110 }   // Синий
+        };
+
+        // Y plane
+        for (int y = 0; y < height; y++)
+        {
+            int barIndex = ((y + scrollOffset) / barHeight) % 4;
+            byte yVal = colors[barIndex, 0];
+            for (int x = 0; x < width; x++)
+            {
+                buffer[y * width + x] = yVal;
+            }
+        }
+
+        // U and V planes
+        for (int y = 0; y < halfH; y++)
+        {
+            // Умножаем y на 2, чтобы корректно привязаться к оригинальным координатам
+            int barIndex = ((y * 2 + scrollOffset) / barHeight) % 4;
+            byte uVal = colors[barIndex, 1];
+            byte vVal = colors[barIndex, 2];
+
+            for (int x = 0; x < halfW; x++)
+            {
+                int uPos = yPlaneSize + y * halfW + x;
+                int vPos = uPos + uvPlaneSize;
+                buffer[uPos] = uVal;
+                buffer[vPos] = vVal;
             }
         }
     }

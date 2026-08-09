@@ -162,6 +162,7 @@
             Width = (src as GeneratorSourceConfigInfoResponse)?.Width.ToString() ?? "",
             Height = (src as GeneratorSourceConfigInfoResponse)?.Height.ToString() ?? "",
             Fps = (src as GeneratorSourceConfigInfoResponse)?.Fps.ToString() ?? "",
+            Pattern = PatternToString((src as GeneratorSourceConfigInfoResponse)?.Pattern ?? FrameGeneratorType.Box),
         };
         _drawerVisible = true;
     }
@@ -178,31 +179,47 @@
         {
             if (_isEditing)
             {
-                var update = new UpdateSourceRequest
+                UpdateSourceRequest update = model.SourceType switch
                 {
-                    Type = model.SourceType,
-                    Path = model.Path,
-                    Enabled = model.Enabled,
-                    FilePath = model.FilePath,
-                    Loop = model.FileLoop,
-                    Width = ParseInt(model.Width),
-                    Height = ParseInt(model.Height),
-                    Fps = ParseInt(model.Fps),
+                    "file" => new UpdateFileSourceRequest
+                    {
+                        Path = model.Path,
+                        Enabled = model.Enabled,
+                        FilePath = model.FilePath ?? "",
+                        Loop = model.FileLoop
+                    },
+                    _ => new UpdateGeneratorSourceRequest
+                    {
+                        Path = model.Path,
+                        Enabled = model.Enabled,
+                        Width = ParseInt(model.Width) ?? 640,
+                        Height = ParseInt(model.Height) ?? 480,
+                        Fps = ParseInt(model.Fps) ?? 25,
+                        Pattern = ParsePattern(model.Pattern)
+                    }
                 };
                 await Client.UpdateSourceAsync(model.Path, update);
             }
             else
             {
-                var add = new AddSourceRequest
+                AddSourceRequest add = model.SourceType switch
                 {
-                    Type = model.SourceType,
-                    Path = model.Path,
-                    Enabled = model.Enabled,
-                    FilePath = model.FilePath,
-                    Loop = model.FileLoop,
-                    Width = ParseInt(model.Width),
-                    Height = ParseInt(model.Height),
-                    Fps = ParseInt(model.Fps),
+                    "file" => new AddFileSourceRequest
+                    {
+                        Path = model.Path,
+                        Enabled = model.Enabled,
+                        FilePath = model.FilePath ?? "",
+                        Loop = model.FileLoop
+                    },
+                    _ => new AddGeneratorSourceRequest
+                    {
+                        Path = model.Path,
+                        Enabled = model.Enabled,
+                        Width = ParseInt(model.Width) ?? 640,
+                        Height = ParseInt(model.Height) ?? 480,
+                        Fps = ParseInt(model.Fps) ?? 25,
+                        Pattern = ParsePattern(model.Pattern)
+                    }
                 };
                 await Client.AddSourceAsync(add);
             }
@@ -230,6 +247,26 @@
     private static int? ParseInt(string? value)
     {
         return int.TryParse(value, out var result) ? result : null;
+    }
+
+    private static FrameGeneratorType ParsePattern(string value)
+    {
+        return value switch
+        {
+            "tvTest" => FrameGeneratorType.TvTest,
+            "movingBall" => FrameGeneratorType.MovingBall,
+            _ => FrameGeneratorType.Box
+        };
+    }
+
+    private static string PatternToString(FrameGeneratorType pattern)
+    {
+        return pattern switch
+        {
+            FrameGeneratorType.TvTest => "tvTest",
+            FrameGeneratorType.MovingBall => "movingBall",
+            _ => "box"
+        };
     }
 
     private static string FormatBitrate(double bps)

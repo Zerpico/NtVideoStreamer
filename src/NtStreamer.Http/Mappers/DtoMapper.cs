@@ -1,4 +1,4 @@
-using NtStreamer.Core.Abstractions;
+﻿using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Http.Services;
@@ -80,9 +80,21 @@ internal static class DtoMapper
             {
                 Width = gsc.Width,
                 Height = gsc.Height,
-                Fps = gsc.Fps
+                Fps = gsc.Fps,
+                Pattern = Convert(gsc.Pattern)
             },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
+        };
+    }
+
+    private static SDK.Models.Requests.FrameGeneratorType Convert(Core.Models.FrameGeneratorType generatorType)
+    {
+        return generatorType switch
+        {
+            Core.Models.FrameGeneratorType.Box => SDK.Models.Requests.FrameGeneratorType.Box,
+            Core.Models.FrameGeneratorType.TvTest => SDK.Models.Requests.FrameGeneratorType.TvTest,
+            Core.Models.FrameGeneratorType.MovingBall => SDK.Models.Requests.FrameGeneratorType.MovingBall,
+            _ => throw new NotImplementedException(),
         };
     }
 }

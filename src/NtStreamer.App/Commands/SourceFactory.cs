@@ -35,6 +35,6 @@ public sealed class SourceFactory : ISourceFactory
     {
         var logger = _services.GetRequiredService<ILogger<H264GeneratorProducer>>();
         return new H264GeneratorProducer(
-            config.Path, config.Width, config.Height, config.Fps, logger);
+            config.Path, config.Width, config.Height, config.Fps, config.Pattern, logger);
     }
 }
