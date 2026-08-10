@@ -293,7 +293,10 @@ internal sealed class CustomFragmentedMp4Builder : IMp4Builder
                     minf.Children.Add(smhd);
                     break;
                 }
+                // Текстовые субтитры (tx3g) и хинт-треки своего media header не имеют —
+                // для них по спеке пишется nmhd. Так же поступает mov-мьюксер ffmpeg.
                 case HandlerTypes.Hint:
+                case Tx3gTrack.HANDLER_TYPE:
                 {
                     var nmhd = new NullMediaHeaderBox();
                     nmhd.SetParent(mdia);
