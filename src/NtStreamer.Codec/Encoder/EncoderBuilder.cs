@@ -1,12 +1,14 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.Helpers;
+using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Encoder;
 
-public static unsafe class EncoderBuilder
+
+internal unsafe class EncoderBuilder : IEncoderBuilder
 {
-    public static MediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps,
+    public IMediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps,
         bool globalHeader = false)
     {
         AVCodecContext* codecContext = null;
@@ -58,7 +60,8 @@ public static unsafe class EncoderBuilder
 
             ffmpeg.av_dict_free(&opts);
 
-            var encoder = new MediaEncoder(codecContext, codecType);
+            var encoderConfig = new VideoEncoderConfig(width, height, fps);
+            var encoder = new MediaEncoder(codecContext, encoderConfig, codecType);
             return encoder;
         }
         catch (Exception)
@@ -71,7 +74,7 @@ public static unsafe class EncoderBuilder
         }
     }
 
-    public static MediaEncoder CreateAudioEncoder(CodecType codecType, int sampleRate, int channels, int bitrate)
+    public IMediaEncoder CreateAudioEncoder(CodecType codecType, int sampleRate, int channels, int bitrate)
     {
         AVCodecContext* codecContext = null;
         try
@@ -106,7 +109,7 @@ public static unsafe class EncoderBuilder
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MP3:
-                    encOpts["compression_level"] = "5"; // от 0 до 9 
+                    encOpts["compression_level"] = "5"; // от 0 до 9
                     break;
 
                 case AVCodecID.AV_CODEC_ID_OPUS:
@@ -124,7 +127,8 @@ public static unsafe class EncoderBuilder
 
             ffmpeg.av_dict_free(&opts);
 
-            return new MediaEncoder(codecContext, codecType);
+            var encoderConfig = new AudioEncoderConfig(sampleRate, channels);
+            return new MediaEncoder(codecContext, encoderConfig, codecType);
         }
         catch (Exception)
         {
@@ -134,7 +138,7 @@ public static unsafe class EncoderBuilder
         }
     }
 
-    public static MediaEncoder CreateSubtitleEncoder(CodecType codecType)
+    public IMediaEncoder CreateSubtitleEncoder(CodecType codecType)
     {
         // есть 2 вида субтитров: Текстовые (SRT, MOV_TEXT) требуют только time_base; Растровые (DVD Subtitle, DVB) требуют width, height и pix_fmt.
         // растровые субтитры не поддерживаем !!!
@@ -166,7 +170,7 @@ public static unsafe class EncoderBuilder
             if (ffmpeg.avcodec_open2(codecContext, selectedEncoder, null) < 0)
                 throw new Exception("Could not open subtitle codec");
 
-            return new MediaEncoder(codecContext, codecType);
+            return new MediaEncoder(codecContext, default, codecType);
         }
         catch (Exception)
         {
@@ -218,7 +222,7 @@ public static unsafe class EncoderBuilder
             CodecType.MP3 => AVCodecID.AV_CODEC_ID_MP3,
             CodecType.OPUS => AVCodecID.AV_CODEC_ID_OPUS,
 
-            // субтитры 
+            // субтитры
             CodecType.MOV_TEXT => AVCodecID.AV_CODEC_ID_MOV_TEXT, // MP4
             CodecType.SUBRIP => AVCodecID.AV_CODEC_ID_SUBRIP,     // SRT
             CodecType.WEBVTT => AVCodecID.AV_CODEC_ID_WEBVTT,

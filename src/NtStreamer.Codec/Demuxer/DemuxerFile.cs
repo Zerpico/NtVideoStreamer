@@ -1,9 +1,9 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
 using NtStreamer.Codec.Media;
 using NtStreamer.Codec.Types;
-using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Demuxer;

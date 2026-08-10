@@ -112,24 +112,28 @@ internal static class DtoMapper
         _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
     };
 
-    private static SDK.Models.FrameGeneratorType Convert(Core.Models.FrameGeneratorType generatorType)
+    private static SDK.Models.FrameGeneratorType Convert(Core.Configuration.FrameGeneratorType generatorType)
     {
         return generatorType switch
         {
-            Core.Models.FrameGeneratorType.Box => SDK.Models.FrameGeneratorType.Box,
-            Core.Models.FrameGeneratorType.TvTest => SDK.Models.FrameGeneratorType.TvTest,
-            Core.Models.FrameGeneratorType.MovingBall => SDK.Models.FrameGeneratorType.MovingBall,
+            Core.Configuration.FrameGeneratorType.Box => SDK.Models.FrameGeneratorType.Box,
+            Core.Configuration.FrameGeneratorType.TvTest => SDK.Models.FrameGeneratorType.TvTest,
+            Core.Configuration.FrameGeneratorType.MovingBall => SDK.Models.FrameGeneratorType.MovingBall,
+            Core.Configuration.FrameGeneratorType.Checkerboard => SDK.Models.FrameGeneratorType.Checkerboard,
+            Core.Configuration.FrameGeneratorType.ScrollingBars => SDK.Models.FrameGeneratorType.ScrollingBars,
             _ => throw new NotImplementedException(),
         };
     }
 
-    private static Core.Models.FrameGeneratorType Convert(SDK.Models.FrameGeneratorType sdkGeneratorType)
+    private static Core.Configuration.FrameGeneratorType Convert(SDK.Models.FrameGeneratorType sdkGeneratorType)
     {
         return sdkGeneratorType switch
         {
-            SDK.Models.FrameGeneratorType.Box => Core.Models.FrameGeneratorType.Box,
-            SDK.Models.FrameGeneratorType.TvTest => Core.Models.FrameGeneratorType.TvTest,
-            SDK.Models.FrameGeneratorType.MovingBall => Core.Models.FrameGeneratorType.MovingBall,
+            SDK.Models.FrameGeneratorType.Box => Core.Configuration.FrameGeneratorType.Box,
+            SDK.Models.FrameGeneratorType.TvTest => Core.Configuration.FrameGeneratorType.TvTest,
+            SDK.Models.FrameGeneratorType.MovingBall => Core.Configuration.FrameGeneratorType.MovingBall,
+            SDK.Models.FrameGeneratorType.Checkerboard => Core.Configuration.FrameGeneratorType.Checkerboard,
+            SDK.Models.FrameGeneratorType.ScrollingBars => Core.Configuration.FrameGeneratorType.ScrollingBars,
             _ => throw new NotImplementedException(),
         };
     }

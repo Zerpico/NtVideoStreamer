@@ -1,6 +1,6 @@
-using NtStreamer.Core.Models;
+﻿using NtStreamer.Core.Models;
 
-namespace NtStreamer.Core.Abstractions;
+namespace NtStreamer.Core.Abstractions.Codecs;
 
 public interface IFmp4MuxerEngine : IDisposable
 {

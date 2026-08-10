@@ -30,4 +30,6 @@ public enum FrameGeneratorType
     Box = 0,
     TvTest = 1,
     MovingBall = 2,
+    Checkerboard = 3,
+    ScrollingBars = 4
 }

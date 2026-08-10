@@ -1,4 +1,5 @@
 ﻿using FFmpeg.AutoGen;
+using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
 using static FFmpeg.AutoGen.ffmpeg;
 
@@ -8,8 +9,10 @@ namespace NtStreamer.Codec.Encoder;
 /// Универсальный медиа-энкодер поверх FFmpeg. Владеет codec context, кадром и пакетом.
 /// Сам не ведёт таймингов (fps-пейсинг — ответственность продьюсера).
 /// </summary>
-public unsafe class MediaEncoder : IDisposable
+public unsafe class MediaEncoder : IDisposable, IMediaEncoder
 {
+    public EncoderConfig EncoderConfig { get; }
+    public CodecType CodecType => _codecType;
     private AVCodecContext* _codecContext;
     private readonly CodecType _codecType;
     private readonly int _width;
@@ -18,8 +21,9 @@ public unsafe class MediaEncoder : IDisposable
     private AVPacket* _packet;
     private bool _disposedValue;
 
-    public MediaEncoder(AVCodecContext* codecContext, CodecType codecType)
+    public MediaEncoder(AVCodecContext* codecContext, EncoderConfig encoderConfig, CodecType codecType)
     {
+        EncoderConfig = encoderConfig;
         _codecContext = codecContext;
         _codecType = codecType;
         _width = codecContext->width;
@@ -33,6 +37,8 @@ public unsafe class MediaEncoder : IDisposable
         _frame->width = _width;
         _frame->height = _height;
 
+
+
         if (av_frame_get_buffer(_frame, 32) < 0)
             throw new Exception("Could not allocate frame buffer");
 
@@ -41,10 +47,6 @@ public unsafe class MediaEncoder : IDisposable
             throw new Exception("Could not allocate packet");
     }
 
-    public AVCodecContext* CodecContext => _codecContext;
-    public CodecType CodecType => _codecType;
-    public int Width => _width;
-    public int Height => _height;
 
     /// <summary>
     /// Кодирует один кадр. <paramref name="yuv420"/> — упакованный planar YUV420P

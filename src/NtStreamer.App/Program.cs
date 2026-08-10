@@ -73,13 +73,13 @@ internal static class Program
 
         builder.UseStreamingCore();
         builder.Services.AddSingleton<ISourceFactory, SourceFactory>();
-        builder.Services.AddSingleton<IFileDemuxerFactory, FileDemuxerFactory>();
         builder.UseHttpServer();
         builder.UseRtspServer();
         builder.UseTelemetry();
         builder.UseCodecServices();
 
         WebApplication app = builder.Build().ConfigureHttp();
+
         app.UseSerilogRequestLogging();
         app.Logger.LogInformation("Start ..");
         app.MapSwagger();

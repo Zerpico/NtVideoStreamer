@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using SharpISOBMFF;
 
 namespace NtStreamer.Codec.Muxer;
@@ -26,7 +26,7 @@ namespace NtStreamer.Codec.Muxer;
 /// <c>RectRecord</c>, <c>StyleRecord</c> и <c>FontTableBox</c> из SharpISOBMFF раскладку
 /// соблюдают, поэтому переиспользуются как есть.
 /// </summary>
-public sealed class Tx3gSampleEntry : SampleEntry
+internal sealed class Tx3gSampleEntry : SampleEntry
 {
     public const string TYPE = "tx3g";
 

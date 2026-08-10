@@ -1,7 +1,8 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Sources.File;
 using NtStreamer.Sources.Generator;
@@ -34,7 +35,8 @@ public sealed class SourceFactory : ISourceFactory
     private IMediaProducer CreateGenerator(GeneratorSourceConfig config)
     {
         var logger = _services.GetRequiredService<ILogger<H264GeneratorProducer>>();
-        return new H264GeneratorProducer(
-            config.Path, config.Width, config.Height, config.Fps, config.Pattern, logger);
+        var encoderDuilder = _services.GetRequiredService<IEncoderBuilder>();
+
+        return new H264GeneratorProducer(config, encoderDuilder, logger);
     }
 }

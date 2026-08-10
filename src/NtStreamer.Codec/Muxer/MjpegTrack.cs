@@ -1,9 +1,9 @@
-using SharpISOBMFF;
+﻿using SharpISOBMFF;
 using SharpMP4.Tracks;
 
 namespace NtStreamer.Codec.Muxer;
 
-public class MjpegTrack : TrackBase
+internal class MjpegTrack : TrackBase
 {
     public const string BRAND = "mjpa";
 

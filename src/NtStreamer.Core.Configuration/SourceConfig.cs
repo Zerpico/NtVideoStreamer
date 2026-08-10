@@ -1,5 +1,4 @@
-using System.Text.Json.Serialization;
-using NtStreamer.Core.Models;
+﻿using System.Text.Json.Serialization;
 
 namespace NtStreamer.Core.Configuration;
 
@@ -59,4 +58,14 @@ public class GeneratorSourceConfig : SourceConfig
         Fps = Fps,
         Pattern = Pattern
     };
+}
+
+/// <summary> Тип тестового паттерна кадра, генерируемого источником. </summary>
+public enum FrameGeneratorType
+{
+    Box = 0,
+    TvTest = 1,
+    MovingBall = 2,
+    ScrollingBars = 3,
+    Checkerboard = 4
 }

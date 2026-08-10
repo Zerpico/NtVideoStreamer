@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using NtStreamer.Codec.Media;
 using SharpISOBMFF;
 using SharpMP4.Tracks;
@@ -15,7 +15,7 @@ namespace NtStreamer.Codec.Muxer;
 /// (<see cref="EmptySample"/>) означает «сейчас ничего не показывать»: в текстовой дорожке
 /// не должно быть разрывов, поэтому паузы между репликами заполняются именно им.
 /// </summary>
-public sealed class Tx3gTrack : TrackBase
+internal sealed class Tx3gTrack : TrackBase
 {
     public const string HANDLER_TYPE = "sbtl";
 

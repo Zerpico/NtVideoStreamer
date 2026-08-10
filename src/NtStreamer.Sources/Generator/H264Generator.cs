@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
-using NtStreamer.Codec.Encoder;
+using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Sources.Generator
@@ -15,34 +16,25 @@ namespace NtStreamer.Sources.Generator
     /// </summary>
     public sealed class H264RealTimeGenerator : IDisposable
     {
-        private readonly int _width;
-        private readonly int _height;
-        private readonly int _fps;
         private readonly FrameGeneratorType _pattern;
-        private readonly MediaEncoder _encoder;
+        private readonly IMediaEncoder _encoder;
+        private readonly VideoEncoderConfig _videoEncoderConfig;
         private readonly byte[] _yuvBuffer;
         private readonly Stopwatch _stopwatch;
         private long _frameIndex;
         private double _nextFrameTime;
         private readonly object _lock = new object();
 
-        public H264RealTimeGenerator(int width, int height, int fps,
-            FrameGeneratorType pattern = FrameGeneratorType.Box)
+        public H264RealTimeGenerator(IMediaEncoder encoder, FrameGeneratorType pattern)
         {
-            if (fps <= 0)
-                throw new ArgumentOutOfRangeException(nameof(fps));
-
-            _width = width;
-            _height = height;
-            _fps = fps;
+            _encoder = encoder;
             _pattern = pattern;
+            if (encoder.EncoderConfig is not VideoEncoderConfig vc)
+                throw new ArgumentException("EncoderConfig is not VideoEncoderConfig", nameof(encoder.EncoderConfig));
 
-            // Кодированием занимается NtStreamer.Codec; globalHeader=false —
-            // SPS/PPS остаются inband, чтобы их мог подхватить MediaChannel/H264Track.
-            _encoder = EncoderBuilder.CreateVideoEncoder(CodecType.H264, width, height, fps, globalHeader: false);
-
+            _videoEncoderConfig = vc;
             // Упакованный planar YUV420P (без stride-паддинга): Y + U + V.
-            _yuvBuffer = new byte[width * height + (width / 2) * (height / 2) * 2];
+            _yuvBuffer = new byte[_videoEncoderConfig.Width * _videoEncoderConfig.Height * 3 / 2];
 
             _stopwatch = new Stopwatch();
             _nextFrameTime = 0;
@@ -71,7 +63,7 @@ namespace NtStreamer.Sources.Generator
                 _frameIndex++;
 
                 // Вычисляем время, которое должно пройти до следующего кадра
-                _nextFrameTime += 1.0 / _fps;
+                _nextFrameTime += 1.0 / _videoEncoderConfig.Fps;
 
                 // Замеряем текущее время ПОСЛЕ кодирования
                 double currentTime = _stopwatch.Elapsed.TotalSeconds;
@@ -111,13 +103,19 @@ namespace NtStreamer.Sources.Generator
             switch (_pattern)
             {
                 case FrameGeneratorType.TvTest:
-                    FrameGenerator.GenerateTvTestYuvFrame(_yuvBuffer, _width, _height);
+                    Codec.Encoder.FrameGenerator.GenerateTvTestYuvFrame(_yuvBuffer, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
                     break;
                 case FrameGeneratorType.MovingBall:
-                    FrameGenerator.GenerateMovingBallYuvFrame(_yuvBuffer, (int)_frameIndex, _width, _height);
+                    Codec.Encoder.FrameGenerator.GenerateMovingBallYuvFrame(_yuvBuffer, (int)_frameIndex, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                    break;
+                case FrameGeneratorType.ScrollingBars:
+                    Codec.Encoder.FrameGenerator.GenerateScrollingBarsYuvFrame(_yuvBuffer, (int)_frameIndex, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                    break;
+                case FrameGeneratorType.Checkerboard:
+                    Codec.Encoder.FrameGenerator.GenerateCheckerboardYuvFrame(_yuvBuffer, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
                     break;
                 default:
-                    FrameGenerator.GenerateBoxYuvFrame(_yuvBuffer, (int)_frameIndex, _width, _height);
+                    Codec.Encoder.FrameGenerator.GenerateBoxYuvFrame(_yuvBuffer, (int)_frameIndex, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
                     break;
             }
         }
