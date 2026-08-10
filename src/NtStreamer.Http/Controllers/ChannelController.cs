@@ -1,13 +1,12 @@
-using System.Net;
+﻿using System.Net;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using NtStreamer.Application.Abstractions;
-using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Http.Services;
-using NtStreamer.SDK.Models.Requests;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Http.Controllers;
@@ -64,67 +63,26 @@ internal static class ChannelEndpoint
     }
 
     private static async Task<IResult> AddSource(
-        AddSourceRequest request, IChannelService service, StreamLinkFactory links, CancellationToken ct)
+        SourceConfig request, IChannelService service, StreamLinkFactory links, CancellationToken ct)
     {
-        var config = ToSourceConfig(request);
+        var config = DtoMapper.ToSourceConfig(request);
         var state = await service.AddSourceAsync(config, ct);
         if (state == null) return Results.Conflict(new { error = $"Channel '{request.Path}' already exists" });
         return Results.Created($"/api/v1/channels/{state.Source.Path}", DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, links));
     }
 
     private static async Task<IResult> UpdateSource(
-        string path, UpdateSourceRequest request, IChannelService service, StreamLinkFactory links, CancellationToken ct)
+        string path, SourceConfig request, IChannelService service, StreamLinkFactory links, CancellationToken ct)
     {
-        var config = ToSourceConfig(request);
+        var config = DtoMapper.ToSourceConfig(request);
         var state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config, ct);
         if (state == null) return Results.NotFound();
         return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, links));
     }
 
-    private static async Task<IResult> RemoveSource(
-        string path, IChannelService service, CancellationToken ct)
+    private static async Task<IResult> RemoveSource(string path, IChannelService service, CancellationToken ct)
     {
         var success = await service.RemoveSourceAsync(WebUtility.UrlDecode(path), ct);
         return success ? Results.Ok() : Results.NotFound();
     }
-
-    private static SourceConfig ToSourceConfig(AddSourceRequest request) => request.Type.ToLowerInvariant() switch
-    {
-        "file" => new FileSourceConfig
-        {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            FilePath = request.FilePath ?? "",
-            Loop = request.Loop ?? true
-        },
-        "generator" => new GeneratorSourceConfig
-        {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            Width = request.Width ?? 640,
-            Height = request.Height ?? 480,
-            Fps = request.Fps ?? 25
-        },
-        _ => throw new ArgumentException($"Unknown source type: {request.Type}")
-    };
-
-    private static SourceConfig ToSourceConfig(UpdateSourceRequest request) => request.Type.ToLowerInvariant() switch
-    {
-        "file" => new FileSourceConfig
-        {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            FilePath = request.FilePath ?? "",
-            Loop = request.Loop ?? true
-        },
-        "generator" => new GeneratorSourceConfig
-        {
-            Path = request.Path,
-            Enabled = request.Enabled,
-            Width = request.Width ?? 640,
-            Height = request.Height ?? 480,
-            Fps = request.Fps ?? 25
-        },
-        _ => throw new ArgumentException($"Unknown source type: {request.Type}")
-    };
 }

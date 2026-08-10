@@ -1,6 +1,6 @@
 using NtStreamer.Core.Abstractions;
 
-namespace NtStreamer.Application.Abstractions;
+namespace NtStreamer.Core.Abstractions;
 
 public interface IFileDemuxerFactory
 {

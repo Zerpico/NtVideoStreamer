@@ -1,6 +1,5 @@
 
 using FFmpeg.AutoGen;
-using NtStreamer.Application.Abstractions;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Core.Abstractions;
 

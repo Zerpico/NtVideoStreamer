@@ -1,10 +1,11 @@
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Application;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Http;
@@ -84,8 +85,6 @@ internal static class Program
         app.MapSwagger();
         app.MapSwaggerUI();
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
-        using FileStream stream = new FileStream(@"E:\testVideo\out.mp4", FileMode.Open, FileAccess.Read);
-        DemuxerMediaInfoBuilder.Build(stream);
         await app.RunAsync();
     }
 
