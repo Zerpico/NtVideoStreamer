@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
@@ -54,8 +53,10 @@ public sealed class AACTrack : AudioTrack
     {
         var span = accessUnit.Span;
         // Заголовок ADTS — минимум 7 байт. Syncword: 0xFFF (12 бит), layer == 00.
-        if (span.Length < 7) return false;
-        if (span[0] != 0xFF || (span[1] & 0xF6) != 0xF0) return false;
+        if (span.Length < 7)
+            return false;
+        if (span[0] != 0xFF || (span[1] & 0xF6) != 0xF0)
+            return false;
 
         // profile (audioObjectType-1): 2 бита; sampling_frequency_index: 4 бита;
         // channel_configuration: 3 бита (1 бит в [2], 2 бита в [3]).
@@ -96,7 +97,8 @@ public sealed class AACTrack : AudioTrack
         if (asc != null)
         {
             sb.Append(";config=");
-            foreach (var b in asc) sb.Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            foreach (var b in asc)
+                sb.Append(b.ToString("X2", CultureInfo.InvariantCulture));
         }
         sb.Append("\r\n");
 

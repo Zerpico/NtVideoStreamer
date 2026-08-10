@@ -1,4 +1,4 @@
-@page "/"
+﻿@page "/"
 @inject INtStreamerClient Client
 @inject NavigationManager Navigation
 
@@ -46,7 +46,7 @@
                             <Template>
                                 @{
                                     var ch = context as ChannelInfoResponse;
-                                    var isFile = ch?.Source is FileSourceConfigInfoResponse;
+                                    var isFile = ch?.Source is FileSourceConfig;
                                     <Tag Color="@(isFile ? "blue" : "green")">@GetSourceTypeText(ch)</Tag>
                                 }
                             </Template>
@@ -145,8 +145,8 @@
     {
         return ch?.Source switch
         {
-            FileSourceConfigInfoResponse => "File",
-            GeneratorSourceConfigInfoResponse => "Generator",
+            FileSourceConfig => "File",
+            GeneratorSourceConfig => "Generator",
             _ => "-"
         };
     }

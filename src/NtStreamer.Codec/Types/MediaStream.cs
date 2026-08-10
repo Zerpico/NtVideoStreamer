@@ -1,6 +1,6 @@
 using FFmpeg.AutoGen;
 
-namespace NtStreamer.Sources.Types;
+namespace NtStreamer.Codec.Types;
 
 public unsafe class MediaStream : UnsafeWrapper<AVStream>
 {

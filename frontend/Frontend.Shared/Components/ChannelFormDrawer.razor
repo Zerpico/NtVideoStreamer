@@ -1,4 +1,4 @@
-<Drawer Title="@DrawerTitle"
+﻿<Drawer Title="@DrawerTitle"
         Width="420"
         Visible="@Visible"
         OnClose="OnCloseCallback">
@@ -46,6 +46,15 @@
             <FormItem Label="FPS">
                 <Input @bind-Value="@FormData.Fps" Style="width:100%;" />
             </FormItem>
+            <FormItem Label="Паттерн">
+                <Select TItem="string" TItemValue="string" @bind-Value="@FormData.Pattern" Style="width:100%;">
+                    <SelectOption TItem="string" TItemValue="string" Value="@("box")" Label="Прямоугольники" />
+                    <SelectOption TItem="string" TItemValue="string" Value="@("tvTest")" Label="ТВ-полосы" />
+                    <SelectOption TItem="string" TItemValue="string" Value="@("movingBall")" Label="Мяч" />
+                    <SelectOption TItem="string" TItemValue="string" Value="@("checkerboard")" Label="Шах. доска" />
+                    <SelectOption TItem="string" TItemValue="string" Value="@("scrollingBars")" Label="Полосы" />
+                </Select>
+            </FormItem>
         }
 
         <FormItem WrapperCol="new ColLayoutParam { Offset = 6, Span = 18 }">
@@ -87,5 +96,6 @@
         public string Width { get; set; } = "";
         public string Height { get; set; } = "";
         public string Fps { get; set; } = "";
+        public string Pattern { get; set; } = "box";
     }
 }

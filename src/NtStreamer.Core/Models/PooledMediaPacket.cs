@@ -29,6 +29,14 @@ public sealed class PooledMediaPacket : IDisposable
     /// </summary>
     public TimeSpan? DecodeTimestamp { get; set; }
 
+    /// <summary>
+    /// Длительность сэмпла. Для видео и звука она выводится из разницы соседних DTS, поэтому
+    /// поле обычно пустое. А вот для субтитров длительность — это самостоятельные данные:
+    /// сколько времени показывать реплику, и вывести её из соседних пакетов нельзя (между
+    /// репликами бывают паузы). <c>null</c> — источник её не сообщает.
+    /// </summary>
+    public TimeSpan? Duration { get; set; }
+
     public MediaType MediaType => CodecType switch
     {
         CodecType.NONE => MediaType.None,

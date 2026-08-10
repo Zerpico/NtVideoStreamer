@@ -1,4 +1,4 @@
-using NtStreamer.Core.Abstractions;
+﻿using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Http.Services;
@@ -67,22 +67,74 @@ internal static class DtoMapper
         };
     }
 
-    public static SourceConfigInfoResponse ToSourceConfigInfo(SourceConfig config)
+    public static SDK.Models.SourceConfig ToSourceConfigInfo(SourceConfig config)
     {
         return config switch
         {
-            FileSourceConfig fsc => new FileSourceConfigInfoResponse
+            FileSourceConfig fsc => new SDK.Models.FileSourceConfig
             {
+                Path = fsc.Path,
+                Enabled = fsc.Enabled,
                 FilePath = fsc.FilePath,
                 Loop = fsc.Loop
             },
-            GeneratorSourceConfig gsc => new GeneratorSourceConfigInfoResponse
+            GeneratorSourceConfig gsc => new SDK.Models.GeneratorSourceConfig
             {
+                Path = gsc.Path,
+                Enabled = gsc.Enabled,
                 Width = gsc.Width,
                 Height = gsc.Height,
-                Fps = gsc.Fps
+                Fps = gsc.Fps,
+                Pattern = Convert(gsc.Pattern)
             },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
+        };
+    }
+
+    public static Core.Configuration.SourceConfig ToSourceConfig(SDK.Models.SourceConfig sdkConfig) => sdkConfig switch
+    {
+        SDK.Models.FileSourceConfig file => new FileSourceConfig
+        {
+            Path = file.Path,
+            Enabled = file.Enabled,
+            FilePath = file.FilePath,
+            Loop = file.Loop
+        },
+        SDK.Models.GeneratorSourceConfig generator => new GeneratorSourceConfig
+        {
+            Path = generator.Path,
+            Enabled = generator.Enabled,
+            Width = generator.Width,
+            Height = generator.Height,
+            Fps = generator.Fps,
+            Pattern = Convert(generator.Pattern)
+        },
+        _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
+    };
+
+    private static SDK.Models.FrameGeneratorType Convert(Core.Configuration.FrameGeneratorType generatorType)
+    {
+        return generatorType switch
+        {
+            Core.Configuration.FrameGeneratorType.Box => SDK.Models.FrameGeneratorType.Box,
+            Core.Configuration.FrameGeneratorType.TvTest => SDK.Models.FrameGeneratorType.TvTest,
+            Core.Configuration.FrameGeneratorType.MovingBall => SDK.Models.FrameGeneratorType.MovingBall,
+            Core.Configuration.FrameGeneratorType.Checkerboard => SDK.Models.FrameGeneratorType.Checkerboard,
+            Core.Configuration.FrameGeneratorType.ScrollingBars => SDK.Models.FrameGeneratorType.ScrollingBars,
+            _ => throw new NotImplementedException(),
+        };
+    }
+
+    private static Core.Configuration.FrameGeneratorType Convert(SDK.Models.FrameGeneratorType sdkGeneratorType)
+    {
+        return sdkGeneratorType switch
+        {
+            SDK.Models.FrameGeneratorType.Box => Core.Configuration.FrameGeneratorType.Box,
+            SDK.Models.FrameGeneratorType.TvTest => Core.Configuration.FrameGeneratorType.TvTest,
+            SDK.Models.FrameGeneratorType.MovingBall => Core.Configuration.FrameGeneratorType.MovingBall,
+            SDK.Models.FrameGeneratorType.Checkerboard => Core.Configuration.FrameGeneratorType.Checkerboard,
+            SDK.Models.FrameGeneratorType.ScrollingBars => Core.Configuration.FrameGeneratorType.ScrollingBars,
+            _ => throw new NotImplementedException(),
         };
     }
 }

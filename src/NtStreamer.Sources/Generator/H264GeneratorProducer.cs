@@ -1,11 +1,12 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using NtStreamer.Codec.Media;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 
 
@@ -29,33 +30,38 @@ namespace NtStreamer.Sources.Generator;
 /// </summary>
 public sealed class H264GeneratorProducer : IMediaProducer
 {
-    private readonly int _width;
-    private readonly int _height;
-    private readonly int _fps;
     private readonly ILogger<H264GeneratorProducer> _logger;
 
     private H264RealTimeGenerator? _generator;
     private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
+    private readonly GeneratorSourceConfig _config;
+    private readonly IEncoderBuilder _encoderBuilder;
+
+    public string Path { get; init; }
+    public IReadOnlyList<MediaTrack> Tracks { get; }
+
+    /// <summary> Типизированный H264-трек (для прямого доступа к SPS/PPS). </summary>
+    //public H264Track VideoTrack { get; }
 
     private const int VideoTrackIndex = 0;
 
-    public H264GeneratorProducer(string path, int width, int height, int fps,
+    public H264GeneratorProducer(GeneratorSourceConfig config,
+        IEncoderBuilder encoderBuilder,
         ILogger<H264GeneratorProducer>? logger = null)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path required", nameof(path));
-        if (fps <= 0) throw new ArgumentOutOfRangeException(nameof(fps));
+        ArgumentException.ThrowIfNullOrEmpty(config.Path);
 
-        Path = path.Trim('/').Trim('\\');
-        _width = width;
-        _height = height;
-        _fps = fps;
+        _config = config;
+
+        Path = _config.Path.Trim('/').Trim('\\');
+        _encoderBuilder = encoderBuilder;
         _logger = logger ?? NullLogger<H264GeneratorProducer>.Instance;
 
         // Создаём типизированный H264-трек. SPS/PPS подтянутся inband из первого keyframe
         // (MediaChannel вызовет TryUpdateFromAccessUnit на каждом пакете).
-        VideoTrack = new H264Track
+        var videoTrack = new Codec.Media.H264Track
         {
             Index = VideoTrackIndex,
             TrackId = "trackID=0",
@@ -63,19 +69,14 @@ public sealed class H264GeneratorProducer : IMediaProducer
             TimebaseDen = 90000,
             PacketizationMode = 1,
         };
-        Tracks = new MediaTrack[] { VideoTrack };
+        Tracks = new MediaTrack[] { videoTrack };
     }
 
-    public string Path { get; init; }
-    public IReadOnlyList<MediaTrack> Tracks { get; }
-
-    /// <summary> Типизированный H264-трек (для прямого доступа к SPS/PPS). </summary>
-    public H264Track VideoTrack { get; }
 
     Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
         _channel = channel;
-        _generator = new H264RealTimeGenerator(_width, _height, _fps);
+        _generator = new H264RealTimeGenerator(_encoderBuilder.CreateVideoEncoder(CodecType.H264, _config.Width, _config.Height, _config.Fps), _config.Pattern);
 
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // Генератор блокирующий (Thread.Sleep/SpinWait), поэтому LongRunning =>
@@ -88,7 +89,7 @@ public sealed class H264GeneratorProducer : IMediaProducer
 
         _logger.LogInformation(
             "H264 generator started on '{Path}' ({W}x{H}@{Fps})",
-            Path, _width, _height, _fps);
+            Path, _config.Width, _config.Height, _config.Fps);
 
         return Task.CompletedTask;
     }

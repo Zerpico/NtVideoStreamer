@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace NtStreamer.SDK.Models.Responses;
 
@@ -29,24 +29,4 @@ public sealed class AudioTrackInfoResponse : TrackInfoResponse
 
 public sealed class GenericTrackInfoResponse : TrackInfoResponse
 {
-}
-
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "sourceType")]
-[JsonDerivedType(typeof(FileSourceConfigInfoResponse), typeDiscriminator: "file")]
-[JsonDerivedType(typeof(GeneratorSourceConfigInfoResponse), typeDiscriminator: "generator")]
-public abstract class SourceConfigInfoResponse
-{
-}
-
-public sealed class FileSourceConfigInfoResponse : SourceConfigInfoResponse
-{
-    public string FilePath { get; set; } = "";
-    public bool Loop { get; set; }
-}
-
-public sealed class GeneratorSourceConfigInfoResponse : SourceConfigInfoResponse
-{
-    public int Width { get; set; }
-    public int Height { get; set; }
-    public int Fps { get; set; }
 }

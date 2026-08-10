@@ -1,4 +1,4 @@
-﻿namespace NtStreamer.Sources.FFmpegUtils;
+﻿namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 /// <summary> Represents an exception thrown when FFMpeg method call returns an error code. </summary>
 [Serializable]

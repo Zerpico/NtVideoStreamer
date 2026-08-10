@@ -41,3 +41,13 @@ public abstract class AudioTrack : MediaTrack
     public int BitsPerSample { get; protected set; } = 16;
     public override bool RequiresKeyFrame => false;
 }
+
+public abstract class SubtitleTrack : MediaTrack
+{
+    public sealed override MediaType MediaType => MediaType.Subtitle;
+
+    /// <summary> ISO 639-2/T, три буквы. "und" — язык не указан. </summary>
+    public string Language { get; protected set; } = "und";
+
+    public override bool RequiresKeyFrame => false;
+}

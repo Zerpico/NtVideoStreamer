@@ -1,10 +1,11 @@
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Application;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Http;
@@ -13,6 +14,7 @@ using NtStreamer.Telemetry;
 using Serilog;
 using Serilog.Events;
 using NtStreamer.Codec;
+using NtStreamer.Codec.Demuxer;
 
 namespace NtStreamer.App;
 
@@ -57,7 +59,7 @@ internal static class Program
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
-                .MinimumLevel.Override("NtStreamer.Codec.FFmpegEngine", LogEventLevel.Warning)
+                .MinimumLevel.Override("NtStreamer.App.FFmpegEngine", LogEventLevel.Warning)
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
@@ -77,6 +79,7 @@ internal static class Program
         builder.UseCodecServices();
 
         WebApplication app = builder.Build().ConfigureHttp();
+
         app.UseSerilogRequestLogging();
         app.Logger.LogInformation("Start ..");
         app.MapSwagger();

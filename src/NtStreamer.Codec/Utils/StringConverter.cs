@@ -2,7 +2,7 @@
 using System.Text;
 using FFmpeg.AutoGen;
 
-namespace NtStreamer.Sources.FFmpegUtils;
+namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 /// <summary>
 /// Contains string conversion methods.

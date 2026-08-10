@@ -1,6 +1,5 @@
 using System.Text;
 using NtStreamer.Codec.Bitstream;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
@@ -20,8 +19,10 @@ public sealed class H264Track : VideoTrack
         get
         {
             var list = new List<byte[]>(2);
-            if (Sps is { } sps) list.Add(sps);
-            if (Pps is { } pps) list.Add(pps);
+            if (Sps is { } sps)
+                list.Add(sps);
+            if (Pps is { } pps)
+                list.Add(pps);
             return list;
         }
     }
@@ -60,7 +61,8 @@ public sealed class H264Track : VideoTrack
             Volatile.Write(ref _pps, (byte[])pps.Clone());
             changed = true;
         }
-        if (changed) RaiseChanged();
+        if (changed)
+            RaiseChanged();
     }
 
     /// <summary>
@@ -69,8 +71,10 @@ public sealed class H264Track : VideoTrack
     /// </summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
-        if (accessUnit.IsEmpty) return false;
-        if (IsConfigReady && !isKeyFrame) return false;
+        if (accessUnit.IsEmpty)
+            return false;
+        if (IsConfigReady && !isKeyFrame)
+            return false;
 
         var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
@@ -78,7 +82,8 @@ public sealed class H264Track : VideoTrack
         foreach (var naluMem in nalus)
         {
             var nalu = naluMem.Span;
-            if (nalu.IsEmpty) continue;
+            if (nalu.IsEmpty)
+                continue;
             int naluType = nalu[0] & 0x1F;
             // 7 = SPS, 8 = PPS
             if (naluType == 7)
@@ -100,7 +105,8 @@ public sealed class H264Track : VideoTrack
             }
         }
 
-        if (changed) RaiseChanged();
+        if (changed)
+            RaiseChanged();
         return changed;
     }
 
@@ -144,7 +150,8 @@ public sealed class H264Track : VideoTrack
 
     private static bool ByteArraysEqual(byte[]? a, ReadOnlySpan<byte> b)
     {
-        if (a == null) return false;
+        if (a == null)
+            return false;
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);
     }
 }

@@ -8,4 +8,8 @@
     <RootNamespace>NtStreamer.Core.Configuration</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
+  </ItemGroup>
+
 </Project>

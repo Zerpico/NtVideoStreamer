@@ -1,8 +1,8 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using NtStreamer.SDK.Models.Requests;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Serialization;
 
@@ -45,7 +45,7 @@ public class NtStreamerClient : INtStreamerClient
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
     }
 
-    public async Task<ChannelInfoResponse> AddSourceAsync(AddSourceRequest request, CancellationToken ct = default)
+    public async Task<ChannelInfoResponse> AddSourceAsync(SourceConfig request, CancellationToken ct = default)
     {
         var response = await _httpClient.PostAsJsonAsync("api/v1/channels/", request, _jsonOptions, ct);
         response.EnsureSuccessStatusCode();
@@ -53,7 +53,7 @@ public class NtStreamerClient : INtStreamerClient
                ?? throw new InvalidOperationException("Empty response");
     }
 
-    public async Task<ChannelInfoResponse?> UpdateSourceAsync(string path, UpdateSourceRequest request, CancellationToken ct = default)
+    public async Task<ChannelInfoResponse?> UpdateSourceAsync(string path, SourceConfig request, CancellationToken ct = default)
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);

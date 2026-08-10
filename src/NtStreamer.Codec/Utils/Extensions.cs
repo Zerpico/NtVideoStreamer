@@ -1,10 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using FFmpeg.AutoGen;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 
-namespace NtStreamer.Sources.FFmpegUtils;
+namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 internal static class Extensions
 {

@@ -1,4 +1,4 @@
-<Card class="channel-detail-card">
+﻿<Card class="channel-detail-card">
     @if (Channel is null)
     {
         <div class="channel-detail-placeholder">
@@ -68,23 +68,25 @@
             <DescriptionsItem Title="Подписчиков">
                 @SubscriberCount
             </DescriptionsItem>
-            @if (_fileSource is not null)
+            @if (_sourceConfig is not null)
             {
-                var fs = _fileSource;
-                <DescriptionsItem Title="Файл">
-                    <Text Ellipsis Style="max-width:300px;">@fs.FilePath</Text>
-                </DescriptionsItem>
-                <DescriptionsItem Title="Зациклено">
-                    @(fs.Loop ? "Да" : "Нет")
-                </DescriptionsItem>
-            }
-            @if (_generatorSource is not null)
-            {
-                var gs = _generatorSource;
-                <DescriptionsItem Title="Разрешение">
-                    @gs.Width x @gs.Height
-                </DescriptionsItem>
-                <DescriptionsItem Title="FPS">@gs.Fps</DescriptionsItem>
+                if (_sourceConfig is FileSourceConfig fs)
+                {
+                    <DescriptionsItem Title="Файл">
+                        <Text Ellipsis Style="max-width:300px;">@fs.FilePath</Text>
+                    </DescriptionsItem>
+                    <DescriptionsItem Title="Зациклено">
+                        @(fs.Loop ? "Да" : "Нет")
+                    </DescriptionsItem>
+                }
+                else if (_sourceConfig is GeneratorSourceConfig gs)
+                {
+                    <DescriptionsItem Title="Разрешение">
+                        @gs.Width x @gs.Height
+                    </DescriptionsItem>
+                    <DescriptionsItem Title="FPS">@gs.Fps</DescriptionsItem>
+                    <DescriptionsItem Title="Паттерн">@PatternText(gs.Pattern)</DescriptionsItem>
+                }
             }
         </Descriptions>
 
@@ -205,13 +207,12 @@
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
 
-    private FileSourceConfigInfoResponse? _fileSource;
-    private GeneratorSourceConfigInfoResponse? _generatorSource;
+    private SourceConfig? _sourceConfig;
 
     private string SourceTypeText => Channel?.Source switch
     {
-        FileSourceConfigInfoResponse => "Файл",
-        GeneratorSourceConfigInfoResponse => "Генератор",
+        FileSourceConfig => "Файл",
+        GeneratorSourceConfig => "Генератор",
         _ => "—"
     };
 
@@ -232,8 +233,7 @@
 
     protected override void OnParametersSet()
     {
-        _fileSource = Channel?.Source as FileSourceConfigInfoResponse;
-        _generatorSource = Channel?.Source as GeneratorSourceConfigInfoResponse;
+        _sourceConfig = Channel?.Source;
     }
 
     /// <summary>Цвет тега протокола — тот же, что у подписчиков в таблице ниже.</summary>
@@ -253,6 +253,18 @@
             >= 1_048_576 => $"{bytes / 1_048_576.0:F2} MB",
             >= 1024 => $"{bytes / 1024.0:F1} KB",
             _ => $"{bytes} B"
+        };
+    }
+
+    private static string PatternText(FrameGeneratorType pattern)
+    {
+        return pattern switch
+        {
+            FrameGeneratorType.TvTest => "ТВ-полосы",
+            FrameGeneratorType.MovingBall => "Движущийся мяч",
+            FrameGeneratorType.ScrollingBars => "Движущиеся полосы",
+            FrameGeneratorType.Checkerboard => "Шахматы",
+            _ => "Прямоугольники"
         };
     }
 

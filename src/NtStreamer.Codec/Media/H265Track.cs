@@ -1,5 +1,4 @@
 using System.Text;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Codec.Bitstream;
 
@@ -18,9 +17,12 @@ public sealed class H265Track : VideoTrack
         get
         {
             var list = new List<byte[]>(3);
-            if (Vps is { } vps) list.Add(vps);
-            if (Sps is { } sps) list.Add(sps);
-            if (Pps is { } pps) list.Add(pps);
+            if (Vps is { } vps)
+                list.Add(vps);
+            if (Sps is { } sps)
+                list.Add(sps);
+            if (Pps is { } pps)
+                list.Add(pps);
             return list;
         }
     }
@@ -38,10 +40,14 @@ public sealed class H265Track : VideoTrack
     public void SetParameterSets(byte[]? vps, byte[]? sps, byte[]? pps)
     {
         bool changed = false;
-        if (vps != null && !SpanEquals(_vps, vps)) { Volatile.Write(ref _vps, (byte[])vps.Clone()); changed = true; }
-        if (sps != null && !SpanEquals(_sps, sps)) { Volatile.Write(ref _sps, (byte[])sps.Clone()); changed = true; }
-        if (pps != null && !SpanEquals(_pps, pps)) { Volatile.Write(ref _pps, (byte[])pps.Clone()); changed = true; }
-        if (changed) RaiseChanged();
+        if (vps != null && !SpanEquals(_vps, vps))
+        { Volatile.Write(ref _vps, (byte[])vps.Clone()); changed = true; }
+        if (sps != null && !SpanEquals(_sps, sps))
+        { Volatile.Write(ref _sps, (byte[])sps.Clone()); changed = true; }
+        if (pps != null && !SpanEquals(_pps, pps))
+        { Volatile.Write(ref _pps, (byte[])pps.Clone()); changed = true; }
+        if (changed)
+            RaiseChanged();
     }
 
     /// <summary>
@@ -52,8 +58,10 @@ public sealed class H265Track : VideoTrack
     /// </summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
-        if (accessUnit.IsEmpty) return false;
-        if (IsConfigReady && !isKeyFrame) return false;
+        if (accessUnit.IsEmpty)
+            return false;
+        if (IsConfigReady && !isKeyFrame)
+            return false;
 
         var nalus = NalUnitReader.ExtractNalus(accessUnit);
 
@@ -61,7 +69,8 @@ public sealed class H265Track : VideoTrack
         foreach (var naluMem in nalus)
         {
             var nalu = naluMem.Span;
-            if (nalu.Length < 2) continue; // HEVC NAL header — 2 байта
+            if (nalu.Length < 2)
+                continue; // HEVC NAL header — 2 байта
 
             int nalType = (nalu[0] >> 1) & 0x3F;
             switch (nalType)
@@ -81,7 +90,8 @@ public sealed class H265Track : VideoTrack
             }
         }
 
-        if (changed) RaiseChanged();
+        if (changed)
+            RaiseChanged();
         return changed;
     }
 
@@ -96,8 +106,10 @@ public sealed class H265Track : VideoTrack
         bool first = true;
         void AppendSprop(string name, byte[]? data)
         {
-            if (data == null) return;
-            sb.Append(first ? " " : ";"); first = false;
+            if (data == null)
+                return;
+            sb.Append(first ? " " : ";");
+            first = false;
             sb.Append(name).Append('=').Append(Convert.ToBase64String(data));
         }
         AppendSprop("sprop-vps", Vps);
@@ -111,7 +123,8 @@ public sealed class H265Track : VideoTrack
 
     private static bool SpanEquals(byte[]? a, ReadOnlySpan<byte> b)
     {
-        if (a == null) return false;
+        if (a == null)
+            return false;
         return ((ReadOnlySpan<byte>)a).SequenceEqual(b);
     }
 }

@@ -1,7 +1,7 @@
 using FluentAssertions;
 using Mse.Tests.TestDoubles;
 using NtStreamer.Application.Mse;
-using NtStreamer.Codec.Mp4;
+using NtStreamer.Codec.Muxer;
 using NtStreamer.Core.Models;
 
 namespace Mse.Tests;
