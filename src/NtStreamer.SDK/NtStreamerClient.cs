@@ -109,4 +109,27 @@ public class NtStreamerClient : INtStreamerClient
         return await response.Content.ReadFromJsonAsync<SystemMetricsResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
+
+    public async Task<IReadOnlyList<UploadFileResponse>> GetStorageFilesAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/storage/files", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<UploadFileResponse>>(_jsonOptions, ct)
+               ?? new List<UploadFileResponse>();
+    }
+
+    public async Task<UploadFileResponse?> GetStorageFileAsync(Guid id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/storage/files/{id}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.DeleteAsync($"api/v1/storage/files/{id}", ct);
+        return response.StatusCode != HttpStatusCode.NotFound;
+    }
 }
