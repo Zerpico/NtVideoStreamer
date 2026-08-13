@@ -15,13 +15,17 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     public HttpConfig Http { get; set; } = new();
     public RtspConfig Rtsp { get; set; } = new();
     public CommonConfig Common { get; set; } = new();
+    public StorageConfig Storage { get; set; } = new();
     public List<SourceConfig> Sources { get; set; } = [];
+
+    public ServerConfig() { }
 
     public ServerConfig CreateDefault() => new()
     {
         Http = new(8080),
         Rtsp = new(8554),
         Common = new(),
+        Storage = new(),
         Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
 
@@ -46,7 +50,11 @@ public record HttpConfig
     public int Port { get; init; } = 8080;
     public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
     public HttpConfig() { }
-    public HttpConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info) { Port = port; LogLevel = logLevel; }
+    public HttpConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info)
+    {
+        Port = port;
+        LogLevel = logLevel;
+    }
 }
 
 public record RtspConfig
@@ -54,7 +62,11 @@ public record RtspConfig
     public int Port { get; init; } = 8554;
     public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
     public RtspConfig() { }
-    public RtspConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info) { Port = port; LogLevel = logLevel; }
+    public RtspConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info)
+    {
+        Port = port;
+        LogLevel = logLevel;
+    }
 }
 
 public record CommonConfig
@@ -65,6 +77,23 @@ public record CommonConfig
     public long CacheMaxDurationMs { get; init; } = 3000;
     public int ParallelFanoutThreshold { get; init; } = 4;
     public CommonConfig() { }
-    public CommonConfig(LogLevelConfig logLevel = LogLevelConfig.Info, int cacheGops = 1, int cacheMaxPackets = 64, long cacheMaxDurationMs = 3000, int parallelFanoutThreshold = 4)
-    { LogLevel = logLevel; CacheGops = cacheGops; CacheMaxPackets = cacheMaxPackets; CacheMaxDurationMs = cacheMaxDurationMs; ParallelFanoutThreshold = parallelFanoutThreshold; }
+    public CommonConfig(LogLevelConfig logLevel = LogLevelConfig.Info, int cacheGops = 1, int cacheMaxPackets = 64,
+        long cacheMaxDurationMs = 3000, int parallelFanoutThreshold = 4)
+    {
+        LogLevel = logLevel;
+        CacheGops = cacheGops;
+        CacheMaxPackets = cacheMaxPackets;
+        CacheMaxDurationMs = cacheMaxDurationMs;
+        ParallelFanoutThreshold = parallelFanoutThreshold;
+    }
+}
+
+public record StorageConfig
+{
+    public string RootPath { get; init; } = "media";
+    public StorageConfig() { }
+    public StorageConfig(string rootPath)
+    {
+        RootPath = rootPath;
+    }
 }

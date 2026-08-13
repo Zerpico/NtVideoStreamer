@@ -1,11 +1,12 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
+using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Demuxer;
 
-public unsafe class DemuxerMediaInfoBuilder
+public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
 {
     private static readonly Dictionary<string, string> _videoFormatOpt = new()
     {
@@ -29,32 +30,32 @@ public unsafe class DemuxerMediaInfoBuilder
     // Маппинг внутреннего имени FFmpeg → короткое читаемое название
     private static readonly Dictionary<string, string> FormatShortNames = new()
     {
-        {"mov",       "MP4"},      // mov,mp4,m4a,3gp,3g2,mj2 → MP4
-        {"mp4",       "MP4"},
-        {"m4a",       "M4A"},
-        {"3gp",       "3GP"},
-        {"matroska",  "MKV"},
-        {"webm",      "WebM"},
-        {"avi",       "AVI"},
-        {"flv",       "FLV"},
-        {"mpegts",    "MPEG-TS"},
-        {"mpeg",      "MPEG-PS"},
-        {"wav",       "WAV"},
-        {"mp3",       "MP3"},
-        {"ogg",       "OGG"},
-        {"opus",      "Opus"},
-        {"flac",      "FLAC"},
-        {"aac",       "AAC"},
-        {"asf",       "ASF/WMV"},
-        {"wmv",       "WMV"},
-        {"wma",       "WMA"},
-        {"mxf",       "MXF"},
-        {"gif",       "GIF"},
-        {"png_pipe",  "PNG"},
-        {"jpeg_pipe", "JPEG"},
+        {"mov",       "mp4"},      // mov,mp4,m4a,3gp,3g2,mj2 → MP4
+        {"mp4",       "mp4"},
+        {"m4a",       "m4a"},
+        {"3gp",       "3gp"},
+        {"matroska",  "mkv"},
+        {"webm",      "webm"},
+        {"avi",       "avi"},
+        {"flv",       "flv"},
+        {"mpegts",    "mpegts"},
+        {"mpeg",      "mpeg"},
+        {"wav",       "wav"},
+        {"mp3",       "mp3"},
+        {"ogg",       "ogg"},
+        {"opus",      "opus"},
+        {"flac",      "flac"},
+        {"aac",       "aac"},
+        {"asf",       "asf/wmw"},
+        {"wmv",       "wmv"},
+        {"wma",       "wma"},
+        {"mxf",       "mxf"},
+        {"gif",       "gif"},
+        {"png_pipe",  "png"},
+        {"jpeg_pipe", "jpeg"},
     };
 
-    public static MediaFileInfo? Build(string filepath)
+    public MediaFileInfo? Build(string filepath)
     {
         string path = filepath.Trim('/').Trim('\\');
         AVFormatContext* fmtCtx = null;
@@ -94,7 +95,7 @@ public unsafe class DemuxerMediaInfoBuilder
         }
     }
 
-    public static MediaFileInfo? Build(Stream stream)
+    public MediaFileInfo? Build(Stream stream)
     {
         AVDictionary* avopt = null;
         foreach (var optKv in _videoFormatOpt)
@@ -134,6 +135,7 @@ public unsafe class DemuxerMediaInfoBuilder
             {
                 ffmpeg.avformat_close_input(&fmtCtx);
             }
+            stream.Seek(0, SeekOrigin.Begin);
         }
     }
 

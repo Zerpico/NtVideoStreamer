@@ -5,8 +5,8 @@ public class MediaFileInfo
     public string FileName { get; init; } = string.Empty;
     public string Format { get; init; } = string.Empty;
     public string Bitrate { get; init; } = string.Empty;
-    public IReadOnlyList<MediaStreamInfo> Streams { get; init; } = [];
     public TimeSpan Duration { get; init; }
+    public IReadOnlyList<MediaStreamInfo> Streams { get; init; } = [];
 }
 
 public class MediaStreamInfo

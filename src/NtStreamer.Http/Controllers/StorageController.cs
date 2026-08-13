@@ -1,0 +1,142 @@
+using Asp.Versioning.Builder;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Http.Mappers;
+using NtStreamer.Infrastructure.Contracts;
+using NtStreamer.Infrastructure.Models;
+using NtStreamer.SDK.Models.Responses;
+
+namespace NtStreamer.Http.Controllers;
+
+internal static class StorageEndpoint
+{
+
+    internal static IEndpointRouteBuilder MapStorage(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
+    {
+        var storageV1 = builder
+           .MapGroup("/api/v{version:apiVersion}/storage")
+           .WithTags("Storage")
+           .WithApiVersionSet(versionSet)
+           .MapToApiVersion(1);
+
+        storageV1.MapPost("/files", UploadFile)
+            .DisableAntiforgery()
+            .WithFormOptions(multipartBodyLengthLimit: long.MaxValue)
+            .WithMetadata(new DisableRequestSizeLimitAttribute())
+            .Produces<UploadFileResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status500InternalServerError)
+            .AllowAnonymous();
+
+        storageV1.MapGet("/files", GetAllFiles)
+            .Produces<IReadOnlyList<UploadFileResponse>>();
+        storageV1.MapGet("/files/{id}", GetFileInfo)
+            .Produces<UploadFileResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        storageV1.MapGet("/files/{id}/download", DownloadFile)
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        storageV1.MapDelete("/files/{id}", DeleteFile)
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        return builder;
+    }
+
+    private static async Task<IResult> GetAllFiles(IFileStorageRepository storage, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<StoredFileInfo> files = await storage.GetFilesAsync(cancellationToken);
+        return Results.Ok(files.Select(DtoMapper.ToUploadFileInfo).ToList());
+    }
+
+    private static async Task<IResult> GetFileInfo(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    {
+        StoredFileInfo? info = await storage.GetInfoAsync(id, cancellationToken);
+        return info == null ? Results.NotFound() : Results.Ok(DtoMapper.ToUploadFileInfo(info));
+    }
+
+    private static async Task<IResult> DownloadFile(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    {
+        StoredFileInfo? info = await storage.GetInfoAsync(id, cancellationToken);
+        if (info == null)
+            return Results.NotFound();
+
+        Stream content = await storage.DownloadAsync(id, cancellationToken);
+        return Results.File(content, info.MimeType, info.Filename);
+    }
+
+    private static async Task<IResult> DeleteFile(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    {
+        bool deleted = await storage.DeleteAsync(id, cancellationToken);
+        return deleted ? Results.Ok() : Results.NotFound();
+    }
+
+    private static async Task<IResult> UploadFile(IFormFile file, IMediaFileBuilder mediaFileService, IFileStorageRepository storage,
+        ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    {
+        var logger = loggerFactory.CreateLogger(nameof(StorageEndpoint));
+
+        if (file.Length == 0)
+        {
+            return Results.Problem(
+                title: "Empty file",
+                detail: "Файл не найден или пуст",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        string filename = SanitizeFileName(file.FileName);
+
+        try
+        {
+            await using Stream content = file.OpenReadStream();
+            var mediaFileInfo = mediaFileService.Build(content);
+            if (mediaFileInfo == null)
+                throw new NotSupportedException("Not supported media file");
+
+            var stored = await storage.UploadAsync(filename, content, mediaFileInfo, cancellationToken);
+
+            logger.LogInformation("Uploaded file '{Filename}' ({Length} bytes) as '{Id}'",
+                stored.Filename, stored.Length, stored.Id);
+
+            return Results.Json(DtoMapper.ToUploadFileInfo(stored), statusCode: StatusCodes.Status201Created);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Клиент оборвал загрузку: отвечать уже некому, хранилище само удалило недописанный файл.
+            logger.LogInformation("Upload of '{Filename}' cancelled by client", filename);
+            throw;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
+        {
+            logger.LogWarning(ex, "Rejected '{Filename}': not a supported media file", filename);
+            return Results.Problem(
+                title: "Unsupported media file",
+                detail: $"Файл '{filename}' не распознан как медиафайл",
+                statusCode: StatusCodes.Status415UnsupportedMediaType);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to store '{Filename}'", filename);
+            return Results.Problem(
+                title: "Upload failed",
+                detail: $"Не удалось сохранить файл '{filename}'",
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>Оставляет только имя файла: без каталогов, без обхода пути, без недопустимых символов.</summary>
+    private static string SanitizeFileName(string name)
+    {
+        name = Path.GetFileName(name.Replace('\\', '/').TrimEnd('/'));
+        foreach (char invalid in Path.GetInvalidFileNameChars())
+            name = name.Replace(invalid, '_');
+
+        name = name.Trim().TrimEnd('.');
+        return name.Length == 0 ? Path.GetRandomFileName() : name;
+    }
+}

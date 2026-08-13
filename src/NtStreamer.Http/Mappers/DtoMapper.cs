@@ -2,12 +2,67 @@
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Http.Services;
+using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Http.Mappers;
 
 internal static class DtoMapper
 {
+    public static UploadFileResponse ToUploadFileInfo(StoredFileInfo stored)
+    {
+        return new UploadFileResponse
+        {
+            Id = stored.Id,
+            Filename = stored.Filename,
+            MimeType = stored.MimeType,
+            Length = stored.Length,
+            UploadDate = stored.UploadDate,
+            MediaInfo = stored.MediaInfo == null ? null : ToMediaInfo(stored.MediaInfo)
+        };
+    }
+
+    public static MediaInfoResponse ToMediaInfo(StoredMediaInfo info)
+    {
+        return new MediaInfoResponse
+        {
+            Format = info.Format,
+            Bitrate = info.Bitrate,
+            DurationMs = info.DurationMs,
+            Streams = info.Streams.Select(ToMediaStreamInfo).ToList()
+        };
+    }
+
+    public static MediaStreamInfoResponse ToMediaStreamInfo(StoredMediaStreamInfo stream)
+    {
+        return stream switch
+        {
+            StoredVideoStreamInfo video => new VideoStreamInfoResponse
+            {
+                Codec = video.Codec,
+                BitRate = video.BitRate,
+                DurationMs = video.DurationMs,
+                Width = video.Width,
+                Height = video.Height,
+                Fps = video.Fps
+            },
+            StoredAudioStreamInfo audio => new AudioStreamInfoResponse
+            {
+                Codec = audio.Codec,
+                BitRate = audio.BitRate,
+                DurationMs = audio.DurationMs,
+                SampleRate = audio.SampleRate,
+                Channels = audio.Channels
+            },
+            _ => new GenericStreamInfoResponse
+            {
+                Codec = stream.Codec,
+                BitRate = stream.BitRate,
+                DurationMs = stream.DurationMs
+            }
+        };
+    }
+
     public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel, StreamLinkFactory links)
     {
         if (channel == null)

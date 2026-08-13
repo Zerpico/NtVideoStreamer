@@ -37,8 +37,6 @@ public unsafe class MediaEncoder : IDisposable, IMediaEncoder
         _frame->width = _width;
         _frame->height = _height;
 
-
-
         if (av_frame_get_buffer(_frame, 32) < 0)
             throw new Exception("Could not allocate frame buffer");
 

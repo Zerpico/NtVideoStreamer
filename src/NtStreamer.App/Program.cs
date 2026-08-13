@@ -5,16 +5,15 @@ using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
 using NtStreamer.App.Configuration;
 using NtStreamer.Core.Configuration;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Application;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
 using NtStreamer.Telemetry;
+using NtStreamer.Infrastructure;
 using Serilog;
 using Serilog.Events;
 using NtStreamer.Codec;
-using NtStreamer.Codec.Demuxer;
 
 namespace NtStreamer.App;
 
@@ -77,7 +76,7 @@ internal static class Program
         builder.UseRtspServer();
         builder.UseTelemetry();
         builder.UseCodecServices();
-
+        builder.UseMediaFileStorage();
         WebApplication app = builder.Build().ConfigureHttp();
 
         app.UseSerilogRequestLogging();

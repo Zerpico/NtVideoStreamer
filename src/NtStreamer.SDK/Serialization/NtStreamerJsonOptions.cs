@@ -23,6 +23,14 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(TrackMetricsResponse))]
 [JsonSerializable(typeof(SubscriberMetricsResponse))]
 [JsonSerializable(typeof(SystemMetricsResponse))]
+[JsonSerializable(typeof(UploadFileResponse))]
+[JsonSerializable(typeof(List<UploadFileResponse>))]
+[JsonSerializable(typeof(IReadOnlyList<UploadFileResponse>))]
+[JsonSerializable(typeof(MediaInfoResponse))]
+[JsonSerializable(typeof(MediaStreamInfoResponse))]
+[JsonSerializable(typeof(VideoStreamInfoResponse))]
+[JsonSerializable(typeof(AudioStreamInfoResponse))]
+[JsonSerializable(typeof(GenericStreamInfoResponse))]
 public partial class NtStreamerJsonContext : JsonSerializerContext
 {
 }

@@ -24,9 +24,7 @@ public static class StreamingCoreBuilderExtensions
 
         builder.Services.TryAddSingleton<ConnectionRegistry>();
         builder.Services.TryAddSingleton<IConnectionRegistry>(sp => sp.GetRequiredService<ConnectionRegistry>());
-
         builder.Services.TryAddSingleton<IChannelMetricsSource, ChannelMetricsSource>();
-
         builder.Services.TryAddSingleton<Fmp4MuxerRegistry>();
 
         builder.Services.TryAddSingleton<StreamingCore>();
@@ -36,13 +34,11 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.AddHostedService(sp => (SourceManager)sp.GetRequiredService<ISourceManager>());
 
         builder.Services.TryAddSingleton<IChannelService, ChannelService>();
-
         builder.Services.TryAddSingleton<IMetricsCollector, MetricsCollector>();
         builder.Services.AddHostedService<StreamingMetrics>();
         builder.Services.TryAddSingleton<IStreamingMetrics>(sp => sp.GetRequiredService<StreamingMetrics>());
 
         builder.Services.Configure<TelemetryConfig>(builder.Configuration.GetSection("Telemetry"));
-
         return builder;
     }
 }

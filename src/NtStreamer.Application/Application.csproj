@@ -27,7 +27,7 @@
     <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj"/>
     <ProjectReference Include="..\NtStreamer.Infrastructure\Infrastructure.csproj"/>
     <ProjectReference Include="..\NtStreamer.Telemetry\Telemetry.csproj"/>
-  
+    
   </ItemGroup>
 
 </Project>

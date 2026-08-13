@@ -16,6 +16,7 @@ public static class CodecBuilderExtensions
         builder.Services.TryAddSingleton<IFmp4MuxerEngineFactory, Fmp4MuxerEngineFactory>();
         builder.Services.AddSingleton<IEncoderBuilder, EncoderBuilder>();
         builder.Services.AddSingleton<IFileDemuxerFactory, FileDemuxerFactory>();
+        builder.Services.AddSingleton<IMediaFileBuilder, DemuxerMediaInfoBuilder>();
         return builder;
     }
 }
