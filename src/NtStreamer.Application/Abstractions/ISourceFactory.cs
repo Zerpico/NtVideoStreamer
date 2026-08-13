@@ -5,5 +5,5 @@ namespace NtStreamer.Application.Abstractions;
 
 public interface ISourceFactory
 {
-    IMediaProducer Create(SourceConfig config);
+    Task<IMediaProducer> CreateAsync(SourceConfig config, CancellationToken cancellationToken = default);
 }

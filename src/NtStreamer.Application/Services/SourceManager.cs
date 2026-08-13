@@ -46,7 +46,7 @@ internal sealed class SourceManager : IHostedService, ISourceManager
 
             try
             {
-                var producer = _factory.Create(src);
+                var producer = await _factory.CreateAsync(src, ct).ConfigureAwait(false);
                 await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);
                 _activeProducers.Add(producer);
                 _logger.LogInformation("Source '{Path}' ({Type}) started", src.Path, src.GetType().Name);
@@ -83,7 +83,7 @@ internal sealed class SourceManager : IHostedService, ISourceManager
             if (!src.Enabled) continue;
             try
             {
-                var producer = _factory.Create(src);
+                var producer = await _factory.CreateAsync(src, ct).ConfigureAwait(false);
                 await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);
                 _activeProducers.Add(producer);
                 started.Add(src);
@@ -98,7 +98,7 @@ internal sealed class SourceManager : IHostedService, ISourceManager
 
     public async Task<IMediaProducer?> AttachAsync(SourceConfig config, CancellationToken ct)
     {
-        var producer = _factory.Create(config);
+        var producer = await _factory.CreateAsync(config, ct).ConfigureAwait(false);
         try
         {
             await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);

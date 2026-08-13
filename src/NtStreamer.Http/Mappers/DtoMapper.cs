@@ -131,6 +131,7 @@ internal static class DtoMapper
                 Path = fsc.Path,
                 Enabled = fsc.Enabled,
                 FilePath = fsc.FilePath,
+                StorageFileId = fsc.StorageFileId,
                 Loop = fsc.Loop
             },
             GeneratorSourceConfig gsc => new SDK.Models.GeneratorSourceConfig
@@ -153,6 +154,7 @@ internal static class DtoMapper
             Path = file.Path,
             Enabled = file.Enabled,
             FilePath = file.FilePath,
+            StorageFileId = file.StorageFileId,
             Loop = file.Loop
         },
         SDK.Models.GeneratorSourceConfig generator => new GeneratorSourceConfig

@@ -14,6 +14,7 @@ public abstract class SourceConfig
 public sealed class FileSourceConfig : SourceConfig
 {
     public string FilePath { get; set; } = "";
+    public Guid? StorageFileId { get; set; }
     public bool Loop { get; set; } = true;
 }
 

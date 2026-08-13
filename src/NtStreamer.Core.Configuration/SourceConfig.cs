@@ -23,6 +23,7 @@ public abstract class SourceConfig
 public class FileSourceConfig : SourceConfig
 {
     public string FilePath { get; set; } = string.Empty;
+    public Guid? StorageFileId { get; set; }
     public bool Loop { get; set; } = true;
 
     public FileSourceConfig()
@@ -34,6 +35,7 @@ public class FileSourceConfig : SourceConfig
         Path = Path,
         Enabled = Enabled,
         FilePath = FilePath,
+        StorageFileId = StorageFileId,
         Loop = Loop
     };
 }
