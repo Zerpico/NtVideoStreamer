@@ -1,0 +1,73 @@
+/* Табличная раскладка формы: фиксированная колонка подписей слева,
+   поля справа — все одной ширины (заполняют колонку) и одной высоты. */
+.channel-form ::deep .ant-form-item {
+    margin-bottom: 14px;
+}
+
+.channel-form ::deep .ant-form-item-label {
+    white-space: nowrap;
+}
+
+.channel-form ::deep .ant-form-item-control-input {
+    width: 100%;
+}
+
+.channel-form ::deep .ant-input,
+.channel-form ::deep .ant-input-number,
+.channel-form ::deep .ant-select,
+.channel-form ::deep .ant-picker {
+    width: 100%;
+}
+
+/* Опции селекта файлов из хранилища: имя файла + строка метаданных. */
+.channel-file-option {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0;
+}
+
+.channel-file-option__name {
+    font-weight: 500;
+}
+
+.channel-file-option__meta {
+    font-size: 12px;
+    color: #8c8c8c;
+}
+
+.channel-upload-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #8c8c8c;
+}
+
+.channel-upload-hint--warn {
+    color: #fa8c16;
+}
+
+/* Строка загрузки: кнопки и имя выбранного файла. */
+.channel-upload {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.channel-upload__file {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.channel-upload__size {
+    margin-left: 6px;
+    color: #8c8c8c;
+    font-size: 12px;
+}
+
+.channel-upload__placeholder {
+    color: #bfbfbf;
+}

@@ -95,7 +95,7 @@ public class NtStreamerClient : INtStreamerClient
     public async Task<ChannelMetricsResponse?> GetChannelMetricsAsync(string path, CancellationToken ct = default)
     {
         var encoded = WebUtility.UrlEncode(path);
-        var response = await _httpClient.GetAsync($"api/v1/metrics/{encoded}", ct);
+        var response = await _httpClient.GetAsync($"api/v1/metrics/channels/{encoded}", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
         response.EnsureSuccessStatusCode();
