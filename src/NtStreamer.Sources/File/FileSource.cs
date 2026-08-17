@@ -25,15 +25,17 @@ public class FileSource : IMediaProducer
     private static readonly TimeSpan MaxPaceSleep = TimeSpan.FromSeconds(5);
 
     private readonly IDemuxerFile _demuxer;
+    private readonly Stream? _stream;
 
     public string Path { get; init; }
     public IReadOnlyList<MediaTrack> Tracks { get; }
 
-    public FileSource(string path, IDemuxerFile demuxer, ILogger<FileSource> logger)
+    public FileSource(string path, IDemuxerFile demuxer, ILogger<FileSource> logger, Stream? stream = null)
     {
         Path = path;
         _demuxer = demuxer;
         _logger = logger;
+        _stream = stream;
         Tracks = _demuxer.Tracks;
 
         if (!Tracks.Any(s => s.MediaType == MediaType.Video))
@@ -53,6 +55,7 @@ public class FileSource : IMediaProducer
             return;
 
         _demuxer.Dispose();
+        _stream?.Dispose();
         _isDisposed = true;
     }
 

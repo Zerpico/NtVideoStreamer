@@ -42,7 +42,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
 
         await EnsureInitializedAsync(cancellationToken);
 
-        var filepath = Path.Combine(_options.Value.RootPath, Path.GetRandomFileName());
+        var filepath = Path.Combine(_options.Value.RootPath, Path.GetFileName(Path.GetRandomFileName()));
 
         string tmpPath = GetAbsoluteFilePath(filepath + ".tmp");
         string sha256 = string.Empty;

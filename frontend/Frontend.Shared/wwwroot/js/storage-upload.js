@@ -6,6 +6,21 @@
 // Работаем напрямую с нативным <input type="file">: файл не копируется через
 // .NET<->JS границу, XHR отдаёт его из памяти браузера.
 
+// Расширения видеофайлов, которые можно загружать в хранилище. Помимо
+// атрибута accept на <input> это второй рубеж — для браузеров, где accept
+// не фильтрует должным образом (например, .mkv не привязан к MIME).
+const VIDEO_EXTENSIONS = new Set([
+    'mp4', 'm4v', '3gp', '3g2', 'mov', 'avi', 'flv', 'mkv',
+    'webm', 'wmv', 'mpg', 'mpeg', 'ts', 'm2ts', 'mts', 'ogv',
+    'vob', 'rmvb', 'rm', 'f4v', 'asf'
+]);
+
+function isVideoFile(filename) {
+    const dot = filename.lastIndexOf('.');
+    if (dot < 0) return false;
+    return VIDEO_EXTENSIONS.has(filename.slice(dot + 1).toLowerCase());
+}
+
 export async function pickFile(inputId) {
     const input = document.getElementById(inputId);
     if (!input) {
@@ -23,6 +38,9 @@ export async function pickFile(inputId) {
 
     if (!file) {
         return null;
+    }
+    if (!isVideoFile(file.name)) {
+        throw new Error('Можно загружать только видеофайлы (mp4, 3gp, mov, avi, flv, mkv и др.)');
     }
     return { name: file.name, size: file.size };
 }

@@ -18,7 +18,7 @@
     <ChildContent>
         <Card Title="Загрузка файла" Style="margin-bottom: 16px;">
             <div class="storage-upload">
-                <input id="@_fileInputId" type="file" hidden />
+                <input id="@_fileInputId" type="file" accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf" hidden />
                 <Button Type="@ButtonType.Primary" Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
                     Выбрать файл
                 </Button>

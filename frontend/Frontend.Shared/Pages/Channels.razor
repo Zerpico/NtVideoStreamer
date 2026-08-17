@@ -9,28 +9,28 @@
         <ChannelListPanel Channels="@_channels"
                           SelectedChannel="@_selectedChannel"
                           OnSelected="SelectChannelAsync"
-                          OnAdd="OpenAddDrawer" />
+                          OnAdd="OpenAddModal" />
 
         <ChannelDetailPanel Channel="@_selectedChannel"
                             BitrateDisplay="@_channelBitrate"
                             SubscriberCount="@_channelSubscriberCount"
                             Subscribers="@_channelSubscribers"
                             OnToggle="ToggleChannelAsync"
-                            OnEdit="OpenEditDrawer"
+                            OnEdit="OpenEditModal"
                             OnDelete="DeleteChannelAsync" />
     </div>
 </Spin>
 
-<ChannelFormDrawer Visible="@_drawerVisible"
+<ChannelFormModal Visible="@_modalVisible"
                    IsEditing="@_isEditing"
                    Saving="@_formSaving"
                    FormData="@_formModel"
-                   OnClose="CloseDrawer"
+                   OnClose="CloseModal"
                    OnSave="SaveChannelAsync" />
 
 @code {
     private bool _loading = true;
-    private bool _drawerVisible;
+    private bool _modalVisible;
     private bool _isEditing;
     private bool _formSaving;
 
@@ -40,7 +40,7 @@
     private string _channelSubscriberCount = "—";
     private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
-    private ChannelFormDrawer.ChannelFormModel _formModel = new();
+    private ChannelFormModal.ChannelFormModel _formModel = new();
 
     [SupplyParameterFromQuery(Name = "path")]
     public string? QueryPath { get; set; }
@@ -100,6 +100,8 @@
             }
             else
             {
+                _channelBitrate = "—";
+                _channelSubscriberCount = "—";
                 _channelSubscribers = null;
             }
         }
@@ -140,39 +142,39 @@
         catch { }
     }
 
-    private void OpenAddDrawer()
+    private void OpenAddModal()
     {
         _isEditing = false;
-        _formModel = new ChannelFormDrawer.ChannelFormModel { Enabled = true };
-        _drawerVisible = true;
+        _formModel = new ChannelFormModal.ChannelFormModel { Enabled = true };
+        _modalVisible = true;
     }
 
-    private void OpenEditDrawer()
+    private void OpenEditModal()
     {
         if (_selectedChannel is null) return;
         var src = _selectedChannel.Source;
         _isEditing = true;
-        _formModel = new ChannelFormDrawer.ChannelFormModel
+        _formModel = new ChannelFormModal.ChannelFormModel
         {
             SourceType = GetSourceTypeString(src),
             Path = _selectedChannel.Path,
             Enabled = _selectedChannel.Enabled,
-            FilePath = (src as FileSourceConfig)?.FilePath,
+            StorageFileId = (src as FileSourceConfig)?.StorageFileId,
             FileLoop = (src as FileSourceConfig)?.Loop ?? false,
-            Width = (src as GeneratorSourceConfig)?.Width.ToString() ?? "",
-            Height = (src as GeneratorSourceConfig)?.Height.ToString() ?? "",
-            Fps = (src as GeneratorSourceConfig)?.Fps.ToString() ?? "",
+            Width = (src as GeneratorSourceConfig)?.Width,
+            Height = (src as GeneratorSourceConfig)?.Height,
+            Fps = (src as GeneratorSourceConfig)?.Fps,
             Pattern = PatternToString((src as GeneratorSourceConfig)?.Pattern ?? FrameGeneratorType.Box),
         };
-        _drawerVisible = true;
+        _modalVisible = true;
     }
 
-    private void CloseDrawer()
+    private void CloseModal()
     {
-        _drawerVisible = false;
+        _modalVisible = false;
     }
 
-    private async Task SaveChannelAsync(ChannelFormDrawer.ChannelFormModel model)
+    private async Task SaveChannelAsync(ChannelFormModal.ChannelFormModel model)
     {
         _formSaving = true;
         try
@@ -185,16 +187,17 @@
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
-                        FilePath = model.FilePath ?? "",
+                        StorageFileId = model.StorageFileId,
+                        FilePath = "",
                         Loop = model.FileLoop
                     },
                     _ => new GeneratorSourceConfig
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
-                        Width = ParseInt(model.Width) ?? 640,
-                        Height = ParseInt(model.Height) ?? 480,
-                        Fps = ParseInt(model.Fps) ?? 25,
+                        Width = model.Width ?? 640,
+                        Height = model.Height ?? 480,
+                        Fps = model.Fps ?? 25,
                         Pattern = ParsePattern(model.Pattern)
                     }
                 };
@@ -208,23 +211,24 @@
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
-                        FilePath = model.FilePath ?? "",
+                        StorageFileId = model.StorageFileId,
+                        FilePath = "",
                         Loop = model.FileLoop
                     },
                     _ => new GeneratorSourceConfig
                     {
                         Path = model.Path,
                         Enabled = model.Enabled,
-                        Width = ParseInt(model.Width) ?? 640,
-                        Height = ParseInt(model.Height) ?? 480,
-                        Fps = ParseInt(model.Fps) ?? 25,
+                        Width = model.Width ?? 640,
+                        Height = model.Height ?? 480,
+                        Fps = model.Fps ?? 25,
                         Pattern = ParsePattern(model.Pattern)
                     }
                 };
                 await Client.AddSourceAsync(add);
             }
 
-            _drawerVisible = false;
+            _modalVisible = false;
             await LoadChannelsAsync();
         }
         catch { }
@@ -242,11 +246,6 @@
             GeneratorSourceConfig => "generator",
             _ => "file"
         };
-    }
-
-    private static int? ParseInt(string? value)
-    {
-        return int.TryParse(value, out var result) ? result : null;
     }
 
     private static FrameGeneratorType ParsePattern(string value)
@@ -275,7 +274,7 @@
 
     private static string FormatBitrate(double bps)
     {
-        return bps switch
+        return bps <= 0 ? "—" : bps switch
         {
             >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
             >= 1_000 => $"{bps / 1_000:F1} Kbps",

@@ -8,7 +8,12 @@
     else
     {
         <div class="channel-detail-header">
-            <Title Level="4" Style="margin:0;">@Channel.Path</Title>
+            <div class="channel-detail-title">
+                <Text Ellipsis Class="channel-detail-path" Style="font-size: 18px;font-weight: bold;">@Channel.Path</Text>
+                <span class="channel-detail-status @StatusClass">@StatusText</span>
+                <Switch Style="margin-inline:1rem" Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
+            </div>
+
             <Space>
                 <Button Type="@ButtonType.Primary" Ghost OnClick="OnEditClick">
                     Редактировать
@@ -19,13 +24,71 @@
             </Space>
         </div>
 
-        @if (Channel is { Enabled: true, IsActive: true })
+        @if (Channel is { Enabled: true, IsActive: true } || Channel.Tracks is { Count: > 0 })
         {
-            <MsePlayer ChannelPath="@Channel.Path" />
+            <div class="channel-media-row">
+                @if (Channel is { Enabled: true, IsActive: true })
+                {
+                    <div class="channel-player-col">
+                        <MsePlayer ChannelPath="@Channel.Path" MaxHeight="360" />
+                    </div>
+                }
+                @if (Channel.Tracks is { Count: > 0 })
+                {
+                    <div class="channel-tracks-col">
+                        <div class="channel-detail-section-title">Треки</div>
+                        <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse" Size="TableSize.Small" HidePagination="true">
+                            <Column TData="TrackInfoResponse" Title="#" Width="60">
+                                <Template>
+                                    @{
+                                        var t = context as TrackInfoResponse;
+                                        <span>@(t?.Index ?? 0)</span>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TData="TrackInfoResponse" Title="Кодек">
+                                <Template>
+                                    @{
+                                        var t = context as TrackInfoResponse;
+                                        <span>@t?.SdpCodecName</span>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TData="TrackInfoResponse" Title="Тип">
+                                <Template>
+                                    @{
+                                        var t = context as TrackInfoResponse;
+                                        <span>@t?.CodecType</span>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TData="TrackInfoResponse" Title="Детали">
+                                <Template>
+                                    @{
+                                        var t = context as TrackInfoResponse;
+                                        if (t is VideoTrackInfoResponse v)
+                                        {
+                                            <span>@v.Width x @v.Height, @v.FrameRate fps</span>
+                                        }
+                                        else if (t is AudioTrackInfoResponse a)
+                                        {
+                                            <span>@a.SampleRate Hz, @a.Channels ch</span>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    }
+                                </Template>
+                            </Column>
+                        </Table>
+                    </div>
+                }
+            </div>
         }
 
-        <Descriptions Bordered Column="2">
-            <DescriptionsItem Title="Стримы">
+        <Descriptions Size="@DescriptionsSize.Small" Bordered Column="1" Class="channel-detail-descriptions">
+            <DescriptionsItem Title="Ссылки">
                 @if (Channel.Links is { Count: > 0 })
                 {
                     <Dropdown Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="@Placement.BottomRight">
@@ -45,158 +108,56 @@
                             </Menu>
                         </Overlay>
                         <ChildContent>
-                            <Button>Ссылки
+                            <Button Size="@ButtonSize.Small">Ссылки (@Channel.Links.Count)
                                 <Icon Type="down" />
                             </Button>
                         </ChildContent>
                     </Dropdown>
                 }
-            </DescriptionsItem>
-            <DescriptionsItem Title="Путь">
-                <Text Copyable>@Channel.Path</Text>
-            </DescriptionsItem>
-            <DescriptionsItem Title="Тип">
-                @SourceTypeText
-            </DescriptionsItem>
-            <DescriptionsItem Title="Состояние">
-                <Switch Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
-                <span class="channel-detail-status @StatusClass">@StatusText</span>
-            </DescriptionsItem>
-            <DescriptionsItem Title="Битрейт">
-                @BitrateDisplay
-            </DescriptionsItem>
-            <DescriptionsItem Title="Подписчиков">
-                @SubscriberCount
-            </DescriptionsItem>
-            @if (_sourceConfig is not null)
-            {
-                if (_sourceConfig is FileSourceConfig fs)
+                else
                 {
-                    <DescriptionsItem Title="Файл">
-                        <Text Ellipsis Style="max-width:300px;">@fs.FilePath</Text>
-                    </DescriptionsItem>
-                    <DescriptionsItem Title="Зациклено">
-                        @(fs.Loop ? "Да" : "Нет")
-                    </DescriptionsItem>
+                    <span>—</span>
+                }
+            </DescriptionsItem>
+            <DescriptionsItem Title="Источник">
+                @if (_sourceConfig is FileSourceConfig fs)
+                {
+                    <Space Class="channel-source-inline">
+                        <Icon Type="file" Class="channel-source-icon" />
+                        @if (_storageFile is not null)
+                        {
+                            <span class="channel-source-name">@_storageFile.Filename</span>
+                            <span class="channel-source-meta">@GetFileSummary(_storageFile, fs.Loop)</span>
+                        }
+                        else if (fs.StorageFileId is Guid storageId)
+                        {
+                            <span class="channel-source-name channel-source-name--missing">файл удалён из хранилища</span>
+                            <span class="channel-source-meta">id: @storageId</span>
+                        }
+                        else
+                        {
+                            <span class="channel-source-name">@fs.FilePath</span>
+                            <span class="channel-source-meta">зациклен: @(fs.Loop ? "да" : "нет")</span>
+                        }
+                    </Space>
                 }
                 else if (_sourceConfig is GeneratorSourceConfig gs)
                 {
-                    <DescriptionsItem Title="Разрешение">
-                        @gs.Width x @gs.Height
-                    </DescriptionsItem>
-                    <DescriptionsItem Title="FPS">@gs.Fps</DescriptionsItem>
-                    <DescriptionsItem Title="Паттерн">@PatternText(gs.Pattern)</DescriptionsItem>
+                    <Space Class="channel-source-inline">
+                        <Icon Type="appstore" Class="channel-source-icon" />
+                        <span class="channel-source-name">@gs.Width × @gs.Height @gs.Fps fps</span>
+                        <span class="channel-source-meta">@PatternText(gs.Pattern)</span>
+                    </Space>
                 }
-            }
+                else
+                {
+                    <span class="channel-source-meta">—</span>
+                }
+            </DescriptionsItem>
+            <DescriptionsItem Title="Битрейт">@BitrateDisplay</DescriptionsItem>
         </Descriptions>
-
-        @if (Subscribers is { Count: > 0 })
-        {
-            <Title Level="5" Style="margin-top:20px;">Подписчики (@Subscribers.Count)</Title>
-            <Table DataSource="@Subscribers" TItem="SubscriberMetricsResponse" Size="TableSize.Small" Pagination="false">
-                <Column TData="SubscriberMetricsResponse" Title="ID" Width="120">
-                    <Template>
-                        @{
-                            var s = context as SubscriberMetricsResponse;
-                            <span>@(s?.SubscriberId?.Length > 12 ? s.SubscriberId[..12] + "..." : s?.SubscriberId)</span>
-                        }
-                    </Template>
-                </Column>
-                <Column TData="SubscriberMetricsResponse" Title="Протокол" Width="80">
-                    <Template>
-                        @{
-                            var s = context as SubscriberMetricsResponse;
-                            <Tag Color="@(s?.Protocol == "webrtc" ? "blue" : s?.Protocol == "rtsp" ? "green" : "default")">
-                                @s?.Protocol?.ToUpper()</Tag>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="SubscriberMetricsResponse" Title="Трафик">
-                        <Template>
-                            @{
-                                var s = context as SubscriberMetricsResponse;
-                                <span>@FormatBytes(s?.MediaBytesSent ?? 0) / @FormatBytes(s?.BytesSent ?? 0)</span>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="SubscriberMetricsResponse" Title="Пакеты">
-                        <Template>
-                            @{
-                                var s = context as SubscriberMetricsResponse;
-                                <span>@s?.MediaPacketsSent</span>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="SubscriberMetricsResponse" Title="Дропнуто">
-                        <Template>
-                            @{
-                                var s = context as SubscriberMetricsResponse;
-                                <span class="@(s?.DroppedPackets > 0 ? "text-warning" : "")">@s?.DroppedPackets</span>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="SubscriberMetricsResponse" Title="Время">
-                        <Template>
-                            @{
-                                var s = context as SubscriberMetricsResponse;
-                                <span>@FormatDuration(DateTime.UtcNow - s?.ConnectedAt)</span>
-                            }
-                        </Template>
-                    </Column>
-                </Table>
-            }
-
-            @if (Channel.Tracks is { Count: > 0 })
-            {
-                <Title Level="5" Style="margin-top:20px;">Треки</Title>
-                <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse" HidePagination="true">
-                    <Column TData="TrackInfoResponse" Title="#" Width="60">
-                        <Template>
-                            @{
-                                var t = context as TrackInfoResponse;
-                                <span>@(t?.Index ?? 0)</span>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="TrackInfoResponse" Title="Кодек">
-                        <Template>
-                            @{
-                                var t = context as TrackInfoResponse;
-                                <span>@t?.SdpCodecName</span>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="TrackInfoResponse" Title="Тип">
-                        <Template>
-                            @{
-                                var t = context as TrackInfoResponse;
-                                <span>@t?.CodecType</span>
-                            }
-                        </Template>
-                    </Column>
-                    <Column TData="TrackInfoResponse" Title="Детали">
-                        <Template>
-                            @{
-                                var t = context as TrackInfoResponse;
-                                if (t is VideoTrackInfoResponse v)
-                                {
-                                    <span>@v.Width x @v.Height, @v.FrameRate fps</span>
-                                }
-                                else if (t is AudioTrackInfoResponse a)
-                                {
-                                    <span>@a.SampleRate Hz, @a.Channels ch</span>
-                                }
-                                else
-                                {
-                                    <span>—</span>
-                                }
-                            }
-                        </Template>
-                    </Column>
-                </Table>
-            }
-        }
-    </Card>
+    }
+</Card>
 
 @code {
     [Parameter] public ChannelInfoResponse? Channel { get; set; }
@@ -207,14 +168,10 @@
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
 
-    private SourceConfig? _sourceConfig;
+    [Inject] private INtStreamerClient Client { get; set; } = default!;
 
-    private string SourceTypeText => Channel?.Source switch
-    {
-        FileSourceConfig => "Файл",
-        GeneratorSourceConfig => "Генератор",
-        _ => "—"
-    };
+    private SourceConfig? _sourceConfig;
+    private UploadFileResponse? _storageFile;
 
     private string StatusText => Channel switch
     {
@@ -233,7 +190,41 @@
 
     protected override void OnParametersSet()
     {
-        _sourceConfig = Channel?.Source;
+        var newSource = Channel?.Source;
+        if (!ReferenceEquals(_sourceConfig, newSource))
+        {
+            _sourceConfig = newSource;
+            _storageFile = null;
+            if (newSource is FileSourceConfig { StorageFileId: Guid storageId })
+                _ = ResolveStorageFileAsync(storageId);
+        }
+    }
+
+    private async Task ResolveStorageFileAsync(Guid storageId)
+    {
+        try
+        {
+            _storageFile = await Client.GetStorageFileAsync(storageId);
+        }
+        catch
+        {
+            _storageFile = null;
+        }
+        StateHasChanged();
+    }
+
+    /// <summary>Краткая сводка о файле из хранилища: формат · битрейт · длительность · зацикливание.</summary>
+    private static string GetFileSummary(UploadFileResponse file, bool loop)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
+            parts.Add(file.MediaInfo!.Format);
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
+            parts.Add(file.MediaInfo.Bitrate);
+        if (file.MediaInfo is { DurationMs: > 0 })
+            parts.Add(FormatDurationMs(file.MediaInfo.DurationMs));
+        parts.Add($"зациклен: {(loop ? "да" : "нет")}");
+        return string.Join(" · ", parts);
     }
 
     /// <summary>Цвет тега протокола — тот же, что у подписчиков в таблице ниже.</summary>
@@ -275,6 +266,14 @@
         return d.TotalHours >= 1 ? $"{(int)d.TotalHours}ч {d.Minutes}м" :
                d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}м {d.Seconds}с" :
                $"{d.Seconds}с";
+    }
+
+    private static string FormatDurationMs(long ms)
+    {
+        if (ms <= 0)
+            return "—";
+        var t = TimeSpan.FromMilliseconds(ms);
+        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
     }
 
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);

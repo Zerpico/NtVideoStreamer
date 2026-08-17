@@ -1,0 +1,384 @@
+@using System.Text.Json
+@using NtStreamer.SDK.Serialization
+@implements IAsyncDisposable
+
+<Modal Title="@ModalTitle" Width="560" Visible="@Visible" MaskClosable="false" Keyboard="false" Footer="@ModalFooter"
+       OnCancel="OnCloseCallback">
+    <ChildContent>
+        <Form Model="@FormData" LabelColSpan="8" WrapperColSpan="16" Class="channel-form">
+            <FormItem Label="Тип источника" Required>
+                <RadioGroup @bind-Value="@FormData.SourceType" Disabled="@IsEditing">
+                    <Radio RadioButton Value="@("file")">Файл</Radio>
+                    <Radio RadioButton Value="@("generator")">Генератор</Radio>
+                </RadioGroup>
+            </FormItem>
+
+            <FormItem Label="Путь канала" Required>
+                <Input @bind-Value="@FormData.Path" Disabled="@IsEditing" />
+            </FormItem>
+
+            <FormItem Label="Включён">
+                <Switch @bind-Value="@FormData.Enabled" />
+            </FormItem>
+
+            @if (FormData.SourceType == "file")
+            {
+                <FormItem Label="Файл из хранилища" Required>
+                    @if (_loadingFiles)
+                    {
+                        <Spin Spinning="true" />
+                    }
+                    else
+                    {
+                        <Select TItem="UploadFileResponse" TItemValue="UploadFileResponse" @bind-Value="@_selectedFile"
+                                AllowClear Disabled="@_uploading"
+                                Placeholder="@(_storageFiles.Count == 0 ? "В хранилище нет файлов — загрузите первый" : "Выберите файл из хранилища")"
+                                Style="width:100%;">
+                            @foreach (var file in _storageFiles)
+                            {
+                                <SelectOption TItem="UploadFileResponse" TItemValue="UploadFileResponse" Value="@file"
+                                              Label="@file.Filename">
+                                    <ChildContent Context="option">
+                                        <div class="channel-file-option">
+                                            <div class="channel-file-option__name">@file.Filename</div>
+                                            <div class="channel-file-option__meta">@GetFileMeta(file)</div>
+                                        </div>
+                                    </ChildContent>
+                                </SelectOption>
+                            }
+                        </Select>
+                        @if (_storageFiles.Count == 0)
+                        {
+                            <div class="channel-upload-hint">Загрузите файл в хранилище ниже — он сразу появится в списке.</div>
+                        }
+                        @if (IsEditing && FormData.StorageFileId is not null && _selectedFile is null)
+                        {
+                            <div class="channel-upload-hint channel-upload-hint--warn">
+                                Канал ссылается на файл вне хранилища. Выберите файл из хранилища, чтобы сохранить изменения.
+                            </div>
+                        }
+                    }
+                </FormItem>
+
+                <FormItem Label="Загрузить в хранилище">
+                    <div class="channel-upload">
+                        <input id="@_fileInputId" type="file" accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf" hidden />
+                        <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
+                            Выбрать файл
+                        </Button>
+                        <span class="channel-upload__file">
+                            @if (_selectedFileName.Length > 0)
+                            {
+                                <span>@_selectedFileName</span>
+                                <span class="channel-upload__size">@FormatBytes(_selectedFileSize)</span>
+                            }
+                            else
+                            {
+                                <span class="channel-upload__placeholder">Файл не выбран</span>
+                            }
+                        </span>
+                        <Button Type="@ButtonType.Primary" Icon="upload" Loading="@_uploading"
+                                Disabled="@(_uploading || _selectedFileName.Length == 0)" OnClick="UploadSelectedAsync">
+                            Загрузить
+                        </Button>
+                    </div>
+                    @if (_uploading)
+                    {
+                        <div class="channel-upload-progress">
+                            <Progress ShowInfo="false" Percent="@_uploadProgress" Status="@ProgressStatus.Active"
+                                      StrokeColor="@("#1890ff")" />
+                            <Button Danger Icon="stop" OnClick="CancelUploadAsync">Отмена</Button>
+                        </div>
+                    }
+
+                </FormItem>
+
+                <FormItem Label="Зациклить">
+                    <Switch @bind-Value="@FormData.FileLoop" />
+                </FormItem>
+            }
+            else
+            {
+                <FormItem Label="Ширина">
+                    <InputNumber TValue="int?" Min="16" Max="7680" Step="1" @bind-Value="@FormData.Width"
+                                 Style="width:100%;" />
+                </FormItem>
+                <FormItem Label="Высота">
+                    <InputNumber TValue="int?" Min="16" Max="4320" Step="1" @bind-Value="@FormData.Height"
+                                 Style="width:100%;" />
+                </FormItem>
+                <FormItem Label="FPS">
+                    <InputNumber TValue="int?" Min="1" Max="240" Step="1" @bind-Value="@FormData.Fps" Style="width:100%;" />
+                </FormItem>
+                <FormItem Label="Паттерн">
+                    <Select TItem="string" TItemValue="string" @bind-Value="@FormData.Pattern">
+                        <SelectOption TItem="string" TItemValue="string" Value="@("box")" Label="Прямоугольники" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("tvTest")" Label="ТВ-полосы" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("movingBall")" Label="Мяч" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("checkerboard")" Label="Шах. доска" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("scrollingBars")" Label="Полосы" />
+                    </Select>
+                </FormItem>
+            }
+        </Form>
+    </ChildContent>
+</Modal>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public bool IsEditing { get; set; }
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public ChannelFormModel FormData { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<ChannelFormModel> OnSave { get; set; }
+
+    [Inject] private INtStreamerClient Client { get; set; } = default!;
+    [Inject] private ApiEndpoint Api { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IMessageService Message { get; set; } = default!;
+
+    private readonly string _fileInputId = $"channel-file-input-{Guid.NewGuid():N}";
+    private IJSObjectReference? _jsModule;
+    private DotNetObjectReference<ChannelFormModal>? _dotNetRef;
+
+    private List<UploadFileResponse> _storageFiles = [];
+    private UploadFileResponse? _selectedFile;
+    private bool _loadingFiles;
+    private bool _wasVisible;
+
+    private string _selectedFileName = "";
+    private long _selectedFileSize;
+    private bool _uploading;
+    private int _uploadProgress;
+    private bool _uploadCancelled;
+
+    private string ModalTitle => IsEditing ? "Редактировать канал" : "Добавить канал";
+
+    /// <summary>Своя нижняя панель: кнопки Сохранить/Добавить и Отмена. Своя — чтобы
+    /// модал не закрывался при неудачной валидации (стандартная панель закрывает
+    /// после OnOk безусловно).</summary>
+    private RenderFragment ModalFooter => builder =>
+    {
+        builder.OpenComponent<Button>(0);
+        builder.AddAttribute(1, "Type", ButtonType.Primary);
+        builder.AddAttribute(2, "Loading", Saving);
+        builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, _ => HandleSave()));
+        builder.AddAttribute(4, "ChildContent",
+            (RenderFragment)(label => label.AddContent(0, IsEditing ? "Сохранить" : "Добавить")));
+        builder.CloseComponent();
+
+        builder.AddMarkupContent(5, " ");
+
+        builder.OpenComponent<Button>(6);
+        builder.AddAttribute(7, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, _ => OnClose.InvokeAsync()));
+        builder.AddAttribute(8, "ChildContent",
+            (RenderFragment)(label => label.AddContent(0, "Отмена")));
+        builder.CloseComponent();
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (Visible && !_wasVisible)
+        {
+            _wasVisible = true;
+            _selectedFile = null;
+            _selectedFileName = "";
+            _selectedFileSize = 0;
+            _ = LoadStorageFilesAsync();
+        }
+        else if (!Visible && _wasVisible)
+        {
+            _wasVisible = false;
+        }
+    }
+
+    private async Task LoadStorageFilesAsync()
+    {
+        _loadingFiles = true;
+        try
+        {
+            _storageFiles = (await Client.GetStorageFilesAsync()).ToList();
+
+            if (IsEditing && FormData.StorageFileId is Guid id)
+                _selectedFile = _storageFiles.FirstOrDefault(f => f.Id == id);
+        }
+        catch (Exception ex)
+        {
+            await Message.ErrorAsync($"Не удалось загрузить список файлов: {ex.Message}");
+        }
+        finally
+        {
+            _loadingFiles = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        if (string.IsNullOrWhiteSpace(FormData.Path))
+        {
+            await Message.WarningAsync("Укажите путь канала");
+            return;
+        }
+
+        if (FormData.SourceType == "file" && _selectedFile is null)
+        {
+            await Message.WarningAsync("Выберите файл из хранилища");
+            return;
+        }
+
+        FormData.StorageFileId = _selectedFile?.Id;
+        await OnSave.InvokeAsync(FormData);
+    }
+
+    private void OnCloseCallback() => OnClose.InvokeAsync();
+
+    private async Task EnsureJsModuleAsync()
+    {
+        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/NtStreamer.Frontend.Shared/js/storage-upload.js");
+    }
+
+    private async Task PickFileAsync()
+    {
+        try
+        {
+            await EnsureJsModuleAsync();
+            var meta = await _jsModule!.InvokeAsync<FileMeta?>("pickFile", _fileInputId);
+            if (meta is not null)
+            {
+                _selectedFileName = meta.Name;
+                _selectedFileSize = meta.Size;
+            }
+        }
+        catch (Exception ex)
+        {
+            await Message.ErrorAsync($"Не удалось выбрать файл: {ex.Message}");
+        }
+    }
+
+    private async Task UploadSelectedAsync()
+    {
+        if (_uploading || _selectedFileName.Length == 0)
+            return;
+
+        _uploading = true;
+        _uploadProgress = 0;
+        _uploadCancelled = false;
+        _dotNetRef = DotNetObjectReference.Create(this);
+
+        try
+        {
+            await EnsureJsModuleAsync();
+            string url = $"{Api.BaseAddress}/api/v1/storage/files";
+            string json = await _jsModule!.InvokeAsync<string>("uploadFile", _fileInputId, url, _dotNetRef);
+
+            var uploaded = JsonSerializer.Deserialize<UploadFileResponse>(json, NtStreamerJsonOptions.Create());
+            if (uploaded is null)
+                throw new InvalidOperationException("Пустой ответ сервера");
+
+            _storageFiles = new List<UploadFileResponse> { uploaded }.Concat(_storageFiles).ToList();
+            _selectedFile = uploaded;
+            _selectedFileName = "";
+            _selectedFileSize = 0;
+
+            await Message.SuccessAsync($"Файл «{uploaded.Filename}» загружен и выбран");
+        }
+        catch (Exception ex)
+        {
+            if (!_uploadCancelled)
+                await Message.ErrorAsync($"Ошибка загрузки: {ex.Message}");
+        }
+        finally
+        {
+            _dotNetRef?.Dispose();
+            _dotNetRef = null;
+            _uploading = false;
+            _uploadProgress = 0;
+            if (_uploadCancelled)
+            {
+                _selectedFileName = "";
+                _selectedFileSize = 0;
+            }
+            _uploadCancelled = false;
+        }
+    }
+
+    private async Task CancelUploadAsync()
+    {
+        _uploadCancelled = true;
+        try
+        {
+            await EnsureJsModuleAsync();
+            await _jsModule!.InvokeVoidAsync("cancelUpload");
+        }
+        catch
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void OnUploadProgress(int percent)
+    {
+        _uploadProgress = percent;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private static string GetFileMeta(UploadFileResponse file)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
+            parts.Add(file.MediaInfo!.Format);
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
+            parts.Add(file.MediaInfo.Bitrate);
+        if (file.MediaInfo is { DurationMs: > 0 })
+            parts.Add(FormatDuration(file.MediaInfo.DurationMs));
+        parts.Add(FormatBytes(file.Length));
+        return string.Join(" · ", parts);
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        return bytes switch
+        {
+            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
+            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
+            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
+            _ => $"{bytes} B"
+        };
+    }
+
+    private static string FormatDuration(long ms)
+    {
+        if (ms <= 0)
+            return "—";
+        var t = TimeSpan.FromMilliseconds(ms);
+        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
+    }
+
+    private sealed record FileMeta(string Name, long Size);
+
+    public sealed class ChannelFormModel
+    {
+        public string SourceType { get; set; } = "file";
+        public string Path { get; set; } = "";
+        public bool Enabled { get; set; } = true;
+        public Guid? StorageFileId { get; set; }
+        public bool FileLoop { get; set; }
+        public int? Width { get; set; }
+        public int? Height { get; set; }
+        public int? Fps { get; set; }
+        public string Pattern { get; set; } = "box";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+        if (_jsModule is not null)
+        {
+            await _jsModule.DisposeAsync();
+            _jsModule = null;
+        }
+    }
+}

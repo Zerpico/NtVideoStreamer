@@ -5,17 +5,31 @@
 .channel-detail-header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
+}
+
+.channel-detail-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.channel-detail-path {
+    font-size: 20px;
+    font-weight: 600;
+    max-width: 480px;
 }
 
 .channel-detail-status {
-    margin-left: 8px;
     display: inline-block;
     padding: 1px 8px;
     border-radius: 4px;
     font-size: 12px;
     line-height: 20px;
+    white-space: nowrap;
 }
 
 .detail-status--active {
@@ -34,6 +48,83 @@
     background: #fff1f0;
     color: #ff4d4f;
     border: 1px solid #ffa39e;
+}
+
+/* Строка источника (внутри DescriptionItem «Источник»). */
+.channel-source-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.channel-source-icon {
+    color: #1890ff;
+    align-self: center;
+}
+
+.channel-source-name {
+    font-weight: 600;
+}
+
+.channel-source-name--missing {
+    color: #ff4d4f;
+}
+
+.channel-source-meta {
+    color: #8c8c8c;
+}
+
+/* Сводные данные канала (источник, битрейт, подписчики, ссылки, вкл/выкл). */
+.channel-detail-descriptions {
+    margin-top: 12px;
+    margin-bottom: 16px;
+}
+
+/* Секции (подписчики) и их заголовки. */
+.channel-detail-section {
+    margin-top: 16px;
+}
+
+.channel-detail-section-title {
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+/* Плеер и таблица треков — в одну строку, 50/50 от ширины панели:
+   слева видео, справа треки. */
+.channel-media-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.channel-player-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.channel-tracks-col {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+/* Плеер внутри ряда не должен добавлять нижний отступ (он есть в .mse-player-container). */
+.channel-media-row ::deep .mse-player-container {
+    margin-bottom: 0;
+}
+
+/* Плотные таблицы: мельче отступы и шрифт. ::deep нужен, потому что <Table> — компонент,
+   и его DOM (включая .ant-table-tbody) изолирующий атрибут не получает. */
+.channel-detail-card ::deep .ant-table-tbody > tr > td {
+    padding: 4px 8px;
+    font-size: 12px;
+}
+
+.channel-detail-card ::deep .ant-table-thead > tr > th {
+    padding: 6px 8px;
+    font-size: 12px;
 }
 
 /* Меню со ссылками на потоки: протокол слева, сам URL — копируемым моноширинным
