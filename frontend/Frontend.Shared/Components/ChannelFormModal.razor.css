@@ -71,3 +71,17 @@
 .channel-upload__placeholder {
     color: #bfbfbf;
 }
+
+/* Прогресс и отмена загрузки — отдельной строкой под кнопками,
+   чтобы кнопки не выходили за границы модального окна. */
+.channel-upload-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.channel-upload-progress ::deep .ant-progress {
+    flex: 1;
+    margin-bottom: 0;
+}

@@ -2,12 +2,7 @@
 @using NtStreamer.SDK.Serialization
 @implements IAsyncDisposable
 
-<Modal Title="@ModalTitle"
-       Width="560"
-       Visible="@Visible"
-       MaskClosable="false"
-       Keyboard="false"
-       Footer="@ModalFooter"
+<Modal Title="@ModalTitle" Width="560" Visible="@Visible" MaskClosable="false" Keyboard="false" Footer="@ModalFooter"
        OnCancel="OnCloseCallback">
     <ChildContent>
         <Form Model="@FormData" LabelColSpan="8" WrapperColSpan="16" Class="channel-form">
@@ -35,18 +30,13 @@
                     }
                     else
                     {
-                        <Select TItem="UploadFileResponse"
-                                TItemValue="UploadFileResponse"
-                                @bind-Value="@_selectedFile"
-                                AllowClear
-                                Disabled="@_uploading"
+                        <Select TItem="UploadFileResponse" TItemValue="UploadFileResponse" @bind-Value="@_selectedFile"
+                                AllowClear Disabled="@_uploading"
                                 Placeholder="@(_storageFiles.Count == 0 ? "В хранилище нет файлов — загрузите первый" : "Выберите файл из хранилища")"
                                 Style="width:100%;">
                             @foreach (var file in _storageFiles)
                             {
-                                <SelectOption TItem="UploadFileResponse"
-                                              TItemValue="UploadFileResponse"
-                                              Value="@file"
+                                <SelectOption TItem="UploadFileResponse" TItemValue="UploadFileResponse" Value="@file"
                                               Label="@file.Filename">
                                     <ChildContent Context="option">
                                         <div class="channel-file-option">
@@ -72,7 +62,7 @@
 
                 <FormItem Label="Загрузить в хранилище">
                     <div class="channel-upload">
-                        <input id="@_fileInputId" type="file" hidden />
+                        <input id="@_fileInputId" type="file" accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf" hidden />
                         <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
                             Выбрать файл
                         </Button>
@@ -88,19 +78,19 @@
                             }
                         </span>
                         <Button Type="@ButtonType.Primary" Icon="upload" Loading="@_uploading"
-                                Disabled="@(_uploading || _selectedFileName.Length == 0)"
-                                OnClick="UploadSelectedAsync">
+                                Disabled="@(_uploading || _selectedFileName.Length == 0)" OnClick="UploadSelectedAsync">
                             Загрузить
                         </Button>
-                        @if (_uploading)
-                        {
-                            <Button Danger OnClick="CancelUploadAsync">Отмена</Button>
-                        }
                     </div>
                     @if (_uploading)
                     {
-                        <Progress Percent="@_uploadProgress" Status="@ProgressStatus.Active" StrokeColor="@("#1890ff")" />
+                        <div class="channel-upload-progress">
+                            <Progress ShowInfo="false" Percent="@_uploadProgress" Status="@ProgressStatus.Active"
+                                      StrokeColor="@("#1890ff")" />
+                            <Button Danger Icon="stop" OnClick="CancelUploadAsync">Отмена</Button>
+                        </div>
                     }
+
                 </FormItem>
 
                 <FormItem Label="Зациклить">
@@ -110,10 +100,12 @@
             else
             {
                 <FormItem Label="Ширина">
-                    <InputNumber TValue="int?" Min="16" Max="7680" Step="1" @bind-Value="@FormData.Width" Style="width:100%;" />
+                    <InputNumber TValue="int?" Min="16" Max="7680" Step="1" @bind-Value="@FormData.Width"
+                                 Style="width:100%;" />
                 </FormItem>
                 <FormItem Label="Высота">
-                    <InputNumber TValue="int?" Min="16" Max="4320" Step="1" @bind-Value="@FormData.Height" Style="width:100%;" />
+                    <InputNumber TValue="int?" Min="16" Max="4320" Step="1" @bind-Value="@FormData.Height"
+                                 Style="width:100%;" />
                 </FormItem>
                 <FormItem Label="FPS">
                     <InputNumber TValue="int?" Min="1" Max="240" Step="1" @bind-Value="@FormData.Fps" Style="width:100%;" />

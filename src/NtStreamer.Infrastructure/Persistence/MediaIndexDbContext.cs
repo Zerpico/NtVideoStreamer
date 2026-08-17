@@ -1,6 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using LinqToDB;
 using LinqToDB.Data;
-using LinqToDB.DataProvider.SQLite;
 using LinqToDB.Mapping;
 
 namespace NtStreamer.Infrastructure.Persistence;
@@ -17,9 +17,10 @@ public sealed class MediaIndexDbContext : DataConnection
 
     private static DataOptions WithMappingSchema(DataOptions options, MappingSchema mappingSchema)
     {
-        return options.WithOptions<ConnectionOptions>(o => o with { MappingSchema = mappingSchema });
+        return options.UseMappingSchema(mappingSchema);
     }
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(FileRecord))]
     private static MappingSchema BuildMappingSchema()
     {
         var schema = new MappingSchema();
