@@ -50,6 +50,7 @@ graph TB
         RTSP["✅ RTSP "]
         RTMP["⏳ RTMP \n (planned)"]
         WebRTC["⏳ WebRTC \n (planned)"]
+        MSE["✅ MSE \n (fMp4) "]
         HLS["⏳ HLS \n (planned)"]
     end
 
@@ -63,6 +64,7 @@ graph TB
     MC --> RTMP
     MC --> WebRTC
     MC --> HLS
+    MC --> MSE
 ```
 
 ### Pipeline трансляции
