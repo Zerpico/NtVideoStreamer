@@ -22,8 +22,6 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
     private GopCache? _gopCache;
     private IMediaSubscriber[] _subscribersSnapshot = Array.Empty<IMediaSubscriber>();
     private int _snapshotDirty;
-    private readonly ParallelOptions _parallelOptions;
-    private readonly int _parallelThreshold;
     private readonly int _slowPublishWarningMs;
     private volatile bool _disposed;
     private long _publishedPackets;
@@ -43,16 +41,14 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
         _options = options;
         _telemetryConfig = telemetryConfig ?? new TelemetryConfig();
         _logger = logger ?? NullLogger.Instance;
-        _parallelThreshold = _options.ParallelFanoutThreshold <= 0 ? int.MaxValue : _options.ParallelFanoutThreshold;
-        _parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
         _slowPublishWarningMs = Math.Max(0, 500);
     }
 
     public string Path { get; }
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
     public int SubscriberCount => _subscribers.Count;
-    public long PublishedPacketsCount => Interlocked.Read(ref _publishedPackets);
-    public long SlowPublishCount => Interlocked.Read(ref _slowPublishes);
+    public long PublishedPacketsCount => _publishedPackets;
+    public long SlowPublishCount => _slowPublishes;
     internal event Action<MediaChannel>? Ready;
     internal event Action<MediaChannel>? Closed;
 
@@ -81,6 +77,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
 
         _gopCache = new GopCache(tracks: _tracks.Select(t => (t.Index, t.MediaType)),
             maxGops: _options.CacheGops, maxPackets: _options.CacheMaxPackets, maxDurationMs: _options.CacheMaxDurationMs);
+
         _logger.LogInformation("Channel '{Path}' initialized with {Count} tracks: {Tracks}",
             Path, _tracks.Length, string.Join(", ", _tracks.Select(t => $"{t.Index}:{t.MediaType}/{t.CodecType}")));
         Ready?.Invoke(this);
@@ -92,8 +89,8 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
             throw new ArgumentNullException(nameof(packet));
         if (_disposed)
         { packet.ReleaseReference(); return; }
-        Interlocked.Increment(ref _publishedPackets);
-        packet.SequenceNumber = Interlocked.Increment(ref _sequence);
+        _publishedPackets++;
+        packet.SequenceNumber = ++_sequence;
         var tracksSnapshot = _tracks;
 
         int trackIndex = -1;
@@ -102,8 +99,8 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
 
         if (trackIndex >= 0)
         {
-            Interlocked.Add(ref _trackBytes[trackIndex], packet.DataLength);
-            Interlocked.Increment(ref _trackPackets[trackIndex]);
+            _trackBytes[trackIndex] += packet.DataLength;
+            _trackPackets[trackIndex]++;
             if (_telemetryConfig.Enabled)
                 _trackBitrateCalculators[trackIndex].RecordPacket(packet.Timestamp.Ticks, packet.DataLength, packet.IsKeyPacket);
 
@@ -114,23 +111,20 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
             catch (Exception ex) { _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path); }
         }
 
-        _gopCache?.Add(packet);
         var subs = GetSubscribersSnapshot();
-        long startTs = _slowPublishWarningMs > 0 ? Stopwatch.GetTimestamp() : 0;
-        if (subs.Length >= _parallelThreshold)
-            Parallel.For(0, subs.Length, _parallelOptions, i => DeliverOne(subs[i], packet));
-        else
-            for (int i = 0; i < subs.Length; i++)
-                DeliverOne(subs[i], packet);
+        long startTs = (_slowPublishWarningMs > 0 && subs.Length > 0) ? Stopwatch.GetTimestamp() : 0;
+        for (int i = 0; i < subs.Length; i++)
+            DeliverOne(subs[i], packet);
         if (startTs != 0)
         {
             var elapsedMs = (Stopwatch.GetTimestamp() - startTs) * 1000.0 / Stopwatch.Frequency;
             if (elapsedMs >= _slowPublishWarningMs)
             {
-                Interlocked.Increment(ref _slowPublishes);
+                _slowPublishes++;
                 _logger.LogWarning("Slow Publish on '{Path}': {Elapsed:F1} ms for {SubCount} subs", Path, elapsedMs, subs.Length);
             }
         }
+        _gopCache?.Add(packet);
         packet.ReleaseReference();
     }
 
@@ -159,7 +153,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
             int i = 0;
             foreach (var v in values)
                 arr[i++] = v;
-            Volatile.Write(ref _subscribersSnapshot, arr);
+            Interlocked.Exchange(ref _subscribersSnapshot, arr);
             return arr;
         }
         return Volatile.Read(ref _subscribersSnapshot);
@@ -231,11 +225,11 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
             result[i] = new TrackMetrics
             {
                 TrackIndex = _tracks[i].Index,
-                Codec = _tracks[i].SdpCodecName,
+                Codec = _tracks[i].CodecType.ToString(),
                 MediaType = _tracks[i].MediaType,
                 Bitrate = _trackBitrateCalculators[i].GetBitrate(),
-                TotalBytes = Interlocked.Read(ref _trackBytes[i]),
-                TotalPackets = Interlocked.Read(ref _trackPackets[i])
+                TotalBytes = _trackBytes[i],
+                TotalPackets = _trackPackets[i]
             };
         }
         return result;
@@ -251,6 +245,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
         if (_disposed)
             return;
         _disposed = true;
+
         var snapshot = _subscribers.ToArray();
         _subscribers.Clear();
         foreach (var kv in snapshot)

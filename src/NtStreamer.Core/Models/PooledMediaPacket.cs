@@ -1,7 +1,4 @@
-using System;
 using System.Buffers;
-using System.Threading;
-using NtStreamer.Core.Models;
 
 namespace NtStreamer.Core.Models;
 
@@ -10,7 +7,6 @@ public sealed class PooledMediaPacket : IDisposable
     private IMemoryOwner<byte> _memoryOwner;
     private int _actualDataLength;
     private int _referenceCount;
-    private readonly object _lock = new();
     private bool _isDisposed;
     private static long _aliveCount;
     public static long AliveCount => Interlocked.Read(ref _aliveCount);
@@ -66,7 +62,10 @@ public sealed class PooledMediaPacket : IDisposable
         data.CopyTo(memoryOwner.Memory.Span);
         return new PooledMediaPacket(memoryOwner, data.Length)
         {
-            CodecType = codecType, StreamIndex = streamIndex, Timestamp = timestamp, IsKeyPacket = isKeyPacket
+            CodecType = codecType,
+            StreamIndex = streamIndex,
+            Timestamp = timestamp,
+            IsKeyPacket = isKeyPacket
         };
     }
 
@@ -84,15 +83,18 @@ public sealed class PooledMediaPacket : IDisposable
 
     public void AddReference()
     {
-        lock (_lock)
-        {
-            if (_isDisposed)
-            {
-                throw new ObjectDisposedException(nameof(PooledMediaPacket));
-            }
+        if (Volatile.Read(ref _isDisposed))
+            throw new ObjectDisposedException(nameof(PooledMediaPacket));
 
-            Interlocked.Increment(ref _referenceCount);
+        int initialCount, newCount;
+        do
+        {
+            initialCount = Volatile.Read(ref _referenceCount);
+            if (initialCount == 0)
+                throw new ObjectDisposedException(nameof(PooledMediaPacket));
+            newCount = initialCount + 1;
         }
+        while (Interlocked.CompareExchange(ref _referenceCount, newCount, initialCount) != initialCount);
     }
 
     public void ReleaseReference()

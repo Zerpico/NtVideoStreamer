@@ -1,6 +1,8 @@
 @page "/diagnostics"
+@using AntDesign.TableModels
 @inject INtStreamerClient Client
 @inject IConfiguration Config
+@inject IJSRuntime JS
 @implements IDisposable
 
 
@@ -39,10 +41,10 @@
                         <Card>
                             <div style="padding: 8px 0;">
                                 <span style="color: rgba(0,0,0,0.45); font-size: 14px;">Protocols</span>
-                                <div style="margin-top: 8px;">
+                                <div>
                                     @foreach (var kvp in _metrics.SubscribersByProtocol)
                                     {
-                                        <Tag Color="@("blue")" Style="margin-bottom: 4px;">@kvp.Key: @kvp.Value</Tag>
+                                        <Tag Color="@("blue")">@kvp.Key: @kvp.Value</Tag>
                                     }
                                     @if (_metrics.SubscribersByProtocol.Count == 0)
                                     {
@@ -56,173 +58,137 @@
 
                 @if (_metrics.Channels.Count > 0)
                 {
-                    <Card Title="Channel Metrics">
-                        <Table DataSource="@_metrics.Channels" TItem="ChannelMetricsResponse">
-                            <Column TData="ChannelMetricsResponse" Title="Channel">
-                                <Template>
-                                    @{
-                                        var ch = context as ChannelMetricsResponse;
-                                        <span>@ch?.ChannelPath</span>
+                    <Card Title="@($"Channels ({_metrics.Channels.Count})")">
+                        <Table @ref="table" TItem="ChannelMetricsResponse" DataSource="_metrics.Channels"
+                               RowKey="c => c.ChannelPath" OnExpand="OnChannelExpand">
+                            <ColumnDefinitions>
+                                <PropertyColumn Title="Channel" Property="c => c.ChannelPath">
+                                    <CellRender Context="cell">
+                                        <Text Strong>@(cell.FieldValue)</Text>
+                                    </CellRender>
+                                </PropertyColumn>
+                                <PropertyColumn Title="Bitrate" Property="c => FormatBitrate(c.TotalBitrate)" />
+                                <PropertyColumn Title="Tracks" Property="c => c.Tracks">
+                                    @foreach (var track in context.Tracks)
+                                    {
+                                        var typeColor = "red";
+                                        if (track.MediaType == "Video")
+                                            typeColor = "blue";
+                                        else if (track.MediaType == "Audio")
+                                            typeColor = "green";
+
+                                        <Tag Color="@typeColor">@track.Codec</Tag>
                                     }
-                                </Template>
-                            </Column>
-                            <Column TData="ChannelMetricsResponse" Title="Bitrate">
-                                <Template>
-                                    @{
-                                        var ch = context as ChannelMetricsResponse;
-                                        <span>@FormatBitrate(ch?.TotalBitrate ?? 0)</span>
+                                </PropertyColumn>
+                                <PropertyColumn Title="Subscribers" Property="c => c.Subscribers">
+                                    @foreach (var subscriber in context.SubscribersByProtocol)
+                                    {
+                                        <Tag Color="@("blue")">@subscriber.Key: @subscriber.Value</Tag>
                                     }
-                                </Template>
-                            </Column>
-                            <Column TData="ChannelMetricsResponse" Title="Subscribers">
-                                <Template>
-                                    @{
-                                        var ch = context as ChannelMetricsResponse;
-                                        <span>@(ch?.Subscribers.Count ?? 0)</span>
+                                </PropertyColumn>
+                            </ColumnDefinitions>
+                            <ExpandTemplate>
+                                <div class="diag-expand-content">
+                                    @if (context.Data.Tracks.Count > 0)
+                                    {
+                                        <div class="diag-section">
+                                            <p class="diag-section__title">Tracks:</p>
+                                            <table class="diag-tracks-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>#</th>
+                                                        <th>Codec</th>
+                                                        <th>Type</th>
+                                                        <th>Bitrate</th>
+                                                        <th>Bytes</th>
+                                                        <th>Packets</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var track in context.Data.Tracks)
+                                                    {
+                                                        var typeColor = track.MediaType == "Video" ? "blue" : "green";
+                                                        <tr>
+                                                            <td>@track.TrackIndex</td>
+                                                            <td>
+                                                                <Tag>@track.Codec</Tag>
+                                                            </td>
+                                                            <td>
+                                                                <Tag Color="@typeColor">@track.MediaType</Tag>
+                                                            </td>
+                                                            <td>@FormatBitrate(track.Bitrate)</td>
+                                                            <td>@FormatBytes(track.TotalBytes)</td>
+                                                            <td>@track.TotalPackets</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     }
-                                </Template>
-                            </Column>
-                            <Column TData="ChannelMetricsResponse" Title="Protocols">
-                                <Template>
-                                    @{
-                                        var ch = context as ChannelMetricsResponse;
-                                        if (ch?.SubscribersByProtocol is not null)
-                                        {
-                                            foreach (var kvp in ch.SubscribersByProtocol)
-                                            {
-                                                <Tag Color="@("blue")">@kvp.Key: @kvp.Value</Tag>
-                                            }
-                                        }
+                                    @if (context.Data.Subscribers.Count > 0)
+                                    {
+                                        <div class="diag-section">
+                                            <p class="diag-section__title">Subscribers:</p>
+                                            <table class="diag-subscribers-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>ID</th>
+                                                        <th>Protocol</th>
+                                                        <th>Client</th>
+                                                        <th>Connected</th>
+                                                        <th>Sent</th>
+                                                        <th>Media</th>
+                                                        <th>Drops</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var sub in context.Data.Subscribers)
+                                                    {
+                                                        <tr>
+                                                            <td><Text Copyable>@sub.SubscriberId</Text></td>
+                                                            <td>
+                                                                <Tag Color="@("blue")">@sub.Protocol</Tag>
+                                                            </td>
+                                                            <td>@sub.RemoteEndPoint</td>
+                                                            <td>@sub.ConnectedAt.ToLocalTime().ToString("HH:mm:ss")</td>
+                                                            <td>@FormatBytes(sub.BytesSent)</td>
+                                                            <td>@FormatBytes(sub.MediaBytesSent)</td>
+                                                            <td>
+                                                                @if (sub.DroppedPackets > 0)
+                                                                {
+                                                                    <Tag Color="@("error")">@sub.DroppedPackets</Tag>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span>0</span>
+                                                                }
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     }
-                                </Template>
-                            </Column>
-                            <Column TData="ChannelMetricsResponse" Title="Tracks">
-                                <Template>
-                                    @{
-                                        var ch = context as ChannelMetricsResponse;
-                                        <span>@(ch?.Tracks.Count ?? 0)</span>
-                                    }
-                                </Template>
-                            </Column>
+                                </div>
+                            </ExpandTemplate>
                         </Table>
                     </Card>
-
-                    <div style="margin-top: 24px;">
-                        @foreach (var channel in _metrics.Channels)
-                        {
-                            <Card Title="@($"Channel: {channel.ChannelPath}")" Style="margin-bottom: 16px;">
-                                <Tabs TabPosition="@TabPosition.Top">
-                                    <TabPane Key="tracks" Tab="@($"Tracks ({channel.Tracks.Count})")">
-                                        @if (channel.Tracks.Count > 0)
-                                        {
-                                            <Table DataSource="@channel.Tracks" TItem="TrackMetricsResponse" Size="@TableSize.Small"
-                                                   HidePagination="true">
-                                                <Column TData="TrackMetricsResponse" Title="#" Width="60">
-                                                    <Template><span>@((context as TrackMetricsResponse)?.TrackIndex ??
-                                                                                                                                                                                                                                                                            0)</span></Template>
-                                                    </Column>
-                                                    <Column TData="TrackMetricsResponse" Title="Codec">
-                                                        <Template>
-                                                            <Tag>@((context as TrackMetricsResponse)?.Codec)</Tag>
-                                                        </Template>
-                                                    </Column>
-                                                    <Column TData="TrackMetricsResponse" Title="Type">
-                                                        <Template>
-                                                            @{
-                                                                var t = context as TrackMetricsResponse;
-                                                                var color = t?.MediaType == "Video" ? "blue" : "green";
-                                                                <Tag Color="@color">@t?.MediaType</Tag>
-                                                            }
-                                                        </Template>
-                                                    </Column>
-                                                    <Column TData="TrackMetricsResponse" Title="Bitrate">
-                                                        <Template><span>@FormatBitrate((context as TrackMetricsResponse)?.Bitrate ??
-                                                                                                                                                                                                                                                                                            0)</span></Template>
-                                                        </Column>
-                                                        <Column TData="TrackMetricsResponse" Title="Bytes">
-                                                            <Template><span>@FormatBytes((context as TrackMetricsResponse)?.TotalBytes ??
-                                                                                                                                                                                                                                                                                                            0)</span></Template>
-                                                            </Column>
-                                                            <Column TData="TrackMetricsResponse" Title="Packets">
-                                                                <Template><span>@((context as TrackMetricsResponse)?.TotalPackets ??
-                                                                                                                                                                                                                                                                                                                            0)</span></Template>
-                                                                </Column>
-                                                            </Table>
-                                                        }
-                                        else
-                                                        {
-                                                            <Empty Description="@("No tracks")" />
-                                                        }
-                                                    </TabPane>
-                                                    <TabPane Key="subscribers" Tab="@($"Subscribers ({channel.Subscribers.Count})")">
-                                                        @if (channel.Subscribers.Count > 0)
-                                                        {
-                                                            <Table DataSource="@channel.Subscribers" TItem="SubscriberMetricsResponse"
-                                                                   Size="@TableSize.Small">
-                                                                <Column TData="SubscriberMetricsResponse" Title="ID">
-                                                                    <Template><Text Copyable>@((context as
-                                                                                                                                                                                                                                                                                                                                            SubscriberMetricsResponse)?.SubscriberId)</Text></Template>
-                                                                    </Column>
-                                                                    <Column TData="SubscriberMetricsResponse" Title="Protocol">
-                                                                        <Template>
-                                                                            <Tag Color="@("blue")">@((context as SubscriberMetricsResponse)?.Protocol)</Tag>
-                                                                        </Template>
-                                                                    </Column>
-                                                                    <Column TData="SubscriberMetricsResponse" Title="Client">
-                                                                        <Template><Text>@((context as
-                                                                                                                                                                                                                                                                                                                                                            SubscriberMetricsResponse)?.RemoteEndPoint)</Text></Template>
-                                                                        </Column>
-                                                                        <Column TData="SubscriberMetricsResponse" Title="Connected">
-                                                                            <Template><span>@((context as
-                                                                                                                                                                                                                                                                                                                                                                            SubscriberMetricsResponse)?.ConnectedAt.ToLocalTime().ToString("HH:mm:ss"))</span></Template>
-                                                                            </Column>
-                                                                            <Column TData="SubscriberMetricsResponse" Title="Sent">
-                                                                                <Template><span>@FormatBytes((context as SubscriberMetricsResponse)?.BytesSent ??
-                                                                                                                                                                                                                                                                                                                                                                                            0)</span></Template>
-                                                                                </Column>
-                                                                                <Column TData="SubscriberMetricsResponse" Title="Media">
-                                                                                    <Template><span>@FormatBytes((context as SubscriberMetricsResponse)?.MediaBytesSent
-                                                                                                                                                                                                                                                                                                                                                                                                            ?? 0)</span></Template>
-                                                                                    </Column>
-                                                                                    <Column TData="SubscriberMetricsResponse" Title="Drops">
-                                                                                        <Template>
-                                                                                            @{
-                                                                                                var s = context as SubscriberMetricsResponse;
-                                                                                                if (s is not null && s.DroppedPackets > 0)
-                                                                                                {
-                                                                                                    <Tag Color="@("error")">@s.DroppedPackets</Tag>
-                                                                                                }
-                                                                                                else
-                                                                                                {
-                                                                                                    <span>0</span>
-                                                                                                }
-                                                                                            }
-                                                                                        </Template>
-                                                                                    </Column>
-                                                                                </Table>
-                                                                            }
-                                        else
-                                                                            {
-                                                                                <Empty Description="@("No subscribers")" />
-                                                                            }
-                                                                        </TabPane>
-                                                                    </Tabs>
-                                                                </Card>
-                                                            }
-                                                        </div>
-                                                    }
+                }
                 else
-                                                    {
-                                                        <Card>
-                                                            <Empty Description="@("No active channels")" />
-                                                        </Card>
-                                                    }
-                                                }
-                                            </Spin>
-                                        </ChildContent>
-                                    </PageContainer>
+                {
+                    <Card>
+                        <Empty Description="@("No active channels")" />
+                    </Card>
+                }
+            }
+        </Spin>
+    </ChildContent>
+</PageContainer>
+
+<script src="_content/NtStreamer.Frontend.Shared/js/diagnostics.js"></script>
 
 @code {
+    ITable? table;
     private bool _loading = true;
     private bool _paused;
     private bool _refreshing;
@@ -230,6 +196,31 @@
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _cts;
     private int _refreshIntervalMs = 1000;
+    private HashSet<string> _expandedChannels = new();
+    private bool _needsRestoreExpanded;
+
+    private void OnChannelExpand(RowData<ChannelMetricsResponse> row)
+    {
+        if (row.Expanded)
+            _expandedChannels.Add(row.Data.ChannelPath);
+        else
+            _expandedChannels.Remove(row.Data.ChannelPath);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_needsRestoreExpanded && _expandedChannels.Count > 0)
+        {
+            _needsRestoreExpanded = false;
+            try
+            {
+                await JS.InvokeVoidAsync("restoreExpandedRows", "table", _expandedChannels.ToArray());
+            }
+            catch
+            {
+            }
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -256,6 +247,7 @@
 
             if (_paused) continue;
             await LoadMetricsAsync();
+            _needsRestoreExpanded = true;
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -311,4 +303,5 @@
         _cts?.Dispose();
         _timer?.Dispose();
     }
+
 }

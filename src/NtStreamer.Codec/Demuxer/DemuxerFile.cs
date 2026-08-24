@@ -194,7 +194,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     break;
 
                 default:
-                    throw new NotSupportedException($"Video codec {stream.CodecId} is not supported");
+                    //throw new NotSupportedException($"Video codec {stream.CodecId} is not supported");
+                    break;
             }
         }
         return mediaTracks;
