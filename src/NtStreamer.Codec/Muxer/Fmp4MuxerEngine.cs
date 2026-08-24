@@ -94,6 +94,11 @@ public sealed class Fmp4MuxerEngine : IFmp4MuxerEngine
                     (byte)Math.Max(1, audioTrack.Channels),
                     timescale,
                     (ushort)Math.Max(8, audioTrack.BitsPerSample)),
+                CodecType.OPUS => new SharpMP4.Tracks.OpusTrack(
+                    (byte)Math.Max(1, audioTrack.Channels),
+                    preSkip: 3840,
+                    outputGain: 0,
+                    channelMappingFamily: 0),
                 _ => null
             };
         }

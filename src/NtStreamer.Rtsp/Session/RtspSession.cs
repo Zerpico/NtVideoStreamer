@@ -32,8 +32,8 @@ internal class RtspSession : TcpSession
     private ConnectionMetrics? _connectionMetrics;
     private readonly Action<string> _onChannelRemoved;
 
-    // Динамические RTP payload types начинаются с 96.
     private int _nextDynamicPayloadType = 96;
+    private readonly Dictionary<string, byte> _trackPayloadTypes = new(StringComparer.OrdinalIgnoreCase);
 
     public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILogger logger) : base(server)
     {
@@ -229,7 +229,7 @@ internal class RtspSession : TcpSession
         return channel.Tracks.Count > 0 && channel.Tracks.All(t => t.IsConfigReady);
     }
 
-    private static string BuildSdp(IMediaChannel channel)
+    private string BuildSdp(IMediaChannel channel)
     {
         var sb = new StringBuilder();
         sb.Append("v=0\r\n");
@@ -239,12 +239,15 @@ internal class RtspSession : TcpSession
         sb.Append("t=0 0\r\n");
         sb.Append("a=control:*\r\n");
 
-        int pt = 96;
+        _trackPayloadTypes.Clear();
         bool any = false;
         foreach (var track in channel.Tracks)
         {
             if (!track.IsConfigReady) continue;
-            sb.Append(track.BuildSdpMediaSection(pt++));
+
+            int pt = track.StaticPayloadType ?? Interlocked.Increment(ref _nextDynamicPayloadType);
+            _trackPayloadTypes[track.TrackId] = (byte)pt;
+            sb.Append(track.BuildSdpMediaSection(pt));
             any = true;
         }
         return any ? sb.ToString() : string.Empty;
@@ -316,10 +319,15 @@ internal class RtspSession : TcpSession
 
         var clockRate = (uint)Math.Max(1, track.TimebaseDen);
         var rtpState = new RtpStreamState(clockRate);
-        byte payloadType = (byte)System.Threading.Interlocked.Increment(ref _nextDynamicPayloadType);
-        payloadType -= 1; // компенсируем «увеличили перед чтением»
 
-        // Фабрика сама подбирает пакетизатор по кодеку трека.
+        if (!_trackPayloadTypes.TryGetValue(trackId, out var payloadType))
+        {
+            payloadType = track.StaticPayloadType.HasValue
+                ? (byte)track.StaticPayloadType.Value
+                : (byte)Interlocked.Increment(ref _nextDynamicPayloadType);
+            _trackPayloadTypes[trackId] = payloadType;
+        }
+
         var packetizer = RtpPacketizer.Create(track, payloadType);
 
         var binding = new PendingTrackBinding
