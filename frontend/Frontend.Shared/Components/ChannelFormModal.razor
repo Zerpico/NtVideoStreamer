@@ -30,22 +30,17 @@
                     }
                     else
                     {
-                        <Select TItem="UploadFileResponse" TItemValue="UploadFileResponse" @bind-Value="@_selectedFile"
-                                AllowClear Disabled="@_uploading"
+                        <Select TItem="UploadFileResponse" TItemValue="Guid" DataSource="@_storageFiles"
+                                ValueName="@nameof(UploadFileResponse.Id)" LabelName="@nameof(UploadFileResponse.Filename)"
+                                @bind-Value="@_selectedFileId" AllowClear ValueOnClear="Guid.Empty" Disabled="@_uploading"
                                 Placeholder="@(_storageFiles.Count == 0 ? "В хранилище нет файлов — загрузите первый" : "Выберите файл из хранилища")"
                                 Style="width:100%;">
-                            @foreach (var file in _storageFiles)
-                            {
-                                <SelectOption TItem="UploadFileResponse" TItemValue="UploadFileResponse" Value="@file"
-                                              Label="@file.Filename">
-                                    <ChildContent Context="option">
-                                        <div class="channel-file-option">
-                                            <div class="channel-file-option__name">@file.Filename</div>
-                                            <div class="channel-file-option__meta">@GetFileMeta(file)</div>
-                                        </div>
-                                    </ChildContent>
-                                </SelectOption>
-                            }
+                            <ItemTemplate Context="file">
+                                <div class="channel-file-option">
+                                    <div class="channel-file-option__name">@file.Filename</div>
+                                    <div class="channel-file-option__meta">@GetFileMeta(file)</div>
+                                </div>
+                            </ItemTemplate>
                         </Select>
                         @if (_storageFiles.Count == 0)
                         {
@@ -62,7 +57,9 @@
 
                 <FormItem Label="Загрузить в хранилище">
                     <div class="channel-upload">
-                        <input id="@_fileInputId" type="file" accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf" hidden />
+                        <input id="@_fileInputId" type="file"
+                               accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf"
+                               hidden />
                         <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
                             Выбрать файл
                         </Button>
@@ -142,7 +139,10 @@
     private DotNetObjectReference<ChannelFormModal>? _dotNetRef;
 
     private List<UploadFileResponse> _storageFiles = [];
-    private UploadFileResponse? _selectedFile;
+    private Guid _selectedFileId;
+    private UploadFileResponse? _selectedFile => _selectedFileId != Guid.Empty
+        ? _storageFiles.FirstOrDefault(f => f.Id == _selectedFileId)
+        : null;
     private bool _loadingFiles;
     private bool _wasVisible;
 
@@ -181,7 +181,7 @@
         if (Visible && !_wasVisible)
         {
             _wasVisible = true;
-            _selectedFile = null;
+            _selectedFileId = Guid.Empty;
             _selectedFileName = "";
             _selectedFileSize = 0;
             _ = LoadStorageFilesAsync();
@@ -197,10 +197,12 @@
         _loadingFiles = true;
         try
         {
-            _storageFiles = (await Client.GetStorageFilesAsync()).ToList();
+            _storageFiles = (await Client.GetStorageFilesAsync())
+                .OrderByDescending(f => f.UploadDate)
+                .ToList();
 
             if (IsEditing && FormData.StorageFileId is Guid id)
-                _selectedFile = _storageFiles.FirstOrDefault(f => f.Id == id);
+                _selectedFileId = id;
         }
         catch (Exception ex)
         {
@@ -221,13 +223,13 @@
             return;
         }
 
-        if (FormData.SourceType == "file" && _selectedFile is null)
+        if (FormData.SourceType == "file" && _selectedFileId == Guid.Empty)
         {
             await Message.WarningAsync("Выберите файл из хранилища");
             return;
         }
 
-        FormData.StorageFileId = _selectedFile?.Id;
+        FormData.StorageFileId = _selectedFileId == Guid.Empty ? null : _selectedFileId;
         await OnSave.InvokeAsync(FormData);
     }
 
@@ -277,11 +279,13 @@
             if (uploaded is null)
                 throw new InvalidOperationException("Пустой ответ сервера");
 
-            _storageFiles = new List<UploadFileResponse> { uploaded }.Concat(_storageFiles).ToList();
-            _selectedFile = uploaded;
             _selectedFileName = "";
             _selectedFileSize = 0;
 
+            await LoadStorageFilesAsync();
+            _selectedFileId = uploaded.Id;
+            StateHasChanged();
+            
             await Message.SuccessAsync($"Файл «{uploaded.Filename}» загружен и выбран");
         }
         catch (Exception ex)
