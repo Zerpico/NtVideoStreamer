@@ -56,9 +56,9 @@ public sealed class SourceFactory : ISourceFactory
 
     private IMediaProducer CreateGenerator(GeneratorSourceConfig config)
     {
-        var logger = _services.GetRequiredService<ILogger<H264GeneratorProducer>>();
-        var encoderDuilder = _services.GetRequiredService<IEncoderBuilder>();
+        var logger = _services.GetRequiredService<ILogger<VideoGeneratorProducer>>();
+        var encoderBuilder = _services.GetRequiredService<IEncoderBuilder>();
 
-        return new H264GeneratorProducer(config, encoderDuilder, logger);
+        return new VideoGeneratorProducer(config, encoderBuilder, logger);
     }
 }

@@ -116,6 +116,17 @@
                         <SelectOption TItem="string" TItemValue="string" Value="@("scrollingBars")" Label="Полосы" />
                     </Select>
                 </FormItem>
+                <FormItem Label="Кодек">
+                    <Select TItem="string" TItemValue="string" @bind-Value="@FormData.VideoCodec">
+                        <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")" Label="H.265 (HEVC)" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("VVC")" Label="H.266 (VVC)" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")" Label="MPEG-2" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")" Label="MPEG-4" />
+                    </Select>
+                </FormItem>
             }
         </Form>
     </ChildContent>
@@ -373,6 +384,7 @@
         public int? Height { get; set; }
         public int? Fps { get; set; }
         public string Pattern { get; set; } = "box";
+        public string VideoCodec { get; set; } = "H264";
     }
 
     public async ValueTask DisposeAsync()

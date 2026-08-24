@@ -165,7 +165,8 @@ dotnet run --project frontend/Frontend.Web
       "enabled": true,
       "width": 640,
       "height": 480,
-      "fps": 25
+      "fps": 25,
+      "videoCodec": "HEVC"
     },
     {
       "type": "file",
@@ -179,7 +180,7 @@ dotnet run --project frontend/Frontend.Web
 ```
 
 Поддерживаемые типы источников:
-- `"generator"` — тестовый сигнал (настраиваемые ширина, высота, FPS)
+- `"generator"` — тестовый сигнал (настраиваемые ширина, высота, FPS, кодек: `H264`, `HEVC`, `VVC`, `VP8`, `VP9`, `MPEG2VIDEO`, `MPEG4`; если `videoCodec` не указан — используется `H264`)
 - `"file"` — видеофайл (`mp4`, `mkv`, `avi`) с опциональным зацикливанием
 
 ---
