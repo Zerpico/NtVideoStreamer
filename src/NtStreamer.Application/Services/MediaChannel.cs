@@ -77,7 +77,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
 
         _gopCache = new GopCache(tracks: _tracks.Select(t => (t.Index, t.MediaType)),
             maxGops: _options.CacheGops, maxPackets: _options.CacheMaxPackets, maxDurationMs: _options.CacheMaxDurationMs);
-        
+
         _logger.LogInformation("Channel '{Path}' initialized with {Count} tracks: {Tracks}",
             Path, _tracks.Length, string.Join(", ", _tracks.Select(t => $"{t.Index}:{t.MediaType}/{t.CodecType}")));
         Ready?.Invoke(this);
@@ -225,7 +225,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
             result[i] = new TrackMetrics
             {
                 TrackIndex = _tracks[i].Index,
-                Codec = _tracks[i].SdpCodecName,
+                Codec = _tracks[i].CodecType.ToString(),
                 MediaType = _tracks[i].MediaType,
                 Bitrate = _trackBitrateCalculators[i].GetBitrate(),
                 TotalBytes = _trackBytes[i],
@@ -245,7 +245,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
         if (_disposed)
             return;
         _disposed = true;
-        
+
         var snapshot = _subscribers.ToArray();
         _subscribers.Clear();
         foreach (var kv in snapshot)
