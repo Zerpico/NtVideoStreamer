@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -45,7 +45,8 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     [
         CodecType.H264, CodecType.HEVC, CodecType.VVC,
         CodecType.VP8, CodecType.VP9,
-        CodecType.MPEG2VIDEO, CodecType.MPEG4
+        CodecType.MPEG2VIDEO, CodecType.MPEG4,
+        CodecType.MJPEG
     ];
 
     public VideoGeneratorProducer(GeneratorSourceConfig config,
@@ -118,6 +119,13 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 TimebaseDen = 90000,
             },
             CodecType.MPEG4 => new Mpeg4Track
+            {
+                Index = VideoTrackIndex,
+                TrackId = "trackID=0",
+                TimebaseNum = 1,
+                TimebaseDen = 90000,
+            },
+            CodecType.MJPEG => new MjpegTrack
             {
                 Index = VideoTrackIndex,
                 TrackId = "trackID=0",

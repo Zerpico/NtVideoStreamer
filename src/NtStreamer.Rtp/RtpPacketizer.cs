@@ -1,5 +1,6 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Rtp.Packetizers;
 
 namespace NtStreamer.Rtp;
 
@@ -88,8 +89,15 @@ public abstract class RtpPacketizer
         {
             CodecType.H264 => new H264RtpPacketizer(track, payloadType, maxPayloadSize),
             CodecType.HEVC => new H265RtpPacketizer(track, payloadType, maxPayloadSize),
-            CodecType.AAC  => new AacRtpPacketizer(payloadType, maxPayloadSize),
-            _              => new GenericRtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.VVC => new H265RtpPacketizer(track, payloadType, maxPayloadSize),
+            CodecType.VP8 => new Vp8RtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.VP9 => new Vp9RtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.MPEG2VIDEO => new Mpeg2RtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.MJPEG => track is VideoTrack vt ? new MjpegRtpPacketizer(vt, payloadType, maxPayloadSize) : new GenericRtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.AAC => new AacRtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.MP3 => new Mp3RtpPacketizer(payloadType, maxPayloadSize),
+            // MPEG-4: generic packetizer (proper RFC 6416 support requires complex implementation)
+            _ => new GenericRtpPacketizer(payloadType, maxPayloadSize),
         };
     }
 }

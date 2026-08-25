@@ -3,7 +3,7 @@ using SharpMP4.Tracks;
 
 namespace NtStreamer.Codec.Muxer;
 
-internal class MjpegTrack : TrackBase
+public class MjpegTrack : TrackBase
 {
     public const string BRAND = "mjpa";
 

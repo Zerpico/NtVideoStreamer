@@ -2,6 +2,7 @@ using FluentAssertions;
 using NtStreamer.Codec.Muxer;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using SharpMP4.Tracks;
 
 namespace Codec.Tests;
 

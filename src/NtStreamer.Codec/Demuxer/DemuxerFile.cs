@@ -234,6 +234,17 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     videoTrackCount++;
                     break;
 
+                case AVCodecID.AV_CODEC_ID_MJPEG:
+                    mediaTracks.Add(new MjpegTrack()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={videoTrackCount}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 90000,
+                    });
+                    videoTrackCount++;
+                    break;
+
                 case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
                     var aacTrack = new AACTrack
                     {

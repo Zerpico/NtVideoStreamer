@@ -23,7 +23,7 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             codecContext = ffmpeg.avcodec_alloc_context3(selectedEncoder);
             codecContext->width = width;
             codecContext->height = height;
-            codecContext->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
+            codecContext->pix_fmt = codecType == CodecType.MJPEG ? AVPixelFormat.AV_PIX_FMT_YUVJ420P : AVPixelFormat.AV_PIX_FMT_YUV420P;
             codecContext->time_base = new AVRational { num = 1, den = fps };
             codecContext->framerate = new AVRational { num = fps, den = 1 };
             codecContext->max_b_frames = 0;
@@ -201,6 +201,7 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             //видео
             CodecType.MPEG2VIDEO => AVCodecID.AV_CODEC_ID_MPEG2VIDEO,
             CodecType.MPEG4 => AVCodecID.AV_CODEC_ID_MPEG4,
+            CodecType.MJPEG => AVCodecID.AV_CODEC_ID_MJPEG,
             CodecType.H264 => AVCodecID.AV_CODEC_ID_H264,
             CodecType.HEVC => AVCodecID.AV_CODEC_ID_HEVC,
             CodecType.VVC => AVCodecID.AV_CODEC_ID_VVC,
@@ -253,6 +254,10 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             AVCodecID.AV_CODEC_ID_MPEG2VIDEO => new Dictionary<string, string>
             {
                 ["profile"] = "main"
+            },
+            AVCodecID.AV_CODEC_ID_MJPEG => new Dictionary<string, string>
+            {
+                ["strict_std_compliance"] = "unofficial"
             },
 
             AVCodecID.AV_CODEC_ID_MPEG4 => new Dictionary<string, string>(),

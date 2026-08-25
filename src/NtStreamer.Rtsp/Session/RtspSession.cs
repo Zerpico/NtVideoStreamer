@@ -245,12 +245,18 @@ internal class RtspSession : TcpSession
         {
             if (!track.IsConfigReady) continue;
 
-            int pt = track.StaticPayloadType ?? Interlocked.Increment(ref _nextDynamicPayloadType);
+            int pt = track.StaticPayloadType ?? GetNextDynamicPayloadType();
             _trackPayloadTypes[track.TrackId] = (byte)pt;
             sb.Append(track.BuildSdpMediaSection(pt));
             any = true;
         }
         return any ? sb.ToString() : string.Empty;
+    }
+
+    private int GetNextDynamicPayloadType()
+    {
+        var current = Interlocked.Increment(ref _nextDynamicPayloadType);
+        return current - 1;
     }
 
     // ─────────────────────────────────────────────────────────────────────
