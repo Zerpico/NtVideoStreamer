@@ -70,63 +70,10 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         Tracks = new MediaTrack[] { videoTrack };
     }
 
-    private MediaTrack CreateTrack(CodecType codecType)
-    {
-        return codecType switch
-        {
-            CodecType.H264 => new H264Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-                PacketizationMode = 1,
-            },
-            CodecType.HEVC => new H265Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.VVC => new VvcTrack
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.VP8 => new Vp8Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.VP9 => new Vp9Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.MPEG2VIDEO => new Mpeg2Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.MPEG4 => new Mpeg4Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            _ => throw new ArgumentException($"Cannot create track for codec {codecType}")
-        };
-    }
+    private MediaTrack CreateTrack(CodecType codecType) =>
+        TrackFactory.CreateVideoTrack(
+            codecType, VideoTrackIndex, "trackID=0",
+            width: _config.Width, height: _config.Height, fps: _config.Fps);
 
     Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
