@@ -1,4 +1,5 @@
 ﻿using FFmpeg.AutoGen;
+using NtStreamer.Codec.Bitstream;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
 using NtStreamer.Codec.Media;
@@ -155,122 +156,42 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             switch (stream.CodecId)
             {
                 case AVCodecID.AV_CODEC_ID_H264:
-                    mediaTracks.Add(new H264Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                        PacketizationMode = 1,
-                    });
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_HEVC:
-                    mediaTracks.Add(new H265Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_VVC:
-                    mediaTracks.Add(new VvcTrack()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_VP8:
-                    mediaTracks.Add(new Vp8Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_VP9:
-                    mediaTracks.Add(new Vp9Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_MPEG2VIDEO:
-                    mediaTracks.Add(new Mpeg2Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_MPEG4:
-                    mediaTracks.Add(new Mpeg4Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
-                    break;
-
-                case AVCodecID.AV_CODEC_ID_MJPEG:
-                    mediaTracks.Add(new MjpegTrack()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 90000,
-                    });
+                    // H264/HEVC parameter sets come from the bitstream filter's output extradata, already in
+                    // Annex-B form — exactly what the track can parse. Other codecs derive geometry from the stream.
+                    var parameterSets = GetAnnexBParameterSets(stream.StreamIndex);
+                    mediaTracks.Add(TrackFactory.CreateVideoTrack(
+                        Convert(stream.CodecId), stream.StreamIndex, $"trackID={videoTrackCount}", parameterSets));
+                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
-                    var aacTrack = new AACTrack
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = audioStream.SampleRate > 0 ? audioStream.SampleRate : 90000,
-                    };
-                    unsafe
-                    {
-                        byte[] asc = audioStream.ExtraDataSize > 0
-                            ? new ReadOnlySpan<byte>(audioStream.ExtraData, audioStream.ExtraDataSize).ToArray()
-                            : Array.Empty<byte>();
-                        aacTrack.Configure(audioStream.SampleRate, audioStream.Channels, asc);
-                    }
-                    mediaTracks.Add(aacTrack);
+                    byte[] asc = audioStream.ExtraDataSize > 0
+                        ? new ReadOnlySpan<byte>(audioStream.ExtraData, audioStream.ExtraDataSize).ToArray()
+                        : [];
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.AAC, stream.StreamIndex, $"trackID={audioTrackCount}",
+                        audioStream.SampleRate, audioStream.Channels, asc));
+                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MP3 when stream is AudioStream mp3Stream:
-                    mediaTracks.Add(new Mp3Track()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = mp3Stream.SampleRate > 0 ? mp3Stream.SampleRate : 44100,
-                    });
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.MP3, stream.StreamIndex, $"trackID={audioTrackCount}",
+                        mp3Stream.SampleRate, mp3Stream.Channels));
+                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_OPUS when stream is AudioStream opusStream:
-                    mediaTracks.Add(new OpusTrack()
-                    {
-                        Index = stream.StreamIndex,
-                        TrackId = $"trackID={stream.StreamIndex}",
-                        TimebaseNum = 1,
-                        TimebaseDen = 48000,
-                    });
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.OPUS, stream.StreamIndex, $"trackID={audioTrackCount}",
+                        opusStream.SampleRate, opusStream.Channels));
+                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_PCM_ALAW when stream is AudioStream:
@@ -328,6 +249,24 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             }
         }
         return mediaTracks;
+    }
+
+    /// <summary>
+    /// Returns the Annex-B parameter sets (SPS/PPS/VPS) for a stream that has a "mp4toannexb" bitstream filter.
+    /// After <c>av_bsf_init</c> the filter's <c>par_out.extradata</c> already holds the parameter sets in Annex-B form,
+    /// which a track can parse directly. Returns an empty span for streams without such a filter.
+    /// </summary>
+    private byte[] GetAnnexBParameterSets(int streamIndex)
+    {
+        if (!_bsfContexts.TryGetValue(streamIndex, out var bsfPtr) || bsfPtr == IntPtr.Zero)
+            return [];
+
+        var bsf = (AVBSFContext*)bsfPtr;
+        var parOut = bsf->par_out;
+        if (parOut == null || parOut->extradata == null || parOut->extradata_size <= 0)
+            return [];
+
+        return new ReadOnlySpan<byte>(parOut->extradata, parOut->extradata_size).ToArray();
     }
 
     /// <summary> Получение от демуксера медиапакетов </summary>
