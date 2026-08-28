@@ -257,7 +257,8 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             },
             AVCodecID.AV_CODEC_ID_MJPEG => new Dictionary<string, string>
             {
-                ["strict_std_compliance"] = "unofficial"
+                //["strict_std_compliance"] = "unofficial",
+                ["huffman"] = "0"
             },
 
             AVCodecID.AV_CODEC_ID_MPEG4 => new Dictionary<string, string>(),

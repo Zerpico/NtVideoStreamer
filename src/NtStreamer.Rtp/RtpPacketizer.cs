@@ -1,4 +1,4 @@
-using NtStreamer.Core.Abstractions;
+using NtStreamer.Codec.Media;
 using NtStreamer.Core.Models;
 using NtStreamer.Rtp.Packetizers;
 
@@ -64,7 +64,8 @@ public abstract class RtpPacketizer
         RtpStreamState state,
         EmitDelegate emit)
     {
-        if (accessUnit.IsEmpty) return;
+        if (accessUnit.IsEmpty)
+            return;
         uint rtpTimestamp = state.ToRtpTimestamp(timestamp);
         PacketizeCore(accessUnit, isKeyFrame, rtpTimestamp, state, emit);
     }
@@ -93,7 +94,7 @@ public abstract class RtpPacketizer
             CodecType.VP8 => new Vp8RtpPacketizer(payloadType, maxPayloadSize),
             CodecType.VP9 => new Vp9RtpPacketizer(payloadType, maxPayloadSize),
             CodecType.MPEG2VIDEO => new Mpeg2RtpPacketizer(payloadType, maxPayloadSize),
-            CodecType.MJPEG => track is VideoTrack vt ? new MjpegRtpPacketizer(vt, payloadType, maxPayloadSize) : new GenericRtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.MJPEG => track is MjpegTrack vt ? new MjpegRtpPacketizer(vt, payloadType, maxPayloadSize) : new GenericRtpPacketizer(payloadType, maxPayloadSize),
             CodecType.AAC => new AacRtpPacketizer(payloadType, maxPayloadSize),
             CodecType.MP3 => new Mp3RtpPacketizer(payloadType, maxPayloadSize),
             // MPEG-4: generic packetizer (proper RFC 6416 support requires complex implementation)
