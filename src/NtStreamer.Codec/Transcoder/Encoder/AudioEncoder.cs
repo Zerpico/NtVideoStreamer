@@ -48,6 +48,17 @@ public sealed unsafe class AudioEncoder : IDisposable
 
     public CodecType CodecType => _codecType;
 
+    /// <summary> The codec extradata produced by the encoder (e.g. the AAC AudioSpecificConfig), or empty. </summary>
+    public byte[] GetExtradata()
+    {
+        if (_codecContext == null || _codecContext->extradata == null || _codecContext->extradata_size <= 0)
+            return [];
+
+        var result = new byte[_codecContext->extradata_size];
+        System.Runtime.InteropServices.Marshal.Copy((nint)_codecContext->extradata, result, 0, result.Length);
+        return result;
+    }
+
     public void Initialize(CodecType codecType, int sampleRate, int channels, int? bitrate = null)
     {
         DisposeCodec();
@@ -73,6 +84,10 @@ public sealed unsafe class AudioEncoder : IDisposable
         ffmpeg.av_channel_layout_from_mask(
             &_codecContext->ch_layout, channels == 2 ? TranscoderUtils.AvChLayoutStereo : TranscoderUtils.AvChLayoutMono);
         _codecContext->bit_rate = bitrate ?? 128000;
+
+        // Ask the encoder to produce out-of-band extradata (the exact AudioSpecificConfig for AAC / OpusHead / etc.),
+        // so the output track advertises the real config in SDP instead of a synthesized one.
+        _codecContext->flags |= ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
 
         ffmpeg.avcodec_open2(_codecContext, codec, null).ThrowIfError("Failed to open audio encoder");
 

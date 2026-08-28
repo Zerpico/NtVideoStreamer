@@ -70,6 +70,9 @@ public sealed class AudioTranscoder : ITranscoder
 
     public CodecType TargetCodec { get; }
 
+    /// <summary> The exact codec config (AAC AudioSpecificConfig, etc.) produced by the encoder, for the output track. </summary>
+    public byte[] TargetExtradata => _encoder.GetExtradata();
+
     public IReadOnlyList<PooledMediaPacket> Process(PooledMediaPacket packet, CancellationToken cancellationToken)
     {
         var outputs = new List<PooledMediaPacket>();
