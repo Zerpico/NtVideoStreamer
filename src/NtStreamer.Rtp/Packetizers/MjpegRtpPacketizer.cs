@@ -24,16 +24,11 @@ public sealed class MjpegRtpPacketizer : RtpPacketizer
         RtpStreamState state,
         EmitDelegate emit)
     {
-        // Если ваш пайплайн гарантированно вызывает MjpegTrack.TryUpdateFromAccessUnit
-        // перед Packetize, можно использовать _track.CurrentFrame.
-        //
-        // Здесь я использую TryGetFrameInfo, чтобы пакетизатор был безопасен
-        // даже если трек по какой-то причине не был обновлён заранее.
-        if (!_track.TryGetFrameInfo(accessUnit, out var frame) || frame is null)
+        var frame = _track.CurrentFrame;
+        if (frame == null)
             return;
 
         var auSpan = accessUnit.Span;
-
         if (frame.ScanOffset > auSpan.Length)
             return;
 
@@ -42,45 +37,32 @@ public sealed class MjpegRtpPacketizer : RtpPacketizer
             return;
 
         var payload = auSpan.Slice(frame.ScanOffset, payloadLength);
-
         int qtableCount = frame.QuantizationTables.Count;
         if (qtableCount == 0)
             return;
 
         bool hasDri = (frame.RtpType & 0x40) != 0;
-
         int offset = 0;
 
         while (offset < payload.Length)
         {
-            // RFC 2435 fragment offset is 24-bit.
             if (offset > 0xFFFFFF)
                 return;
 
-            int jpegHeaderSize = 8; // main header
-
+            int jpegHeaderSize = 8;
             if (offset == 0)
-            {
-                // Quantization table header:
-                // MBZ + precision + length + tables
                 jpegHeaderSize += 4 + 64 * qtableCount;
-            }
-
             if (hasDri)
-            {
-                // Restart interval header
                 jpegHeaderSize += 4;
-            }
 
-            int maxFragmentLength = MaxPayloadSize - RtpHeader.HeaderSize - jpegHeaderSize;
-            if (maxFragmentLength <= 0)
+            int maxFragment = MaxPayloadSize - RtpHeader.HeaderSize - jpegHeaderSize;
+            if (maxFragment <= 0)
                 return;
 
-            int fragmentLength = Math.Min(maxFragmentLength, payload.Length - offset);
-            bool isLastFragment = offset + fragmentLength == payload.Length;
+            int fragmentLength = Math.Min(maxFragment, payload.Length - offset);
+            bool isLastFragment = (offset + fragmentLength == payload.Length);
 
             int packetSize = RtpHeader.HeaderSize + jpegHeaderSize + fragmentLength;
-
             var buffer = ArrayPool<byte>.Shared.Rent(packetSize);
 
             try
@@ -95,67 +77,43 @@ public sealed class MjpegRtpPacketizer : RtpPacketizer
 
                 int pos = RtpHeader.HeaderSize;
 
-                // ==========================
-                // Main JPEG header (8 bytes)
-                // ==========================
-
-                // Reserved byte.
+                // Main JPEG Header (8 bytes)
                 buffer[pos++] = 0;
-
-                // Fragment offset (24 bit, big endian).
                 WriteBe24(buffer.AsSpan(pos, 3), offset);
                 pos += 3;
-
-                // Type.
                 buffer[pos++] = frame.RtpType;
-
-                // Q = 255: quantization tables are carried in this packet or cached.
                 buffer[pos++] = 255;
-
-                // Width / Height in 8x8 blocks.
                 buffer[pos++] = frame.WidthInBlocks;
                 buffer[pos++] = frame.HeightInBlocks;
 
-                // ==========================
-                // Restart interval header
-                // ==========================
+                // Restart Interval Header
                 if (hasDri)
                 {
                     WriteBe16(buffer.AsSpan(pos, 2), frame.RestartInterval);
                     pos += 2;
-
-                    // F=1, L=0xFFFF как в оригинале: 0xFF 0xFF.
                     buffer[pos++] = 0xFF;
                     buffer[pos++] = 0xFF;
                 }
 
-                // ==========================
-                // Quantization table header
-                // ==========================
+                // Quantization Table Header (first fragment only)
                 if (offset == 0)
                 {
-                    // MBZ.
                     buffer[pos++] = 0;
-
-                    // Precision: 0 = 8-bit.
                     buffer[pos++] = 0;
-
-                    ushort qtablesLength = checked((ushort)(64 * qtableCount));
-                    WriteBe16(buffer.AsSpan(pos, 2), qtablesLength);
+                    WriteBe16(buffer.AsSpan(pos, 2), (ushort)(64 * qtableCount));
                     pos += 2;
 
                     for (int i = 0; i < qtableCount; i++)
                     {
-                        var table = frame.QuantizationTables[i];
-                        table.AsSpan(0, 64).CopyTo(buffer.AsSpan(pos, 64));
+                        frame.QuantizationTables[i].AsSpan(0, 64)
+                            .CopyTo(buffer.AsSpan(pos, 64));
                         pos += 64;
                     }
                 }
 
-                // ==========================
-                // JPEG scan data fragment
-                // ==========================
-                payload.Slice(offset, fragmentLength).CopyTo(buffer.AsSpan(pos, fragmentLength));
+                // Payload Data
+                payload.Slice(offset, fragmentLength)
+                    .CopyTo(buffer.AsSpan(pos, fragmentLength));
 
                 emit(buffer.AsSpan(0, packetSize));
             }

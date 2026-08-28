@@ -395,7 +395,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         var codec = _streams[_filteredPacket->stream_index].CodecId;
                         var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size),
                             Convert(codec), _filteredPacket->stream_index, ts,
-                            (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                            codec == AVCodecID.AV_CODEC_ID_MJPEG ? _packet->pts <= 0 : (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0
+                            );
                         readPacket.DecodeTimestamp = DecodeTimestamp(_filteredPacket->stream_index, _filteredPacket->dts);
 
                         ffmpeg.av_packet_unref(_filteredPacket);
@@ -411,7 +412,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     var codec = _streams[_packet->stream_index].CodecId;
                     var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
                         Convert(codec), _packet->stream_index, ts,
-                        (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                        codec == AVCodecID.AV_CODEC_ID_MJPEG ? _packet->pts <= 0 : (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0
+                        );
                     readPacket.DecodeTimestamp = DecodeTimestamp(_packet->stream_index, _packet->dts);
 
                     ffmpeg.av_packet_unref(_packet);
