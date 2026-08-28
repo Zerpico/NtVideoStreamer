@@ -14,6 +14,9 @@ namespace NtStreamer.Codec.Transcoder.Encoder;
 /// </summary>
 public sealed unsafe class VideoEncoder : IDisposable
 {
+    /// <summary> Time base of the incoming frame PTS: TimeSpan ticks (1 tick = 100 ns => 10,000,000 per second). </summary>
+    private static readonly AVRational TickTimeBase = new() { num = 1, den = (int)TimeSpan.TicksPerSecond };
+
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
 
@@ -87,6 +90,12 @@ public sealed unsafe class VideoEncoder : IDisposable
         {
             var convertFrame = PrepareFrame(scaled ?? frame);
             convertFrame->pict_type = AVPictureType.AV_PICTURE_TYPE_NONE;
+
+            // Input frame PTS is expressed in TimeSpan ticks (the pipeline's unit). The encoder counts PTS in its own
+            // time base, so rescale before sending; otherwise libx264 treats the huge tick value as a frame number and
+            // the output timestamps blow up. The reverse rescale happens in VideoTranscoder via CodecTimeBase.
+            if (convertFrame->pts != ffmpeg.AV_NOPTS_VALUE)
+                convertFrame->pts = ffmpeg.av_rescale_q(convertFrame->pts, TickTimeBase, _context.TimeBase);
 
             var sendRet = ffmpeg.avcodec_send_frame(_context, convertFrame);
             if (sendRet < 0)

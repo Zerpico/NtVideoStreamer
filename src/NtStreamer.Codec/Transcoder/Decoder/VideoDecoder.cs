@@ -116,6 +116,12 @@ public sealed unsafe class VideoDecoder : IDisposable
         if (_frame.PixelFormat == AVPixelFormat.AV_PIX_FMT_YUVJ420P)
             _frame.PixelFormat = AVPixelFormat.AV_PIX_FMT_YUV420P;
 
+        // Carry the presentation timestamp forward for the encoder. Prefer the frame PTS; fall back to the
+        // best-effort timestamp when the decoder did not propagate one (both are in the input packet's units —
+        // TimeSpan ticks, as set when the packet was created).
+        if (_frame.Pointer->pts == ffmpeg.AV_NOPTS_VALUE)
+            _frame.Pointer->pts = _frame.Pointer->best_effort_timestamp;
+
         var decoded = _frame;
         _frame = MediaFrame.CreateFlushFrame();
         return decoded;

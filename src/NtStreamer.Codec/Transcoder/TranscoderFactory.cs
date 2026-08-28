@@ -114,8 +114,10 @@ public sealed class TranscoderFactory
                 extradata,
                 _loggerFactory);
 
+            // Prefer the encoder's real extradata (exact AudioSpecificConfig) so SDP advertises what the stream
+            // actually carries; TrackFactory falls back to a synthesized config when it is empty.
             outputTrack = TrackFactory.CreateAudioTrack(
-                config.Codec, track.Index, track.TrackId, config.SampleRate, config.Channels);
+                config.Codec, track.Index, track.TrackId, config.SampleRate, config.Channels, transcoder.TargetExtradata);
             return transcoder;
         }
         catch (Exception ex)

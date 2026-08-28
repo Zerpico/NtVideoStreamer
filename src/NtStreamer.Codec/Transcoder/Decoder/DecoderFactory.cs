@@ -119,6 +119,10 @@ public static unsafe class DecoderFactory
         codecContext->height = parameters.FrameParameter.Height;
         codecContext->codec_id = parameters.CodecId;
 
+        // Packets carry PTS in TimeSpan ticks (10,000,000 per second). Declaring the same packet time base lets the
+        // decoder compute a correct best_effort_timestamp in those units, which the encoder later rescales.
+        codecContext->pkt_timebase = new AVRational { num = 1, den = (int)TimeSpan.TicksPerSecond };
+
         if (hwFramesCtx != null)
         {
             codecContext->hw_frames_ctx = ffmpeg.av_buffer_ref(hwFramesCtx.Pointer);
