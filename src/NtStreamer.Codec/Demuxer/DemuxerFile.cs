@@ -149,8 +149,6 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     private IReadOnlyList<MediaTrack> FillTracks()
     {
         var mediaTracks = new List<MediaTrack>(_streams.Count);
-        int videoTrackCount = 0;
-        int audioTrackCount = 0;
 
         foreach (var stream in _streams)
         {
@@ -160,96 +158,88 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     mediaTracks.Add(new H264Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                         PacketizationMode = 1,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_HEVC:
                     mediaTracks.Add(new H265Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_VVC:
                     mediaTracks.Add(new VvcTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_VP8:
                     mediaTracks.Add(new Vp8Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_VP9:
                     mediaTracks.Add(new Vp9Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MPEG2VIDEO:
                     mediaTracks.Add(new Mpeg2Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MPEG4:
                     mediaTracks.Add(new Mpeg4Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MJPEG:
                     mediaTracks.Add(new MjpegTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={videoTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
-                    videoTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
                     var aacTrack = new AACTrack
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={audioTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = audioStream.SampleRate > 0 ? audioStream.SampleRate : 90000,
                     };
@@ -261,58 +251,53 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         aacTrack.Configure(audioStream.SampleRate, audioStream.Channels, asc);
                     }
                     mediaTracks.Add(aacTrack);
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MP3 when stream is AudioStream mp3Stream:
                     mediaTracks.Add(new Mp3Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={audioTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = mp3Stream.SampleRate > 0 ? mp3Stream.SampleRate : 44100,
                     });
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_OPUS when stream is AudioStream opusStream:
                     mediaTracks.Add(new OpusTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={audioTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 48000,
                     });
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_PCM_ALAW when stream is AudioStream:
                     mediaTracks.Add(new PcmTrack(CodecType.PCM_ALAW)
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={audioTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 8000,
                     });
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_PCM_MULAW when stream is AudioStream:
                     mediaTracks.Add(new PcmTrack(CodecType.PCM_MULAW)
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID={audioTrackCount}",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 8000,
                     });
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MOV_TEXT:
                     mediaTracks.Add(new TimedTextTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID=subtitle",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 1000,
                     });
@@ -322,7 +307,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     mediaTracks.Add(new SubRipTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID=subtitle",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 1000,
                     });
@@ -332,7 +317,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     mediaTracks.Add(new WebVttTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = $"trackID=subtitle",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 1000,
                     });
