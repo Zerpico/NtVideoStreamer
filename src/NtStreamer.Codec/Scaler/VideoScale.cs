@@ -22,7 +22,7 @@ internal sealed unsafe class VideoScale : IDisposable
     private AVFilterGraph* _graph;
     private AVFilterContext* _bufferSrc;
     private AVFilterContext* _bufferSink;
-    private MediaFrame _outputFrame = MediaFrame.CreateFlushFrame();
+    private VideoFrame _outputFrame = VideoFrame.CreateEmpty();
 
     private int _srcWidth;
     private int _srcHeight;
@@ -140,7 +140,7 @@ internal sealed unsafe class VideoScale : IDisposable
     /// Scales a single frame. The caller keeps ownership of <paramref name="input"/>; the returned frame is owned by
     /// the caller and must be disposed. Returns null on failure.
     /// </summary>
-    public MediaFrame? Process(MediaFrame input)
+    public VideoFrame? Process(VideoFrame input)
     {
         if (_graph == null)
             throw new InvalidOperationException("Video scaler not configured");
@@ -158,7 +158,7 @@ internal sealed unsafe class VideoScale : IDisposable
         }
 
         var output = _outputFrame;
-        _outputFrame = MediaFrame.CreateFlushFrame();
+        _outputFrame = VideoFrame.CreateEmpty();
         return output;
     }
 

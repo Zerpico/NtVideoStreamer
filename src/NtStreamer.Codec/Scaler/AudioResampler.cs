@@ -48,23 +48,23 @@ internal sealed unsafe class AudioResampler : IDisposable
         format == _outputFormat && sampleRate == _outputSampleRate && channels == _outputChannels;
 
     /// <summary> Converts a frame into the target format. The caller disposes the returned frame. </summary>
-    public MediaFrame Convert(MediaFrame inputFrame)
+    public AudioFrame Convert(AudioFrame inputFrame)
     {
-        var inFormat = (AVSampleFormat)inputFrame.Pointer->format;
-        var inSampleRate = inputFrame.Pointer->sample_rate;
-        var inChannels = inputFrame.Pointer->ch_layout.nb_channels;
+        var inFormat = inputFrame.SampleFormat;
+        var inSampleRate = inputFrame.SampleRate;
+        var inChannels = inputFrame.Channels;
 
         EnsureConfigured(inFormat, inSampleRate, inChannels);
 
         var delay = ffmpeg.swr_get_delay(_swrContext, inSampleRate);
         var outSamples = (int)ffmpeg.av_rescale_rnd(
-            delay + inputFrame.Pointer->nb_samples, _outputSampleRate, inSampleRate, AVRounding.AV_ROUND_UP);
+            delay + inputFrame.NbSamples, _outputSampleRate, inSampleRate, AVRounding.AV_ROUND_UP);
 
         return ConvertInternal(inputFrame.Pointer, outSamples);
     }
 
     /// <summary> Flushes samples buffered inside swr (resampler delay). Returns null when there is nothing left. </summary>
-    public MediaFrame? Flush()
+    public AudioFrame? Flush()
     {
         if (_swrContext == null)
             return null;
@@ -74,23 +74,23 @@ internal sealed unsafe class AudioResampler : IDisposable
             return null;
 
         var frame = ConvertInternal(null, (int)delay);
-        if (frame.Pointer->nb_samples > 0)
+        if (frame.NbSamples > 0)
             return frame;
 
         frame.Dispose();
         return null;
     }
 
-    private MediaFrame ConvertInternal(AVFrame* input, int outSamples)
+    private AudioFrame ConvertInternal(AVFrame* input, int outSamples)
     {
         if (_swrContext == null)
             throw new InvalidOperationException("Resampler not initialized");
 
-        var outputFrame = MediaFrame.CreateFlushFrame();
-        outputFrame.Pointer->nb_samples = Math.Max(1, outSamples);
-        outputFrame.Pointer->sample_rate = _outputSampleRate;
-        outputFrame.Pointer->format = (int)_outputFormat;
-        ffmpeg.av_channel_layout_default(&outputFrame.Pointer->ch_layout, _outputChannels);
+        var outputFrame = AudioFrame.CreateEmpty();
+        outputFrame.NbSamples = Math.Max(1, outSamples);
+        outputFrame.SampleRate = _outputSampleRate;
+        outputFrame.SampleFormat = _outputFormat;
+        outputFrame.SetDefaultChannelLayout(_outputChannels);
 
         ffmpeg.av_frame_get_buffer(outputFrame, 0).ThrowIfError("Failed to allocate resampler output frame");
         ffmpeg.av_frame_make_writable(outputFrame).ThrowIfError("Failed to make resampler output frame writable");
@@ -102,7 +102,7 @@ internal sealed unsafe class AudioResampler : IDisposable
         int converted;
         if (input == null)
         {
-            converted = ffmpeg.swr_convert(_swrContext, dstPlanes, outputFrame.Pointer->nb_samples, null, 0);
+            converted = ffmpeg.swr_convert(_swrContext, dstPlanes, outputFrame.NbSamples, null, 0);
         }
         else
         {
@@ -110,7 +110,7 @@ internal sealed unsafe class AudioResampler : IDisposable
             for (uint i = 0; i < PlaneCount; i++)
                 srcPlanes[i] = input->data[i];
 
-            converted = ffmpeg.swr_convert(_swrContext, dstPlanes, outputFrame.Pointer->nb_samples, srcPlanes, input->nb_samples);
+            converted = ffmpeg.swr_convert(_swrContext, dstPlanes, outputFrame.NbSamples, srcPlanes, input->nb_samples);
         }
 
         if (converted < 0)
@@ -119,7 +119,7 @@ internal sealed unsafe class AudioResampler : IDisposable
             converted.ThrowIfError("swr_convert failed");
         }
 
-        outputFrame.Pointer->nb_samples = converted;
+        outputFrame.NbSamples = converted;
         return outputFrame;
     }
 

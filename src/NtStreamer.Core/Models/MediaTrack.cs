@@ -45,9 +45,21 @@ public abstract class VideoTrack : MediaTrack
     public void SetDimensions(int width, int height, double frameRate = 0)
     {
         var changed = false;
-        if (width > 0 && width != Width) { Width = width; changed = true; }
-        if (height > 0 && height != Height) { Height = height; changed = true; }
-        if (frameRate > 0 && frameRate != FrameRate) { FrameRate = frameRate; changed = true; }
+        if (width > 0 && width != Width)
+        {
+            Width = width;
+            changed = true;
+        }
+        if (height > 0 && height != Height)
+        {
+            Height = height;
+            changed = true;
+        }
+        if (frameRate > 0 && frameRate != FrameRate)
+        {
+            FrameRate = frameRate;
+            changed = true;
+        }
         if (changed)
             RaiseChanged();
     }

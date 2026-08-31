@@ -1,6 +1,6 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Codec.Transcoder.Models;
+using NtStreamer.Codec.Models;
 using NtStreamer.Codec.Types;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
@@ -17,7 +17,7 @@ internal sealed unsafe class VideoDecoder : IDisposable
 
     private AvCodecContextWrapper? _codecContext;
     private BufferRefWrapper? _hwFramesCtx;
-    private MediaFrame _frame = MediaFrame.CreateFlushFrame();
+    private VideoFrame _frame = VideoFrame.CreateEmpty();
     private bool _keyFrameRequired = true;
     private bool _disposed;
 
@@ -87,7 +87,7 @@ internal sealed unsafe class VideoDecoder : IDisposable
     }
 
     /// <summary> The next decoded frame, or null when there are no more. The caller disposes the frame. </summary>
-    public MediaFrame? ReceiveFrame(out bool failed)
+    public VideoFrame? ReceiveFrame(out bool failed)
     {
         failed = false;
         if (_codecContext == null)
@@ -119,11 +119,11 @@ internal sealed unsafe class VideoDecoder : IDisposable
         // Carry the presentation timestamp forward for the encoder. Prefer the frame PTS; fall back to the
         // best-effort timestamp when the decoder did not propagate one (both are in the input packet's units —
         // TimeSpan ticks, as set when the packet was created).
-        if (_frame.Pointer->pts == ffmpeg.AV_NOPTS_VALUE)
-            _frame.Pointer->pts = _frame.Pointer->best_effort_timestamp;
+        if (_frame.Pts == ffmpeg.AV_NOPTS_VALUE)
+            _frame.Pts = _frame.BestEffortTimestamp;
 
         var decoded = _frame;
-        _frame = MediaFrame.CreateFlushFrame();
+        _frame = VideoFrame.CreateEmpty();
         return decoded;
     }
 

@@ -2,7 +2,7 @@ using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Hardware;
-using NtStreamer.Codec.Transcoder.Models;
+using NtStreamer.Codec.Models;
 using NtStreamer.Codec.Types;
 
 namespace NtStreamer.Codec.Decoder;

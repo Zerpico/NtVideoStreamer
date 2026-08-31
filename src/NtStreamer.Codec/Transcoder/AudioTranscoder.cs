@@ -1,63 +1,50 @@
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Decoder;
-using NtStreamer.Codec.Transcoder.Encoder;
-using NtStreamer.Codec.Scaler;
+using NtStreamer.Codec.Models;
 using NtStreamer.Codec.Types;
 using NtStreamer.Core.Models;
+using NtStreamer.Codec.Encoder;
+using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 namespace NtStreamer.Codec.Transcoder;
 
 /// <summary>
-/// Coordinates the audio transcoding chain: decode -> resample -> encode.
-/// The resampler brings decoded audio into the exact sample format / rate / channel layout the encoder wants,
-/// which keeps A/V in sync because output timestamps are derived from a monotonic sample counter.
+/// Coordinates the audio transcoding chain: decode -> encode. The encoder resamples internally when the decoded
+/// frame's format differs from what it needs (mirroring how <see cref="Encoder.VideoEncoder"/> scales video), so this
+/// coordinator just wires the decoder to the encoder. A/V stays in sync because output timestamps are derived from a
+/// monotonic sample counter.
 /// </summary>
 internal sealed class AudioTranscoder : ITranscoder
 {
     private readonly ILogger<AudioTranscoder> _logger;
     private readonly AudioDecoder _decoder;
-    private readonly AudioResampler _resampler;
     private readonly AudioEncoder _encoder;
-    private readonly byte[] _extradata;
-
-    private readonly CodecType _sourceCodec;
-    private readonly int _sourceSampleRate;
-    private readonly int _sourceChannels;
+    private readonly AudioDecoderParameter _decoderParam;
     private bool _decoderInitialized;
     private bool _disposed;
 
     public AudioTranscoder(
         int streamIndex,
-        CodecType sourceCodec,
-        CodecType targetCodec,
-        int sourceSampleRate,
-        int sourceChannels,
-        int targetSampleRate,
-        int targetChannels,
-        int? audioBitrate,
-        byte[] extradata,
+        AudioDecoderParameter decoderParam,
+        AudioEncoderParameter encoderParam,
         ILoggerFactory loggerFactory)
     {
         StreamIndex = streamIndex;
-        TargetCodec = targetCodec;
-        _sourceCodec = sourceCodec;
-        _sourceSampleRate = sourceSampleRate;
-        _sourceChannels = sourceChannels;
-        _extradata = extradata;
+        TargetCodec = encoderParam.Codec.ToCodecType();
+        _decoderParam = decoderParam;
         _logger = loggerFactory.CreateLogger<AudioTranscoder>();
 
         _decoder = new AudioDecoder();
-        _resampler = new AudioResampler();
-        _encoder = new AudioEncoder(loggerFactory.CreateLogger<AudioEncoder>());
+        _encoder = new AudioEncoder(loggerFactory);
 
         try
         {
-            _encoder.Initialize(targetCodec, targetSampleRate, targetChannels, audioBitrate);
-            _resampler.SetOutputFormat(_encoder.SampleFormat, targetSampleRate, targetChannels);
+            _encoder.Initialize(encoderParam);
 
             _logger.LogInformation(
                 "Audio transcoder ready: {Source} {SR} Hz {Ch} ch -> {Target} {TSR} Hz {TCh} ch",
-                sourceCodec, sourceSampleRate, sourceChannels, targetCodec, targetSampleRate, targetChannels);
+                decoderParam.CodecId, decoderParam.AudioParameter.SampleRate, decoderParam.AudioParameter.Channels,
+                encoderParam.Codec, encoderParam.AudioParameter.SampleRate, encoderParam.AudioParameter.Channels);
         }
         catch
         {
@@ -109,14 +96,7 @@ internal sealed class AudioTranscoder : ITranscoder
         _decoder.SendEof();
         DrainDecoder(TimeSpan.Zero, outputs, cancellationToken);
 
-        // Flush the resampler tail through the encoder.
-        var tail = _resampler.Flush();
-        if (tail != null)
-        {
-            outputs.AddRange(_encoder.Encode(tail, 0, StreamIndex, cancellationToken));
-            tail.Dispose();
-        }
-
+        // The encoder flushes its own resampler tail, FIFO tail and internal buffer.
         outputs.AddRange(_encoder.Flush(StreamIndex, cancellationToken));
         return outputs;
     }
@@ -125,21 +105,18 @@ internal sealed class AudioTranscoder : ITranscoder
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            var frame = _decoder.ReceiveFrame();
+            var frame = _decoder.ReceiveFrame(out var failed);
             if (frame == null)
+            {
+                if (failed)
+                    _logger.LogDebug("Audio decoder reported an error while draining");
                 return;
+            }
 
             try
             {
-                var resampled = _resampler.Convert(frame);
-                try
-                {
-                    outputs.AddRange(_encoder.Encode(resampled, packetTimestamp.Ticks, StreamIndex, cancellationToken));
-                }
-                finally
-                {
-                    resampled.Dispose();
-                }
+                // The encoder resamples internally when the decoded frame's format differs from its target.
+                outputs.AddRange(_encoder.Encode(frame, packetTimestamp.Ticks, StreamIndex, cancellationToken));
             }
             finally
             {
@@ -153,7 +130,7 @@ internal sealed class AudioTranscoder : ITranscoder
         if (_decoderInitialized)
             return;
 
-        _decoder.Initialize(_sourceCodec, _sourceSampleRate, _sourceChannels, _extradata);
+        _decoder.Initialize(_decoderParam);
         _decoderInitialized = true;
     }
 
@@ -164,7 +141,6 @@ internal sealed class AudioTranscoder : ITranscoder
 
         _disposed = true;
         _encoder.Dispose();
-        _resampler.Dispose();
         _decoder.Dispose();
     }
 }

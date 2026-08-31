@@ -1,10 +1,13 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Types;
 
 namespace NtStreamer.Codec.Types;
 
-/// <summary> Managed wrapper around an <see cref="AVFrame"/>. </summary>
+/// <summary>
+/// Managed wrapper around an <see cref="AVFrame"/>. Concrete base type carrying data common to every media kind;
+/// <see cref="VideoFrame"/> and <see cref="AudioFrame"/> add media-specific, type-safe accessors. Kept concrete so
+/// future frame kinds (subtitles, data) can be represented without a dedicated subclass.
+/// </summary>
 internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
 {
     public MediaFrame(AVFrame* pointer)
@@ -17,44 +20,38 @@ internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
         || Pointer->data.Length == 0
         || (Pointer->data[0] == null && Pointer->data[1] == null && Pointer->data[2] == null && Pointer->data[3] == null);
 
-    public int Width => IsDisposed ? 0 : Pointer->width;
-
-    public int Height => IsDisposed ? 0 : Pointer->height;
-
-    public AVPixelFormat PixelFormat
+    /// <summary> Presentation timestamp in the frame's own units. </summary>
+    public long Pts
     {
-        get => IsDisposed ? AVPixelFormat.AV_PIX_FMT_NONE : (AVPixelFormat)Pointer->format;
+        get => IsDisposed ? ffmpeg.AV_NOPTS_VALUE : Pointer->pts;
         set
         {
             if (!IsDisposed)
-                Pointer->format = (int)value;
+                Pointer->pts = value;
         }
     }
 
-    public AVSampleFormat SampleFormat => IsDisposed ? AVSampleFormat.AV_SAMPLE_FMT_NONE : (AVSampleFormat)Pointer->format;
+    /// <summary> Best-effort presentation timestamp computed by the decoder. </summary>
+    public long BestEffortTimestamp => IsDisposed ? ffmpeg.AV_NOPTS_VALUE : Pointer->best_effort_timestamp;
+
+    /// <summary> Frame duration in the frame's own units (0 when unknown). </summary>
+    public long Duration
+    {
+        get => IsDisposed ? 0 : Pointer->duration;
+        set
+        {
+            if (!IsDisposed)
+                Pointer->duration = value;
+        }
+    }
 
     public static implicit operator AVFrame*(MediaFrame frame) => frame.Pointer;
 
     /// <summary> Allocates an empty frame used to receive decoder/filter output. </summary>
     public static MediaFrame CreateFlushFrame() => new(ffmpeg.av_frame_alloc());
 
-    /// <summary> Allocates a frame with a backing buffer of the given geometry. </summary>
-    public static MediaFrame CreateFrame(int width, int height, AVPixelFormat format)
-    {
-        var frame = ffmpeg.av_frame_alloc();
-        frame->width = width;
-        frame->height = height;
-        frame->format = (int)format;
-
-        var ret = ffmpeg.av_frame_get_buffer(frame, 2);
-        if (ret != 0)
-        {
-            ffmpeg.av_frame_free(&frame);
-            ret.ThrowIfError("Failed to allocate a new frame");
-        }
-
-        return new MediaFrame(frame);
-    }
+    /// <summary> Copies frame metadata (timestamps, colorimetry, etc.) from <paramref name="source"/>. </summary>
+    public void CopyPropsFrom(MediaFrame source) => ffmpeg.av_frame_copy_props(Pointer, source.Pointer);
 
     /// <summary> Unreferences the underlying buffers without freeing the frame struct. </summary>
     public void Wipe() => ffmpeg.av_frame_unref(Pointer);

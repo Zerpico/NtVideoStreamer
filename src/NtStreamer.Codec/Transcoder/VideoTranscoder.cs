@@ -1,9 +1,9 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Decoder;
-using NtStreamer.Codec.Transcoder.Encoder;
+using NtStreamer.Codec.Encoder;
 using NtStreamer.Codec.Hardware;
-using NtStreamer.Codec.Transcoder.Models;
+using NtStreamer.Codec.Models;
 using NtStreamer.Codec.Types;
 using NtStreamer.Core.Models;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
@@ -150,7 +150,7 @@ internal sealed class VideoTranscoder : ITranscoder
         }
     }
 
-    private void ProcessFrame(MediaFrame decoded, List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
+    private void ProcessFrame(VideoFrame decoded, List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
     {
         try
         {

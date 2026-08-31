@@ -1,6 +1,6 @@
 using FFmpeg.AutoGen;
 
-namespace NtStreamer.Codec.Transcoder.Models;
+namespace NtStreamer.Codec.Models;
 
 /// <summary> Geometry and pixel format of a video frame. </summary>
 public sealed record FrameParameter(int Width, int Height, AVPixelFormat Format);

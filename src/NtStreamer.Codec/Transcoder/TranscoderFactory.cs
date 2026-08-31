@@ -1,6 +1,8 @@
+using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Codec.Media;
 using NtStreamer.Codec.Hardware;
+using NtStreamer.Codec.Media;
+using NtStreamer.Codec.Models;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
@@ -83,35 +85,35 @@ public sealed class TranscoderFactory
     {
         outputTrack = track;
 
+        var sourceSampleRate = track.SampleRate > 0 ? track.SampleRate : 48000;
+        var sourceChannels = track.Channels > 0 ? track.Channels : 2;
+        var targetSampleRate = config.SampleRate > 0 ? config.SampleRate : sourceSampleRate;
+        var targetChannels = config.Channels > 0 ? config.Channels : sourceChannels;
+        var targetFormat = DesiredFormatForCodec(config.Codec);
+
+        // Passthrough: same codec and parameters.
         if (track.CodecType == config.Codec
-            && track.SampleRate == config.SampleRate
-            && track.Channels == config.Channels)
+            && sourceSampleRate == targetSampleRate
+            && sourceChannels == targetChannels)
         {
             return null;
         }
 
-        var sourceSampleRate = track.SampleRate > 0 ? track.SampleRate : 48000;
-        var sourceChannels = track.Channels > 0 ? track.Channels : 2;
+        var sourceAudio = new AudioParameter(sourceSampleRate, sourceChannels, AVSampleFormat.AV_SAMPLE_FMT_NONE);
+        var targetAudio = new AudioParameter(targetSampleRate, targetChannels, targetFormat);
         var extradata = (track as AACTrack)?.AudioSpecificConfig ?? [];
 
         try
         {
-            var transcoder = new AudioTranscoder(
-                track.Index,
-                track.CodecType,
-                config.Codec,
-                sourceSampleRate,
-                sourceChannels,
-                config.SampleRate,
-                config.Channels,
-                config.Bitrate,
-                extradata,
-                _loggerFactory);
+            var decoderParam = new AudioDecoderParameter(track.CodecType.ToAvCodecId(), sourceAudio, extradata);
+            var encoderParam = new AudioEncoderParameter(config.Codec.ToAvCodecId(), targetAudio, config.Bitrate);
+
+            var transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory);
 
             // Prefer the encoder's real extradata (exact AudioSpecificConfig) so SDP advertises what the stream
             // actually carries; TrackFactory falls back to a synthesized config when it is empty.
             outputTrack = TrackFactory.CreateAudioTrack(
-                config.Codec, track.Index, track.TrackId, config.SampleRate, config.Channels, transcoder.TargetExtradata);
+                config.Codec, track.Index, track.TrackId, targetSampleRate, targetChannels, transcoder.TargetExtradata);
             return transcoder;
         }
         catch (Exception ex)
@@ -120,4 +122,13 @@ public sealed class TranscoderFactory
             return null;
         }
     }
+
+    /// <summary> Returns the preferred sample format for the target audio codec. </summary>
+    private static AVSampleFormat DesiredFormatForCodec(CodecType codec) => codec switch
+    {
+        CodecType.AAC => AVSampleFormat.AV_SAMPLE_FMT_FLTP,
+        CodecType.OPUS => AVSampleFormat.AV_SAMPLE_FMT_FLTP,
+        CodecType.MP3 => AVSampleFormat.AV_SAMPLE_FMT_S16P,
+        _ => AVSampleFormat.AV_SAMPLE_FMT_FLTP,
+    };
 }

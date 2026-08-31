@@ -169,14 +169,6 @@ public class FileSource : IMediaProducer
                     continue;
                 }
 
-                // Realtime-пейсинг с якорем на видео (или на единственном треке, если аудио-only):
-                // пейсим по PTS ВХОДНОГО пакета якорного трека (PTS сохраняется при транскоде),
-                // поэтому A/V-синхронизация не страдает от перекодирования.
-                if (pkt.StreamIndex == _primaryTrackIndex)
-                {
-                    await PaceAsync(pkt.Timestamp, ct);
-                }
-
                 if (_transcoders.TryGetValue(pkt.StreamIndex, out var transcoder))
                 {
                     // Режим транскодирования: вход декодируется, (опц.) фильтруется и кодируется.
@@ -192,12 +184,12 @@ public class FileSource : IMediaProducer
                     }
 
                     foreach (var outPkt in outputs)
-                        _channel.Publish(outPkt);
+                        await PublishPacedAsync(outPkt, ct);
                 }
                 else
                 {
                     // Passthrough: refcount=1 от Create() уходит каналу как есть.
-                    _channel.Publish(pkt);
+                    await PublishPacedAsync(pkt, ct);
                 }
             }
             catch (OperationCanceledException) { break; }
@@ -229,6 +221,20 @@ public class FileSource : IMediaProducer
                 _logger.LogWarning(ex, "Failed to flush transcoder for stream {Index}", transcoder.StreamIndex);
             }
         }
+    }
+
+    /// <summary>
+    /// Публикует пакет в канал, выдерживая realtime-темп по якорному треку. Пейсинг выполняется
+    /// НЕПОСРЕДСТВЕННО перед публикацией (после демукса и, при транскодировании, после кодирования),
+    /// поэтому потраченное на транскод wall-clock время автоматически учитывается: <see cref="PaceAsync"/>
+    /// сравнивает целевой PTS с реально прошедшим временем (Stopwatch), а не «сколько ещё спать».
+    /// </summary>
+    private async Task PublishPacedAsync(PooledMediaPacket packet, CancellationToken ct)
+    {
+        if (packet.StreamIndex == _primaryTrackIndex)
+            await PaceAsync(packet.Timestamp, ct);
+
+        _channel!.Publish(packet);
     }
 
     /// <summary>

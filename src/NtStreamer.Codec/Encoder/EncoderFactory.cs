@@ -3,24 +3,24 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
 using NtStreamer.Codec.Hardware;
-using NtStreamer.Codec.Transcoder.Models;
+using NtStreamer.Codec.Models;
 using NtStreamer.Codec.Types;
 using System.Runtime.InteropServices;
 
-namespace NtStreamer.Codec.Transcoder.Encoder;
+namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
-/// Opens a video encoder on the device chosen by the <see cref="HardwareAccelerationSelector"/>.
+/// Single place that opens FFmpeg encoder contexts for the pipeline — both video and audio.
 /// <para>
-/// The critical optimization lives here: when the encoder ends up on the same device as the decoder, the decoder's
-/// hardware frames pool is reused (<c>av_buffer_ref</c>) instead of allocating a second one. That keeps decoded
-/// frames on the GPU all the way through to the encoder with zero copies. When the requested device cannot encode
-/// the target codec it falls back to software (the hybrid path), and <see cref="VideoEncoder"/> downloads frames
-/// from the GPU as needed.
+/// For video the encoder is opened on the device chosen by the <see cref="HardwareAccelerationSelector"/>. The
+/// critical optimization: when the encoder ends up on the same device as the decoder, the decoder's hardware frames
+/// pool is reused (<c>av_buffer_ref</c>) instead of allocating a second one, keeping decoded frames on the GPU with
+/// zero copies; when the requested device cannot encode the target codec it falls back to software (the hybrid path).
 /// </para>
 /// </summary>
 internal static unsafe class EncoderFactory
 {
+    // ── Video ────────────────────────────────────────────────────────────────
     public static AvCodecContextWrapper CreateVideoEncoderContext(
         ILoggerFactory loggerFactory,
         EncoderParameter encoderParameters,
@@ -98,7 +98,7 @@ internal static unsafe class EncoderFactory
                 codecContext = ffmpeg.avcodec_alloc_context3(selectedEncoder);
             }
 
-            var wrapper = CreateEncoder(logger, encoderParameters, codecContext, selectedEncoder, hwDeviceCtx, hwFramesCtx, hwPixelFormat, deviceType);
+            var wrapper = CreateVideoEncoder(logger, encoderParameters, codecContext, selectedEncoder, hwDeviceCtx, hwFramesCtx, hwPixelFormat, deviceType);
             if (wrapper == null)
             {
                 if (hwFramesCtx != null && (decoderHwFramesCtx == null || hwFramesCtx.Pointer != decoderHwFramesCtx.Pointer))
@@ -117,7 +117,78 @@ internal static unsafe class EncoderFactory
         throw new FFmpegException("Failed to open video encoder");
     }
 
-    private static AvCodecContextWrapper? CreateEncoder(
+    // ── Audio ────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Opens an audio encoder context. Returns the encoder's chosen input sample format via <paramref name="sampleFormat"/>
+    /// and its frame size (samples per encoded frame) via <paramref name="frameSize"/>.
+    /// </summary>
+    public static AvCodecContextWrapper CreateAudioEncoderContext(
+        ILoggerFactory loggerFactory,
+        AudioEncoderParameter parameters,
+        out AVSampleFormat sampleFormat,
+        out int frameSize)
+    {
+        var logger = loggerFactory.CreateLogger("AudioEncoder");
+
+        var codecId = parameters.Codec;
+        var codec = ffmpeg.avcodec_find_encoder(codecId);
+        if (codec == null)
+            throw new InvalidOperationException($"Audio encoder not found for codec {parameters.Codec}");
+
+        var codecContext = ffmpeg.avcodec_alloc_context3(codec);
+        if (codecContext == null)
+            throw new InvalidOperationException($"Failed to allocate audio encoder context for {parameters.Codec}");
+
+        // If the requested format is supported by the codec, use it; otherwise pick a supported one (FLTP preferred).
+        var requestedFormat = parameters.AudioParameter.Format;
+        sampleFormat = requestedFormat != AVSampleFormat.AV_SAMPLE_FMT_NONE && IsFormatSupported(codec, requestedFormat)
+            ? requestedFormat
+            : PickSampleFormat(codec);
+
+        codecContext->sample_rate = parameters.AudioParameter.SampleRate;
+        codecContext->sample_fmt = sampleFormat;
+        codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate };
+        ffmpeg.av_channel_layout_from_mask(
+            &codecContext->ch_layout, parameters.AudioParameter.Channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
+        codecContext->bit_rate = parameters.Bitrate ?? 128000;
+
+        var encOpts = codec->id switch
+        {
+            AVCodecID.AV_CODEC_ID_AAC => new Dictionary<string, string> { ["profile"] = "aac_low" },
+            AVCodecID.AV_CODEC_ID_MP3 => new Dictionary<string, string> { ["compression_level"] = "5" },
+            AVCodecID.AV_CODEC_ID_OPUS => new Dictionary<string, string> { ["application"] = "audio", ["vbr"] = "on" },
+            _ => new Dictionary<string, string>(),
+        };
+
+        // Produce out-of-band extradata (the exact AudioSpecificConfig for AAC / OpusHead / etc.) so the output track
+        // advertises the real config in SDP instead of a synthesized one.
+        codecContext->flags |= ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
+
+        AVDictionary* opts = null;
+        foreach (var opt in encOpts)
+            ffmpeg.av_dict_set(&opts, opt.Key, opt.Value, 0);
+
+        var ret = ffmpeg.avcodec_open2(codecContext, codec, &opts);
+        ffmpeg.av_dict_free(&opts);
+        if (ret < 0)
+        {
+            ffmpeg.avcodec_free_context(&codecContext);
+            ret.ThrowIfError("Failed to open audio encoder");
+        }
+
+        // Some codecs (e.g. PCM) report frame_size 0 and accept any number of samples per frame.
+        frameSize = codecContext->frame_size > 0 ? codecContext->frame_size : 1024;
+
+        logger.LogInformation("Audio encoder opened: {Codec} {SampleRate} Hz {Channels} ch fmt={Format} frame={FrameSize}",
+            parameters.Codec, parameters.AudioParameter.SampleRate, parameters.AudioParameter.Channels, sampleFormat, frameSize);
+
+        return new AvCodecContextWrapper(codecContext);
+    }
+
+    // ── Shared helpers ───────────────────────────────────────────────────────
+
+    private static AvCodecContextWrapper? CreateVideoEncoder(
         ILogger logger,
         EncoderParameter encoderParameters,
         AVCodecContext* codecContext,
@@ -167,7 +238,6 @@ internal static unsafe class EncoderFactory
 
         if (hwDeviceCtx != null)
             codecContext->hw_device_ctx = ffmpeg.av_buffer_ref(hwDeviceCtx.Pointer);
-
 
         var encOpts = GetEncoderOptions(codecId);
 
@@ -286,6 +356,33 @@ internal static unsafe class EncoderFactory
 
         ffmpeg.av_buffer_unref(&framesRef);
         return null;
+    }
+
+    /// <summary> Chooses a sample format the audio encoder supports, preferring planar float. </summary>
+    private static AVSampleFormat PickSampleFormat(AVCodec* codec)
+    {
+        // sample_fmts is a -1 terminated array (AV_SAMPLE_FMT_NONE == -1).
+        if (codec->sample_fmts == null)
+            return AVSampleFormat.AV_SAMPLE_FMT_FLTP;
+
+        for (var i = 0; codec->sample_fmts[i] != AVSampleFormat.AV_SAMPLE_FMT_NONE; i++)
+            if (codec->sample_fmts[i] == AVSampleFormat.AV_SAMPLE_FMT_FLTP)
+                return AVSampleFormat.AV_SAMPLE_FMT_FLTP;
+
+        return codec->sample_fmts[0];
+    }
+
+    /// <summary> Checks whether the codec supports the given sample format. </summary>
+    private static bool IsFormatSupported(AVCodec* codec, AVSampleFormat format)
+    {
+        if (codec->sample_fmts == null)
+            return false;
+
+        for (var i = 0; codec->sample_fmts[i] != AVSampleFormat.AV_SAMPLE_FMT_NONE; i++)
+            if (codec->sample_fmts[i] == format)
+                return true;
+
+        return false;
     }
 
     private static Dictionary<string, string> GetEncoderOptions(AVCodecID codecId)
