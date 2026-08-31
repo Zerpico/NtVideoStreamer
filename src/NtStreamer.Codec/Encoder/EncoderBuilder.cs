@@ -23,7 +23,7 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             codecContext = ffmpeg.avcodec_alloc_context3(selectedEncoder);
             codecContext->width = width;
             codecContext->height = height;
-            codecContext->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
+            codecContext->pix_fmt = codecType == CodecType.MJPEG ? AVPixelFormat.AV_PIX_FMT_YUVJ420P : AVPixelFormat.AV_PIX_FMT_YUV420P;
             codecContext->time_base = new AVRational { num = 1, den = fps };
             codecContext->framerate = new AVRational { num = fps, den = 1 };
             codecContext->max_b_frames = 0;
@@ -38,17 +38,7 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
                     codecContext->flags |= ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
             }
 
-            var encOpts = new Dictionary<string, string>()
-            {
-                ["profile"] = "baseline",
-                ["preset"] = "fast",
-                ["tune"] = "zerolatency"
-            };
-
-            if (selectedEncoder->id != AVCodecID.AV_CODEC_ID_H264)
-            {
-                encOpts["profile"] = "main";
-            }
+            var encOpts = GetEncoderOptions(selectedEncoder->id);
 
             AVDictionary* opts = null;
             foreach (var opt in encOpts)
@@ -211,6 +201,7 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             //видео
             CodecType.MPEG2VIDEO => AVCodecID.AV_CODEC_ID_MPEG2VIDEO,
             CodecType.MPEG4 => AVCodecID.AV_CODEC_ID_MPEG4,
+            CodecType.MJPEG => AVCodecID.AV_CODEC_ID_MJPEG,
             CodecType.H264 => AVCodecID.AV_CODEC_ID_H264,
             CodecType.HEVC => AVCodecID.AV_CODEC_ID_HEVC,
             CodecType.VVC => AVCodecID.AV_CODEC_ID_VVC,
@@ -228,6 +219,51 @@ internal unsafe class EncoderBuilder : IEncoderBuilder
             CodecType.WEBVTT => AVCodecID.AV_CODEC_ID_WEBVTT,
             CodecType.DVD_SUBTITLE => AVCodecID.AV_CODEC_ID_DVD_SUBTITLE,
             _ => throw new ArgumentException($"Unsupported codec type: {codecType}")
+        };
+    }
+
+    private static Dictionary<string, string> GetEncoderOptions(AVCodecID codecId)
+    {
+        return codecId switch
+        {
+            AVCodecID.AV_CODEC_ID_H264 => new Dictionary<string, string>
+            {
+                ["profile"] = "baseline",
+                ["preset"] = "fast",
+                ["tune"] = "zerolatency"
+            },
+
+            AVCodecID.AV_CODEC_ID_HEVC => new Dictionary<string, string>
+            {
+                ["profile"] = "main",
+                ["preset"] = "fast",
+                ["tune"] = "zerolatency"
+            },
+
+            AVCodecID.AV_CODEC_ID_VVC => new Dictionary<string, string>
+            {
+                ["preset"] = "fast"
+            },
+
+            AVCodecID.AV_CODEC_ID_VP8 or AVCodecID.AV_CODEC_ID_VP9 => new Dictionary<string, string>
+            {
+                ["deadline"] = "realtime",
+                ["cpu-used"] = "5"
+            },
+
+            AVCodecID.AV_CODEC_ID_MPEG2VIDEO => new Dictionary<string, string>
+            {
+                ["profile"] = "main"
+            },
+            AVCodecID.AV_CODEC_ID_MJPEG => new Dictionary<string, string>
+            {
+                //["strict_std_compliance"] = "unofficial",
+                ["huffman"] = "0"
+            },
+
+            AVCodecID.AV_CODEC_ID_MPEG4 => new Dictionary<string, string>(),
+
+            _ => new Dictionary<string, string>()
         };
     }
 }

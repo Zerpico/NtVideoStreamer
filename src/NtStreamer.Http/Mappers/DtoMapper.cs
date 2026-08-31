@@ -141,7 +141,8 @@ internal static class DtoMapper
                 Width = gsc.Width,
                 Height = gsc.Height,
                 Fps = gsc.Fps,
-                Pattern = Convert(gsc.Pattern)
+                Pattern = Convert(gsc.Pattern),
+                VideoCodec = gsc.VideoCodec?.ToString()
             },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
         };
@@ -164,7 +165,8 @@ internal static class DtoMapper
             Width = generator.Width,
             Height = generator.Height,
             Fps = generator.Fps,
-            Pattern = Convert(generator.Pattern)
+            Pattern = Convert(generator.Pattern),
+            VideoCodec = ParseCodecType(generator.VideoCodec)
         },
         _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
     };
@@ -193,5 +195,16 @@ internal static class DtoMapper
             SDK.Models.FrameGeneratorType.ScrollingBars => Core.Configuration.FrameGeneratorType.ScrollingBars,
             _ => throw new NotImplementedException(),
         };
+    }
+
+    private static CodecType? ParseCodecType(string? codecString)
+    {
+        if (string.IsNullOrWhiteSpace(codecString))
+            return null;
+        
+        if (Enum.TryParse<CodecType>(codecString, ignoreCase: true, out var codec))
+            return codec;
+        
+        return null;
     }
 }

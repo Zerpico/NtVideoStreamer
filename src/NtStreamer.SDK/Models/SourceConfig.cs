@@ -24,6 +24,8 @@ public sealed class GeneratorSourceConfig : SourceConfig
     public int Height { get; set; } = 480;
     public int Fps { get; set; } = 25;
     public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
+    
+    public string? VideoCodec { get; set; }
 }
 
 public enum FrameGeneratorType

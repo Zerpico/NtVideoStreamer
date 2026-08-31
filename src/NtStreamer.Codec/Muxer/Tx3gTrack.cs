@@ -15,7 +15,7 @@ namespace NtStreamer.Codec.Muxer;
 /// (<see cref="EmptySample"/>) означает «сейчас ничего не показывать»: в текстовой дорожке
 /// не должно быть разрывов, поэтому паузы между репликами заполняются именно им.
 /// </summary>
-internal sealed class Tx3gTrack : TrackBase
+public sealed class Tx3gTrack : TrackBase
 {
     public const string HANDLER_TYPE = "sbtl";
 

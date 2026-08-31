@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Core.Configuration;
 
@@ -46,6 +47,8 @@ public class GeneratorSourceConfig : SourceConfig
     public int Height { get; set; } = 480;
     public int Fps { get; set; } = 25;
     public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
+    
+    public CodecType? VideoCodec { get; set; }
 
     public GeneratorSourceConfig()
     {
@@ -58,7 +61,8 @@ public class GeneratorSourceConfig : SourceConfig
         Width = Width,
         Height = Height,
         Fps = Fps,
-        Pattern = Pattern
+        Pattern = Pattern,
+        VideoCodec = VideoCodec
     };
 }
 

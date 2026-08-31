@@ -149,52 +149,181 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     private IReadOnlyList<MediaTrack> FillTracks()
     {
         var mediaTracks = new List<MediaTrack>(_streams.Count);
+
         foreach (var stream in _streams)
         {
             switch (stream.CodecId)
             {
-                //h264 track
                 case AVCodecID.AV_CODEC_ID_H264:
                     mediaTracks.Add(new H264Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = "trackID=0",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                         PacketizationMode = 1,
                     });
                     break;
-                //h265 track
+
                 case AVCodecID.AV_CODEC_ID_HEVC:
                     mediaTracks.Add(new H265Track()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = "trackID=0",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
                         TimebaseDen = 90000,
                     });
                     break;
-                //aac track
-                case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audiostream:
-                    var audioTrack = new AACTrack
+
+                case AVCodecID.AV_CODEC_ID_VVC:
+                    mediaTracks.Add(new VvcTrack()
                     {
                         Index = stream.StreamIndex,
-                        TrackId = "trackID=1",
+                        TrackId = $"trackID={stream.StreamIndex}",
                         TimebaseNum = 1,
-                        TimebaseDen = audiostream.SampleRate > 0 ? audiostream.SampleRate : 90000,
+                        TimebaseDen = 90000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_VP8:
+                    mediaTracks.Add(new Vp8Track()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 90000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_VP9:
+                    mediaTracks.Add(new Vp9Track()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 90000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_MPEG2VIDEO:
+                    mediaTracks.Add(new Mpeg2Track()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 90000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_MPEG4:
+                    mediaTracks.Add(new Mpeg4Track()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 90000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_MJPEG:
+                    mediaTracks.Add(new MjpegTrack()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 90000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
+                    var aacTrack = new AACTrack
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = audioStream.SampleRate > 0 ? audioStream.SampleRate : 90000,
                     };
                     unsafe
                     {
-                        byte[] asc = audiostream.ExtraDataSize > 0
-                            ? new ReadOnlySpan<byte>(audiostream.ExtraData, audiostream.ExtraDataSize).ToArray()
+                        byte[] asc = audioStream.ExtraDataSize > 0
+                            ? new ReadOnlySpan<byte>(audioStream.ExtraData, audioStream.ExtraDataSize).ToArray()
                             : Array.Empty<byte>();
-                        audioTrack.Configure(audiostream.SampleRate, audiostream.Channels, asc);
+                        aacTrack.Configure(audioStream.SampleRate, audioStream.Channels, asc);
                     }
-                    mediaTracks.Add(audioTrack);
+                    mediaTracks.Add(aacTrack);
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_MP3 when stream is AudioStream mp3Stream:
+                    mediaTracks.Add(new Mp3Track()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = mp3Stream.SampleRate > 0 ? mp3Stream.SampleRate : 44100,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_OPUS when stream is AudioStream opusStream:
+                    mediaTracks.Add(new OpusTrack()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 48000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_PCM_ALAW when stream is AudioStream:
+                    mediaTracks.Add(new PcmTrack(CodecType.PCM_ALAW)
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 8000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_PCM_MULAW when stream is AudioStream:
+                    mediaTracks.Add(new PcmTrack(CodecType.PCM_MULAW)
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 8000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_MOV_TEXT:
+                    mediaTracks.Add(new TimedTextTrack()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 1000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_SUBRIP:
+                    mediaTracks.Add(new SubRipTrack()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 1000,
+                    });
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_WEBVTT:
+                    mediaTracks.Add(new WebVttTrack()
+                    {
+                        Index = stream.StreamIndex,
+                        TrackId = $"trackID={stream.StreamIndex}",
+                        TimebaseNum = 1,
+                        TimebaseDen = 1000,
+                    });
                     break;
 
                 default:
-                    //throw new NotSupportedException($"Video codec {stream.CodecId} is not supported");
                     break;
             }
         }
@@ -266,7 +395,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         var codec = _streams[_filteredPacket->stream_index].CodecId;
                         var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size),
                             Convert(codec), _filteredPacket->stream_index, ts,
-                            (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                            codec == AVCodecID.AV_CODEC_ID_MJPEG ? _packet->pts <= 0 : (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0
+                            );
                         readPacket.DecodeTimestamp = DecodeTimestamp(_filteredPacket->stream_index, _filteredPacket->dts);
 
                         ffmpeg.av_packet_unref(_filteredPacket);
@@ -282,7 +412,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     var codec = _streams[_packet->stream_index].CodecId;
                     var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
                         Convert(codec), _packet->stream_index, ts,
-                        (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0);
+                        codec == AVCodecID.AV_CODEC_ID_MJPEG ? _packet->pts <= 0 : (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0
+                        );
                     readPacket.DecodeTimestamp = DecodeTimestamp(_packet->stream_index, _packet->dts);
 
                     ffmpeg.av_packet_unref(_packet);
@@ -347,7 +478,20 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
         {
             AVCodecID.AV_CODEC_ID_H264 => CodecType.H264,
             AVCodecID.AV_CODEC_ID_HEVC => CodecType.HEVC,
+            AVCodecID.AV_CODEC_ID_VVC => CodecType.VVC,
+            AVCodecID.AV_CODEC_ID_VP8 => CodecType.VP8,
+            AVCodecID.AV_CODEC_ID_VP9 => CodecType.VP9,
+            AVCodecID.AV_CODEC_ID_MPEG2VIDEO => CodecType.MPEG2VIDEO,
+            AVCodecID.AV_CODEC_ID_MPEG4 => CodecType.MPEG4,
+            AVCodecID.AV_CODEC_ID_MJPEG => CodecType.MJPEG,
             AVCodecID.AV_CODEC_ID_AAC => CodecType.AAC,
+            AVCodecID.AV_CODEC_ID_MP3 => CodecType.MP3,
+            AVCodecID.AV_CODEC_ID_OPUS => CodecType.OPUS,
+            AVCodecID.AV_CODEC_ID_PCM_ALAW => CodecType.PCM_ALAW,
+            AVCodecID.AV_CODEC_ID_PCM_MULAW => CodecType.PCM_MULAW,
+            AVCodecID.AV_CODEC_ID_MOV_TEXT => CodecType.MOV_TEXT,
+            AVCodecID.AV_CODEC_ID_SUBRIP => CodecType.SUBRIP,
+            AVCodecID.AV_CODEC_ID_WEBVTT => CodecType.WEBVTT,
             _ => CodecType.NONE
         };
     }

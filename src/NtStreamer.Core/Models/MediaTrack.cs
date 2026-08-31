@@ -22,6 +22,12 @@ public abstract class MediaTrack
     public virtual bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false) => false;
     public abstract string BuildSdpMediaSection(int rtpPayloadType);
 
+    /// <summary>
+    /// Статический RTP payload type согласно RFC 3551 (если определён).
+    /// null = использовать динамический payload type (96-127).
+    /// </summary>
+    public virtual int? StaticPayloadType => null;
+
     public virtual IReadOnlyList<byte[]> ParameterSets => Array.Empty<byte[]>();
 }
 
