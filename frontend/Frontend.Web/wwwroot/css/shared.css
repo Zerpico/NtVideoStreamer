@@ -138,3 +138,29 @@
     font-weight: 600;
     margin-bottom: 8px;
 }
+
+/* ── Stat card labels ──────────────────────────────────────────────────── */
+
+.stat-card-label {
+    color: rgba(0, 0, 0, 0.45);
+    font-size: 14px;
+    padding: 8px 0;
+}
+
+.stat-card-empty {
+    color: rgba(0, 0, 0, 0.25);
+}
+
+/* ── CPU usage indicators ──────────────────────────────────────────────── */
+
+.cpu-normal {
+    color: #52c41a;
+}
+
+.cpu-warning {
+    color: #fa8c16;
+}
+
+.cpu-critical {
+    color: #ff4d4f;
+}

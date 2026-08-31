@@ -1,0 +1,173 @@
+@inject IJSRuntime JS
+@inject ApiEndpoint Api
+@inject INotificationService NotificationService
+@implements IAsyncDisposable
+
+<div class="file-upload">
+    <input id="@_fileInputId" type="file" accept="@AcceptTypes" hidden />
+    <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@IsDisabled">
+        Выбрать файл
+    </Button>
+    <span class="file-upload__file">
+        @if (_selectedFileName.Length > 0)
+        {
+            <span>@_selectedFileName</span>
+            <span class="file-upload__size">@FormatHelpers.FormatBytes(_selectedFileSize)</span>
+        }
+        else
+        {
+            <span class="file-upload__placeholder">Файл не выбран</span>
+        }
+    </span>
+    <Button Type="@ButtonType.Primary" Icon="upload" Loading="@_uploading"
+            Disabled="@(_uploading || _selectedFileName.Length == 0 || IsDisabled)" OnClick="UploadSelectedAsync">
+        Загрузить
+    </Button>
+    @if (_uploading)
+    {
+        <Button Type="@ButtonType.Primary" Danger OnClick="CancelUploadAsync">
+            Отмена
+        </Button>
+    }
+</div>
+@if (_uploading)
+{
+    <div class="file-upload-progress">
+        <Progress Percent="@_uploadProgress" Status="@ProgressStatus.Active"
+                  StrokeColor="@("#1890ff")" />
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<UploadFileResponse> OnUploaded { get; set; }
+    [Parameter] public bool IsDisabled { get; set; }
+    [Parameter] public string AcceptTypes { get; set; } = "video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf";
+
+    private readonly string _fileInputId = $"file-upload-input-{Guid.NewGuid():N}";
+    private IJSObjectReference? _jsModule;
+    private DotNetObjectReference<FileUpload>? _dotNetRef;
+
+    private string _selectedFileName = "";
+    private long _selectedFileSize;
+    private bool _uploading;
+    private int _uploadProgress;
+    private bool _uploadCancelled;
+
+    private async Task EnsureJsModuleAsync()
+    {
+        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/NtStreamer.Frontend.Shared/js/storage-upload.js");
+    }
+
+    private async Task PickFileAsync()
+    {
+        try
+        {
+            await EnsureJsModuleAsync();
+            var meta = await _jsModule!.InvokeAsync<FileMeta?>("pickFile", _fileInputId);
+            if (meta is not null)
+            {
+                _selectedFileName = meta.Name;
+                _selectedFileSize = meta.Size;
+            }
+        }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось выбрать файл",
+                Description = ex.Message
+            });
+        }
+    }
+
+    private async Task UploadSelectedAsync()
+    {
+        if (_uploading || _selectedFileName.Length == 0)
+            return;
+
+        _uploading = true;
+        _uploadProgress = 0;
+        _uploadCancelled = false;
+        _dotNetRef = DotNetObjectReference.Create(this);
+
+        try
+        {
+            await EnsureJsModuleAsync();
+            string url = $"{Api.BaseAddress}/api/v1/storage/files";
+            string json = await _jsModule!.InvokeAsync<string>("uploadFile", _fileInputId, url, _dotNetRef);
+
+            var uploaded = System.Text.Json.JsonSerializer.Deserialize<UploadFileResponse>(
+                json, NtStreamer.SDK.Serialization.NtStreamerJsonOptions.Create());
+            if (uploaded is null)
+                throw new InvalidOperationException("Пустой ответ сервера");
+
+            _selectedFileName = "";
+            _selectedFileSize = 0;
+
+            await OnUploaded.InvokeAsync(uploaded);
+            await NotificationService.Success(new NotificationConfig
+            {
+                Message = "Файл загружен",
+                Description = uploaded.Filename
+            });
+        }
+        catch (Exception ex)
+        {
+            if (!_uploadCancelled)
+            {
+                await NotificationService.Error(new NotificationConfig
+                {
+                    Message = "Ошибка загрузки",
+                    Description = ex.Message
+                });
+            }
+        }
+        finally
+        {
+            _dotNetRef?.Dispose();
+            _dotNetRef = null;
+            _uploading = false;
+            _uploadProgress = 0;
+            if (_uploadCancelled)
+            {
+                _selectedFileName = "";
+                _selectedFileSize = 0;
+            }
+            _uploadCancelled = false;
+        }
+    }
+
+    private async Task CancelUploadAsync()
+    {
+        _uploadCancelled = true;
+        try
+        {
+            await EnsureJsModuleAsync();
+            await _jsModule!.InvokeVoidAsync("cancelUpload");
+        }
+        catch
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void OnUploadProgress(int percent)
+    {
+        _uploadProgress = percent;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private sealed record FileMeta(string Name, long Size);
+
+    public async ValueTask DisposeAsync()
+    {
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+        if (_jsModule is not null)
+        {
+            await _jsModule.DisposeAsync();
+            _jsModule = null;
+        }
+    }
+}

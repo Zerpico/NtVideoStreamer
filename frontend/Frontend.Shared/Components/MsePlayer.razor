@@ -43,7 +43,7 @@
             <div class="error-content">
                 <span class="error-icon">&#x26A0;</span>
                 <span class="error-text">Ошибка подключения</span>
-                <button class="retry-btn" @onclick="Reconnect">Повторить</button>
+                <button class="retry-btn" @onclick="ReconnectAsync">Повторить</button>
             </div>
         </div>
     }
@@ -148,12 +148,6 @@
         _initialized = false;
     }
 
-    public async Task ReconnectAsync()
-    {
-        await StopPlayerAsync();
-        await InitializePlayerAsync();
-    }
-
     [JSInvokable]
     public void OnConnectionStateChanged(string state)
     {
@@ -191,7 +185,7 @@
         }
     }
 
-    private async Task Reconnect()
+    private async Task ReconnectAsync()
     {
         await StopPlayerAsync();
         await InitializePlayerAsync();

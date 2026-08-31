@@ -127,7 +127,7 @@
                         @if (_storageFile is not null)
                         {
                             <span class="source-name">@_storageFile.Filename</span>
-                            <span class="source-meta">@GetFileSummary(_storageFile, fs.Loop)</span>
+                            <span class="source-meta">@FormatHelpers.FormatFileSummary(_storageFile, loop: fs.Loop)</span>
                         }
                         else if (fs.StorageFileId is Guid storageId)
                         {
@@ -196,19 +196,6 @@
             _storageFile = null;
         }
         StateHasChanged();
-    }
-
-    private static string GetFileSummary(UploadFileResponse file, bool loop)
-    {
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
-            parts.Add(file.MediaInfo!.Format);
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
-            parts.Add(file.MediaInfo.Bitrate);
-        if (file.MediaInfo is { DurationMs: > 0 })
-            parts.Add(FormatHelpers.FormatDuration(file.MediaInfo.DurationMs));
-        parts.Add($"зациклен: {(loop ? "да" : "нет")}");
-        return string.Join(" · ", parts);
     }
 
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);

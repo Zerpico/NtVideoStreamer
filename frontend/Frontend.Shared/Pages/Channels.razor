@@ -1,6 +1,7 @@
 ﻿@page "/channels"
 @inject INtStreamerClient Client
 @inject NavigationManager Navigation
+@inject INotificationService NotificationService
 
 <PageTitle>Каналы — NtStreamer</PageTitle>
 
@@ -40,7 +41,7 @@
     private string _channelSubscriberCount = "—";
     private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
-    private ChannelFormModal.ChannelFormModel _formModel = new();
+    private ChannelFormModel _formModel = new();
 
     [SupplyParameterFromQuery(Name = "path")]
     public string? QueryPath { get; set; }
@@ -124,7 +125,14 @@
                 await Client.DisableChannelAsync(_selectedChannel.Path);
             await LoadChannelsAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось изменить состояние канала",
+                Description = ex.Message
+            });
+        }
     }
 
     private async Task DeleteChannelAsync()
@@ -139,13 +147,20 @@
             _channelSubscribers = null;
             await LoadChannelsAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось удалить канал",
+                Description = ex.Message
+            });
+        }
     }
 
     private void OpenAddModal()
     {
         _isEditing = false;
-        _formModel = new ChannelFormModal.ChannelFormModel { Enabled = true };
+        _formModel = new ChannelFormModel { Enabled = true };
         _modalVisible = true;
     }
 
@@ -154,7 +169,7 @@
         if (_selectedChannel is null) return;
         var src = _selectedChannel.Source;
         _isEditing = true;
-        _formModel = new ChannelFormModal.ChannelFormModel
+        _formModel = new ChannelFormModel
         {
             SourceType = SourceConfigDisplay.GetSourceType(src),
             Path = _selectedChannel.Path,
@@ -175,7 +190,7 @@
         _modalVisible = false;
     }
 
-    private async Task SaveChannelAsync(ChannelFormModal.ChannelFormModel model)
+    private async Task SaveChannelAsync(ChannelFormModel model)
     {
         _formSaving = true;
         try
@@ -190,14 +205,21 @@
             _modalVisible = false;
             await LoadChannelsAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось сохранить канал",
+                Description = ex.Message
+            });
+        }
         finally
         {
             _formSaving = false;
         }
     }
 
-    private static SourceConfig BuildSourceConfig(ChannelFormModal.ChannelFormModel model)
+    private static SourceConfig BuildSourceConfig(ChannelFormModel model)
     {
         return model.SourceType switch
         {

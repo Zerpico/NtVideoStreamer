@@ -39,18 +39,16 @@
                     </AntDesign.Col>
                     <AntDesign.Col Xs="24" Sm="12" Md="6">
                         <Card>
-                            <div style="padding: 8px 0;">
-                                <span style="color: rgba(0,0,0,0.45); font-size: 14px;">Protocols</span>
-                                <div>
-                                    @foreach (var kvp in _metrics.SubscribersByProtocol)
-                                    {
-                                        <Tag Color="@("blue")">@kvp.Key: @kvp.Value</Tag>
-                                    }
-                                    @if (_metrics.SubscribersByProtocol.Count == 0)
-                                    {
-                                        <span style="color: rgba(0,0,0,0.25);">None</span>
-                                    }
-                                </div>
+                            <div class="stat-card-label">Protocols</div>
+                            <div>
+                                @foreach (var kvp in _metrics.SubscribersByProtocol)
+                                {
+                                    <Tag Color="@("blue")">@kvp.Key: @kvp.Value</Tag>
+                                }
+                                @if (_metrics.SubscribersByProtocol.Count == 0)
+                                {
+                                    <span class="stat-card-empty">None</span>
+                                }
                             </div>
                         </Card>
                     </AntDesign.Col>

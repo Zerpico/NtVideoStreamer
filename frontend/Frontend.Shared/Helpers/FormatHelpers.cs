@@ -1,3 +1,5 @@
+using NtStreamer.SDK.Models.Responses;
+
 namespace NtStreamer.Frontend.Shared.Helpers;
 
 public static class FormatHelpers
@@ -49,5 +51,21 @@ public static class FormatHelpers
         if (ts.Days > 0) return $"{ts.Days}d {ts.Hours}h {ts.Minutes}m";
         if (ts.Hours > 0) return $"{ts.Hours}h {ts.Minutes}m";
         return $"{ts.Minutes}m {ts.Seconds}s";
+    }
+
+    public static string FormatFileSummary(UploadFileResponse file, bool includeSize = false, bool? loop = null)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
+            parts.Add(file.MediaInfo!.Format);
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
+            parts.Add(file.MediaInfo.Bitrate);
+        if (file.MediaInfo is { DurationMs: > 0 })
+            parts.Add(FormatDuration(file.MediaInfo.DurationMs));
+        if (includeSize)
+            parts.Add(FormatBytes(file.Length));
+        if (loop.HasValue)
+            parts.Add($"зациклен: {(loop.Value ? "да" : "нет")}");
+        return string.Join(" · ", parts);
     }
 }
