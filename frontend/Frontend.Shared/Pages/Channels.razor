@@ -94,7 +94,7 @@
             var metrics = await Client.GetChannelMetricsAsync(path);
             if (metrics is not null)
             {
-                _channelBitrate = FormatBitrate(metrics.TotalBitrate);
+                _channelBitrate = FormatHelpers.FormatBitrate(metrics.TotalBitrate);
                 _channelSubscriberCount = metrics.Subscribers.Count.ToString();
                 _channelSubscribers = metrics.Subscribers;
             }
@@ -156,7 +156,7 @@
         _isEditing = true;
         _formModel = new ChannelFormModal.ChannelFormModel
         {
-            SourceType = GetSourceTypeString(src),
+            SourceType = SourceConfigDisplay.GetSourceType(src),
             Path = _selectedChannel.Path,
             Enabled = _selectedChannel.Enabled,
             StorageFileId = (src as FileSourceConfig)?.StorageFileId,
@@ -164,7 +164,7 @@
             Width = (src as GeneratorSourceConfig)?.Width,
             Height = (src as GeneratorSourceConfig)?.Height,
             Fps = (src as GeneratorSourceConfig)?.Fps,
-            Pattern = PatternToString((src as GeneratorSourceConfig)?.Pattern ?? FrameGeneratorType.Box),
+            Pattern = (src as GeneratorSourceConfig)?.Pattern ?? FrameGeneratorType.Box,
             VideoCodec = (src as GeneratorSourceConfig)?.VideoCodec ?? "H264",
         };
         _modalVisible = true;
@@ -180,56 +180,12 @@
         _formSaving = true;
         try
         {
+            var sourceConfig = BuildSourceConfig(model);
+
             if (_isEditing)
-            {
-                SourceConfig update = model.SourceType switch
-                {
-                    "file" => new FileSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        StorageFileId = model.StorageFileId,
-                        FilePath = "",
-                        Loop = model.FileLoop
-                    },
-                    _ => new GeneratorSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        Width = model.Width ?? 640,
-                        Height = model.Height ?? 480,
-                        Fps = model.Fps ?? 25,
-                        Pattern = ParsePattern(model.Pattern),
-                        VideoCodec = model.VideoCodec
-                    }
-                };
-                await Client.UpdateSourceAsync(model.Path, update);
-            }
+                await Client.UpdateSourceAsync(model.Path, sourceConfig);
             else
-            {
-                SourceConfig add = model.SourceType switch
-                {
-                    "file" => new FileSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        StorageFileId = model.StorageFileId,
-                        FilePath = "",
-                        Loop = model.FileLoop
-                    },
-                    _ => new GeneratorSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        Width = model.Width ?? 640,
-                        Height = model.Height ?? 480,
-                        Fps = model.Fps ?? 25,
-                        Pattern = ParsePattern(model.Pattern),
-                        VideoCodec = model.VideoCodec
-                    }
-                };
-                await Client.AddSourceAsync(add);
-            }
+                await Client.AddSourceAsync(sourceConfig);
 
             _modalVisible = false;
             await LoadChannelsAsync();
@@ -241,47 +197,28 @@
         }
     }
 
-    private static string GetSourceTypeString(SourceConfig? source)
+    private static SourceConfig BuildSourceConfig(ChannelFormModal.ChannelFormModel model)
     {
-        return source switch
+        return model.SourceType switch
         {
-            FileSourceConfig => "file",
-            GeneratorSourceConfig => "generator",
-            _ => "file"
-        };
-    }
-
-    private static FrameGeneratorType ParsePattern(string value)
-    {
-        return value switch
-        {
-            "tvTest" => FrameGeneratorType.TvTest,
-            "movingBall" => FrameGeneratorType.MovingBall,
-            "checkerboard" => FrameGeneratorType.Checkerboard,
-            "scrollingBars" => FrameGeneratorType.ScrollingBars,
-            _ => FrameGeneratorType.Box
-        };
-    }
-
-    private static string PatternToString(FrameGeneratorType pattern)
-    {
-        return pattern switch
-        {
-            FrameGeneratorType.TvTest => "tvTest",
-            FrameGeneratorType.MovingBall => "movingBall",
-            FrameGeneratorType.Checkerboard => "checkerboard",
-            FrameGeneratorType.ScrollingBars => "scrollingBars",
-            _ => "box"
-        };
-    }
-
-    private static string FormatBitrate(double bps)
-    {
-        return bps <= 0 ? "—" : bps switch
-        {
-            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
-            >= 1_000 => $"{bps / 1_000:F1} Kbps",
-            _ => $"{bps:F0} bps"
+            "file" => new FileSourceConfig
+            {
+                Path = model.Path,
+                Enabled = model.Enabled,
+                StorageFileId = model.StorageFileId,
+                FilePath = "",
+                Loop = model.FileLoop
+            },
+            _ => new GeneratorSourceConfig
+            {
+                Path = model.Path,
+                Enabled = model.Enabled,
+                Width = model.Width ?? 640,
+                Height = model.Height ?? 480,
+                Fps = model.Fps ?? 25,
+                Pattern = model.Pattern,
+                VideoCodec = model.VideoCodec
+            }
         };
     }
 }

@@ -34,7 +34,7 @@
                     </AntDesign.Col>
                     <AntDesign.Col Xs="24" Sm="12" Md="6">
                         <Card>
-                            <Statistic Title="Total Bitrate" Value="@FormatBitrate(_metrics.TotalBitrate)" />
+                            <Statistic Title="Total Bitrate" Value="@FormatHelpers.FormatBitrate(_metrics.TotalBitrate)" />
                         </Card>
                     </AntDesign.Col>
                     <AntDesign.Col Xs="24" Sm="12" Md="6">
@@ -67,17 +67,11 @@
                                         <Text Strong>@(cell.FieldValue)</Text>
                                     </CellRender>
                                 </PropertyColumn>
-                                <PropertyColumn Title="Bitrate" Property="c => FormatBitrate(c.TotalBitrate)" />
+                                <PropertyColumn Title="Bitrate" Property="c => FormatHelpers.FormatBitrate(c.TotalBitrate)" />
                                 <PropertyColumn Title="Tracks" Property="c => c.Tracks">
                                     @foreach (var track in context.Tracks)
                                     {
-                                        var typeColor = "red";
-                                        if (track.MediaType == "Video")
-                                            typeColor = "blue";
-                                        else if (track.MediaType == "Audio")
-                                            typeColor = "green";
-
-                                        <Tag Color="@typeColor">@track.Codec</Tag>
+                                        <Tag Color="@SourceConfigDisplay.GetTrackTypeColor(track.MediaType)">@track.Codec</Tag>
                                     }
                                 </PropertyColumn>
                                 <PropertyColumn Title="Subscribers" Property="c => c.Subscribers">
@@ -93,7 +87,7 @@
                                     {
                                         <div class="diag-section">
                                             <p class="diag-section__title">Tracks:</p>
-                                            <table class="diag-tracks-table">
+                                            <table class="data-table data-table--compact">
                                                 <thead>
                                                     <tr>
                                                         <th>#</th>
@@ -107,17 +101,16 @@
                                                 <tbody>
                                                     @foreach (var track in context.Data.Tracks)
                                                     {
-                                                        var typeColor = track.MediaType == "Video" ? "blue" : "green";
                                                         <tr>
                                                             <td>@track.TrackIndex</td>
                                                             <td>
                                                                 <Tag>@track.Codec</Tag>
                                                             </td>
                                                             <td>
-                                                                <Tag Color="@typeColor">@track.MediaType</Tag>
+                                                                <Tag Color="@SourceConfigDisplay.GetTrackTypeColor(track.MediaType)">@track.MediaType</Tag>
                                                             </td>
-                                                            <td>@FormatBitrate(track.Bitrate)</td>
-                                                            <td>@FormatBytes(track.TotalBytes)</td>
+                                                            <td>@FormatHelpers.FormatBitrate(track.Bitrate)</td>
+                                                            <td>@FormatHelpers.FormatBytes(track.TotalBytes)</td>
                                                             <td>@track.TotalPackets</td>
                                                         </tr>
                                                     }
@@ -129,7 +122,7 @@
                                     {
                                         <div class="diag-section">
                                             <p class="diag-section__title">Subscribers:</p>
-                                            <table class="diag-subscribers-table">
+                                            <table class="data-table data-table--compact">
                                                 <thead>
                                                     <tr>
                                                         <th>ID</th>
@@ -151,8 +144,8 @@
                                                             </td>
                                                             <td>@sub.RemoteEndPoint</td>
                                                             <td>@sub.ConnectedAt.ToLocalTime().ToString("HH:mm:ss")</td>
-                                                            <td>@FormatBytes(sub.BytesSent)</td>
-                                                            <td>@FormatBytes(sub.MediaBytesSent)</td>
+                                                            <td>@FormatHelpers.FormatBytes(sub.BytesSent)</td>
+                                                            <td>@FormatHelpers.FormatBytes(sub.MediaBytesSent)</td>
                                                             <td>
                                                                 @if (sub.DroppedPackets > 0)
                                                                 {
@@ -274,27 +267,6 @@
     {
         _refreshing = true;
         await LoadMetricsAsync();
-    }
-
-    private static string FormatBitrate(double bps)
-    {
-        return bps switch
-        {
-            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
-            >= 1_000 => $"{bps / 1_000:F1} Kbps",
-            _ => $"{bps:F0} bps"
-        };
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
-            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
-            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
-            _ => $"{bytes} B"
-        };
     }
 
     public void Dispose()

@@ -47,7 +47,7 @@
                                 @{
                                     var ch = context as ChannelInfoResponse;
                                     var isFile = ch?.Source is FileSourceConfig;
-                                    <Tag Color="@(isFile ? "blue" : "green")">@GetSourceTypeText(ch)</Tag>
+                                    <Tag Color="@(isFile ? "blue" : "green")">@SourceConfigDisplay.GetSourceTypeLabel(ch?.Source)</Tag>
                                 }
                             </Template>
                         </Column>
@@ -55,17 +55,11 @@
                             <Template>
                                 @{
                                     var ch = context as ChannelInfoResponse;
-                                    if (ch is not null && ch.Enabled && ch.IsActive)
+                                    if (ch is not null)
                                     {
-                                        <Tag Color="@("success")">Active</Tag>
-                                    }
-                                    else if (ch is not null && ch.Enabled)
-                                    {
-                                        <Tag Color="@("warning")">Starting</Tag>
-                                    }
-                                    else
-                                    {
-                                        <Tag Color="@("error")">Disabled</Tag>
+                                        var statusColor = ch.Enabled && ch.IsActive ? "success" : ch.Enabled ? "warning" : "error";
+                                        var statusText = ch.Enabled && ch.IsActive ? "Active" : ch.Enabled ? "Starting" : "Disabled";
+                                        <Tag Color="@statusColor">@statusText</Tag>
                                     }
                                 }
                             </Template>
@@ -83,7 +77,7 @@
                                 @{
                                     var ch = context as ChannelInfoResponse;
                                     var metric = ch is not null ? _metricCache.GetValueOrDefault(ch.Path) : null;
-                                    <span>@FormatBitrate(metric?.TotalBitrate ?? 0)</span>
+                                    <span>@FormatHelpers.FormatBitrate(metric?.TotalBitrate ?? 0)</span>
                                 }
                             </Template>
                         </Column>
@@ -131,7 +125,7 @@
             _versionDisplay = _serverInfo?.Version ?? "-";
             _totalChannels = total;
             _totalSubscribers = _serverMetrics?.TotalSubscribers ?? 0;
-            _totalBitrateDisplay = FormatBitrate(_serverMetrics?.TotalBitrate ?? 0);
+            _totalBitrateDisplay = FormatHelpers.FormatBitrate(_serverMetrics?.TotalBitrate ?? 0);
 
             _metricCache = _serverMetrics?.Channels.ToDictionary(c => c.ChannelPath) ?? new();
         }
@@ -139,25 +133,5 @@
         {
         }
         finally { _loading = false; }
-    }
-
-    private static string GetSourceTypeText(ChannelInfoResponse? ch)
-    {
-        return ch?.Source switch
-        {
-            FileSourceConfig => "File",
-            GeneratorSourceConfig => "Generator",
-            _ => "-"
-        };
-    }
-
-    private static string FormatBitrate(double bps)
-    {
-        return bps switch
-        {
-            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
-            >= 1_000 => $"{bps / 1_000:F1} Kbps",
-            _ => $"{bps:F0} bps"
-        };
     }
 }

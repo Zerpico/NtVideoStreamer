@@ -17,20 +17,20 @@
     </Extra>
     <ChildContent>
         <Card Title="Загрузка файла" Style="margin-bottom: 16px;">
-            <div class="storage-upload">
+            <div class="file-upload">
                 <input id="@_fileInputId" type="file" accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf" hidden />
                 <Button Type="@ButtonType.Primary" Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
                     Выбрать файл
                 </Button>
-                <span class="storage-upload__file">
+                <span class="file-upload__file">
                     @if (_selectedFileName.Length > 0)
                     {
                         <span>@_selectedFileName</span>
-                        <span class="storage-upload__size">@FormatBytes(_selectedFileSize)</span>
+                        <span class="file-upload__size">@FormatHelpers.FormatBytes(_selectedFileSize)</span>
                     }
                     else
                     {
-                        <span class="storage-upload__placeholder">Файл не выбран</span>
+                        <span class="file-upload__placeholder">Файл не выбран</span>
                     }
                 </span>
                 <Button Type="@ButtonType.Primary" Icon="upload" OnClick="UploadSelectedAsync"
@@ -46,10 +46,12 @@
             </div>
             @if (_uploading)
             {
-                <Progress Class="storage-upload__progress"
-                          Percent="@_uploadProgress"
-                          Status="@ProgressStatus.Active"
-                          StrokeColor="@("#1890ff")" />
+                <div class="file-upload-progress">
+                    <Progress Class="storage-upload__progress"
+                              Percent="@_uploadProgress"
+                              Status="@ProgressStatus.Active"
+                              StrokeColor="@("#1890ff")" />
+                </div>
             }
         </Card>
 
@@ -57,7 +59,7 @@
             <Spin Spinning="@(_loading && _files is null)">
                 @if (_files is { Count: > 0 })
                 {
-                    <table class="storage-table">
+                    <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Имя</th>
@@ -79,11 +81,11 @@
                                         <Icon Class="storage-row__chevron" Type="@(isExpanded ? "down" : "right")" />
                                         <span>@file.Filename</span>
                                     </td>
-                                    <td>@FormatBytes(file.Length)</td>
+                                    <td>@FormatHelpers.FormatBytes(file.Length)</td>
                                     <td>@(file.MediaInfo?.Format ?? "—")</td>
                                     <td>@GetCodecsSummary(file)</td>
                                     <td>@(file.MediaInfo?.Bitrate ?? "—")</td>
-                                    <td>@FormatDuration(file.MediaInfo?.DurationMs ?? 0)</td>
+                                    <td>@FormatHelpers.FormatDuration(file.MediaInfo?.DurationMs ?? 0)</td>
                                     <td class="storage-table__actions" @onclick:stopPropagation>
                                         <Popconfirm Title="Удалить файл?" OkText="Удалить" CancelText="Отмена"
                                                     OnConfirm="() => DeleteFileAsync(file)">
@@ -99,12 +101,12 @@
                                                 <div class="storage-detail__summary">
                                                     <Tag Color="@("blue")">@(file.MediaInfo?.Format ?? "—")</Tag>
                                                     <span>Битрейт: @(file.MediaInfo?.Bitrate ?? "—")</span>
-                                                    <span>Длительность: @FormatDuration(file.MediaInfo?.DurationMs ?? 0)</span>
+                                                    <span>Длительность: @FormatHelpers.FormatDuration(file.MediaInfo?.DurationMs ?? 0)</span>
                                                 </div>
 
                                                 @if (file.MediaInfo?.Streams is { Count: > 0 })
                                                 {
-                                                    <table class="storage-tracks">
+                                                    <table class="data-table data-table--compact">
                                                         <thead>
                                                             <tr>
                                                                 <th>Тип</th>
@@ -120,8 +122,8 @@
                                                                 <tr>
                                                                     <td>@GetStreamType(stream)</td>
                                                                     <td>@stream.Codec</td>
-                                                                    <td>@FormatBitrate(stream.BitRate)</td>
-                                                                    <td>@FormatDuration(stream.DurationMs)</td>
+                                                                    <td>@FormatHelpers.FormatBitrate(stream.BitRate)</td>
+                                                                    <td>@FormatHelpers.FormatDuration(stream.DurationMs)</td>
                                                                     <td>@GetStreamParams(stream)</td>
                                                                 </tr>
                                                             }
@@ -136,9 +138,9 @@
                                                 <div class="storage-detail__player">
                                                     @if (IsBrowserPlayable(file))
                                                     {
-<video id="@GetVideoElementId(file.Id)"
-                                                       controls autoplay muted playsinline class="storage-player"
-                                                       src="@BuildDownloadUrl(file)">
+                                                        <video id="@GetVideoElementId(file.Id)"
+                                                               controls autoplay muted playsinline class="storage-player"
+                                                               src="@BuildDownloadUrl(file)">
                                                             Ваш браузер не поддерживает встроенный просмотр видео.
                                                         </video>
                                                     }
@@ -188,8 +190,6 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Новое видео появилось в DOM после перерисовки — запускаем его. Старое
-        // уже остановлено в ToggleExpand (releaseVideo до смены _expandedId).
         if (_expandedId is Guid current && _renderedVideoId != current)
         {
             var file = _files?.FirstOrDefault(f => f.Id == current);
@@ -209,7 +209,6 @@
         }
         catch
         {
-            // Плеер — вспомогательная часть страницы, падение не критично.
         }
     }
 
@@ -372,8 +371,6 @@
 
     private async Task ToggleExpand(Guid id)
     {
-        // Старое видео останавливаем до смены _expandedId: тогда элемент ещё в DOM,
-        // и releaseVideo реально остановит поток скачивания.
         if (_expandedId is Guid prev)
             await ReleaseVideoAsync(prev);
 
@@ -439,36 +436,6 @@
                 or "audio/mpeg" or "audio/aac" or "audio/wav" or "audio/ogg" or "audio/flac" => true,
             _ => false
         };
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
-            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
-            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
-            _ => $"{bytes} B"
-        };
-    }
-
-    private static string FormatBitrate(double bps)
-    {
-        return bps switch
-        {
-            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
-            >= 1_000 => $"{bps / 1_000:F1} Kbps",
-            _ => $"{bps:F0} bps"
-        };
-    }
-
-    private static string FormatDuration(long ms)
-    {
-        if (ms <= 0)
-            return "—";
-
-        var t = TimeSpan.FromMilliseconds(ms);
-        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
     }
 
     private sealed record FileMeta(string Name, long Size);

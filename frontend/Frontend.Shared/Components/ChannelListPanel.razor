@@ -5,14 +5,11 @@
             @foreach (var ch in Channels)
             {
                 var isSelected = SelectedChannel?.Path == ch.Path;
-                var statusClass = GetStatusClass(ch);
 
                 <div @onclick="() => OnSelected.InvokeAsync(ch)"
                      class="channel-list-item @(isSelected ? "channel-list-item--selected" : "")">
                     <span class="channel-list-item__path">@ch.Path</span>
-                    <span class="channel-list-item__status @statusClass">
-                        @(ch.Enabled ? "вкл" : "выкл")
-                    </span>
+                    <span class="status-badge @SourceConfigDisplay.GetStatusClass(ch)">@(ch.Enabled ? "вкл" : "выкл")</span>
                 </div>
             }
         </div>
@@ -31,11 +28,4 @@
     [Parameter] public EventCallback OnAdd { get; set; }
 
     private void OnAddClick() => OnAdd.InvokeAsync();
-
-    private static string GetStatusClass(ChannelInfoResponse ch)
-    {
-        if (!ch.Enabled) return "channel-status--off";
-        if (ch.IsActive) return "channel-status--active";
-        return "channel-status--starting";
-    }
 }

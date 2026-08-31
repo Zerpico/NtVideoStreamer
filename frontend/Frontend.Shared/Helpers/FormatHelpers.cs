@@ -1,0 +1,53 @@
+namespace NtStreamer.Frontend.Shared.Helpers;
+
+public static class FormatHelpers
+{
+    public static string FormatBytes(long bytes)
+    {
+        return bytes switch
+        {
+            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
+            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
+            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
+            _ => $"{bytes} B"
+        };
+    }
+
+    public static string FormatBitrate(double bps)
+    {
+        return bps <= 0 ? "—" : bps switch
+        {
+            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
+            >= 1_000 => $"{bps / 1_000:F1} Kbps",
+            _ => $"{bps:F0} bps"
+        };
+    }
+
+    public static string FormatDuration(long ms)
+    {
+        if (ms <= 0)
+            return "—";
+
+        var t = TimeSpan.FromMilliseconds(ms);
+        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
+    }
+
+    public static string FormatDuration(TimeSpan? duration)
+    {
+        if (duration == null)
+            return "—";
+
+        var d = duration.Value;
+        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}ч {d.Minutes}м" :
+               d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}м {d.Seconds}с" :
+               $"{d.Seconds}с";
+    }
+
+    public static string FormatUptime(double seconds)
+    {
+        var ts = TimeSpan.FromSeconds(seconds);
+        if (ts.Days > 0) return $"{ts.Days}d {ts.Hours}h {ts.Minutes}m";
+        if (ts.Hours > 0) return $"{ts.Hours}h {ts.Minutes}m";
+        return $"{ts.Minutes}m {ts.Seconds}s";
+    }
+}

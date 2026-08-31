@@ -56,22 +56,22 @@
                 </FormItem>
 
                 <FormItem Label="Загрузить в хранилище">
-                    <div class="channel-upload">
+                    <div class="file-upload">
                         <input id="@_fileInputId" type="file"
                                accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf"
                                hidden />
                         <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
                             Выбрать файл
                         </Button>
-                        <span class="channel-upload__file">
+                        <span class="file-upload__file">
                             @if (_selectedFileName.Length > 0)
                             {
                                 <span>@_selectedFileName</span>
-                                <span class="channel-upload__size">@FormatBytes(_selectedFileSize)</span>
+                                <span class="file-upload__size">@FormatHelpers.FormatBytes(_selectedFileSize)</span>
                             }
                             else
                             {
-                                <span class="channel-upload__placeholder">Файл не выбран</span>
+                                <span class="file-upload__placeholder">Файл не выбран</span>
                             }
                         </span>
                         <Button Type="@ButtonType.Primary" Icon="upload" Loading="@_uploading"
@@ -81,7 +81,7 @@
                     </div>
                     @if (_uploading)
                     {
-                        <div class="channel-upload-progress">
+                        <div class="file-upload-progress">
                             <Progress ShowInfo="false" Percent="@_uploadProgress" Status="@ProgressStatus.Active"
                                       StrokeColor="@("#1890ff")" />
                             <Button Danger Icon="stop" OnClick="CancelUploadAsync">Отмена</Button>
@@ -108,23 +108,23 @@
                     <InputNumber TValue="int?" Min="1" Max="240" Step="1" @bind-Value="@FormData.Fps" Style="width:100%;" />
                 </FormItem>
                 <FormItem Label="Паттерн">
-                    <Select TItem="string" TItemValue="string" @bind-Value="@FormData.Pattern">
-                        <SelectOption TItem="string" TItemValue="string" Value="@("box")" Label="Прямоугольники" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("tvTest")" Label="ТВ-полосы" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("movingBall")" Label="Мяч" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("checkerboard")" Label="Шах. доска" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("scrollingBars")" Label="Полосы" />
+                    <Select TItem="FrameGeneratorType" TItemValue="FrameGeneratorType" @bind-Value="@FormData.Pattern">
+                        <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType" Value="FrameGeneratorType.Box" Label="Прямоугольники" />
+                        <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType" Value="FrameGeneratorType.TvTest" Label="ТВ-полосы" />
+                        <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType" Value="FrameGeneratorType.MovingBall" Label="Мяч" />
+                        <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType" Value="FrameGeneratorType.Checkerboard" Label="Шах. доска" />
+                        <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType" Value="FrameGeneratorType.ScrollingBars" Label="Полосы" />
                     </Select>
                 </FormItem>
                 <FormItem Label="Кодек">
                     <Select TItem="string" TItemValue="string" @bind-Value="@FormData.VideoCodec">
                         <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
                         <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")" Label="H.265 (HEVC)" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("VVC")" Label="H.266 (VVC)" />
                         <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
                         <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
                         <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")" Label="MPEG-2" />
                         <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")" Label="MPEG-4" />
+                        <SelectOption TItem="string" TItemValue="string" Value="@("MJPEG")" Label="MJPEG" />
                     </Select>
                 </FormItem>
             }
@@ -165,9 +165,6 @@
 
     private string ModalTitle => IsEditing ? "Редактировать канал" : "Добавить канал";
 
-    /// <summary>Своя нижняя панель: кнопки Сохранить/Добавить и Отмена. Своя — чтобы
-    /// модал не закрывался при неудачной валидации (стандартная панель закрывает
-    /// после OnOk безусловно).</summary>
     private RenderFragment ModalFooter => builder =>
     {
         builder.OpenComponent<Button>(0);
@@ -296,7 +293,7 @@
             await LoadStorageFilesAsync();
             _selectedFileId = uploaded.Id;
             StateHasChanged();
-            
+
             await Message.SuccessAsync($"Файл «{uploaded.Filename}» загружен и выбран");
         }
         catch (Exception ex)
@@ -347,28 +344,9 @@
         if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
             parts.Add(file.MediaInfo.Bitrate);
         if (file.MediaInfo is { DurationMs: > 0 })
-            parts.Add(FormatDuration(file.MediaInfo.DurationMs));
-        parts.Add(FormatBytes(file.Length));
+            parts.Add(FormatHelpers.FormatDuration(file.MediaInfo.DurationMs));
+        parts.Add(FormatHelpers.FormatBytes(file.Length));
         return string.Join(" · ", parts);
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
-            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
-            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
-            _ => $"{bytes} B"
-        };
-    }
-
-    private static string FormatDuration(long ms)
-    {
-        if (ms <= 0)
-            return "—";
-        var t = TimeSpan.FromMilliseconds(ms);
-        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
     }
 
     private sealed record FileMeta(string Name, long Size);
@@ -383,7 +361,7 @@
         public int? Width { get; set; }
         public int? Height { get; set; }
         public int? Fps { get; set; }
-        public string Pattern { get; set; } = "box";
+        public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
         public string VideoCodec { get; set; } = "H264";
     }
 
