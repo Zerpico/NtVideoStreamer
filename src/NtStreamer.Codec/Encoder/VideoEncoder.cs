@@ -102,7 +102,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         if (_context == null || _context.IsDisposed)
             return null;
 
-        _inputFrame ??= VideoFrame.CreateFrame(_context.Width, _context.Height, AVPixelFormat.AV_PIX_FMT_YUV420P);
+        _inputFrame ??= VideoFrame.CreateFrame(_context.Width, _context.Height, _swFormat);
 
         if (ffmpeg.av_frame_make_writable(_inputFrame) < 0)
             return null;
