@@ -2,9 +2,8 @@ using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Transcoder.Models;
-using NtStreamer.Codec.Transcoder.Scaler;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Scaler;
+using NtStreamer.Codec.Types;
 
 namespace NtStreamer.Codec.Transcoder.Encoder;
 
@@ -12,7 +11,7 @@ namespace NtStreamer.Codec.Transcoder.Encoder;
 /// Video encoder. Driven by <see cref="VideoTranscoder"/>. Handles moving frames between CPU and GPU as required
 /// by the selected device (this is what makes the hybrid "hardware decode + software encode" path work).
 /// </summary>
-public sealed unsafe class VideoEncoder : IDisposable
+internal sealed unsafe class VideoEncoder : IDisposable
 {
     /// <summary> Time base of the incoming frame PTS: TimeSpan ticks (1 tick = 100 ns => 10,000,000 per second). </summary>
     private static readonly AVRational TickTimeBase = new() { num = 1, den = (int)TimeSpan.TicksPerSecond };

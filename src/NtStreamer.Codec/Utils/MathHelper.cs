@@ -77,4 +77,27 @@ public static class MathHelper
 
         return number;
     }
+
+    /// <summary>
+    /// Converts a timestamp expressed in <paramref name="timeBase"/> units to a <see cref="TimeSpan"/>.
+    /// Uses tick-precision math (no floating point rounding).
+    /// </summary>
+    public static TimeSpan ToTimeSpanExact(this long timestamp, AVRational timeBase)
+    {
+        if (timeBase.den == 0)
+            return TimeSpan.Zero;
+
+        return TimeSpan.FromTicks(timestamp * TimeSpan.TicksPerSecond * timeBase.num / timeBase.den);
+    }
+
+    /// <summary>
+    /// Converts a <see cref="TimeSpan"/> to a timestamp expressed in <paramref name="timeBase"/> units.
+    /// </summary>
+    public static long ToTimestampExact(this TimeSpan time, AVRational timeBase)
+    {
+        if (timeBase.num == 0)
+            return 0;
+
+        return time.Ticks * timeBase.den / (timeBase.num * TimeSpan.TicksPerSecond);
+    }
 }

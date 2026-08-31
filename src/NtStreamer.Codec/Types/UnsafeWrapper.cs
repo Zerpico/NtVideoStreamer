@@ -4,7 +4,7 @@ namespace NtStreamer.Codec.Types;
 /// A base class for wrappers of unmanaged objects with <see cref="IDisposable"/> implementation.
 /// </summary>
 /// <typeparam name="T">The type of the unmanaged object.</typeparam>
-public abstract unsafe class UnsafeWrapper<T> : IDisposable
+internal abstract unsafe class UnsafeWrapper<T> : IDisposable
     where T : unmanaged
 {
     private IntPtr _pointer;

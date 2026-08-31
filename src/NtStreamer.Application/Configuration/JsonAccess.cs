@@ -12,6 +12,9 @@ namespace NtStreamer.Application.Configuration;
 [JsonSerializable(typeof(HttpConfig))]
 [JsonSerializable(typeof(RtspConfig))]
 [JsonSerializable(typeof(StorageConfig))]
+[JsonSerializable(typeof(TranscodingConfig))]
+[JsonSerializable(typeof(AudioTranscodeConfig))]
+[JsonSerializable(typeof(FilterConfig))]
 public partial class SerializationConfigContext : JsonSerializerContext
 {
 }

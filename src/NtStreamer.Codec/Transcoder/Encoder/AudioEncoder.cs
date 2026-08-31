@@ -2,8 +2,8 @@ using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Demuxer.Helpers;
+using NtStreamer.Codec.Types;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Transcoder.Encoder;
@@ -13,7 +13,7 @@ namespace NtStreamer.Codec.Transcoder.Encoder;
 /// <c>AVAudioFifo</c> so it can emit fixed-size frames, and produces packets with monotonic timestamps.
 /// Parameterized by the target codec (AAC / MP3 / Vorbis / Opus).
 /// </summary>
-public sealed unsafe class AudioEncoder : IDisposable
+internal sealed unsafe class AudioEncoder : IDisposable
 {
     private readonly ILogger _logger;
 
@@ -82,7 +82,7 @@ public sealed unsafe class AudioEncoder : IDisposable
         _codecContext->sample_fmt = _sampleFormat;
         _codecContext->time_base = new AVRational { num = 1, den = sampleRate };
         ffmpeg.av_channel_layout_from_mask(
-            &_codecContext->ch_layout, channels == 2 ? TranscoderUtils.AvChLayoutStereo : TranscoderUtils.AvChLayoutMono);
+            &_codecContext->ch_layout, channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
         _codecContext->bit_rate = bitrate ?? 128000;
 
         // Ask the encoder to produce out-of-band extradata (the exact AudioSpecificConfig for AAC / OpusHead / etc.),
@@ -184,7 +184,7 @@ public sealed unsafe class AudioEncoder : IDisposable
         frame->sample_rate = _sampleRate;
         frame->format = (int)_sampleFormat;
         ffmpeg.av_channel_layout_from_mask(
-            &frame->ch_layout, _channels == 2 ? TranscoderUtils.AvChLayoutStereo : TranscoderUtils.AvChLayoutMono);
+            &frame->ch_layout, _channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
         frame->pts = _nextPtsInSamples;
 
         if (ffmpeg.av_frame_get_buffer(frame, 0) < 0 || ffmpeg.av_frame_make_writable(frame) < 0)

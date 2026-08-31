@@ -37,6 +37,7 @@ public static class TrackFactory
             CodecType.VP9 => new Vp9Track { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 90000 },
             CodecType.MPEG2VIDEO => new Mpeg2Track { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 90000 },
             CodecType.MPEG4 => new Mpeg4Track { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 90000 },
+            CodecType.MJPEG => new MjpegTrack { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 90000 },
             _ => throw new NotSupportedException($"Unsupported video codec: {codec}"),
         };
 
@@ -89,9 +90,19 @@ public static class TrackFactory
     {
         var sampleRateIndex = sampleRate switch
         {
-            96000 => 0x00, 88200 => 0x01, 64000 => 0x02, 48000 => 0x03,
-            44100 => 0x04, 32000 => 0x05, 24000 => 0x06, 22050 => 0x07,
-            16000 => 0x08, 12000 => 0x09, 11025 => 0x0A, 8000 => 0x0B, 7350 => 0x0C,
+            96000 => 0x00,
+            88200 => 0x01,
+            64000 => 0x02,
+            48000 => 0x03,
+            44100 => 0x04,
+            32000 => 0x05,
+            24000 => 0x06,
+            22050 => 0x07,
+            16000 => 0x08,
+            12000 => 0x09,
+            11025 => 0x0A,
+            8000 => 0x0B,
+            7350 => 0x0C,
             _ => 0x03,
         };
 

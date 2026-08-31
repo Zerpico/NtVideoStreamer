@@ -157,41 +157,44 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             {
                 case AVCodecID.AV_CODEC_ID_H264:
                 case AVCodecID.AV_CODEC_ID_HEVC:
+                    // H264/HEVC parameter sets come from the bitstream filter's output extradata, already in
+                    // Annex-B form — exactly what the track can parse. Other codecs derive geometry from the stream.
+                    var parameterSets = GetAnnexBParameterSets(stream.StreamIndex);
+                    mediaTracks.Add(TrackFactory.CreateVideoTrack(
+                        Convert(stream.CodecId), stream.StreamIndex, $"trackID={stream.StreamIndex}", parameterSets));
+                    break;
+
                 case AVCodecID.AV_CODEC_ID_VVC:
                 case AVCodecID.AV_CODEC_ID_VP8:
                 case AVCodecID.AV_CODEC_ID_VP9:
                 case AVCodecID.AV_CODEC_ID_MPEG2VIDEO:
                 case AVCodecID.AV_CODEC_ID_MPEG4:
-                    // H264/HEVC parameter sets come from the bitstream filter's output extradata, already in
-                    // Annex-B form — exactly what the track can parse. Other codecs derive geometry from the stream.
-                    var parameterSets = GetAnnexBParameterSets(stream.StreamIndex);
-                    mediaTracks.Add(TrackFactory.CreateVideoTrack(
-                        Convert(stream.CodecId), stream.StreamIndex, $"trackID={videoTrackCount}", parameterSets));
-                    videoTrackCount++;
+                case AVCodecID.AV_CODEC_ID_MJPEG:
+                    if (stream is VideoStream videoStream)
+                    {
+                        mediaTracks.Add(TrackFactory.CreateVideoTrack(
+                            Convert(stream.CodecId), stream.StreamIndex, $"trackID={stream.StreamIndex}", width: videoStream.Width, height: videoStream.Height, fps: videoStream.Fps));
+                    }
                     break;
-
                 case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
                     byte[] asc = audioStream.ExtraDataSize > 0
                         ? new ReadOnlySpan<byte>(audioStream.ExtraData, audioStream.ExtraDataSize).ToArray()
                         : [];
                     mediaTracks.Add(TrackFactory.CreateAudioTrack(
-                        CodecType.AAC, stream.StreamIndex, $"trackID={audioTrackCount}",
+                        CodecType.AAC, stream.StreamIndex, $"trackID={stream.StreamIndex}",
                         audioStream.SampleRate, audioStream.Channels, asc));
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MP3 when stream is AudioStream mp3Stream:
                     mediaTracks.Add(TrackFactory.CreateAudioTrack(
-                        CodecType.MP3, stream.StreamIndex, $"trackID={audioTrackCount}",
+                        CodecType.MP3, stream.StreamIndex, $"trackID={stream.StreamIndex}",
                         mp3Stream.SampleRate, mp3Stream.Channels));
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_OPUS when stream is AudioStream opusStream:
                     mediaTracks.Add(TrackFactory.CreateAudioTrack(
-                        CodecType.OPUS, stream.StreamIndex, $"trackID={audioTrackCount}",
+                        CodecType.OPUS, stream.StreamIndex, $"trackID={stream.StreamIndex}",
                         opusStream.SampleRate, opusStream.Channels));
-                    audioTrackCount++;
                     break;
 
                 case AVCodecID.AV_CODEC_ID_PCM_ALAW when stream is AudioStream:

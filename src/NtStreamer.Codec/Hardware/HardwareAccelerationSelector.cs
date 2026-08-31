@@ -1,7 +1,7 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 
-namespace NtStreamer.Codec.Transcoder.Hardware;
+namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
 /// Automatically chooses a hardware device for a decode -> filter -> encode chain.
@@ -13,7 +13,7 @@ namespace NtStreamer.Codec.Transcoder.Hardware;
 /// a full software pipeline.
 /// </para>
 /// </summary>
-public sealed class HardwareAccelerationSelector
+internal sealed class HardwareAccelerationSelector
 {
     // Highest priority first. NONE (software) is handled explicitly as the final fallback.
     private static readonly AVHWDeviceType[] Priority =

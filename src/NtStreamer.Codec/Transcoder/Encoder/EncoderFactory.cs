@@ -1,10 +1,10 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Transcoder.Hardware;
+using NtStreamer.Codec.Demuxer.Helpers;
+using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Transcoder.Models;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Types;
 using System.Runtime.InteropServices;
 
 namespace NtStreamer.Codec.Transcoder.Encoder;
@@ -19,7 +19,7 @@ namespace NtStreamer.Codec.Transcoder.Encoder;
 /// from the GPU as needed.
 /// </para>
 /// </summary>
-public static unsafe class EncoderFactory
+internal static unsafe class EncoderFactory
 {
     public static AvCodecContextWrapper CreateVideoEncoderContext(
         ILoggerFactory loggerFactory,
@@ -168,12 +168,8 @@ public static unsafe class EncoderFactory
         if (hwDeviceCtx != null)
             codecContext->hw_device_ctx = ffmpeg.av_buffer_ref(hwDeviceCtx.Pointer);
 
-        var encOpts = new Dictionary<string, string>
-        {
-            ["profile"] = "baseline",
-            ["preset"] = "fast",
-            ["tune"] = "zerolatency",
-        };
+
+        var encOpts = GetEncoderOptions(codecId);
 
         if (encoderName.EndsWith("_amf"))
         {
@@ -210,10 +206,12 @@ public static unsafe class EncoderFactory
             codecContext->global_quality = 23;
         }
 
-        var dict = new FFDictionary(encOpts);
-        var dictPtr = dict.Pointer;
-        var ret = ffmpeg.avcodec_open2(codecContext, selectedEncoder, &dictPtr);
-        dict.Update(dictPtr);
+        AVDictionary* opts = null;
+        foreach (var opt in encOpts)
+            ffmpeg.av_dict_set(&opts, opt.Key, opt.Value, 0);
+
+        var ret = ffmpeg.avcodec_open2(codecContext, selectedEncoder, &opts);
+        ffmpeg.av_dict_free(&opts);
 
         if (ret < 0)
         {
@@ -222,7 +220,7 @@ public static unsafe class EncoderFactory
             return null;
         }
 
-        TranscoderUtils.LogHwFramesContext(logger, LogLevel.Debug, "Encoder", codecContext->hw_frames_ctx);
+        Extensions.LogHwFramesContext(logger, LogLevel.Debug, "Encoder", codecContext->hw_frames_ctx);
         return new AvCodecContextWrapper(codecContext);
     }
 
@@ -275,7 +273,7 @@ public static unsafe class EncoderFactory
 
         var framesCtx = (AVHWFramesContext*)framesRef->data;
         framesCtx->format = hwFormat;
-        framesCtx->sw_format = TranscoderUtils.FixLegacyFormat(frameParameter.Format);
+        framesCtx->sw_format = Extensions.FixLegacyFormat(frameParameter.Format);
         framesCtx->width = frameParameter.Width;
         framesCtx->height = frameParameter.Height;
         framesCtx->initial_pool_size = hwFormat == AVPixelFormat.AV_PIX_FMT_QSV ? 16 : 4;
@@ -288,5 +286,49 @@ public static unsafe class EncoderFactory
 
         ffmpeg.av_buffer_unref(&framesRef);
         return null;
+    }
+
+    private static Dictionary<string, string> GetEncoderOptions(AVCodecID codecId)
+    {
+        return codecId switch
+        {
+            AVCodecID.AV_CODEC_ID_H264 => new Dictionary<string, string>
+            {
+                ["profile"] = "baseline",
+                ["preset"] = "fast",
+                ["tune"] = "zerolatency"
+            },
+
+            AVCodecID.AV_CODEC_ID_HEVC => new Dictionary<string, string>
+            {
+                ["profile"] = "main",
+                ["preset"] = "fast",
+                ["tune"] = "zerolatency"
+            },
+
+            AVCodecID.AV_CODEC_ID_VVC => new Dictionary<string, string>
+            {
+                ["preset"] = "fast"
+            },
+
+            AVCodecID.AV_CODEC_ID_VP8 or AVCodecID.AV_CODEC_ID_VP9 => new Dictionary<string, string>
+            {
+                ["deadline"] = "realtime",
+                ["cpu-used"] = "5"
+            },
+
+            AVCodecID.AV_CODEC_ID_MPEG2VIDEO => new Dictionary<string, string>
+            {
+                ["profile"] = "main"
+            },
+            AVCodecID.AV_CODEC_ID_MJPEG => new Dictionary<string, string>
+            {
+                ["huffman"] = "0"
+            },
+
+            AVCodecID.AV_CODEC_ID_MPEG4 => new Dictionary<string, string>(),
+
+            _ => new Dictionary<string, string>()
+        };
     }
 }

@@ -1,16 +1,15 @@
 using FFmpeg.AutoGen;
-using NtStreamer.Codec.Transcoder.Utils;
-using NtStreamer.Codec.Types;
+using NtStreamer.Codec.Demuxer.Helpers;
 using NtStreamer.Core.Models;
 using System.Runtime.InteropServices;
 
-namespace NtStreamer.Codec.Transcoder.Types;
+namespace NtStreamer.Codec.Types;
 
 /// <summary>
 /// Managed wrapper around an <see cref="AVPacket"/> used inside the transcoding pipeline.
 /// This is distinct from <see cref="Core.Models.PooledMediaPacket"/> which is the pipeline contract type.
 /// </summary>
-public sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
+internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
 {
     private readonly bool _isManualAllocateData;
     private readonly IntPtr? _controlDataPtr;

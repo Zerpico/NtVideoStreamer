@@ -1,16 +1,16 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Transcoder.Models;
-using NtStreamer.Codec.Transcoder.Types;
+using NtStreamer.Codec.Types;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
-namespace NtStreamer.Codec.Transcoder.Decoder;
+namespace NtStreamer.Codec.Decoder;
 
 /// <summary>
 /// Video decoder. Not a pipeline block by itself: it is driven by <see cref="VideoTranscoder"/>, which
 /// re-opens it if the source codec changes mid-stream.
 /// </summary>
-public sealed unsafe class VideoDecoder : IDisposable
+internal sealed unsafe class VideoDecoder : IDisposable
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;

@@ -2,10 +2,10 @@ using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Types;
+namespace NtStreamer.Codec.Types;
 
 /// <summary> Managed wrapper around an <see cref="AVFrame"/>. </summary>
-public unsafe class MediaFrame : UnsafeWrapper<AVFrame>
+internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
 {
     public MediaFrame(AVFrame* pointer)
         : base(pointer)

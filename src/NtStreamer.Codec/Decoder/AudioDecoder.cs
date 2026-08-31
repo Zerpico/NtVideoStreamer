@@ -1,13 +1,13 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Demuxer.Helpers;
+using NtStreamer.Codec.Types;
 using NtStreamer.Core.Models;
 
-namespace NtStreamer.Codec.Transcoder.Decoder;
+namespace NtStreamer.Codec.Decoder;
 
 /// <summary> Decodes compressed audio packets into raw <see cref="MediaFrame"/>s in the decoder's native format. </summary>
-public sealed unsafe class AudioDecoder : IDisposable
+internal sealed unsafe class AudioDecoder : IDisposable
 {
     private AVCodecContext* _codecContext;
     private readonly MediaFrame _frame = MediaFrame.CreateFlushFrame();
@@ -41,7 +41,7 @@ public sealed unsafe class AudioDecoder : IDisposable
 
         _codecContext->sample_rate = sampleRate;
         ffmpeg.av_channel_layout_from_mask(
-            &_codecContext->ch_layout, channels == 2 ? TranscoderUtils.AvChLayoutStereo : TranscoderUtils.AvChLayoutMono);
+            &_codecContext->ch_layout, channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
 
         var asc = !extradata.IsEmpty
             ? extradata.ToArray()
@@ -102,9 +102,19 @@ public sealed unsafe class AudioDecoder : IDisposable
     {
         var sampleRateIndex = sampleRate switch
         {
-            96000 => 0x00, 88200 => 0x01, 64000 => 0x02, 48000 => 0x03,
-            44100 => 0x04, 32000 => 0x05, 24000 => 0x06, 22050 => 0x07,
-            16000 => 0x08, 12000 => 0x09, 11025 => 0x0A, 8000 => 0x0B, 7350 => 0x0C,
+            96000 => 0x00,
+            88200 => 0x01,
+            64000 => 0x02,
+            48000 => 0x03,
+            44100 => 0x04,
+            32000 => 0x05,
+            24000 => 0x06,
+            22050 => 0x07,
+            16000 => 0x08,
+            12000 => 0x09,
+            11025 => 0x0A,
+            8000 => 0x0B,
+            7350 => 0x0C,
             _ => 0x08,
         };
 

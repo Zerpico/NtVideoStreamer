@@ -1,12 +1,13 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Codec.Transcoder.Decoder;
+using NtStreamer.Codec.Decoder;
 using NtStreamer.Codec.Transcoder.Encoder;
-using NtStreamer.Codec.Transcoder.Hardware;
+using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Transcoder.Models;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Types;
 using NtStreamer.Core.Models;
+using NtStreamer.Codec.Demuxer.FFmpegUtils;
+using NtStreamer.Codec.Demuxer.Helpers;
 
 namespace NtStreamer.Codec.Transcoder;
 
@@ -15,7 +16,7 @@ namespace NtStreamer.Codec.Transcoder;
 /// Hardware acceleration is selected automatically and, whenever possible, the whole chain stays on one device.
 /// Resizing is handled by the encoder's built-in <see cref="Scaler.VideoScale"/>.
 /// </summary>
-public sealed class VideoTranscoder : ITranscoder
+internal sealed class VideoTranscoder : ITranscoder
 {
     private readonly ILogger<VideoTranscoder> _logger;
     private readonly VideoDecoder _decoder;

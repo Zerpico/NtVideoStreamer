@@ -1,12 +1,11 @@
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Transcoder.Hardware;
+using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Transcoder.Models;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Decoder;
+namespace NtStreamer.Codec.Decoder;
 
 /// <summary>
 /// Opens a video decoder on the device chosen by the <see cref="HardwareAccelerationSelector"/>.
@@ -14,7 +13,7 @@ namespace NtStreamer.Codec.Transcoder.Decoder;
 /// (decode -> filter -> encode) stays on a single device; it only falls back to software if the requested
 /// hardware device fails to open.
 /// </summary>
-public static unsafe class DecoderFactory
+internal static unsafe class DecoderFactory
 {
     /// <param name="preallocateHwFrames">
     /// Whether to allocate the frames pool up front. At stream start the geometry is known and owning the pool is
@@ -153,7 +152,7 @@ public static unsafe class DecoderFactory
             return null;
         }
 
-        TranscoderUtils.LogHwFramesContext(logger, LogLevel.Debug, "Decoder", codecContext->hw_frames_ctx);
+        Extensions.LogHwFramesContext(logger, LogLevel.Debug, "Decoder", codecContext->hw_frames_ctx);
         return new AvCodecContextWrapper(codecContext);
     }
 

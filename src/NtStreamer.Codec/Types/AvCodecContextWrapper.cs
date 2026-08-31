@@ -1,10 +1,10 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Types;
+namespace NtStreamer.Codec.Types;
 
 /// <summary> Managed wrapper around an <see cref="AVCodecContext"/>. </summary>
-public sealed unsafe class AvCodecContextWrapper : UnsafeWrapper<AVCodecContext>
+internal sealed unsafe class AvCodecContextWrapper : UnsafeWrapper<AVCodecContext>
 {
     public AvCodecContextWrapper(AVCodecContext* pointer)
         : base(pointer)

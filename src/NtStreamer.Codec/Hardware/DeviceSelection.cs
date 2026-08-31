@@ -1,6 +1,6 @@
 using FFmpeg.AutoGen;
 
-namespace NtStreamer.Codec.Transcoder.Hardware;
+namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
 /// The outcome of hardware acceleration selection for one transcoding chain.
@@ -11,7 +11,7 @@ namespace NtStreamer.Codec.Transcoder.Hardware;
 /// faster than a full software path because decoding and filtering remain accelerated.
 /// </para>
 /// </summary>
-public sealed record DeviceSelection(
+internal sealed record DeviceSelection(
     AVHWDeviceType DecodeDevice,
     AVHWDeviceType EncodeDevice,
     AVHWDeviceType FilterDevice,

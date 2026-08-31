@@ -1,15 +1,15 @@
 using FFmpeg.AutoGen;
-using NtStreamer.Codec.Transcoder.Types;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Types;
+using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
-namespace NtStreamer.Codec.Transcoder.Hardware;
+namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
 /// Owns and caches hardware device contexts (CUDA / QSV / ...). A single device context is shared by every decoder,
 /// filter and encoder that runs on that device, which is what allows the hardware frames pool to be reused and
 /// cross-device copies to be avoided.
 /// </summary>
-public static unsafe class HardwareDeviceManager
+internal static unsafe class HardwareDeviceManager
 {
     private static readonly Dictionary<AVHWDeviceType, BufferRefWrapper> DeviceContexts = new();
     private static readonly object SyncRoot = new();
@@ -29,7 +29,7 @@ public static unsafe class HardwareDeviceManager
             var ret = ffmpeg.av_hwdevice_ctx_create(&hwDeviceCtx, deviceType, null, null, 0);
             if (ret < 0)
                 throw new InvalidOperationException(
-                    $"Failed to create hardware device context for {deviceType}: {TranscoderUtils.AvErrorToString(ret)}");
+                    $"Failed to create hardware device context for {deviceType}: {StringConverter.DecodeMessage(ret)}");
 
             var wrapper = new BufferRefWrapper(hwDeviceCtx);
             DeviceContexts[deviceType] = wrapper;

@@ -40,7 +40,7 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         channel.Tracks.Where(IsSupportedCodec).Select(t => t.Index);
 
     private static bool IsSupportedCodec(MediaTrack track) =>
-        track.CodecType is CodecType.H264 or CodecType.HEVC or CodecType.VVC or CodecType.AAC or CodecType.OPUS;
+        track.CodecType is CodecType.MJPEG or CodecType.H264 or CodecType.HEVC or CodecType.VVC or CodecType.AAC or CodecType.OPUS;
 
     protected override ValueTask SendPacketAsync(PooledMediaPacket packet, CancellationToken cancellationToken)
     {

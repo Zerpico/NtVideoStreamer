@@ -2,9 +2,9 @@ using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Transcoder.Types;
+using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Scaler;
+namespace NtStreamer.Codec.Scaler;
 
 /// <summary>
 /// Resizes video frames to a target resolution using an FFmpeg filter graph. This is the video counterpart of

@@ -2,10 +2,10 @@ using FFmpeg.AutoGen;
 using NtStreamer.Codec.Types;
 using System.Runtime.InteropServices;
 
-namespace NtStreamer.Codec.Transcoder.Types;
+namespace NtStreamer.Codec.Types;
 
 /// <summary> Managed wrapper around <see cref="AVCodecParameters"/> (used to carry encoder extradata). </summary>
-public sealed unsafe class AvCodecParametersWrapper : UnsafeWrapper<AVCodecParameters>
+internal sealed unsafe class AvCodecParametersWrapper : UnsafeWrapper<AVCodecParameters>
 {
     public AvCodecParametersWrapper(AVCodecParameters* pointer)
         : base(pointer)

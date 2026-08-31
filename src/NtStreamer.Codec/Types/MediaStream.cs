@@ -2,7 +2,7 @@ using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.Types;
 
-public unsafe class MediaStream : UnsafeWrapper<AVStream>
+internal unsafe class MediaStream : UnsafeWrapper<AVStream>
 {
     private readonly TimeSpan? _durationFormatContext;
     private readonly TimeSpan? _startTimeFormatContext;
@@ -28,7 +28,7 @@ public unsafe class MediaStream : UnsafeWrapper<AVStream>
     }
 }
 
-public unsafe class VideoStream : MediaStream
+internal unsafe class VideoStream : MediaStream
 {
     public double Fps => ffmpeg.av_q2d(Pointer->r_frame_rate);
     public AVRational AvgFrameRate => Pointer->avg_frame_rate;
@@ -44,7 +44,7 @@ public unsafe class VideoStream : MediaStream
     }
 }
 
-public unsafe class AudioStream : MediaStream
+internal unsafe class AudioStream : MediaStream
 {
     public int BlockAlign => CodecPair->block_align;
     public AVChannelLayout ChannelLayout => CodecPair->ch_layout;

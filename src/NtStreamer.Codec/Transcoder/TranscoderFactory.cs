@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Media;
-using NtStreamer.Codec.Transcoder.Hardware;
-using NtStreamer.Codec.Transcoder.Utils;
+using NtStreamer.Codec.Hardware;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 namespace NtStreamer.Codec.Transcoder;
 
@@ -47,14 +47,8 @@ public sealed class TranscoderFactory
     {
         outputTrack = track;
 
-        /*if (track.CodecType == config.Codec && config.Width is null && config.Height is null)
-        {
-            // Same codec, no resize: nothing to do.
-            return null;
-        }*/
-
-        var sourceWidth = track.Width > 0 ? track.Width : 1920;
-        var sourceHeight = track.Height > 0 ? track.Height : 1080;
+        var sourceWidth = track.Width;
+        var sourceHeight = track.Height;
         var targetWidth = config.Width ?? sourceWidth;
         var targetHeight = config.Height ?? sourceHeight;
 

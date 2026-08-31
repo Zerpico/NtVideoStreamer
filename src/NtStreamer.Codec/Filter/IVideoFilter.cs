@@ -1,7 +1,7 @@
 using FFmpeg.AutoGen;
-using NtStreamer.Codec.Transcoder.Types;
+using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Filter;
+namespace NtStreamer.Codec.Filter;
 
 /// <summary>
 /// A processing stage inserted between the decoder and the encoder.
@@ -12,7 +12,7 @@ namespace NtStreamer.Codec.Transcoder.Filter;
 /// as the decoder/encoder to avoid cross-device copies.
 /// </para>
 /// </summary>
-public interface IVideoFilter : IDisposable
+internal interface IVideoFilter : IDisposable
 {
     /// <summary> The hardware device this filter runs on, or NONE for software. </summary>
     AVHWDeviceType DeviceType { get; }

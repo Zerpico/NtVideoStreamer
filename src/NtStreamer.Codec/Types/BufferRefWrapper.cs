@@ -1,14 +1,14 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Types;
+namespace NtStreamer.Codec.Types;
 
 /// <summary>
 /// Managed wrapper around an <see cref="AVBufferRef"/> (typically a hardware device context or a
 /// hardware frames context). Owns a single reference which is released on dispose unless
 /// <see cref="SetNonDispose"/> was called.
 /// </summary>
-public sealed unsafe class BufferRefWrapper : UnsafeWrapper<AVBufferRef>
+internal sealed unsafe class BufferRefWrapper : UnsafeWrapper<AVBufferRef>
 {
     private bool _needDispose = true;
 

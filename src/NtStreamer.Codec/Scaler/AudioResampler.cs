@@ -1,14 +1,14 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
-using NtStreamer.Codec.Transcoder.Types;
+using NtStreamer.Codec.Types;
 
-namespace NtStreamer.Codec.Transcoder.Scaler;
+namespace NtStreamer.Codec.Scaler;
 
 /// <summary>
 /// Audio format converter built on FFmpeg's <c>swr_convert</c>. Initialized once and re-initialized only when the
 /// input format changes. Used to bring decoded audio into the sample format / rate / channel layout the encoder wants.
 /// </summary>
-public sealed unsafe class AudioResampler : IDisposable
+internal sealed unsafe class AudioResampler : IDisposable
 {
     // AVFrame.data holds up to 8 planes; planar formats need a pointer per plane.
     private const int PlaneCount = 8;

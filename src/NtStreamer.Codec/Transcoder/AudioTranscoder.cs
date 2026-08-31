@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
-using NtStreamer.Codec.Transcoder.Decoder;
+using NtStreamer.Codec.Decoder;
 using NtStreamer.Codec.Transcoder.Encoder;
-using NtStreamer.Codec.Transcoder.Scaler;
-using NtStreamer.Codec.Transcoder.Types;
+using NtStreamer.Codec.Scaler;
+using NtStreamer.Codec.Types;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Transcoder;
@@ -12,7 +12,7 @@ namespace NtStreamer.Codec.Transcoder;
 /// The resampler brings decoded audio into the exact sample format / rate / channel layout the encoder wants,
 /// which keeps A/V in sync because output timestamps are derived from a monotonic sample counter.
 /// </summary>
-public sealed class AudioTranscoder : ITranscoder
+internal sealed class AudioTranscoder : ITranscoder
 {
     private readonly ILogger<AudioTranscoder> _logger;
     private readonly AudioDecoder _decoder;

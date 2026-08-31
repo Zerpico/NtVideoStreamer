@@ -1,7 +1,7 @@
 using FFmpeg.AutoGen;
 using System.Collections.Concurrent;
 
-namespace NtStreamer.Codec.Transcoder.Hardware;
+namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
 /// Caches, with a time-to-live, whether a given codec can be decoded or encoded on a given hardware device.
@@ -11,7 +11,7 @@ namespace NtStreamer.Codec.Transcoder.Hardware;
 /// results are reused within the window, then re-probed so a device that becomes available later is picked up.
 /// </para>
 /// </summary>
-public sealed unsafe class HardwareCapabilityCache
+internal sealed unsafe class HardwareCapabilityCache
 {
     private enum CapabilityKind
     {
