@@ -127,7 +127,7 @@
                         @if (_storageFile is not null)
                         {
                             <span class="source-name">@_storageFile.Filename</span>
-                            <span class="source-meta">@FormatHelpers.FormatFileSummary(_storageFile, loop: fs.Loop)</span>
+                            <span class="source-meta">@FormatHelpers.FormatFileSummary(_storageFile)</span>
                         }
                         else if (fs.StorageFileId is Guid storageId)
                         {

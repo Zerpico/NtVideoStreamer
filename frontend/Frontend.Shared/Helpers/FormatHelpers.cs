@@ -1,4 +1,4 @@
-using NtStreamer.SDK.Models.Responses;
+﻿using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Frontend.Shared.Helpers;
 
@@ -53,7 +53,7 @@ public static class FormatHelpers
         return $"{ts.Minutes}m {ts.Seconds}s";
     }
 
-    public static string FormatFileSummary(UploadFileResponse file, bool includeSize = false, bool? loop = null)
+    public static string FormatFileSummary(UploadFileResponse file, bool includeSize = false)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
@@ -64,8 +64,8 @@ public static class FormatHelpers
             parts.Add(FormatDuration(file.MediaInfo.DurationMs));
         if (includeSize)
             parts.Add(FormatBytes(file.Length));
-        if (loop.HasValue)
-            parts.Add($"зациклен: {(loop.Value ? "да" : "нет")}");
+        if (file.MediaInfo is not null)
+            parts.Add("("+string.Join('/' ,file.MediaInfo.Streams.Select(x=>x.Codec))+")");
         return string.Join(" · ", parts);
     }
 }
