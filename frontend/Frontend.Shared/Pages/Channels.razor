@@ -41,7 +41,7 @@
     private string _channelSubscriberCount = "—";
     private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
-    private ChannelFormModel _formModel = new();
+    private ChannelFormModel _formModel = new FileChannelFormModel();
 
     [SupplyParameterFromQuery(Name = "path")]
     public string? QueryPath { get; set; }
@@ -160,7 +160,7 @@
     private void OpenAddModal()
     {
         _isEditing = false;
-        _formModel = new ChannelFormModel { Enabled = true };
+        _formModel = new FileChannelFormModel { Enabled = true };
         _modalVisible = true;
     }
 
@@ -169,20 +169,73 @@
         if (_selectedChannel is null) return;
         var src = _selectedChannel.Source;
         _isEditing = true;
-        _formModel = new ChannelFormModel
+
+        _formModel = src switch
         {
-            SourceType = SourceConfigDisplay.GetSourceType(src),
-            Path = _selectedChannel.Path,
-            Enabled = _selectedChannel.Enabled,
-            StorageFileId = (src as FileSourceConfig)?.StorageFileId,
-            FileLoop = (src as FileSourceConfig)?.Loop ?? false,
-            Width = (src as GeneratorSourceConfig)?.Width,
-            Height = (src as GeneratorSourceConfig)?.Height,
-            Fps = (src as GeneratorSourceConfig)?.Fps,
-            Pattern = (src as GeneratorSourceConfig)?.Pattern ?? FrameGeneratorType.Box,
-            VideoCodec = (src as GeneratorSourceConfig)?.VideoCodec ?? "H264",
+            GeneratorSourceConfig gen => new GeneratorChannelFormModel
+            {
+                Path = _selectedChannel.Path,
+                Enabled = _selectedChannel.Enabled,
+                Width = gen.Width,
+                Height = gen.Height,
+                Fps = gen.Fps,
+                Pattern = gen.Pattern,
+                VideoCodec = gen.VideoCodec ?? "H264"
+            },
+            _ => new FileChannelFormModel
+            {
+                Path = _selectedChannel.Path,
+                Enabled = _selectedChannel.Enabled,
+                StorageFileId = (src as FileSourceConfig)?.StorageFileId,
+                FileLoop = (src as FileSourceConfig)?.Loop ?? false,
+                Transcoding = ToTranscodingFormModel((src as FileSourceConfig)?.Transcoding)
+            }
         };
         _modalVisible = true;
+    }
+
+    private static TranscodingFormModel? ToTranscodingFormModel(TranscodingConfig? tc)
+    {
+        if (tc is null) return null;
+        return new TranscodingFormModel
+        {
+            Video = tc.Video is null ? null : new VideoTranscodeFormModel
+            {
+                Codec = tc.Video.Codec,
+                Width = tc.Video.Width,
+                Height = tc.Video.Height,
+                Bitrate = tc.Video.Bitrate
+            },
+            Audio = tc.Audio is null ? null : new AudioTranscodeFormModel
+            {
+                Codec = tc.Audio.Codec,
+                SampleRate = tc.Audio.SampleRate,
+                Channels = tc.Audio.Channels,
+                Bitrate = tc.Audio.Bitrate
+            }
+        };
+    }
+
+    private static TranscodingConfig? ToSdkTranscoding(TranscodingFormModel? tc)
+    {
+        if (tc is null) return null;
+        return new TranscodingConfig
+        {
+            Video = tc.Video is null ? null : new VideoTranscodeConfig
+            {
+                Codec = tc.Video.Codec,
+                Width = tc.Video.Width,
+                Height = tc.Video.Height,
+                Bitrate = tc.Video.Bitrate
+            },
+            Audio = tc.Audio is null ? null : new AudioTranscodeConfig
+            {
+                Codec = tc.Audio.Codec,
+                SampleRate = tc.Audio.SampleRate,
+                Channels = tc.Audio.Channels,
+                Bitrate = tc.Audio.Bitrate
+            }
+        };
     }
 
     private void CloseModal()
@@ -221,26 +274,28 @@
 
     private static SourceConfig BuildSourceConfig(ChannelFormModel model)
     {
-        return model.SourceType switch
+        return model switch
         {
-            "file" => new FileSourceConfig
+            FileChannelFormModel file => new FileSourceConfig
             {
-                Path = model.Path,
-                Enabled = model.Enabled,
-                StorageFileId = model.StorageFileId,
+                Path = file.Path,
+                Enabled = file.Enabled,
+                StorageFileId = file.StorageFileId,
                 FilePath = "",
-                Loop = model.FileLoop
+                Loop = file.FileLoop,
+                Transcoding = ToSdkTranscoding(file.Transcoding)
             },
-            _ => new GeneratorSourceConfig
+            GeneratorChannelFormModel gen => new GeneratorSourceConfig
             {
-                Path = model.Path,
-                Enabled = model.Enabled,
-                Width = model.Width ?? 640,
-                Height = model.Height ?? 480,
-                Fps = model.Fps ?? 25,
-                Pattern = model.Pattern,
-                VideoCodec = model.VideoCodec
-            }
+                Path = gen.Path,
+                Enabled = gen.Enabled,
+                Width = gen.Width ?? 640,
+                Height = gen.Height ?? 480,
+                Fps = gen.Fps ?? 25,
+                Pattern = gen.Pattern,
+                VideoCodec = gen.VideoCodec
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(model))
         };
     }
 }
