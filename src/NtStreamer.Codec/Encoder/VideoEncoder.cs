@@ -30,6 +30,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
     private VideoFrame? _hwFrame;
     private VideoFrame? _swFrame;
+    private VideoFrame? _transferFrame;
     private VideoFrame? _inputFrame;
     private FfMediaPacket _packet = FfMediaPacket.AllocateEmpty();
     private SwsContext* _swsContext;
@@ -286,11 +287,11 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
                     frame.Pointer->data, frame.Pointer->linesize, 0, frame.Height,
                     _swFrame.Pointer->data, _swFrame.Pointer->linesize);
 
-                ffmpeg.av_hwframe_transfer_data(_hwFrame, _swFrame.Pointer, 0);
+                TransferToHw(_hwFrame, _swFrame.Pointer);
             }
             else
             {
-                ffmpeg.av_hwframe_transfer_data(_hwFrame, frame.Pointer, 0);
+                TransferToHw(_hwFrame, frame.Pointer);
             }
 
             ffmpeg.av_frame_copy_props(_hwFrame, frame.Pointer);
@@ -298,26 +299,58 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         }
 
         // Software encoder, frame on GPU -> download (this is the hybrid hardware-decode/software-encode path).
+        // The landing frame is allocated in the pool's real sw_format (what av_hwframe_transfer_data produces,
+        // usually NV12); downloading NV12 straight into a YUV420P-sized frame corrupts chroma (the UV plane overflows
+        // the U plane and the V plane is left zeroed -> green picture). Convert only when the encoder wants a layout
+        // the downloaded frame doesn't have.
         if (_hwFrame == null && IsHardwareFrame(frame.PixelFormat))
         {
-            _swFrame ??= VideoFrame.CreateFrame(_context!.Width, _context.Height, _context.PixelFormat);
+            var swFormat = FrameSwFormat(frame);
+            _transferFrame = EnsureFrame(_transferFrame, frame.Width, frame.Height, swFormat);
+            TransferToSw(_transferFrame, frame.Pointer);
 
-            ffmpeg.av_hwframe_transfer_data(_swFrame, frame.Pointer, 0);
+            // The encoder was opened on the downloaded format when it supports it: hand the frame over unchanged.
+            if (_transferFrame.PixelFormat == _context!.PixelFormat)
+            {
+                ffmpeg.av_frame_copy_props(_transferFrame, frame.Pointer);
+                return _transferFrame;
+            }
+
+            _swFrame = EnsureFrame(_swFrame, frame.Width, frame.Height, _context.PixelFormat);
+            _swsContext = SwsGetCachedContext(_swsContext, _transferFrame, _swFrame);
+            ffmpeg.sws_scale(_swsContext,
+                _transferFrame.Pointer->data, _transferFrame.Pointer->linesize, 0, _transferFrame.Height,
+                _swFrame.Pointer->data, _swFrame.Pointer->linesize);
+
             ffmpeg.av_frame_copy_props(_swFrame, frame.Pointer);
             return _swFrame;
         }
 
-        // Both on GPU but different accelerators -> route through system memory.
+        // Both on GPU but different accelerators -> route through system memory in each pool's own sw_format.
+        // Reaching this branch means the encoder is hardware, so _hwFrame is non-null.
         if (IsHardwareFrame(frame.PixelFormat) && IsHardwareFrame(_context!.PixelFormat) &&
             frame.PixelFormat != _context.PixelFormat)
         {
-            _swFrame ??= VideoFrame.CreateEmpty();
-            ffmpeg.av_hwframe_transfer_data(_swFrame, frame.Pointer, 0);
-            ffmpeg.av_frame_copy_props(_swFrame, frame.Pointer);
+            _transferFrame = EnsureFrame(_transferFrame, frame.Width, frame.Height, FrameSwFormat(frame));
+            TransferToSw(_transferFrame, frame.Pointer);
 
-            ffmpeg.av_hwframe_transfer_data(_hwFrame, _swFrame.Pointer, 0);
-            ffmpeg.av_frame_copy_props(_hwFrame, _swFrame.Pointer);
-            return _hwFrame;
+            if (_transferFrame.PixelFormat != _swFormat)
+            {
+                _swFrame = EnsureFrame(_swFrame, frame.Width, frame.Height, _swFormat);
+                _swsContext = SwsGetCachedContext(_swsContext, _transferFrame, _swFrame);
+                ffmpeg.sws_scale(_swsContext,
+                    _transferFrame.Pointer->data, _transferFrame.Pointer->linesize, 0, _transferFrame.Height,
+                    _swFrame.Pointer->data, _swFrame.Pointer->linesize);
+
+                TransferToHw(_hwFrame!, _swFrame.Pointer);
+            }
+            else
+            {
+                TransferToHw(_hwFrame!, _transferFrame.Pointer);
+            }
+
+            ffmpeg.av_frame_copy_props(_hwFrame!, frame.Pointer);
+            return _hwFrame!;
         }
 
         //if (EncoderConfig.
@@ -338,6 +371,46 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return frame.Pointer;
     }
 
+    /// <summary> The CPU pixel format the frame's hardware pool downloads to (NV12 in practice for every hwaccel). </summary>
+    private static AVPixelFormat FrameSwFormat(VideoFrame frame)
+    {
+        if (frame.HwFramesCtx != null)
+        {
+            var framesCtx = (AVHWFramesContext*)frame.HwFramesCtx->data;
+            if (framesCtx->sw_format != AVPixelFormat.AV_PIX_FMT_NONE)
+                return framesCtx->sw_format;
+        }
+
+        return AVPixelFormat.AV_PIX_FMT_NV12;
+    }
+
+    /// <summary> Reallocates the frame only when it is absent or has the wrong geometry/format. </summary>
+    private static VideoFrame EnsureFrame(VideoFrame? frame, int width, int height, AVPixelFormat format)
+    {
+        if (frame != null && !frame.IsDisposed &&
+            frame.Width == width && frame.Height == height && frame.PixelFormat == format)
+            return frame;
+
+        frame?.Dispose();
+        return VideoFrame.CreateFrame(width, height, format);
+    }
+
+    /// <summary> GPU -> CPU. <paramref name="dst"/> must be laid out in the source pool's sw_format. </summary>
+    private void TransferToSw(VideoFrame dst, AVFrame* src)
+    {
+        var ret = ffmpeg.av_hwframe_transfer_data(dst, src, 0);
+        if (ret < 0)
+            _logger.LogError("Hardware frame download failed: {Error}", StringConverter.DecodeMessage(ret));
+    }
+
+    /// <summary> CPU -> GPU. <paramref name="src"/> must be laid out in the destination pool's sw_format. </summary>
+    private void TransferToHw(AVFrame* dst, AVFrame* src)
+    {
+        var ret = ffmpeg.av_hwframe_transfer_data(dst, src, 0);
+        if (ret < 0)
+            _logger.LogError("Hardware frame upload failed: {Error}", StringConverter.DecodeMessage(ret));
+    }
+
     private void DisposeCodec()
     {
         _context?.Dispose();
@@ -354,6 +427,9 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
         _swFrame?.Dispose();
         _swFrame = null;
+
+        _transferFrame?.Dispose();
+        _transferFrame = null;
 
         _inputFrame?.Dispose();
         _inputFrame = null;

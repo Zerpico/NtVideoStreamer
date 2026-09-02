@@ -1,4 +1,4 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Decoder;
 using NtStreamer.Codec.Encoder;
@@ -60,6 +60,8 @@ internal sealed class VideoTranscoder : ITranscoder
                 deviceSelection.DecodeDevice));
 
             // The encoder is opened eagerly so its parameters (extradata) are available before the first frame.
+            // The software encoder is offered the decoder pool's CPU format (NV12 in practice) as its input format:
+            // when the encoder supports it, the hybrid download path needs no pixel conversion at all.
             _encoder.Initialize(
                 new EncoderParameter(
                     new FrameParameter(targetWidth, targetHeight, AVPixelFormat.AV_PIX_FMT_YUV420P),

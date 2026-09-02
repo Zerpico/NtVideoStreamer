@@ -1,4 +1,4 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
@@ -98,7 +98,7 @@ internal static unsafe class EncoderFactory
                 codecContext = ffmpeg.avcodec_alloc_context3(selectedEncoder);
             }
 
-            var wrapper = CreateVideoEncoder(logger, encoderParameters, codecContext, selectedEncoder, hwDeviceCtx, hwFramesCtx, hwPixelFormat, deviceType);
+            var wrapper = CreateVideoEncoder(logger, encoderParameters, codecContext, selectedEncoder, hwDeviceCtx, hwFramesCtx, hwPixelFormat, deviceType, GetDecoderSwFormat(decoderHwFramesCtx));
             if (wrapper == null)
             {
                 if (hwFramesCtx != null && (decoderHwFramesCtx == null || hwFramesCtx.Pointer != decoderHwFramesCtx.Pointer))
@@ -196,7 +196,8 @@ internal static unsafe class EncoderFactory
         BufferRefWrapper? hwDeviceCtx,
         BufferRefWrapper? hwFramesCtx,
         AVPixelFormat hwPixelFormat,
-        AVHWDeviceType deviceType)
+        AVHWDeviceType deviceType,
+        AVPixelFormat? decoderSwFormat)
     {
         var encoderName = Marshal.PtrToStringUTF8((nint)selectedEncoder->name) ?? string.Empty;
         var deviceName = deviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_NONE ? "software" : ffmpeg.av_hwdevice_get_type_name(deviceType);
@@ -233,7 +234,19 @@ internal static unsafe class EncoderFactory
         }
         else
         {
-            codecContext->pix_fmt = encoderParameters.FrameParameter.Format;
+            var requested = encoderParameters.FrameParameter.Format;
+            var preferred = decoderSwFormat;
+            if (preferred is { } hint && hint != requested && ListSupportsFormat(selectedEncoder, hint))
+            {
+                // Open the encoder directly on the format the hardware decoder downloads to (usually NV12):
+                // the hybrid path then needs no sws_scale at all.
+                logger.LogInformation("Software encoder input format: {Format} (matches decoder download, no conversion)", hint);
+                codecContext->pix_fmt = hint;
+            }
+            else
+            {
+                codecContext->pix_fmt = requested;
+            }
         }
 
         if (hwDeviceCtx != null)
@@ -292,6 +305,33 @@ internal static unsafe class EncoderFactory
 
         Extensions.LogHwFramesContext(logger, LogLevel.Debug, "Encoder", codecContext->hw_frames_ctx);
         return new AvCodecContextWrapper(codecContext);
+    }
+
+    /// <summary>
+    /// The CPU pixel format the decoder's hardware pool downloads to (what av_hwframe_transfer_data produces),
+    /// or null for a software decoder. Mid-stream decoder re-inits allocate their own pool and keep this null;
+    /// the encoder then still self-corrects via the per-frame sw_format handling in <see cref="VideoEncoder"/>.
+    /// </summary>
+    private static AVPixelFormat? GetDecoderSwFormat(BufferRefWrapper? hwFramesCtx)
+    {
+        if (hwFramesCtx == null || hwFramesCtx.IsDisposed)
+            return null;
+
+        var framesCtx = (AVHWFramesContext*)hwFramesCtx.Pointer->data;
+        return framesCtx->sw_format != AVPixelFormat.AV_PIX_FMT_NONE ? framesCtx->sw_format : null;
+    }
+
+    /// <summary> True when the codec advertises <paramref name="format"/> in its supported pixel-format list. </summary>
+    private static bool ListSupportsFormat(AVCodec* codec, AVPixelFormat format)
+    {
+        if (codec->pix_fmts == null)
+            return true; // No list means the codec accepts any format.
+
+        for (var i = 0; codec->pix_fmts[i] != AVPixelFormat.AV_PIX_FMT_NONE; i++)
+            if (codec->pix_fmts[i] == format)
+                return true;
+
+        return false;
     }
 
     private static AVCodec* FindEncoderWithHardwareSupport(AVCodecID codecId, AVHWDeviceType deviceType)
