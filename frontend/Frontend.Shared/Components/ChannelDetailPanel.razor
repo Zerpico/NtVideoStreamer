@@ -10,7 +10,8 @@
         <div class="channel-detail-header">
             <div class="channel-detail-title">
                 <Text Ellipsis Class="channel-detail-path" Style="font-size: 18px;font-weight: bold;">@Channel.Path</Text>
-                <span class="status-badge @SourceConfigDisplay.GetStatusClass(Channel)">@SourceConfigDisplay.GetStatusText(Channel)</span>
+                <span
+                class="status-badge @SourceConfigDisplay.GetStatusClass(Channel)">@SourceConfigDisplay.GetStatusText(Channel)</span>
                 <Switch Style="margin-inline:1rem" Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
             </div>
 
@@ -155,9 +156,30 @@
                 }
             </DescriptionsItem>
             <DescriptionsItem Title="Битрейт">@BitrateDisplay</DescriptionsItem>
-        </Descriptions>
-    }
-</Card>
+            @if (_sourceConfig is FileSourceConfig fs && fs.Transcoding != null)
+            {
+                <DescriptionsItem Title="Перекодирование">
+                    <Space Class="source-inline">
+                        @if (fs.Transcoding.Video is not null)
+                        {
+                            <span class="source-name">@fs.Transcoding.Video.Codec</span>
+                            @if (fs.Transcoding.Video.Width is not null)
+                            {
+                                <span class="source-meta"> (@fs.Transcoding.Video.Width × @fs.Transcoding.Video.Height)</span>
+                            }
+                        }
+                        @if (fs.Transcoding.Audio is not null)
+                        {
+                            <span class="source-name">@fs.Transcoding.Audio.Codec</span>
+                            <span class="source-meta"> (@fs.Transcoding.Audio.SampleRate Hz, @fs.Transcoding.Audio.Channels
+                                ch)</span>
+                            }
+                        </Space>
+                    </DescriptionsItem>
+                }
+            </Descriptions>
+        }
+    </Card>
 
 @code {
     [Parameter] public ChannelInfoResponse? Channel { get; set; }

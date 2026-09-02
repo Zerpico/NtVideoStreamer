@@ -7,27 +7,17 @@
 
 <Spin Spinning="@_loading">
     <div class="channels-layout">
-        <ChannelListPanel Channels="@_channels"
-                          SelectedChannel="@_selectedChannel"
-                          OnSelected="SelectChannelAsync"
+        <ChannelListPanel Channels="@_channels" SelectedChannel="@_selectedChannel" OnSelected="SelectChannelAsync"
                           OnAdd="OpenAddModal" />
 
-        <ChannelDetailPanel Channel="@_selectedChannel"
-                            BitrateDisplay="@_channelBitrate"
-                            SubscriberCount="@_channelSubscriberCount"
-                            Subscribers="@_channelSubscribers"
-                            OnToggle="ToggleChannelAsync"
-                            OnEdit="OpenEditModal"
-                            OnDelete="DeleteChannelAsync" />
+        <ChannelDetailPanel Channel="@_selectedChannel" BitrateDisplay="@_channelBitrate"
+                            SubscriberCount="@_channelSubscriberCount" Subscribers="@_channelSubscribers" OnToggle="ToggleChannelAsync"
+                            OnEdit="OpenEditModal" OnDelete="DeleteChannelAsync" />
     </div>
 </Spin>
 
-<ChannelFormModal Visible="@_modalVisible"
-                   IsEditing="@_isEditing"
-                   Saving="@_formSaving"
-                   FormData="@_formModel"
-                   OnClose="CloseModal"
-                   OnSave="SaveChannelAsync" />
+<ChannelFormModal Visible="@_modalVisible" IsEditing="@_isEditing" Saving="@_formSaving" FormData="@_formModel"
+                  OnClose="CloseModal" OnSave="SaveChannelAsync" />
 
 @code {
     private bool _loading = true;
@@ -204,14 +194,14 @@
                 Codec = tc.Video.Codec,
                 Width = tc.Video.Width,
                 Height = tc.Video.Height,
-                Bitrate = tc.Video.Bitrate
+                Bitrate = tc.Video.Bitrate / 1000
             },
             Audio = tc.Audio is null ? null : new AudioTranscodeFormModel
             {
                 Codec = tc.Audio.Codec,
                 SampleRate = tc.Audio.SampleRate,
                 Channels = tc.Audio.Channels,
-                Bitrate = tc.Audio.Bitrate
+                Bitrate = tc.Audio.Bitrate / 1000
             }
         };
     }
@@ -226,14 +216,14 @@
                 Codec = tc.Video.Codec,
                 Width = tc.Video.Width,
                 Height = tc.Video.Height,
-                Bitrate = tc.Video.Bitrate
+                Bitrate = tc.Video.Bitrate * 1000
             },
             Audio = tc.Audio is null ? null : new AudioTranscodeConfig
             {
                 Codec = tc.Audio.Codec,
                 SampleRate = tc.Audio.SampleRate,
                 Channels = tc.Audio.Channels,
-                Bitrate = tc.Audio.Bitrate
+                Bitrate = tc.Audio.Bitrate * 1000
             }
         };
     }
@@ -289,9 +279,9 @@
             {
                 Path = gen.Path,
                 Enabled = gen.Enabled,
-                Width = gen.Width ?? 640,
-                Height = gen.Height ?? 480,
-                Fps = gen.Fps ?? 25,
+                Width = gen.Width,
+                Height = gen.Height,
+                Fps = gen.Fps,
                 Pattern = gen.Pattern,
                 VideoCodec = gen.VideoCodec
             },
