@@ -67,6 +67,17 @@ function detectCodecs(initSegment) {
                 }
             } else if (entry.type === 'hev1' || entry.type === 'hvc1') {
                 codecs.push('hev1.1.6.L93.B0');
+            } else if (entry.type === 'vp09') {
+                // VP9 в fMP4 (MSE есть только в Chrome): профиль/битность берём из vpcC.
+                // Chrome не принимает «сырой» vp09 — строка обязана быть полной RFC6381.
+                const vpcC = readBoxes(view, entry.bodyStart + 78, entry.end).find(b => b.type === 'vpcC');
+                if (vpcC) {
+                    const hex = n => n.toString(16).padStart(2, '0');
+                    const profile = view.getUint8(vpcC.bodyStart + 4);
+                    const level = view.getUint8(vpcC.bodyStart + 5);
+                    const bitDepth = view.getUint8(vpcC.bodyStart + 6) >> 4;
+                    codecs.push(`vp09.${hex(profile)}.${hex(level)}.${hex(bitDepth)}`);
+                }
             } else if (entry.type === 'mp4a') {
                 codecs.push('mp4a.40.2');
             }
