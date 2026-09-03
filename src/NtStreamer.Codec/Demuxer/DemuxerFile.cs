@@ -157,13 +157,6 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             {
                 case AVCodecID.AV_CODEC_ID_H264:
                 case AVCodecID.AV_CODEC_ID_HEVC:
-                    // H264/HEVC parameter sets come from the bitstream filter's output extradata, already in
-                    // Annex-B form — exactly what the track can parse. Other codecs derive geometry from the stream.
-                    var parameterSets = GetAnnexBParameterSets(stream.StreamIndex);
-                    mediaTracks.Add(TrackFactory.CreateVideoTrack(
-                        Convert(stream.CodecId), stream.StreamIndex, $"trackID={stream.StreamIndex}", parameterSets));
-                    break;
-
                 case AVCodecID.AV_CODEC_ID_VVC:
                 case AVCodecID.AV_CODEC_ID_VP8:
                 case AVCodecID.AV_CODEC_ID_VP9:
@@ -172,8 +165,10 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                 case AVCodecID.AV_CODEC_ID_MJPEG:
                     if (stream is VideoStream videoStream)
                     {
+                        var parameterSets = GetAnnexBParameterSets(stream.StreamIndex);
+
                         mediaTracks.Add(TrackFactory.CreateVideoTrack(
-                            Convert(stream.CodecId), stream.StreamIndex, $"trackID={stream.StreamIndex}", width: videoStream.Width, height: videoStream.Height, fps: videoStream.Fps));
+                            Convert(stream.CodecId), stream.StreamIndex, $"trackID={stream.StreamIndex}", width: videoStream.Width, height: videoStream.Height, fps: videoStream.Fps, parameterSets: parameterSets));
                     }
                     break;
                 case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
