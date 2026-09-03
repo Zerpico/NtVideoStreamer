@@ -39,11 +39,11 @@ public sealed class Fmp4MuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     private static IEnumerable<int> GetSupportedTrackIndices(IMediaChannel channel) =>
         channel.Tracks.Where(IsSupportedCodec).Select(t => t.Index);
 
+    // Только кодеки, реально воспроизводимые в браузере через fMP4 + MSE.
+    // MJPEG/MPEG2/MPEG4/VP8/VVC исключены намеренно: ни один браузер не декодирует их
+    // через MSE в контейнере ISO-BMFF (VP8 — только WebM). VP9 работает в Chrome.
     private static bool IsSupportedCodec(MediaTrack track) =>
-        track.CodecType is CodecType.MJPEG
-        or CodecType.MPEG2VIDEO or CodecType.MPEG4
-        or CodecType.H264 or CodecType.HEVC or CodecType.VVC
-        or CodecType.VP8 or CodecType.VP9
+        track.CodecType is CodecType.H264 or CodecType.HEVC or CodecType.VP9
         or CodecType.AAC or CodecType.OPUS;
 
     protected override ValueTask SendPacketAsync(PooledMediaPacket packet, CancellationToken cancellationToken)

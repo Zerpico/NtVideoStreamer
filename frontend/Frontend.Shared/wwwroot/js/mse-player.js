@@ -44,14 +44,68 @@ function findBoxPath(view, root, path) {
     return box;
 }
 
-// profile/level берём из avcC самого потока, а не хардкодим: несовпадение с реальным
-// содержимым — это исключение из addSourceBuffer.
+// 4CC sample-entry, которые встречаются, но не воспроизводятся браузером через fMP4+MSE.
+// Нужны только для понятной диагностики (человекочитаемое имя кодека).
+const UNSUPPORTED_ENTRIES = {
+    mp4v: 'MPEG-2/MPEG-4 Part 2 (mp4v)',
+    vp08: 'VP8',
+    mjpa: 'Motion JPEG',
+    mjpg: 'Motion JPEG',
+    vvc1: 'H.266/VVC',
+    vvi1: 'H.266/VVC'
+};
+
+// Разбор hvcC (ISO/IEC 14496-15 §8.3.3.1) в codec-строку RFC 6381.
+// Формат: hvc1.<space><profile_idc>.<compat>.<tier><level>.<constraint_bytes>
+function buildHevcCodecString(view, hvcCBodyStart, sampleEntryType) {
+    const b = hvcCBodyStart;
+    const b1 = view.getUint8(b + 1);
+    const profileSpace = (b1 >> 6) & 0x03;        // general_profile_space
+    const tierFlag = (b1 >> 5) & 0x01;            // general_tier_flag
+    const profileIdc = b1 & 0x1F;                 // general_profile_idc
+
+    // general_profile_compatibility_flags(32) — в строке пишется как hex с обратным
+    // порядком бит и обрезанием старших нулей.
+    let compat = 0;
+    for (let i = 0; i < 4; i++)
+        compat = (compat << 8) | view.getUint8(b + 2 + i);
+    let compatReversed = 0;
+    for (let i = 0; i < 32; i++)
+        compatReversed = (compatReversed << 1) | ((compat >>> i) & 1);
+    const compatHex = (compatReversed >>> 0).toString(16);
+
+    const levelIdc = view.getUint8(b + 12);       // general_level_idc
+
+    // general_constraint_indicator_flags(48) = bytes 6..11. В строку идут только
+    // ненулевые байты (старшие), каждый — 2 hex-цифры через точку.
+    const constraintBytes = [];
+    for (let i = 0; i < 6; i++)
+        constraintBytes.push(view.getUint8(b + 6 + i));
+    while (constraintBytes.length > 0 && constraintBytes[constraintBytes.length - 1] === 0)
+        constraintBytes.pop();
+    const hex2 = n => n.toString(16).toUpperCase().padStart(2, '0');
+    const constraintPart = constraintBytes.map(hex2).join('.');
+
+    const spacePrefix = profileSpace === 0 ? '' : String.fromCharCode(64 + profileSpace); // A/B/C
+    const tier = tierFlag === 0 ? 'L' : 'H';
+
+    let s = `${sampleEntryType}.${spacePrefix}${profileIdc}.${compatHex}.${tier}${levelIdc}`;
+    if (constraintPart)
+        s += `.${constraintPart}`;
+    return s;
+}
+
+// profile/level берём из avcC/hvcC/vpcC самого потока, а не хардкодим: несовпадение с
+// реальным содержимым — это исключение из addSourceBuffer.
+// Возвращает { codecs: string[], unsupported: string[] } — unsupported перечисляет
+// найденные, но не MSE-совместимые кодеки для понятного сообщения об ошибке.
 function detectCodecs(initSegment) {
     const view = new DataView(initSegment.buffer, initSegment.byteOffset, initSegment.byteLength);
     const moov = readBoxes(view, 0, initSegment.byteLength).find(b => b.type === 'moov');
-    if (!moov) return [];
+    if (!moov) return { codecs: [], unsupported: [] };
 
     const codecs = [];
+    const unsupported = [];
     for (const trak of readBoxes(view, moov.bodyStart, moov.end).filter(b => b.type === 'trak')) {
         const stsd = findBoxPath(view, trak, ['mdia', 'minf', 'stbl', 'stsd']);
         if (!stsd) continue;
@@ -66,7 +120,12 @@ function detectCodecs(initSegment) {
                         `${hex(view.getUint8(avcC.bodyStart + 2))}${hex(view.getUint8(avcC.bodyStart + 3))}`);
                 }
             } else if (entry.type === 'hev1' || entry.type === 'hvc1') {
-                codecs.push('hev1.1.6.L93.B0');
+                // profile/tier/level читаем из hvcC, а не хардкодим: иначе addSourceBuffer
+                // отклоняет поток, чей реальный профиль отличается.
+                const hvcC = readBoxes(view, entry.bodyStart + 78, entry.end).find(b => b.type === 'hvcC');
+                if (hvcC) {
+                    codecs.push(buildHevcCodecString(view, hvcC.bodyStart, entry.type));
+                }
             } else if (entry.type === 'vp09') {
                 // VP9 в fMP4 (MSE есть только в Chrome): профиль/битность берём из vpcC.
                 // Chrome не принимает «сырой» vp09 — строка обязана быть полной RFC6381.
@@ -80,10 +139,16 @@ function detectCodecs(initSegment) {
                 }
             } else if (entry.type === 'mp4a') {
                 codecs.push('mp4a.40.2');
+            } else if (entry.type === 'Opus') {
+                // Opus в MP4: sample entry 4CC — 'Opus', а RFC 6381 codec-строка — 'opus'.
+                // dOps-бокс уже присутствует в init-сегменте, отдельно его читать не нужно.
+                codecs.push('opus');
+            } else if (UNSUPPORTED_ENTRIES[entry.type]) {
+                unsupported.push(UNSUPPORTED_ENTRIES[entry.type]);
             }
         }
     }
-    return codecs;
+    return { codecs, unsupported };
 }
 
 /* ─────────────────────────── связь с Blazor ─────────────────────────── */
@@ -198,9 +263,15 @@ function handleMessage(config, event) {
 }
 
 function createSourceBuffer(config, initSegment) {
-    const codecs = detectCodecs(initSegment);
+    const { codecs, unsupported } = detectCodecs(initSegment);
     if (codecs.length === 0) {
-        reportError(config, 'Не удалось определить кодеки из init-сегмента');
+        if (unsupported.length > 0) {
+            reportError(config,
+                `Кодек ${unsupported.join(', ')} не воспроизводится в браузере через fMP4/MSE. ` +
+                `Используйте H.264, HEVC или VP9 (VP9 — только в Chrome), либо скачайте файл.`);
+        } else {
+            reportError(config, 'Не удалось определить кодеки из init-сегмента');
+        }
         return false;
     }
 
@@ -208,7 +279,11 @@ function createSourceBuffer(config, initSegment) {
     // только видео, appendBuffer упадёт на moov с лишним треком.
     const mime = `video/mp4; codecs="${codecs.join(', ')}"`;
     if (!MediaSource.isTypeSupported(mime)) {
-        reportError(config, `Браузер не поддерживает ${mime}`);
+        const isVp9 = codecs.some(c => c.startsWith('vp09'));
+        const hint = isVp9
+            ? ' VP9 в fMP4 поддерживается только в Chrome/Chromium.'
+            : '';
+        reportError(config, `Браузер не поддерживает кодеки: ${codecs.join(', ')}.${hint}`);
         return false;
     }
 
@@ -249,6 +324,14 @@ function flush(config) {
     try {
         sb.appendBuffer(data);
     } catch (err) {
+        // InvalidStateError обычно означает, что SourceBuffer уже удалён из MediaSource
+        // (поток закрылся или сменился канал) — переподключимся, а не спамим сырой ошибкой.
+        if (err && err.name === 'InvalidStateError') {
+            reportError(config, 'Поток прерван (SourceBuffer недоступен), переподключение…');
+            releaseMedia(config);
+            scheduleReconnect(config);
+            return;
+        }
         reportError(config, `appendBuffer: ${err}`);
     }
 }

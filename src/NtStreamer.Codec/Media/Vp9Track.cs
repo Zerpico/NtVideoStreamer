@@ -1,4 +1,5 @@
 using System.Text;
+using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
@@ -17,20 +18,20 @@ public sealed class Vp9Track : VideoTrack
 
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
-        if (!isKeyFrame || IsConfigReady)
+        if (IsConfigReady)
             return false;
 
         var span = accessUnit.Span;
-        if (span.Length < 10)
+
+        // Полагаемся на frame_sync_code внутри uncompressed header, а не на внешний флаг:
+        // разбор идёт битово, т.к. смещения полей размера зависят от profile/color_space.
+        if (!Vp9FrameParser.TryParseKeyFrameDimensions(span, out int width, out int height, out _))
             return false;
 
-        // VP9 keyframe header parsing is more complex than VP8
-        // For now, use a simplified approach
-        Width = ((span[7] << 8) | span[6]) & 0x3FFF;
-        Height = ((span[9] << 8) | span[8]) & 0x3FFF;
-
-        if (Width > 0 && Height > 0)
+        if (width > 0 && height > 0)
         {
+            Width = width;
+            Height = height;
             RaiseChanged();
             return true;
         }
