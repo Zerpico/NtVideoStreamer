@@ -13,6 +13,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(ChannelInfoResponse))]
 [JsonSerializable(typeof(List<ChannelInfoResponse>))]
 [JsonSerializable(typeof(StreamLinkResponse))]
+[JsonSerializable(typeof(MsePlaybackStatusResponse))]
 [JsonSerializable(typeof(TrackInfoResponse))]
 [JsonSerializable(typeof(VideoTrackInfoResponse))]
 [JsonSerializable(typeof(AudioTrackInfoResponse))]

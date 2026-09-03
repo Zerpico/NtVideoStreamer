@@ -97,21 +97,25 @@ function buildHevcCodecString(view, hvcCBodyStart, sampleEntryType) {
 
 // profile/level берём из avcC/hvcC/vpcC самого потока, а не хардкодим: несовпадение с
 // реальным содержимым — это исключение из addSourceBuffer.
-// Возвращает { codecs: string[], unsupported: string[] } — unsupported перечисляет
-// найденные, но не MSE-совместимые кодеки для понятного сообщения об ошибке.
+// Возвращает { codecs, unsupported, hasVideo }:
+//  codecs     — RFC6381 codec-строки, найденные в init-сегменте;
+//  unsupported— человекочитаемые имена sample-entry, которые браузер не играет через fMP4;
+//  hasVideo   — есть ли в init-сегменте видео sample-entry (для режима Audio Only).
 function detectCodecs(initSegment) {
     const view = new DataView(initSegment.buffer, initSegment.byteOffset, initSegment.byteLength);
     const moov = readBoxes(view, 0, initSegment.byteLength).find(b => b.type === 'moov');
-    if (!moov) return { codecs: [], unsupported: [] };
+    if (!moov) return { codecs: [], unsupported: [], hasVideo: false };
 
     const codecs = [];
     const unsupported = [];
+    let hasVideo = false;
     for (const trak of readBoxes(view, moov.bodyStart, moov.end).filter(b => b.type === 'trak')) {
         const stsd = findBoxPath(view, trak, ['mdia', 'minf', 'stbl', 'stsd']);
         if (!stsd) continue;
         // Тело stsd: version+flags (4) + entry_count (4), дальше обычные боксы sample entry.
         for (const entry of readBoxes(view, stsd.bodyStart + 8, stsd.end)) {
             if (entry.type === 'avc1' || entry.type === 'avc3') {
+                hasVideo = true;
                 // 78 байт VisualSampleEntry до вложенных боксов.
                 const avcC = readBoxes(view, entry.bodyStart + 78, entry.end).find(b => b.type === 'avcC');
                 if (avcC) {
@@ -120,6 +124,7 @@ function detectCodecs(initSegment) {
                         `${hex(view.getUint8(avcC.bodyStart + 2))}${hex(view.getUint8(avcC.bodyStart + 3))}`);
                 }
             } else if (entry.type === 'hev1' || entry.type === 'hvc1') {
+                hasVideo = true;
                 // profile/tier/level читаем из hvcC, а не хардкодим: иначе addSourceBuffer
                 // отклоняет поток, чей реальный профиль отличается.
                 const hvcC = readBoxes(view, entry.bodyStart + 78, entry.end).find(b => b.type === 'hvcC');
@@ -127,6 +132,7 @@ function detectCodecs(initSegment) {
                     codecs.push(buildHevcCodecString(view, hvcC.bodyStart, entry.type));
                 }
             } else if (entry.type === 'vp09') {
+                hasVideo = true;
                 // VP9 в fMP4 (MSE есть только в Chrome): профиль/битность берём из vpcC.
                 // Chrome не принимает «сырой» vp09 — строка обязана быть полной RFC6381.
                 const vpcC = readBoxes(view, entry.bodyStart + 78, entry.end).find(b => b.type === 'vpcC');
@@ -144,11 +150,13 @@ function detectCodecs(initSegment) {
                 // dOps-бокс уже присутствует в init-сегменте, отдельно его читать не нужно.
                 codecs.push('opus');
             } else if (UNSUPPORTED_ENTRIES[entry.type]) {
+                if (entry.type !== 'mp4a' && entry.type !== 'Opus')
+                    hasVideo = true; // неподдерживаемый видеокодек всё же присутствует
                 unsupported.push(UNSUPPORTED_ENTRIES[entry.type]);
             }
         }
     }
-    return { codecs, unsupported };
+    return { codecs, unsupported, hasVideo };
 }
 
 /* ─────────────────────────── связь с Blazor ─────────────────────────── */
@@ -160,6 +168,40 @@ function reportState(config, state) {
 function reportError(config, message) {
     console.warn(`[MSE ${config.videoElementId}] ${message}`);
     config.dotNetRef?.invokeMethodAsync('OnServerError', message).catch(() => { });
+}
+
+// Сервер сообщил, что не умеет муксить кодек(и) канала в fMP4.
+function reportBackendUnsupported(config, reason, codecs) {
+    console.warn(`[MSE ${config.videoElementId}] backend unsupported: ${reason}`);
+    config.dotNetRef?.invokeMethodAsync('OnUnsupported', reason || '', codecs || []).catch(() => { });
+}
+
+// Init-сегмент валиден, но этот браузер не умеет играть предложенные кодеки.
+function reportBrowserUnsupported(config, codecs) {
+    console.warn(`[MSE ${config.videoElementId}] browser unsupported: ${codecs.join(', ')}`);
+    config.dotNetRef?.invokeMethodAsync('OnBrowserUnsupported', codecs || []).catch(() => { });
+}
+
+// В init-сегменте только аудио — видео показать нечего.
+function reportAudioOnly(config) {
+    config.dotNetRef?.invokeMethodAsync('OnAudioOnly').catch(() => { });
+}
+
+// Терминальная остановка соединения без попыток переподключения (причина финальная:
+// кодек не поддерживается сервером или браузером).
+function terminate(config, state) {
+    config.stopped = true;
+    if (config.reconnectTimer) {
+        clearTimeout(config.reconnectTimer);
+        config.reconnectTimer = null;
+    }
+    if (config.ws) {
+        config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
+        try { config.ws.close(); } catch { }
+        config.ws = null;
+    }
+    releaseMedia(config);
+    if (state) reportState(config, state);
 }
 
 /* ─────────────────────────── жизненный цикл ─────────────────────────── */
@@ -255,6 +297,13 @@ function scheduleReconnect(config) {
 function handleMessage(config, event) {
     if (config.stopped) return;
 
+    // Управляющие сообщения приходят текстовым фреймом (JSON), медиа — бинарным.
+    // Текстовый фрейм в event.data — строка; бинарный — ArrayBuffer (binaryType).
+    if (typeof event.data === 'string') {
+        handleControlMessage(config, event.data);
+        return;
+    }
+
     const chunk = new Uint8Array(event.data);
     if (!config.sourceBuffer && !createSourceBuffer(config, chunk)) return;
 
@@ -262,16 +311,32 @@ function handleMessage(config, event) {
     flush(config);
 }
 
+// Управляющее сообщение сервера. Единственный случай — сервер не умеет муксить кодек
+// канала в fMP4: показываем причину и завершаем соединение без переподключения.
+function handleControlMessage(config, text) {
+    let msg;
+    try {
+        msg = JSON.parse(text);
+    } catch {
+        return;
+    }
+    if (!msg || msg.type !== 'unsupported') return;
+
+    const codecs = Array.isArray(msg.codecs) ? msg.codecs : [];
+    reportBackendUnsupported(config, msg.reason || '', codecs);
+    terminate(config, 'unsupported');
+}
+
 function createSourceBuffer(config, initSegment) {
-    const { codecs, unsupported } = detectCodecs(initSegment);
+    const { codecs, unsupported, hasVideo } = detectCodecs(initSegment);
     if (codecs.length === 0) {
-        if (unsupported.length > 0) {
-            reportError(config,
-                `Кодек ${unsupported.join(', ')} не воспроизводится в браузере через fMP4/MSE. ` +
-                `Используйте H.264, HEVC или VP9 (VP9 — только в Chrome), либо скачайте файл.`);
-        } else {
-            reportError(config, 'Не удалось определить кодеки из init-сегмента');
-        }
+        // Валидный init без единого игрбельного кодека — сюда попадаем крайне редко
+        // (например, битый сегмент). Причину «сервер не умеет fMP4» присылает сервер
+        // отдельным сообщением, поэтому здесь это именно диагностика.
+        reportError(config, unsupported.length > 0
+            ? `Кодек ${unsupported.join(', ')} не воспроизводится в браузере через fMP4`
+            : 'Не удалось определить кодеки из init-сегмента');
+        terminate(config, 'unsupported');
         return false;
     }
 
@@ -279,13 +344,15 @@ function createSourceBuffer(config, initSegment) {
     // только видео, appendBuffer упадёт на moov с лишним треком.
     const mime = `video/mp4; codecs="${codecs.join(', ')}"`;
     if (!MediaSource.isTypeSupported(mime)) {
-        const isVp9 = codecs.some(c => c.startsWith('vp09'));
-        const hint = isVp9
-            ? ' VP9 в fMP4 поддерживается только в Chrome/Chromium.'
-            : '';
-        reportError(config, `Браузер не поддерживает кодеки: ${codecs.join(', ')}.${hint}`);
+        // Достоверно знает только браузер — прерываем без переподключения.
+        reportBrowserUnsupported(config, codecs);
+        terminate(config, 'unsupported');
         return false;
     }
+
+    // В init-сегменте нет видео — играем звук и сообщаем режим Audio Only.
+    if (!hasVideo)
+        reportAudioOnly(config);
 
     try {
         config.sourceBuffer = config.mediaSource.addSourceBuffer(mime);

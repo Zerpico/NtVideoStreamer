@@ -31,7 +31,7 @@
                 @if (Channel is { Enabled: true, IsActive: true })
                 {
                     <div class="channel-player-col">
-                        <MsePlayer ChannelPath="@Channel.Path" MaxHeight="360" />
+                        <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
                     </div>
                 }
                 @if (Channel.Tracks is { Count: > 0 })
