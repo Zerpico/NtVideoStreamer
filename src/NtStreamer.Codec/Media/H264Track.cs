@@ -141,11 +141,18 @@ public sealed class H264Track : VideoTrack
 
     private void UpdateResolutionFromSps(ReadOnlySpan<byte> sps)
     {
-        H264NalParser.H264DecodeSps(sps, out int profile, out int width, out int height, out double fps);
-        Width = width;
-        Height = height;
-        FrameRate = fps;
-        ProfileLevelId = profile;
+        if (!H264NalParser.H264DecodeSps(sps, out int profileIdc,
+                out int width, out int height, out double fps))
+            return;
+
+        if (width > 0)
+            Width = width;
+        if (height > 0)
+            Height = height;
+        if (fps > 0)
+            FrameRate = fps;
+
+        ProfileLevelId = profileIdc;
     }
 
     private static bool ByteArraysEqual(byte[]? a, ReadOnlySpan<byte> b)

@@ -35,6 +35,18 @@ public sealed class H265Track : VideoTrack
     public byte[]? Sps => Volatile.Read(ref _sps);
     public byte[]? Pps => Volatile.Read(ref _pps);
 
+    /// <summary> general_profile_space (обычно 0). </summary>
+    public int? ProfileSpace { get; private set; }
+
+    /// <summary> general_profile_idc (для fmtp profile-id). </summary>
+    public int? ProfileId { get; private set; }
+
+    /// <summary> general_tier_flag (для fmtp tier-flag). </summary>
+    public int? TierFlag { get; private set; }
+
+    /// <summary> general_level_idc (для fmtp level-id). </summary>
+    public int? LevelId { get; private set; }
+
     public override bool IsConfigReady => Vps != null && Sps != null && Pps != null;
 
     public void SetParameterSets(byte[]? vps, byte[]? sps, byte[]? pps)
@@ -81,6 +93,7 @@ public sealed class H265Track : VideoTrack
                     break;
                 case 33 when !SpanEquals(_sps, nalu): // SPS
                     Volatile.Write(ref _sps, nalu.ToArray());
+                    UpdateResolutionFromSps(nalu);
                     changed = true;
                     break;
                 case 34 when !SpanEquals(_pps, nalu): // PPS
@@ -95,6 +108,26 @@ public sealed class H265Track : VideoTrack
         return changed;
     }
 
+    private void UpdateResolutionFromSps(ReadOnlySpan<byte> sps)
+    {
+        if (!H265NalParser.H265DecodeSps(sps,
+                out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc,
+                out int width, out int height, out double fps))
+            return;
+
+        if (width > 0)
+            Width = width;
+        if (height > 0)
+            Height = height;
+        if (fps > 0)
+            FrameRate = fps;
+
+        ProfileSpace = profileSpace;
+        ProfileId = profileIdc;
+        TierFlag = tierFlag;
+        LevelId = levelIdc;
+    }
+
     public override string BuildSdpMediaSection(int rtpPayloadType)
     {
         var sb = new StringBuilder();
@@ -104,14 +137,29 @@ public sealed class H265Track : VideoTrack
 
         sb.Append("a=fmtp:").Append(rtpPayloadType);
         bool first = true;
+        void AppendParam(string name, string value)
+        {
+            sb.Append(first ? " " : ";");
+            first = false;
+            sb.Append(name).Append('=').Append(value);
+        }
         void AppendSprop(string name, byte[]? data)
         {
             if (data == null)
                 return;
-            sb.Append(first ? " " : ";");
-            first = false;
-            sb.Append(name).Append('=').Append(Convert.ToBase64String(data));
+            AppendParam(name, Convert.ToBase64String(data));
         }
+
+        // profile/tier/level согласно RFC 7798.
+        if (ProfileId is { } profileId)
+            AppendParam("profile-id", profileId.ToString());
+        if (TierFlag is { } tierFlag)
+            AppendParam("tier-flag", tierFlag.ToString());
+        if (LevelId is { } levelId)
+            AppendParam("level-id", levelId.ToString());
+        if (ProfileSpace is { } profileSpace && profileSpace != 0)
+            AppendParam("profile-space", profileSpace.ToString());
+
         AppendSprop("sprop-vps", Vps);
         AppendSprop("sprop-sps", Sps);
         AppendSprop("sprop-pps", Pps);
