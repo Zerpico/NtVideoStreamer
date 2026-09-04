@@ -1,7 +1,9 @@
 ﻿using System.Diagnostics;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Codec.Transcoder;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Sources.File;
@@ -27,19 +29,31 @@ public class FileSource : IMediaProducer
     private readonly IDemuxerFile _demuxer;
     private readonly Stream? _stream;
 
+    // Опциональное транскодирование: streamIndex -> транскодер. Пусто в режиме passthrough.
+    private readonly Dictionary<int, ITranscoder> _transcoders = new();
+
     public string Path { get; init; }
     public IReadOnlyList<MediaTrack> Tracks { get; }
 
-    public FileSource(string path, IDemuxerFile demuxer, ILogger<FileSource> logger, Stream? stream = null)
+    public FileSource(
+        string path,
+        IDemuxerFile demuxer,
+        ILogger<FileSource> logger,
+        Stream? stream = null,
+        TranscodingConfig? transcoding = null,
+        ILoggerFactory? loggerFactory = null)
     {
         Path = path;
         _demuxer = demuxer;
         _logger = logger;
         _stream = stream;
-        Tracks = _demuxer.Tracks;
 
-        if (!Tracks.Any(s => s.MediaType == MediaType.Video))
+        var sourceTracks = _demuxer.Tracks;
+
+        if (!sourceTracks.Any(s => s.MediaType == MediaType.Video))
             throw new InvalidOperationException("No video stream found in the file");
+
+        Tracks = BuildTracks(sourceTracks, transcoding, loggerFactory);
 
         // Индексы объявленных треков — публикуем только их пакеты.
         _trackIndices = [.. Tracks.Select(t => t.Index)];
@@ -49,10 +63,57 @@ public class FileSource : IMediaProducer
                              ?? Tracks[0].Index;
     }
 
+    /// <summary>
+    /// Builds the published track list. In passthrough mode this is exactly the demuxer's tracks; when transcoding is
+    /// enabled, tracks that get transcoded are replaced with their target-codec descriptor while their stream index is
+    /// preserved, so packet routing and A/V pacing are unaffected.
+    /// </summary>
+    private IReadOnlyList<MediaTrack> BuildTracks(
+        IReadOnlyList<MediaTrack> sourceTracks,
+        TranscodingConfig? transcoding,
+        ILoggerFactory? loggerFactory)
+    {
+        if (transcoding == null || loggerFactory == null)
+            return sourceTracks;
+
+        var factory = new TranscoderFactory(loggerFactory);
+        var result = new List<MediaTrack>(sourceTracks.Count);
+
+        foreach (var track in sourceTracks)
+        {
+            try
+            {
+                var transcoder = factory.TryCreate(track, transcoding, out var outputTrack);
+                if (transcoder != null)
+                {
+                    _transcoders[transcoder.StreamIndex] = transcoder;
+                    result.Add(outputTrack);
+                    _logger.LogInformation("Track {Index}: transcoding {Source} -> {Target}",
+                        track.Index, track.CodecType, transcoder.TargetCodec);
+                }
+                else
+                {
+                    result.Add(track);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Track {Index}: transcoder creation failed, passing through", track.Index);
+                result.Add(track);
+            }
+        }
+
+        return result;
+    }
+
     public void Dispose()
     {
         if (_isDisposed)
             return;
+
+        foreach (var transcoder in _transcoders.Values)
+            transcoder.Dispose();
+        _transcoders.Clear();
 
         _demuxer.Dispose();
         _stream?.Dispose();
@@ -94,8 +155,6 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        var primaryTrack = Tracks.First(t => t.Index == _primaryTrackIndex);
-
         await foreach (var pkt in _demuxer.ReadPacketsAsync(ct).WithCancellation(ct))
         {
             if (_channel == null)
@@ -110,18 +169,28 @@ public class FileSource : IMediaProducer
                     continue;
                 }
 
-                // Realtime-пейсинг с якорем на видео (или на единственном треке, если аудио-only):
-                // ждём только перед пакетами якорного трека. Пакеты остальных треков
-                // (аудио/субтитры, которые демуксер часто отдаёт «пачкой вперёд») публикуем
-                // сразу — они «едут» вместе с текущим видео-окном и не тормозят темп.
-                if (pkt.StreamIndex == _primaryTrackIndex)
+                if (_transcoders.TryGetValue(pkt.StreamIndex, out var transcoder))
                 {
-                    await PaceAsync(pkt.Timestamp, ct);
-                }
+                    // Режим транскодирования: вход декодируется, (опц.) фильтруется и кодируется.
+                    // Один входной пакет может дать 0..N выходных.
+                    IReadOnlyList<PooledMediaPacket> outputs;
+                    try
+                    {
+                        outputs = transcoder.Process(pkt, ct);
+                    }
+                    finally
+                    {
+                        pkt.Dispose();
+                    }
 
-                // Передаём канал «как есть»: refcount=1 от Create() уйдёт к каналу,
-                // канал сам распределит +1 на каждого подписчика.
-                _channel.Publish(pkt);
+                    foreach (var outPkt in outputs)
+                        await PublishPacedAsync(outPkt, ct);
+                }
+                else
+                {
+                    // Passthrough: refcount=1 от Create() уходит каналу как есть.
+                    await PublishPacedAsync(pkt, ct);
+                }
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
@@ -130,6 +199,42 @@ public class FileSource : IMediaProducer
                 break;
             }
         }
+
+        FlushTranscoders(ct);
+    }
+
+    /// <summary> Drains any packets buffered inside the transcoders at end-of-stream. </summary>
+    private void FlushTranscoders(CancellationToken ct)
+    {
+        if (_transcoders.Count == 0 || _channel == null)
+            return;
+
+        foreach (var transcoder in _transcoders.Values)
+        {
+            try
+            {
+                foreach (var outPkt in transcoder.Flush(ct))
+                    _channel.Publish(outPkt);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to flush transcoder for stream {Index}", transcoder.StreamIndex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Публикует пакет в канал, выдерживая realtime-темп по якорному треку. Пейсинг выполняется
+    /// НЕПОСРЕДСТВЕННО перед публикацией (после демукса и, при транскодировании, после кодирования),
+    /// поэтому потраченное на транскод wall-clock время автоматически учитывается: <see cref="PaceAsync"/>
+    /// сравнивает целевой PTS с реально прошедшим временем (Stopwatch), а не «сколько ещё спать».
+    /// </summary>
+    private async Task PublishPacedAsync(PooledMediaPacket packet, CancellationToken ct)
+    {
+        if (packet.StreamIndex == _primaryTrackIndex)
+            await PaceAsync(packet.Timestamp, ct);
+
+        _channel!.Publish(packet);
     }
 
     /// <summary>

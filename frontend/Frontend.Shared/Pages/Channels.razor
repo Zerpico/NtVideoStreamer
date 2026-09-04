@@ -1,32 +1,23 @@
 ﻿@page "/channels"
 @inject INtStreamerClient Client
 @inject NavigationManager Navigation
+@inject INotificationService NotificationService
 
 <PageTitle>Каналы — NtStreamer</PageTitle>
 
 <Spin Spinning="@_loading">
     <div class="channels-layout">
-        <ChannelListPanel Channels="@_channels"
-                          SelectedChannel="@_selectedChannel"
-                          OnSelected="SelectChannelAsync"
+        <ChannelListPanel Channels="@_channels" SelectedChannel="@_selectedChannel" OnSelected="SelectChannelAsync"
                           OnAdd="OpenAddModal" />
 
-        <ChannelDetailPanel Channel="@_selectedChannel"
-                            BitrateDisplay="@_channelBitrate"
-                            SubscriberCount="@_channelSubscriberCount"
-                            Subscribers="@_channelSubscribers"
-                            OnToggle="ToggleChannelAsync"
-                            OnEdit="OpenEditModal"
-                            OnDelete="DeleteChannelAsync" />
+        <ChannelDetailPanel Channel="@_selectedChannel" BitrateDisplay="@_channelBitrate"
+                            SubscriberCount="@_channelSubscriberCount" Subscribers="@_channelSubscribers" OnToggle="ToggleChannelAsync"
+                            OnEdit="OpenEditModal" OnDelete="DeleteChannelAsync" />
     </div>
 </Spin>
 
-<ChannelFormModal Visible="@_modalVisible"
-                   IsEditing="@_isEditing"
-                   Saving="@_formSaving"
-                   FormData="@_formModel"
-                   OnClose="CloseModal"
-                   OnSave="SaveChannelAsync" />
+<ChannelFormModal Visible="@_modalVisible" IsEditing="@_isEditing" Saving="@_formSaving" FormData="@_formModel"
+                  OnClose="CloseModal" OnSave="SaveChannelAsync" />
 
 @code {
     private bool _loading = true;
@@ -40,7 +31,7 @@
     private string _channelSubscriberCount = "—";
     private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
-    private ChannelFormModal.ChannelFormModel _formModel = new();
+    private ChannelFormModel _formModel = new FileChannelFormModel();
 
     [SupplyParameterFromQuery(Name = "path")]
     public string? QueryPath { get; set; }
@@ -94,7 +85,7 @@
             var metrics = await Client.GetChannelMetricsAsync(path);
             if (metrics is not null)
             {
-                _channelBitrate = FormatBitrate(metrics.TotalBitrate);
+                _channelBitrate = FormatHelpers.FormatBitrate(metrics.TotalBitrate);
                 _channelSubscriberCount = metrics.Subscribers.Count.ToString();
                 _channelSubscribers = metrics.Subscribers;
             }
@@ -124,7 +115,14 @@
                 await Client.DisableChannelAsync(_selectedChannel.Path);
             await LoadChannelsAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось изменить состояние канала",
+                Description = ex.Message
+            });
+        }
     }
 
     private async Task DeleteChannelAsync()
@@ -139,13 +137,20 @@
             _channelSubscribers = null;
             await LoadChannelsAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось удалить канал",
+                Description = ex.Message
+            });
+        }
     }
 
     private void OpenAddModal()
     {
         _isEditing = false;
-        _formModel = new ChannelFormModal.ChannelFormModel { Enabled = true };
+        _formModel = new FileChannelFormModel { Enabled = true };
         _modalVisible = true;
     }
 
@@ -154,20 +159,73 @@
         if (_selectedChannel is null) return;
         var src = _selectedChannel.Source;
         _isEditing = true;
-        _formModel = new ChannelFormModal.ChannelFormModel
+
+        _formModel = src switch
         {
-            SourceType = GetSourceTypeString(src),
-            Path = _selectedChannel.Path,
-            Enabled = _selectedChannel.Enabled,
-            StorageFileId = (src as FileSourceConfig)?.StorageFileId,
-            FileLoop = (src as FileSourceConfig)?.Loop ?? false,
-            Width = (src as GeneratorSourceConfig)?.Width,
-            Height = (src as GeneratorSourceConfig)?.Height,
-            Fps = (src as GeneratorSourceConfig)?.Fps,
-            Pattern = PatternToString((src as GeneratorSourceConfig)?.Pattern ?? FrameGeneratorType.Box),
-            VideoCodec = (src as GeneratorSourceConfig)?.VideoCodec ?? "H264",
+            GeneratorSourceConfig gen => new GeneratorChannelFormModel
+            {
+                Path = _selectedChannel.Path,
+                Enabled = _selectedChannel.Enabled,
+                Width = gen.Width,
+                Height = gen.Height,
+                Fps = gen.Fps,
+                Pattern = gen.Pattern,
+                VideoCodec = gen.VideoCodec ?? "H264"
+            },
+            _ => new FileChannelFormModel
+            {
+                Path = _selectedChannel.Path,
+                Enabled = _selectedChannel.Enabled,
+                StorageFileId = (src as FileSourceConfig)?.StorageFileId,
+                FileLoop = (src as FileSourceConfig)?.Loop ?? false,
+                Transcoding = ToTranscodingFormModel((src as FileSourceConfig)?.Transcoding)
+            }
         };
         _modalVisible = true;
+    }
+
+    private static TranscodingFormModel? ToTranscodingFormModel(TranscodingConfig? tc)
+    {
+        if (tc is null) return null;
+        return new TranscodingFormModel
+        {
+            Video = tc.Video is null ? null : new VideoTranscodeFormModel
+            {
+                Codec = tc.Video.Codec,
+                Width = tc.Video.Width,
+                Height = tc.Video.Height,
+                Bitrate = tc.Video.Bitrate / 1000
+            },
+            Audio = tc.Audio is null ? null : new AudioTranscodeFormModel
+            {
+                Codec = tc.Audio.Codec,
+                SampleRate = tc.Audio.SampleRate,
+                Channels = tc.Audio.Channels,
+                Bitrate = tc.Audio.Bitrate / 1000
+            }
+        };
+    }
+
+    private static TranscodingConfig? ToSdkTranscoding(TranscodingFormModel? tc)
+    {
+        if (tc is null) return null;
+        return new TranscodingConfig
+        {
+            Video = tc.Video is null ? null : new VideoTranscodeConfig
+            {
+                Codec = tc.Video.Codec,
+                Width = tc.Video.Width,
+                Height = tc.Video.Height,
+                Bitrate = tc.Video.Bitrate * 1000
+            },
+            Audio = tc.Audio is null ? null : new AudioTranscodeConfig
+            {
+                Codec = tc.Audio.Codec,
+                SampleRate = tc.Audio.SampleRate,
+                Channels = tc.Audio.Channels,
+                Bitrate = tc.Audio.Bitrate * 1000
+            }
+        };
     }
 
     private void CloseModal()
@@ -175,113 +233,59 @@
         _modalVisible = false;
     }
 
-    private async Task SaveChannelAsync(ChannelFormModal.ChannelFormModel model)
+    private async Task SaveChannelAsync(ChannelFormModel model)
     {
         _formSaving = true;
         try
         {
+            var sourceConfig = BuildSourceConfig(model);
+
             if (_isEditing)
-            {
-                SourceConfig update = model.SourceType switch
-                {
-                    "file" => new FileSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        StorageFileId = model.StorageFileId,
-                        FilePath = "",
-                        Loop = model.FileLoop
-                    },
-                    _ => new GeneratorSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        Width = model.Width ?? 640,
-                        Height = model.Height ?? 480,
-                        Fps = model.Fps ?? 25,
-                        Pattern = ParsePattern(model.Pattern),
-                        VideoCodec = model.VideoCodec
-                    }
-                };
-                await Client.UpdateSourceAsync(model.Path, update);
-            }
+                await Client.UpdateSourceAsync(model.Path, sourceConfig);
             else
-            {
-                SourceConfig add = model.SourceType switch
-                {
-                    "file" => new FileSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        StorageFileId = model.StorageFileId,
-                        FilePath = "",
-                        Loop = model.FileLoop
-                    },
-                    _ => new GeneratorSourceConfig
-                    {
-                        Path = model.Path,
-                        Enabled = model.Enabled,
-                        Width = model.Width ?? 640,
-                        Height = model.Height ?? 480,
-                        Fps = model.Fps ?? 25,
-                        Pattern = ParsePattern(model.Pattern),
-                        VideoCodec = model.VideoCodec
-                    }
-                };
-                await Client.AddSourceAsync(add);
-            }
+                await Client.AddSourceAsync(sourceConfig);
 
             _modalVisible = false;
             await LoadChannelsAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось сохранить канал",
+                Description = ex.Message
+            });
+        }
         finally
         {
             _formSaving = false;
         }
     }
 
-    private static string GetSourceTypeString(SourceConfig? source)
+    private static SourceConfig BuildSourceConfig(ChannelFormModel model)
     {
-        return source switch
+        return model switch
         {
-            FileSourceConfig => "file",
-            GeneratorSourceConfig => "generator",
-            _ => "file"
-        };
-    }
-
-    private static FrameGeneratorType ParsePattern(string value)
-    {
-        return value switch
-        {
-            "tvTest" => FrameGeneratorType.TvTest,
-            "movingBall" => FrameGeneratorType.MovingBall,
-            "checkerboard" => FrameGeneratorType.Checkerboard,
-            "scrollingBars" => FrameGeneratorType.ScrollingBars,
-            _ => FrameGeneratorType.Box
-        };
-    }
-
-    private static string PatternToString(FrameGeneratorType pattern)
-    {
-        return pattern switch
-        {
-            FrameGeneratorType.TvTest => "tvTest",
-            FrameGeneratorType.MovingBall => "movingBall",
-            FrameGeneratorType.Checkerboard => "checkerboard",
-            FrameGeneratorType.ScrollingBars => "scrollingBars",
-            _ => "box"
-        };
-    }
-
-    private static string FormatBitrate(double bps)
-    {
-        return bps <= 0 ? "—" : bps switch
-        {
-            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
-            >= 1_000 => $"{bps / 1_000:F1} Kbps",
-            _ => $"{bps:F0} bps"
+            FileChannelFormModel file => new FileSourceConfig
+            {
+                Path = file.Path,
+                Enabled = file.Enabled,
+                StorageFileId = file.StorageFileId,
+                FilePath = "",
+                Loop = file.FileLoop,
+                Transcoding = ToSdkTranscoding(file.Transcoding)
+            },
+            GeneratorChannelFormModel gen => new GeneratorSourceConfig
+            {
+                Path = gen.Path,
+                Enabled = gen.Enabled,
+                Width = gen.Width,
+                Height = gen.Height,
+                Fps = gen.Fps,
+                Pattern = gen.Pattern,
+                VideoCodec = gen.VideoCodec
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(model))
         };
     }
 }

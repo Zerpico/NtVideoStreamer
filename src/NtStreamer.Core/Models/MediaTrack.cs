@@ -37,6 +37,32 @@ public abstract class VideoTrack : MediaTrack
     public int Width { get; protected set; }
     public int Height { get; protected set; }
     public double FrameRate { get; protected set; }
+
+    /// <summary>
+    /// Sets the frame geometry explicitly. Intended for producers that know the dimensions up front
+    /// (e.g. a test-pattern generator) rather than deriving them from the bitstream. Values &lt;= 0 are ignored.
+    /// </summary>
+    public void SetDimensions(int width, int height, double frameRate = 0)
+    {
+        var changed = false;
+        if (width > 0 && width != Width)
+        {
+            Width = width;
+            changed = true;
+        }
+        if (height > 0 && height != Height)
+        {
+            Height = height;
+            changed = true;
+        }
+        if (frameRate > 0 && frameRate != FrameRate)
+        {
+            FrameRate = frameRate;
+            changed = true;
+        }
+        if (changed)
+            RaiseChanged();
+    }
 }
 
 public abstract class AudioTrack : MediaTrack

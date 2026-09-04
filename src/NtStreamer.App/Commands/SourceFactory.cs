@@ -29,6 +29,7 @@ public sealed class SourceFactory : ISourceFactory
     private async Task<IMediaProducer> CreateFileSourceAsync(FileSourceConfig config, CancellationToken cancellationToken)
     {
         var logger = _services.GetRequiredService<ILogger<FileSource>>();
+        var loggerFactory = _services.GetRequiredService<ILoggerFactory>();
         var demuxerFactory = _services.GetRequiredService<IFileDemuxerFactory>();
 
         // Файл из медиахранилища задаётся StorageFileId: открываем поток через хранилище.
@@ -40,7 +41,7 @@ public sealed class SourceFactory : ISourceFactory
             try
             {
                 var demuxer = demuxerFactory.Create(stream);
-                return new FileSource(config.Path, demuxer, logger, stream);
+                return new FileSource(config.Path, demuxer, logger, stream, config.Transcoding, loggerFactory);
             }
             catch
             {
@@ -51,7 +52,7 @@ public sealed class SourceFactory : ISourceFactory
 
         // Прямой путь на диске — обратная совместимость с прежним способом указания файла.
         var fileDemuxer = demuxerFactory.Create(config.FilePath);
-        return new FileSource(config.Path, fileDemuxer, logger);
+        return new FileSource(config.Path, fileDemuxer, logger, stream: null, config.Transcoding, loggerFactory);
     }
 
     private IMediaProducer CreateGenerator(GeneratorSourceConfig config)

@@ -24,11 +24,21 @@ public sealed class Vp8Track : VideoTrack
         if (span.Length < 10)
             return false;
 
-        Width = ((span[7] << 8) | span[6]) & 0x3FFF;
-        Height = ((span[9] << 8) | span[8]) & 0x3FFF;
+        // Uncompressed data chunk (RFC 6386 §9.1): 3-байтный tag, бит 0 первого байта —
+        // key_frame (0 = keyframe). Затем 3-байтный start code 0x9D 0x01 0x2A и 14-битные
+        // width/height (little-endian, старшие 2 бита — horizontal/vertical scale).
+        if ((span[0] & 0x01) != 0)
+            return false; // не keyframe
+        if (span[3] != 0x9D || span[4] != 0x01 || span[5] != 0x2A)
+            return false; // отсутствует VP8 start code — данные не там, где ожидаем
 
-        if (Width > 0 && Height > 0)
+        int width = ((span[7] << 8) | span[6]) & 0x3FFF;
+        int height = ((span[9] << 8) | span[8]) & 0x3FFF;
+
+        if (width > 0 && height > 0)
         {
+            Width = width;
+            Height = height;
             RaiseChanged();
             return true;
         }

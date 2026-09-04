@@ -1,9 +1,7 @@
 @page "/storage"
-@using System.Text.Json
-@using NtStreamer.SDK.Serialization
 @inject INtStreamerClient Client
-@inject ApiEndpoint Api
 @inject IJSRuntime JS
+@inject ApiEndpoint Api
 @inject INotificationService NotificationService
 @implements IAsyncDisposable
 
@@ -17,47 +15,14 @@
     </Extra>
     <ChildContent>
         <Card Title="Загрузка файла" Style="margin-bottom: 16px;">
-            <div class="storage-upload">
-                <input id="@_fileInputId" type="file" accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf" hidden />
-                <Button Type="@ButtonType.Primary" Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
-                    Выбрать файл
-                </Button>
-                <span class="storage-upload__file">
-                    @if (_selectedFileName.Length > 0)
-                    {
-                        <span>@_selectedFileName</span>
-                        <span class="storage-upload__size">@FormatBytes(_selectedFileSize)</span>
-                    }
-                    else
-                    {
-                        <span class="storage-upload__placeholder">Файл не выбран</span>
-                    }
-                </span>
-                <Button Type="@ButtonType.Primary" Icon="upload" OnClick="UploadSelectedAsync"
-                        Disabled="@(_uploading || _selectedFileName.Length == 0)" Loading="@_uploading">
-                    Загрузить
-                </Button>
-                @if (_uploading)
-                {
-                    <Button Type="@ButtonType.Primary" Danger OnClick="CancelUploadAsync">
-                        Отмена
-                    </Button>
-                }
-            </div>
-            @if (_uploading)
-            {
-                <Progress Class="storage-upload__progress"
-                          Percent="@_uploadProgress"
-                          Status="@ProgressStatus.Active"
-                          StrokeColor="@("#1890ff")" />
-            }
+            <FileUpload OnUploaded="HandleFileUploaded" />
         </Card>
 
         <Card Title="@($"Файлы ({_files?.Count ?? 0})")">
             <Spin Spinning="@(_loading && _files is null)">
                 @if (_files is { Count: > 0 })
                 {
-                    <table class="storage-table">
+                    <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Имя</th>
@@ -79,11 +44,11 @@
                                         <Icon Class="storage-row__chevron" Type="@(isExpanded ? "down" : "right")" />
                                         <span>@file.Filename</span>
                                     </td>
-                                    <td>@FormatBytes(file.Length)</td>
+                                    <td>@FormatHelpers.FormatBytes(file.Length)</td>
                                     <td>@(file.MediaInfo?.Format ?? "—")</td>
                                     <td>@GetCodecsSummary(file)</td>
                                     <td>@(file.MediaInfo?.Bitrate ?? "—")</td>
-                                    <td>@FormatDuration(file.MediaInfo?.DurationMs ?? 0)</td>
+                                    <td>@FormatHelpers.FormatDuration(file.MediaInfo?.DurationMs ?? 0)</td>
                                     <td class="storage-table__actions" @onclick:stopPropagation>
                                         <Popconfirm Title="Удалить файл?" OkText="Удалить" CancelText="Отмена"
                                                     OnConfirm="() => DeleteFileAsync(file)">
@@ -99,12 +64,12 @@
                                                 <div class="storage-detail__summary">
                                                     <Tag Color="@("blue")">@(file.MediaInfo?.Format ?? "—")</Tag>
                                                     <span>Битрейт: @(file.MediaInfo?.Bitrate ?? "—")</span>
-                                                    <span>Длительность: @FormatDuration(file.MediaInfo?.DurationMs ?? 0)</span>
+                                                    <span>Длительность: @FormatHelpers.FormatDuration(file.MediaInfo?.DurationMs ?? 0)</span>
                                                 </div>
 
                                                 @if (file.MediaInfo?.Streams is { Count: > 0 })
                                                 {
-                                                    <table class="storage-tracks">
+                                                    <table class="data-table data-table--compact">
                                                         <thead>
                                                             <tr>
                                                                 <th>Тип</th>
@@ -120,8 +85,8 @@
                                                                 <tr>
                                                                     <td>@GetStreamType(stream)</td>
                                                                     <td>@stream.Codec</td>
-                                                                    <td>@FormatBitrate(stream.BitRate)</td>
-                                                                    <td>@FormatDuration(stream.DurationMs)</td>
+                                                                    <td>@FormatHelpers.FormatBitrate(stream.BitRate)</td>
+                                                                    <td>@FormatHelpers.FormatDuration(stream.DurationMs)</td>
                                                                     <td>@GetStreamParams(stream)</td>
                                                                 </tr>
                                                             }
@@ -136,9 +101,9 @@
                                                 <div class="storage-detail__player">
                                                     @if (IsBrowserPlayable(file))
                                                     {
-<video id="@GetVideoElementId(file.Id)"
-                                                       controls autoplay muted playsinline class="storage-player"
-                                                       src="@BuildDownloadUrl(file)">
+                                                        <video id="@GetVideoElementId(file.Id)"
+                                                               controls autoplay muted playsinline class="storage-player"
+                                                               src="@BuildDownloadUrl(file)">
                                                             Ваш браузер не поддерживает встроенный просмотр видео.
                                                         </video>
                                                     }
@@ -166,20 +131,12 @@
 </PageContainer>
 
 @code {
-    private readonly string _fileInputId = $"storage-file-input-{Guid.NewGuid():N}";
     private IJSObjectReference? _jsModule;
-    private DotNetObjectReference<Storage>? _dotNetRef;
 
     private List<UploadFileResponse>? _files;
     private bool _loading = true;
     private Guid? _expandedId;
     private Guid? _renderedVideoId;
-
-    private string _selectedFileName = "";
-    private long _selectedFileSize;
-    private bool _uploading;
-    private int _uploadProgress;
-    private bool _uploadCancelled;
 
     protected override async Task OnInitializedAsync()
     {
@@ -188,8 +145,6 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Новое видео появилось в DOM после перерисовки — запускаем его. Старое
-        // уже остановлено в ToggleExpand (releaseVideo до смены _expandedId).
         if (_expandedId is Guid current && _renderedVideoId != current)
         {
             var file = _files?.FirstOrDefault(f => f.Id == current);
@@ -198,6 +153,12 @@
         }
 
         _renderedVideoId = _expandedId;
+    }
+
+    private async Task HandleFileUploaded(UploadFileResponse uploaded)
+    {
+        _files = new List<UploadFileResponse> { uploaded }.Concat(_files ?? []).ToList();
+        _expandedId = uploaded.Id;
     }
 
     private async Task PlayVideoAsync(Guid fileId)
@@ -209,7 +170,6 @@
         }
         catch
         {
-            // Плеер — вспомогательная часть страницы, падение не критично.
         }
     }
 
@@ -256,98 +216,6 @@
             "import", "./_content/NtStreamer.Frontend.Shared/js/storage-upload.js");
     }
 
-    private async Task PickFileAsync()
-    {
-        try
-        {
-            await EnsureJsModuleAsync();
-            var meta = await _jsModule!.InvokeAsync<FileMeta?>("pickFile", _fileInputId);
-            if (meta is not null)
-            {
-                _selectedFileName = meta.Name;
-                _selectedFileSize = meta.Size;
-            }
-        }
-        catch (Exception ex)
-        {
-            await NotificationService.Error(new NotificationConfig
-            {
-                Message = "Не удалось выбрать файл",
-                Description = ex.Message
-            });
-        }
-    }
-
-    private async Task UploadSelectedAsync()
-    {
-        if (_uploading || _selectedFileName.Length == 0)
-            return;
-
-        _uploading = true;
-        _uploadProgress = 0;
-        _uploadCancelled = false;
-        _dotNetRef = DotNetObjectReference.Create(this);
-
-        try
-        {
-            await EnsureJsModuleAsync();
-            string url = $"{Api.BaseAddress}/api/v1/storage/files";
-            string json = await _jsModule!.InvokeAsync<string>("uploadFile", _fileInputId, url, _dotNetRef);
-
-            var uploaded = JsonSerializer.Deserialize<UploadFileResponse>(json, NtStreamerJsonOptions.Create());
-            if (uploaded is null)
-                throw new InvalidOperationException("Пустой ответ сервера");
-
-            _files = new List<UploadFileResponse> { uploaded }.Concat(_files ?? []).ToList();
-            _expandedId = uploaded.Id;
-            _selectedFileName = "";
-            _selectedFileSize = 0;
-
-            await NotificationService.Success(new NotificationConfig
-            {
-                Message = "Файл загружен",
-                Description = uploaded.Filename
-            });
-        }
-        catch (Exception ex)
-        {
-            if (!_uploadCancelled)
-            {
-                await NotificationService.Error(new NotificationConfig
-                {
-                    Message = "Ошибка загрузки",
-                    Description = ex.Message
-                });
-            }
-        }
-        finally
-        {
-            _dotNetRef?.Dispose();
-            _dotNetRef = null;
-            _uploading = false;
-            _uploadProgress = 0;
-            if (_uploadCancelled)
-            {
-                _selectedFileName = "";
-                _selectedFileSize = 0;
-            }
-            _uploadCancelled = false;
-        }
-    }
-
-    private async Task CancelUploadAsync()
-    {
-        _uploadCancelled = true;
-        try
-        {
-            await EnsureJsModuleAsync();
-            await _jsModule!.InvokeVoidAsync("cancelUpload");
-        }
-        catch
-        {
-        }
-    }
-
     private async Task DeleteFileAsync(UploadFileResponse file)
     {
         if (_expandedId == file.Id)
@@ -372,19 +240,10 @@
 
     private async Task ToggleExpand(Guid id)
     {
-        // Старое видео останавливаем до смены _expandedId: тогда элемент ещё в DOM,
-        // и releaseVideo реально остановит поток скачивания.
         if (_expandedId is Guid prev)
             await ReleaseVideoAsync(prev);
 
         _expandedId = _expandedId == id ? null : id;
-    }
-
-    [JSInvokable]
-    public void OnUploadProgress(int percent)
-    {
-        _uploadProgress = percent;
-        InvokeAsync(StateHasChanged);
     }
 
     private string BuildDownloadUrl(UploadFileResponse file)
@@ -441,45 +300,10 @@
         };
     }
 
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
-            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
-            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
-            _ => $"{bytes} B"
-        };
-    }
-
-    private static string FormatBitrate(double bps)
-    {
-        return bps switch
-        {
-            >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
-            >= 1_000 => $"{bps / 1_000:F1} Kbps",
-            _ => $"{bps:F0} bps"
-        };
-    }
-
-    private static string FormatDuration(long ms)
-    {
-        if (ms <= 0)
-            return "—";
-
-        var t = TimeSpan.FromMilliseconds(ms);
-        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
-    }
-
-    private sealed record FileMeta(string Name, long Size);
-
     public async ValueTask DisposeAsync()
     {
         if (_expandedId is Guid expanded)
             await ReleaseVideoAsync(expanded);
-
-        _dotNetRef?.Dispose();
-        _dotNetRef = null;
 
         if (_jsModule is not null)
         {

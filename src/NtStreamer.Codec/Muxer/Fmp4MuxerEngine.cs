@@ -83,6 +83,21 @@ public sealed class Fmp4MuxerEngine : IFmp4MuxerEngine
                     videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
                     timescale,
                     defaultSampleDuration),
+                CodecType.VP9 => new Vp9Track(
+                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
+                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
+                    timescale,
+                    defaultSampleDuration),
+                CodecType.MPEG2VIDEO => new Mpeg2Track(
+                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
+                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
+                    timescale,
+                    defaultSampleDuration),
+                CodecType.MPEG4 => new Mpeg4Track(
+                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
+                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
+                    timescale,
+                    defaultSampleDuration),
                 _ => null
             };
         }
@@ -167,7 +182,9 @@ public sealed class Fmp4MuxerEngine : IFmp4MuxerEngine
             var dts = packet.DecodeTimestamp ?? pts;
             ctx.PendingTimings.Enqueue((dts, pts));
 
-            if (ctx.CodecType == CodecType.H264 || ctx.CodecType == CodecType.HEVC || ctx.CodecType == CodecType.VVC || ctx.CodecType == CodecType.MPEG2VIDEO || ctx.CodecType == CodecType.MPEG4)
+            // Only NAL-container codecs are split into per-NAL samples. MPEG-2/4 elementary
+            // streams must keep their start codes — each access unit goes out as one sample.
+            if (ctx.CodecType == CodecType.H264 || ctx.CodecType == CodecType.HEVC || ctx.CodecType == CodecType.VVC)
             {
                 foreach (var nal in NalUnitReader.ExtractNalus(packet.DataMemory))
                 {
@@ -186,6 +203,12 @@ public sealed class Fmp4MuxerEngine : IFmp4MuxerEngine
                 {
                     var (duration, compositionOffset) = DequeueSampleTiming(ctx);
                     _builder.ProcessRawSample(ctx.TrackId, processedSample, duration, isRandomAccessPoint, compositionOffset);
+                }
+                else if (ctx.PendingTimings.Count > 0)
+                {
+                    // Track dropped the access unit (pure configuration packet) — drain its
+                    // timing entry so the queue stays aligned with produced samples.
+                    ctx.PendingTimings.Dequeue();
                 }
             }
         }

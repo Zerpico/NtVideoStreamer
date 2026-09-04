@@ -30,25 +30,44 @@
         </button>
     </div>
     
-    @if (_connectionState == "connecting" || _connectionState == "reconnecting")
+    @if ((_connectionState == "connecting" || _connectionState == "reconnecting") && !_playbackUnsupported)
     {
         <div class="mse-player-loading">
             <Spin Tip="@(_connectionState == "reconnecting" ? "Переподключение..." : "Подключение...")" />
         </div>
     }
     
-    @if (_connectionState == "failed")
+    @if (_connectionState == "failed" && !_playbackUnsupported)
     {
         <div class="mse-player-error">
             <div class="error-content">
                 <span class="error-icon">&#x26A0;</span>
                 <span class="error-text">Ошибка подключения</span>
-                <button class="retry-btn" @onclick="Reconnect">Повторить</button>
+                <button class="retry-btn" @onclick="ReconnectAsync">Повторить</button>
             </div>
         </div>
     }
     
-    @if (!string.IsNullOrEmpty(_errorMessage) && _connectionState != "failed")
+    @if (_playbackUnsupported)
+    {
+        <div class="mse-player-error">
+            <div class="error-content">
+                <span class="error-icon">&#x26A0;</span>
+                <span class="error-text">@UnsupportedText</span>
+            </div>
+        </div>
+    }
+
+    @if (_audioOnly && !_playbackUnsupported && _connectionState == "connected")
+    {
+        <div class="mse-audio-only-center">
+            <span class="audio-only-icon">&#x1F3B5;</span>
+            <span class="audio-only-caption">Только звук</span>
+        </div>
+        <div class="mse-audio-only-badge">Audio Only</div>
+    }
+
+    @if (!string.IsNullOrEmpty(_errorMessage) && _connectionState != "failed" && !_playbackUnsupported)
     {
         <div class="mse-player-error">
             <Alert Type="@AlertType.Error" Message="@_errorMessage" />
@@ -62,14 +81,25 @@
     [Parameter] public EventCallback<string?> OnError { get; set; }
     [Parameter] public int MaxHeight { get; set; } = 600;
 
+    /// <summary>
+    /// Треки канала (для будущей развилки форматов и диагностики). Сейчас источник правды
+    /// о воспроизводимости — сам init-сегмент / браузер, а не метаданные.
+    /// </summary>
+    [Parameter] public IReadOnlyList<TrackInfoResponse>? Tracks { get; set; }
+
     private string _videoElementId = $"mse-video-{Guid.NewGuid():N}";
     private IJSObjectReference? _jsModule;
     private DotNetObjectReference<MsePlayer>? _dotNetRef;
     private string _connectionState = "connecting";
     private string? _errorMessage;
+    private bool _audioOnly;
+    private bool _playbackUnsupported;
+    private string? _unsupportedReason;
+    private string[] _unsupportedCodecs = Array.Empty<string>();
     private bool _initialized;
     private bool _rendered;
     private string? _currentChannelPath;
+    private string? _currentTracksSignature;
     private bool _isMuted = true;
     private ElementReference _videoElement;
 
@@ -84,14 +114,29 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        // Только смена канала на уже отрисованном компоненте. Первый запуск — из
+        // Переподключаемся, если сменился канал ИЛИ набор кодеков того же канала
+        // (например, после редактирования и сохранения — иначе плашка о неподдерживаемом
+        // кодеке зависла бы со старой конфигурацией). Первый запуск — из
         // OnAfterRenderAsync: OnParametersSetAsync выполняется ДО первого рендера,
         // и document.getElementById в JS ещё не нашёл бы <video>.
-        if (_rendered && ChannelPath != _currentChannelPath)
+        if (!_rendered)
+            return;
+
+        var tracksSignature = BuildTracksSignature();
+        if (ChannelPath != _currentChannelPath || tracksSignature != _currentTracksSignature)
         {
+            _currentTracksSignature = tracksSignature;
             await StopPlayerAsync();
             await InitializePlayerAsync();
         }
+    }
+
+    /// <summary>Сигнатура кодеков канала: меняется при смене набора/типа треков.</summary>
+    private string BuildTracksSignature()
+    {
+        if (Tracks is null || Tracks.Count == 0)
+            return string.Empty;
+        return string.Join("|", Tracks.Select(t => $"{t.Index}:{t.CodecType}"));
     }
 
     private async Task InitializePlayerAsync()
@@ -105,7 +150,12 @@
         {
             _connectionState = "connecting";
             _errorMessage = null;
+            _audioOnly = false;
+            _playbackUnsupported = false;
+            _unsupportedReason = null;
+            _unsupportedCodecs = Array.Empty<string>();
             _currentChannelPath = ChannelPath;
+            _currentTracksSignature = BuildTracksSignature();
 
             _dotNetRef = DotNetObjectReference.Create(this);
             // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content —
@@ -148,12 +198,6 @@
         _initialized = false;
     }
 
-    public async Task ReconnectAsync()
-    {
-        await StopPlayerAsync();
-        await InitializePlayerAsync();
-    }
-
     [JSInvokable]
     public void OnConnectionStateChanged(string state)
     {
@@ -174,6 +218,46 @@
         StateHasChanged();
     }
 
+    /// <summary>Сервер не умеет муксить кодек(и) канала в fMP4.</summary>
+    [JSInvokable]
+    public void OnUnsupported(string reason, string[]? codecs)
+    {
+        _unsupportedReason = reason;
+        _unsupportedCodecs = codecs ?? Array.Empty<string>();
+        _playbackUnsupported = true;
+        StateHasChanged();
+    }
+
+    /// <summary>Init-сегмент валиден, но этот браузер не умеет играть его кодеки.</summary>
+    [JSInvokable]
+    public void OnBrowserUnsupported(string[]? codecs)
+    {
+        _unsupportedReason = null;
+        _unsupportedCodecs = codecs ?? Array.Empty<string>();
+        _playbackUnsupported = true;
+        StateHasChanged();
+    }
+
+    /// <summary>В потоке только аудио — показываем режим «только звук».</summary>
+    [JSInvokable]
+    public void OnAudioOnly()
+    {
+        _audioOnly = true;
+        StateHasChanged();
+    }
+
+    private string UnsupportedText
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(_unsupportedReason))
+                return _unsupportedReason!;
+            if (_unsupportedCodecs.Length > 0)
+                return $"Браузер не поддерживает воспроизведение: {string.Join(", ", _unsupportedCodecs)}";
+            return "Кодек не поддерживается для воспроизведения в браузере";
+        }
+    }
+
     private async Task ToggleMute()
     {
         _isMuted = !_isMuted;
@@ -191,7 +275,7 @@
         }
     }
 
-    private async Task Reconnect()
+    private async Task ReconnectAsync()
     {
         await StopPlayerAsync();
         await InitializePlayerAsync();

@@ -132,7 +132,8 @@ internal static class DtoMapper
                 Enabled = fsc.Enabled,
                 FilePath = fsc.FilePath,
                 StorageFileId = fsc.StorageFileId,
-                Loop = fsc.Loop
+                Loop = fsc.Loop,
+                Transcoding = fsc.Transcoding is null ? null : ToSdkTranscoding(fsc.Transcoding)
             },
             GeneratorSourceConfig gsc => new SDK.Models.GeneratorSourceConfig
             {
@@ -156,7 +157,8 @@ internal static class DtoMapper
             Enabled = file.Enabled,
             FilePath = file.FilePath,
             StorageFileId = file.StorageFileId,
-            Loop = file.Loop
+            Loop = file.Loop,
+            Transcoding = file.Transcoding is null ? null : ToCoreTranscoding(file.Transcoding)
         },
         SDK.Models.GeneratorSourceConfig generator => new GeneratorSourceConfig
         {
@@ -197,14 +199,56 @@ internal static class DtoMapper
         };
     }
 
+    private static SDK.Models.TranscodingConfig? ToSdkTranscoding(TranscodingConfig tc)
+    {
+        return new SDK.Models.TranscodingConfig
+        {
+            Video = tc.Video is null ? null : new SDK.Models.VideoTranscodeConfig
+            {
+                Codec = tc.Video.Codec.ToString(),
+                Width = tc.Video.Width,
+                Height = tc.Video.Height,
+                Bitrate = tc.Video.Bitrate
+            },
+            Audio = tc.Audio is null ? null : new SDK.Models.AudioTranscodeConfig
+            {
+                Codec = tc.Audio.Codec.ToString(),
+                SampleRate = tc.Audio.SampleRate,
+                Channels = tc.Audio.Channels,
+                Bitrate = tc.Audio.Bitrate
+            }
+        };
+    }
+
+    private static TranscodingConfig? ToCoreTranscoding(SDK.Models.TranscodingConfig tc)
+    {
+        return new TranscodingConfig
+        {
+            Video = tc.Video is null ? null : new VideoTranscodeConfig
+            {
+                Codec = ParseCodecType(tc.Video.Codec) ?? CodecType.H264,
+                Width = tc.Video.Width,
+                Height = tc.Video.Height,
+                Bitrate = tc.Video.Bitrate
+            },
+            Audio = tc.Audio is null ? null : new AudioTranscodeConfig
+            {
+                Codec = ParseCodecType(tc.Audio.Codec) ?? CodecType.AAC,
+                SampleRate = tc.Audio.SampleRate,
+                Channels = tc.Audio.Channels,
+                Bitrate = tc.Audio.Bitrate
+            }
+        };
+    }
+
     private static CodecType? ParseCodecType(string? codecString)
     {
         if (string.IsNullOrWhiteSpace(codecString))
             return null;
-        
+
         if (Enum.TryParse<CodecType>(codecString, ignoreCase: true, out var codec))
             return codec;
-        
+
         return null;
     }
 }

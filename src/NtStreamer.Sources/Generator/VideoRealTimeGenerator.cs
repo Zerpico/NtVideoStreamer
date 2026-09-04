@@ -55,7 +55,9 @@ public sealed class VideoRealTimeGenerator : IDisposable
             }
 
             GenerateFrame();
-            PooledMediaPacket? encodedData = _encoder.EncodeFrame(_yuvBuffer, _frameIndex);
+            // EncodeFrame now expects a TimeSpan-tick timestamp, not a frame index.
+            long ptsTicks = (long)(_frameIndex * TimeSpan.TicksPerSecond / _videoEncoderConfig.Fps);
+            PooledMediaPacket? encodedData = _encoder.EncodeFrame(_yuvBuffer, ptsTicks);
 
             _frameIndex++;
 

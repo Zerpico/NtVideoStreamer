@@ -1,13 +1,9 @@
-@using System.Text.Json
-@using NtStreamer.SDK.Serialization
-@implements IAsyncDisposable
-
-<Modal Title="@ModalTitle" Width="560" Visible="@Visible" MaskClosable="false" Keyboard="false" Footer="@ModalFooter"
+﻿<Modal Title="@ModalTitle" Width="560" Visible="@Visible" MaskClosable="false" Keyboard="false" Footer="@ModalFooter"
        OnCancel="OnCloseCallback">
     <ChildContent>
         <Form Model="@FormData" LabelColSpan="8" WrapperColSpan="16" Class="channel-form">
             <FormItem Label="Тип источника" Required>
-                <RadioGroup @bind-Value="@FormData.SourceType" Disabled="@IsEditing">
+                <RadioGroup TValue="string" Value="@(_sourceType)" OnChange="OnSourceTypeChanged" Disabled="@IsEditing">
                     <Radio RadioButton Value="@("file")">Файл</Radio>
                     <Radio RadioButton Value="@("generator")">Генератор</Radio>
                 </RadioGroup>
@@ -21,7 +17,7 @@
                 <Switch @bind-Value="@FormData.Enabled" />
             </FormItem>
 
-            @if (FormData.SourceType == "file")
+            @if (FormData is FileChannelFormModel fileModel)
             {
                 <FormItem Label="Файл из хранилища" Required>
                     @if (_loadingFiles)
@@ -32,7 +28,8 @@
                     {
                         <Select TItem="UploadFileResponse" TItemValue="Guid" DataSource="@_storageFiles"
                                 ValueName="@nameof(UploadFileResponse.Id)" LabelName="@nameof(UploadFileResponse.Filename)"
-                                @bind-Value="@_selectedFileId" AllowClear ValueOnClear="Guid.Empty" Disabled="@_uploading"
+                                Value="@_selectedFileId" ValueChanged="OnSelectedFileChanged" AllowClear ValueOnClear="Guid.Empty"
+                                Disabled="@_uploading"
                                 Placeholder="@(_storageFiles.Count == 0 ? "В хранилище нет файлов — загрузите первый" : "Выберите файл из хранилища")"
                                 Style="width:100%;">
                             <ItemTemplate Context="file">
@@ -46,7 +43,7 @@
                         {
                             <div class="channel-upload-hint">Загрузите файл в хранилище ниже — он сразу появится в списке.</div>
                         }
-                        @if (IsEditing && FormData.StorageFileId is not null && _selectedFile is null)
+                        @if (IsEditing && fileModel.StorageFileId is not null && _selectedFile is null)
                         {
                             <div class="channel-upload-hint channel-upload-hint--warn">
                                 Канал ссылается на файл вне хранилища. Выберите файл из хранилища, чтобы сохранить изменения.
@@ -56,98 +53,191 @@
                 </FormItem>
 
                 <FormItem Label="Загрузить в хранилище">
-                    <div class="channel-upload">
-                        <input id="@_fileInputId" type="file"
-                               accept="video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf"
-                               hidden />
-                        <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@_uploading">
-                            Выбрать файл
-                        </Button>
-                        <span class="channel-upload__file">
-                            @if (_selectedFileName.Length > 0)
+                    <FileUpload OnUploaded="HandleFileUploaded" IsDisabled="@_uploading" />
+                </FormItem>
+
+                <FormItem Label="Конвертировать">
+                    <Switch Checked="@(fileModel.Transcoding is not null)" OnChange="ToggleTranscoding" />
+                </FormItem>
+
+                @if (fileModel.Transcoding is not null)
+                {
+                    <Card Size="CardSize.Small" @key="@($"video-{fileModel.Transcoding.Video is not null}")">
+                        <TitleTemplate>
+                            <Switch Size="InputSize.Small" Checked="@(fileModel.Transcoding.Video is not null)"
+                                    OnChange="ToggleVideo" />
+                            <Text Style="margin-left: 1rem;">Видео</Text>
+                        </TitleTemplate>
+
+                        <ChildContent>
+                            @if (fileModel.Transcoding.Video is VideoTranscodeFormModel video)
                             {
-                                <span>@_selectedFileName</span>
-                                <span class="channel-upload__size">@FormatBytes(_selectedFileSize)</span>
-                            }
-                            else
-                            {
-                                <span class="channel-upload__placeholder">Файл не выбран</span>
-                            }
-                        </span>
-                        <Button Type="@ButtonType.Primary" Icon="upload" Loading="@_uploading"
-                                Disabled="@(_uploading || _selectedFileName.Length == 0)" OnClick="UploadSelectedAsync">
-                            Загрузить
-                        </Button>
-                    </div>
-                    @if (_uploading)
-                    {
-                        <div class="channel-upload-progress">
-                            <Progress ShowInfo="false" Percent="@_uploadProgress" Status="@ProgressStatus.Active"
-                                      StrokeColor="@("#1890ff")" />
-                            <Button Danger Icon="stop" OnClick="CancelUploadAsync">Отмена</Button>
-                        </div>
+                                <Tabs DefaultActiveKey="1" Type="TabType.Line">
+                                    <TabPane Key="1" Tab="Параметры кодирования">
+                                        <FormItem Label="Кодек" LabelColSpan="10" WrapperColSpan="14">
+                                            <Select TItem="string" TItemValue="string" @bind-Value="@video.Codec">
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")"
+                                                              Label="H.265 (HEVC)" />
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("VVC")"
+                                                              Label="H.266 (VVC)" />
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")"
+                                                              Label="MPEG-2" />
+                                                <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")"
+                                                              Label="MPEG-4" />
+                                            </Select>
+                                        </FormItem>
+                                        <FormItem Label="Битрейт" LabelColSpan="10" WrapperColSpan="14">
+                                            <InputNumber TValue="int?" Min="100" Step="100" Formatter="@(v => FormatKbit(v))"
+                                                         Parser="@(s => ParseKbit(s))" @bind-Value="@video.Bitrate" Style="width:100%;" />
+                                        </FormItem>
+                                    </TabPane>
+                                    <TabPane Key="2" Tab="Разрешение">
+                                        <FormItem Label="Режим" LabelColSpan="10" WrapperColSpan="14">
+                                            <RadioGroup TValue="string" Value="@_videoResMode" OnChange="OnVideoResModeChanged">
+                                                <Radio RadioButton Value="@("scale")">Масштаб</Radio>
+                                                <Radio RadioButton Value="@("manual")">Вручную</Radio>
+                                            </RadioGroup>
+                                        </FormItem>
+                                        @if (_videoResMode == "scale")
+                                        {
+                                            <FormItem Label="Масштаб" LabelColSpan="10" WrapperColSpan="14">
+                                                <AutoComplete TOption="string" Options="@_scalePresets" Value="@_scalePercentText"
+                                                              ValueChanged="OnScaleValueChanged" OnInput="OnScaleInput"
+                                                              OnSelectionChange="OnScaleSelected" Placeholder="10–300 %" Style="width:100%;" />
+                                            </FormItem>
+                                            @if (video.Width is int sw && video.Height is int sh)
+                                            {
+                                                <div class="channel-upload-hint">Итоговое разрешение: @sw × @sh</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="channel-upload-hint">Разрешение источника неизвестно — размер останется
+                                                    исходным.</div>
+                                                }
+                                            }
+                                        else
+                                            {
+                                                <FormItem Label="Ширина" LabelColSpan="10" WrapperColSpan="14">
+                                                    <InputNumber Min="16" Max="7680" Step="1" @bind-Value="@video.Width"
+                                                                 Style="width:100%;" />
+                                                </FormItem>
+                                                <FormItem Label="Высота" LabelColSpan="10" WrapperColSpan="14">
+                                                    <InputNumber TValue="int?" Min="16" Max="4320" Step="1" @bind-Value="@video.Height"
+                                                                 Style="width:100%;" />
+                                                </FormItem>
+                                            }
+                                        </TabPane>
+                                    </Tabs>
+                                }
+                            </ChildContent>
+                        </Card>
+                        <br />
+
+                        <Card Size="CardSize.Small" @key="@($"audio-{fileModel.Transcoding.Audio is not null}")">
+                            <TitleTemplate>
+                                <Switch Size="InputSize.Small" Checked="@(fileModel.Transcoding.Audio is not null)"
+                                        OnChange="ToggleAudio" />
+                                <Text Style="margin-left: 1rem;">Аудио</Text>
+                            </TitleTemplate>
+
+                            <Body>
+                                @if (fileModel.Transcoding.Audio is AudioTranscodeFormModel audio)
+                                {
+                                    <Tabs DefaultActiveKey="1">
+                                        <TabPane Key="1" Tab="Параметры кодирования">
+                                            <FormItem Label="Кодек" LabelColSpan="10" WrapperColSpan="14">
+                                                <Select TItem="string" TItemValue="string" @bind-Value="@audio.Codec">
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("AAC")" Label="AAC" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("MP3")" Label="MP3" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("OPUS")" Label="Opus" />
+                                                </Select>
+                                            </FormItem>
+                                            <FormItem Label="Частота" LabelColSpan="10" WrapperColSpan="14">
+                                                <Select TItem="int" TItemValue="int" @bind-Value="@audio.SampleRate">
+                                                    <SelectOption TItem="int" TItemValue="int" Value="8000" Label="8000 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="11025" Label="11025 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="16000" Label="16000 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="22050" Label="22050 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="24000" Label="24000 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="32000" Label="32000 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="44100" Label="44100 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="48000" Label="48000 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="96000" Label="96000 Гц" />
+                                                    <SelectOption TItem="int" TItemValue="int" Value="192000" Label="192000 Гц" />
+                                                </Select>
+                                            </FormItem>
+                                            <FormItem Label="Каналы" LabelColSpan="10" WrapperColSpan="14">
+                                                <InputNumber TValue="int" Min="1" Max="4" Step="1" @bind-Value="@audio.Channels"
+                                                             Style="width:100%;" />
+                                            </FormItem>
+                                            <FormItem Label="Битрейт" LabelColSpan="10" WrapperColSpan="14">
+                                                <InputNumber TValue="int?" Min="32" Step="1" Formatter="@(v => FormatKbit(v))"
+                                                             Parser="@(s => ParseKbit(s))" @bind-Value="@audio.Bitrate" Style="width:100%;" />
+                                            </FormItem>
+                                        </TabPane>
+                                    </Tabs>
+                                }
+                            </Body>
+                        </Card>
                     }
 
-                </FormItem>
-
-                <FormItem Label="Зациклить">
-                    <Switch @bind-Value="@FormData.FileLoop" />
-                </FormItem>
-            }
-            else
-            {
-                <FormItem Label="Ширина">
-                    <InputNumber TValue="int?" Min="16" Max="7680" Step="1" @bind-Value="@FormData.Width"
-                                 Style="width:100%;" />
-                </FormItem>
-                <FormItem Label="Высота">
-                    <InputNumber TValue="int?" Min="16" Max="4320" Step="1" @bind-Value="@FormData.Height"
-                                 Style="width:100%;" />
-                </FormItem>
-                <FormItem Label="FPS">
-                    <InputNumber TValue="int?" Min="1" Max="240" Step="1" @bind-Value="@FormData.Fps" Style="width:100%;" />
-                </FormItem>
-                <FormItem Label="Паттерн">
-                    <Select TItem="string" TItemValue="string" @bind-Value="@FormData.Pattern">
-                        <SelectOption TItem="string" TItemValue="string" Value="@("box")" Label="Прямоугольники" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("tvTest")" Label="ТВ-полосы" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("movingBall")" Label="Мяч" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("checkerboard")" Label="Шах. доска" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("scrollingBars")" Label="Полосы" />
-                    </Select>
-                </FormItem>
-                <FormItem Label="Кодек">
-                    <Select TItem="string" TItemValue="string" @bind-Value="@FormData.VideoCodec">
-                        <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")" Label="H.265 (HEVC)" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("VVC")" Label="H.266 (VVC)" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")" Label="MPEG-2" />
-                        <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")" Label="MPEG-4" />
-                    </Select>
-                </FormItem>
-            }
-        </Form>
-    </ChildContent>
-</Modal>
+                }
+                else if (FormData is GeneratorChannelFormModel generatorModel)
+                {
+                    <FormItem Label="Ширина">
+                        <InputNumber Min="16" Max="7680" Step="1" @bind-Value="@generatorModel.Width" Style="width:100%;" />
+                    </FormItem>
+                    <FormItem Label="Высота">
+                        <InputNumber Min="16" Max="4320" Step="1" @bind-Value="@generatorModel.Height" Style="width:100%;" />
+                    </FormItem>
+                    <FormItem Label="Частота кадров">
+                        <InputNumber Min="1" Max="120" Step="1" @bind-Value="@generatorModel.Fps" Formatter="FormatFps"
+                                     Parser="ParseFps" Style="width:100%;" />
+                    </FormItem>
+                    <FormItem Label="Паттерн">
+                        <Select TItem="FrameGeneratorType" TItemValue="FrameGeneratorType"
+                                @bind-Value="@generatorModel.Pattern">
+                            <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType"
+                                          Value="FrameGeneratorType.Box" Label="Прямоугольники" />
+                            <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType"
+                                          Value="FrameGeneratorType.TvTest" Label="ТВ-полосы" />
+                            <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType"
+                                          Value="FrameGeneratorType.MovingBall" Label="Мяч" />
+                            <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType"
+                                          Value="FrameGeneratorType.Checkerboard" Label="Шах. доска" />
+                            <SelectOption TItem="FrameGeneratorType" TItemValue="FrameGeneratorType"
+                                          Value="FrameGeneratorType.ScrollingBars" Label="Полосы" />
+                        </Select>
+                    </FormItem>
+                    <FormItem Label="Кодек">
+                        <Select TItem="string" TItemValue="string" @bind-Value="@generatorModel.VideoCodec">
+                            <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
+                            <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")" Label="H.265 (HEVC)" />
+                            <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
+                            <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
+                            <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")" Label="MPEG-2" />
+                            <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")" Label="MPEG-4" />
+                            <SelectOption TItem="string" TItemValue="string" Value="@("MJPEG")" Label="MJPEG" />
+                        </Select>
+                    </FormItem>
+                }
+            </Form>
+        </ChildContent>
+    </Modal>
 
 @code {
     [Parameter] public bool Visible { get; set; }
     [Parameter] public bool IsEditing { get; set; }
     [Parameter] public bool Saving { get; set; }
-    [Parameter] public ChannelFormModel FormData { get; set; } = new();
+    [Parameter] public ChannelFormModel FormData { get; set; } = new FileChannelFormModel();
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<ChannelFormModel> OnSave { get; set; }
 
     [Inject] private INtStreamerClient Client { get; set; } = default!;
-    [Inject] private ApiEndpoint Api { get; set; } = default!;
-    [Inject] private IJSRuntime JS { get; set; } = default!;
-    [Inject] private IMessageService Message { get; set; } = default!;
-
-    private readonly string _fileInputId = $"channel-file-input-{Guid.NewGuid():N}";
-    private IJSObjectReference? _jsModule;
-    private DotNetObjectReference<ChannelFormModal>? _dotNetRef;
+    [Inject] private INotificationService NotificationService { get; set; } = default!;
 
     private List<UploadFileResponse> _storageFiles = [];
     private Guid _selectedFileId;
@@ -156,18 +246,16 @@
         : null;
     private bool _loadingFiles;
     private bool _wasVisible;
-
-    private string _selectedFileName = "";
-    private long _selectedFileSize;
     private bool _uploading;
-    private int _uploadProgress;
-    private bool _uploadCancelled;
+    private string _sourceType = "file";
+
+    private static readonly string[] _scalePresets = ["10 %", "25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "200 %"];
+    private string _videoResMode = "scale";
+    private int _scalePercent = 100;
+    private string _scalePercentText = "100 %";
 
     private string ModalTitle => IsEditing ? "Редактировать канал" : "Добавить канал";
 
-    /// <summary>Своя нижняя панель: кнопки Сохранить/Добавить и Отмена. Своя — чтобы
-    /// модал не закрывался при неудачной валидации (стандартная панель закрывает
-    /// после OnOk безусловно).</summary>
     private RenderFragment ModalFooter => builder =>
     {
         builder.OpenComponent<Button>(0);
@@ -193,8 +281,8 @@
         {
             _wasVisible = true;
             _selectedFileId = Guid.Empty;
-            _selectedFileName = "";
-            _selectedFileSize = 0;
+            _sourceType = GetSourceType(FormData);
+            InitResolutionMode();
             _ = LoadStorageFilesAsync();
         }
         else if (!Visible && _wasVisible)
@@ -202,6 +290,190 @@
             _wasVisible = false;
         }
     }
+
+    private static string GetSourceType(ChannelFormModel model) => model switch
+    {
+        FileChannelFormModel => "file",
+        _ => "generator"
+    };
+
+    private void OnSourceTypeChanged(string value)
+    {
+        if (value == _sourceType) return;
+
+        _sourceType = value == "generator" ? "generator" : "file";
+
+        var path = FormData.Path;
+        var enabled = FormData.Enabled;
+        FormData = _sourceType == "generator"
+            ? new GeneratorChannelFormModel { Path = path, Enabled = enabled }
+            : new FileChannelFormModel { Path = path, Enabled = enabled };
+
+        _selectedFileId = Guid.Empty;
+        StateHasChanged();
+    }
+
+    private void EnableTranscoding()
+    {
+        if (FormData is FileChannelFormModel fileModel)
+        {
+            fileModel.Transcoding = new TranscodingFormModel
+            {
+                Video = new VideoTranscodeFormModel(),
+                Audio = new AudioTranscodeFormModel()
+            };
+        }
+    }
+
+    private void ToggleTranscoding(bool enabled)
+    {
+        if (FormData is not FileChannelFormModel fileModel) return;
+
+        if (enabled)
+        {
+            fileModel.Transcoding = new TranscodingFormModel() { Video = new VideoTranscodeFormModel() };
+            ResetVideoResolutionUi();
+        }
+        else if (!enabled)
+            fileModel.Transcoding = null;
+    }
+
+    private async Task ToggleVideo(bool enabled)
+    {
+        if (FormData is not FileChannelFormModel fileModel) return;
+        fileModel.Transcoding ??= new TranscodingFormModel();
+
+        if (enabled && fileModel.Transcoding.Video is null)
+        {
+            fileModel.Transcoding.Video = new VideoTranscodeFormModel();
+            ResetVideoResolutionUi();
+        }
+        else if (!enabled)
+            fileModel.Transcoding.Video = null;
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleAudio(bool enabled)
+    {
+        if (FormData is not FileChannelFormModel fileModel) return;
+        fileModel.Transcoding ??= new TranscodingFormModel();
+
+        if (enabled && fileModel.Transcoding.Audio is null)
+            fileModel.Transcoding.Audio = new AudioTranscodeFormModel();
+        else if (!enabled)
+            fileModel.Transcoding.Audio = null;
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnSelectedFileChanged(Guid id)
+    {
+        _selectedFileId = id;
+        if (_videoResMode == "scale")
+            ApplyScaleToVideo();
+    }
+
+    private void OnVideoResModeChanged(string mode)
+    {
+        if (mode is not ("scale" or "manual")) return;
+
+        _videoResMode = mode;
+        if (FormData is FileChannelFormModel { Transcoding: { Video: { } video } })
+        {
+            if (mode == "manual")
+            {
+                var src = GetSourceResolution();
+                if (src is not null)
+                {
+                    video.Width = src.Value.Width;
+                    video.Height = src.Value.Height;
+                }
+            }
+            else
+            {
+                ApplyScaleToVideo();
+            }
+        }
+    }
+
+    private void OnScaleInput(ChangeEventArgs e) => ApplyScalePercentText(e.Value?.ToString(), commit: false);
+
+    private void OnScaleValueChanged(string text) => ApplyScalePercentText(text, commit: true);
+
+    private void OnScaleSelected(AutoCompleteOption option) => ApplyScalePercentText(option?.Value?.ToString(), commit:
+true);
+
+    private void ApplyScalePercentText(string? text, bool commit)
+    {
+        _scalePercentText = text ?? "";
+        var digits = new string(_scalePercentText.Where(char.IsDigit).ToArray());
+        if (int.TryParse(digits, out var percent))
+        {
+            _scalePercent = Math.Clamp(percent, 10, 300);
+            if (_videoResMode == "scale")
+                ApplyScaleToVideo();
+        }
+        if (commit)
+            _scalePercentText = $"{_scalePercent} %";
+    }
+
+    private void InitResolutionMode()
+    {
+        _scalePercent = 100;
+        _scalePercentText = "100 %";
+        _videoResMode = FormData is FileChannelFormModel { Transcoding: { Video: { } v } }
+            && (v.Width is not null || v.Height is not null)
+            ? "manual"
+            : "scale";
+    }
+
+    private void ResetVideoResolutionUi()
+    {
+        _videoResMode = "scale";
+        _scalePercent = 100;
+        _scalePercentText = "100 %";
+        ApplyScaleToVideo();
+    }
+
+    private void ApplyScaleToVideo()
+    {
+        if (FormData is not FileChannelFormModel { Transcoding: { Video: { } video } }) return;
+
+        var src = GetSourceResolution();
+        if (src is null)
+        {
+            video.Width = null;
+            video.Height = null;
+            return;
+        }
+
+        video.Width = ScaleSize(src.Value.Width, 7680);
+        video.Height = ScaleSize(src.Value.Height, 4320);
+    }
+
+    private (int Width, int Height)? GetSourceResolution()
+    {
+        var v = _selectedFile?.MediaInfo?.Streams.OfType<VideoStreamInfoResponse>().FirstOrDefault();
+        return v is { Width: > 0, Height: > 0 } ? (v.Width, v.Height) : null;
+    }
+
+    private int ScaleSize(int sourceSize, int max)
+    {
+        var value = (int)Math.Round(sourceSize * _scalePercent / 100.0, MidpointRounding.AwayFromZero);
+        value = Math.Clamp(value, 16, max);
+        if (value % 2 != 0)
+            value = Math.Min(value + 1, max);
+        return value;
+    }
+
+    private static string FormatKbit(int? kbitPerSec) => kbitPerSec is null ? "" : $"{kbitPerSec} кбит/с";
+
+    private static string ParseKbit(string text) => new string((text ?? "").Where(char.IsDigit).ToArray());
+
+    private static string FormatFps(int fps) => $"{fps} к/с";
+
+    private static string ParseFps(string text) => new string((text ?? "").Where(char.IsDigit).ToArray());
 
     private async Task LoadStorageFilesAsync()
     {
@@ -212,189 +484,66 @@
                 .OrderByDescending(f => f.UploadDate)
                 .ToList();
 
-            if (IsEditing && FormData.StorageFileId is Guid id)
+            if (IsEditing && FormData is FileChannelFormModel fileModel && fileModel.StorageFileId is Guid id)
                 _selectedFileId = id;
         }
         catch (Exception ex)
         {
-            await Message.ErrorAsync($"Не удалось загрузить список файлов: {ex.Message}");
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось загрузить список файлов",
+                Description = ex.Message
+            });
         }
         finally
         {
             _loadingFiles = false;
+            if (_videoResMode == "scale")
+                ApplyScaleToVideo();
             StateHasChanged();
         }
+    }
+
+    private async Task HandleFileUploaded(UploadFileResponse uploaded)
+    {
+        _uploading = false;
+        await LoadStorageFilesAsync();
+        _selectedFileId = uploaded.Id;
+        if (_videoResMode == "scale")
+            ApplyScaleToVideo();
     }
 
     private async Task HandleSave()
     {
         if (string.IsNullOrWhiteSpace(FormData.Path))
         {
-            await Message.WarningAsync("Укажите путь канала");
+            await NotificationService.Warning(new NotificationConfig
+            {
+                Message = "Укажите путь канала"
+            });
             return;
         }
 
-        if (FormData.SourceType == "file" && _selectedFileId == Guid.Empty)
+        if (FormData is FileChannelFormModel fileModel && _selectedFileId == Guid.Empty)
         {
-            await Message.WarningAsync("Выберите файл из хранилища");
+            await NotificationService.Warning(new NotificationConfig
+            {
+                Message = "Выберите файл из хранилища"
+            });
             return;
         }
 
-        FormData.StorageFileId = _selectedFileId == Guid.Empty ? null : _selectedFileId;
+        if (FormData is FileChannelFormModel file)
+        {
+            file.StorageFileId = _selectedFileId == Guid.Empty ? null : _selectedFileId;
+        }
         await OnSave.InvokeAsync(FormData);
     }
 
     private void OnCloseCallback() => OnClose.InvokeAsync();
 
-    private async Task EnsureJsModuleAsync()
-    {
-        _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
-            "import", "./_content/NtStreamer.Frontend.Shared/js/storage-upload.js");
-    }
-
-    private async Task PickFileAsync()
-    {
-        try
-        {
-            await EnsureJsModuleAsync();
-            var meta = await _jsModule!.InvokeAsync<FileMeta?>("pickFile", _fileInputId);
-            if (meta is not null)
-            {
-                _selectedFileName = meta.Name;
-                _selectedFileSize = meta.Size;
-            }
-        }
-        catch (Exception ex)
-        {
-            await Message.ErrorAsync($"Не удалось выбрать файл: {ex.Message}");
-        }
-    }
-
-    private async Task UploadSelectedAsync()
-    {
-        if (_uploading || _selectedFileName.Length == 0)
-            return;
-
-        _uploading = true;
-        _uploadProgress = 0;
-        _uploadCancelled = false;
-        _dotNetRef = DotNetObjectReference.Create(this);
-
-        try
-        {
-            await EnsureJsModuleAsync();
-            string url = $"{Api.BaseAddress}/api/v1/storage/files";
-            string json = await _jsModule!.InvokeAsync<string>("uploadFile", _fileInputId, url, _dotNetRef);
-
-            var uploaded = JsonSerializer.Deserialize<UploadFileResponse>(json, NtStreamerJsonOptions.Create());
-            if (uploaded is null)
-                throw new InvalidOperationException("Пустой ответ сервера");
-
-            _selectedFileName = "";
-            _selectedFileSize = 0;
-
-            await LoadStorageFilesAsync();
-            _selectedFileId = uploaded.Id;
-            StateHasChanged();
-            
-            await Message.SuccessAsync($"Файл «{uploaded.Filename}» загружен и выбран");
-        }
-        catch (Exception ex)
-        {
-            if (!_uploadCancelled)
-                await Message.ErrorAsync($"Ошибка загрузки: {ex.Message}");
-        }
-        finally
-        {
-            _dotNetRef?.Dispose();
-            _dotNetRef = null;
-            _uploading = false;
-            _uploadProgress = 0;
-            if (_uploadCancelled)
-            {
-                _selectedFileName = "";
-                _selectedFileSize = 0;
-            }
-            _uploadCancelled = false;
-        }
-    }
-
-    private async Task CancelUploadAsync()
-    {
-        _uploadCancelled = true;
-        try
-        {
-            await EnsureJsModuleAsync();
-            await _jsModule!.InvokeVoidAsync("cancelUpload");
-        }
-        catch
-        {
-        }
-    }
-
-    [JSInvokable]
-    public void OnUploadProgress(int percent)
-    {
-        _uploadProgress = percent;
-        InvokeAsync(StateHasChanged);
-    }
-
     private static string GetFileMeta(UploadFileResponse file)
     {
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
-            parts.Add(file.MediaInfo!.Format);
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
-            parts.Add(file.MediaInfo.Bitrate);
-        if (file.MediaInfo is { DurationMs: > 0 })
-            parts.Add(FormatDuration(file.MediaInfo.DurationMs));
-        parts.Add(FormatBytes(file.Length));
-        return string.Join(" · ", parts);
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F2} GB",
-            >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
-            >= 1_000 => $"{bytes / 1_000.0:F1} KB",
-            _ => $"{bytes} B"
-        };
-    }
-
-    private static string FormatDuration(long ms)
-    {
-        if (ms <= 0)
-            return "—";
-        var t = TimeSpan.FromMilliseconds(ms);
-        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
-    }
-
-    private sealed record FileMeta(string Name, long Size);
-
-    public sealed class ChannelFormModel
-    {
-        public string SourceType { get; set; } = "file";
-        public string Path { get; set; } = "";
-        public bool Enabled { get; set; } = true;
-        public Guid? StorageFileId { get; set; }
-        public bool FileLoop { get; set; }
-        public int? Width { get; set; }
-        public int? Height { get; set; }
-        public int? Fps { get; set; }
-        public string Pattern { get; set; } = "box";
-        public string VideoCodec { get; set; } = "H264";
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        _dotNetRef?.Dispose();
-        _dotNetRef = null;
-        if (_jsModule is not null)
-        {
-            await _jsModule.DisposeAsync();
-            _jsModule = null;
-        }
+        return FormatHelpers.FormatFileSummary(file, includeSize: true);
     }
 }

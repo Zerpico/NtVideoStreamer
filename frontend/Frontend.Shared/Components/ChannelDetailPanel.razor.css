@@ -23,56 +23,7 @@
     max-width: 480px;
 }
 
-.channel-detail-status {
-    display: inline-block;
-    padding: 1px 8px;
-    border-radius: 4px;
-    font-size: 12px;
-    line-height: 20px;
-    white-space: nowrap;
-}
-
-.detail-status--active {
-    background: #f6ffed;
-    color: #52c41a;
-    border: 1px solid #b7eb8f;
-}
-
-.detail-status--starting {
-    background: #fff7e6;
-    color: #fa8c16;
-    border: 1px solid #ffd591;
-}
-
-.detail-status--off {
-    background: #fff1f0;
-    color: #ff4d4f;
-    border: 1px solid #ffa39e;
-}
-
 /* Строка источника (внутри DescriptionItem «Источник»). */
-.channel-source-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.channel-source-icon {
-    color: #1890ff;
-    align-self: center;
-}
-
-.channel-source-name {
-    font-weight: 600;
-}
-
-.channel-source-name--missing {
-    color: #ff4d4f;
-}
-
-.channel-source-meta {
-    color: #8c8c8c;
-}
 
 /* Сводные данные канала (источник, битрейт, подписчики, ссылки, вкл/выкл). */
 .channel-detail-descriptions {
@@ -83,11 +34,6 @@
 /* Секции (подписчики) и их заголовки. */
 .channel-detail-section {
     margin-top: 16px;
-}
-
-.channel-detail-section-title {
-    font-weight: 600;
-    margin-bottom: 8px;
 }
 
 /* Плеер и таблица треков — в одну строку, 50/50 от ширины панели:

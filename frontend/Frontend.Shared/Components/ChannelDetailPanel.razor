@@ -10,7 +10,8 @@
         <div class="channel-detail-header">
             <div class="channel-detail-title">
                 <Text Ellipsis Class="channel-detail-path" Style="font-size: 18px;font-weight: bold;">@Channel.Path</Text>
-                <span class="channel-detail-status @StatusClass">@StatusText</span>
+                <span
+                class="status-badge @SourceConfigDisplay.GetStatusClass(Channel)">@SourceConfigDisplay.GetStatusText(Channel)</span>
                 <Switch Style="margin-inline:1rem" Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
             </div>
 
@@ -30,13 +31,13 @@
                 @if (Channel is { Enabled: true, IsActive: true })
                 {
                     <div class="channel-player-col">
-                        <MsePlayer ChannelPath="@Channel.Path" MaxHeight="360" />
+                        <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
                     </div>
                 }
                 @if (Channel.Tracks is { Count: > 0 })
                 {
                     <div class="channel-tracks-col">
-                        <div class="channel-detail-section-title">Треки</div>
+                        <div class="section-title">Треки</div>
                         <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse" Size="TableSize.Small" HidePagination="true">
                             <Column TData="TrackInfoResponse" Title="#" Width="60">
                                 <Template>
@@ -98,7 +99,7 @@
                                 {
                                     <MenuItem>
                                         <div class="channel-link-row">
-                                            <Tag Color="@ProtocolColor(link.Protocol)">
+                                            <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Protocol)">
                                                 @link.Protocol.ToUpperInvariant()
                                             </Tag>
                                             <Text Copyable Class="channel-link-url">@link.Url</Text>
@@ -122,42 +123,63 @@
             <DescriptionsItem Title="Источник">
                 @if (_sourceConfig is FileSourceConfig fs)
                 {
-                    <Space Class="channel-source-inline">
-                        <Icon Type="file" Class="channel-source-icon" />
+                    <Space Class="source-inline">
+                        <Icon Type="file" Class="source-icon" />
                         @if (_storageFile is not null)
                         {
-                            <span class="channel-source-name">@_storageFile.Filename</span>
-                            <span class="channel-source-meta">@GetFileSummary(_storageFile, fs.Loop)</span>
+                            <span class="source-name">@_storageFile.Filename</span>
+                            <span class="source-meta">@FormatHelpers.FormatFileSummary(_storageFile)</span>
                         }
                         else if (fs.StorageFileId is Guid storageId)
                         {
-                            <span class="channel-source-name channel-source-name--missing">файл удалён из хранилища</span>
-                            <span class="channel-source-meta">id: @storageId</span>
+                            <span class="source-name source-name--missing">файл удалён из хранилища</span>
+                            <span class="source-meta">id: @storageId</span>
                         }
                         else
                         {
-                            <span class="channel-source-name">@fs.FilePath</span>
-                            <span class="channel-source-meta">зациклен: @(fs.Loop ? "да" : "нет")</span>
+                            <span class="source-name">@fs.FilePath</span>
+                            <span class="source-meta">зациклен: @(fs.Loop ? "да" : "нет")</span>
                         }
                     </Space>
                 }
                 else if (_sourceConfig is GeneratorSourceConfig gs)
                 {
-                    <Space Class="channel-source-inline">
-                        <Icon Type="appstore" Class="channel-source-icon" />
-                        <span class="channel-source-name">@gs.Width × @gs.Height @gs.Fps fps</span>
-                        <span class="channel-source-meta">@PatternText(gs.Pattern)</span>
+                    <Space Class="source-inline">
+                        <Icon Type="appstore" Class="source-icon" />
+                        <span class="source-name">@gs.Width × @gs.Height @gs.Fps fps</span>
+                        <span class="source-meta">@SourceConfigDisplay.GetPatternLabel(gs.Pattern)</span>
                     </Space>
                 }
                 else
                 {
-                    <span class="channel-source-meta">—</span>
+                    <span class="source-meta">—</span>
                 }
             </DescriptionsItem>
             <DescriptionsItem Title="Битрейт">@BitrateDisplay</DescriptionsItem>
-        </Descriptions>
-    }
-</Card>
+            @if (_sourceConfig is FileSourceConfig fs && fs.Transcoding != null)
+            {
+                <DescriptionsItem Title="Перекодирование">
+                    <Space Class="source-inline">
+                        @if (fs.Transcoding.Video is not null)
+                        {
+                            <span class="source-name">@fs.Transcoding.Video.Codec</span>
+                            @if (fs.Transcoding.Video.Width is not null)
+                            {
+                                <span class="source-meta"> (@fs.Transcoding.Video.Width × @fs.Transcoding.Video.Height)</span>
+                            }
+                        }
+                        @if (fs.Transcoding.Audio is not null)
+                        {
+                            <span class="source-name">@fs.Transcoding.Audio.Codec</span>
+                            <span class="source-meta"> (@fs.Transcoding.Audio.SampleRate Hz, @fs.Transcoding.Audio.Channels
+                                ch)</span>
+                            }
+                        </Space>
+                    </DescriptionsItem>
+                }
+            </Descriptions>
+        }
+    </Card>
 
 @code {
     [Parameter] public ChannelInfoResponse? Channel { get; set; }
@@ -172,21 +194,6 @@
 
     private SourceConfig? _sourceConfig;
     private UploadFileResponse? _storageFile;
-
-    private string StatusText => Channel switch
-    {
-        { Enabled: true, IsActive: true } => "Активен",
-        { Enabled: true } => "Запускается",
-        { Enabled: false } => "Выключен",
-        _ => "—"
-    };
-
-    private string StatusClass => Channel switch
-    {
-        { Enabled: true, IsActive: true } => "detail-status--active",
-        { Enabled: true } => "detail-status--starting",
-        _ => "detail-status--off"
-    };
 
     protected override void OnParametersSet()
     {
@@ -211,69 +218,6 @@
             _storageFile = null;
         }
         StateHasChanged();
-    }
-
-    /// <summary>Краткая сводка о файле из хранилища: формат · битрейт · длительность · зацикливание.</summary>
-    private static string GetFileSummary(UploadFileResponse file, bool loop)
-    {
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
-            parts.Add(file.MediaInfo!.Format);
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate))
-            parts.Add(file.MediaInfo.Bitrate);
-        if (file.MediaInfo is { DurationMs: > 0 })
-            parts.Add(FormatDurationMs(file.MediaInfo.DurationMs));
-        parts.Add($"зациклен: {(loop ? "да" : "нет")}");
-        return string.Join(" · ", parts);
-    }
-
-    /// <summary>Цвет тега протокола — тот же, что у подписчиков в таблице ниже.</summary>
-    private static string ProtocolColor(string protocol) => protocol switch
-    {
-        "rtsp" => "green",
-        "rtmp" => "orange",
-        "webrtc" => "blue",
-        _ => "default"
-    };
-
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            >= 1_073_741_824 => $"{bytes / 1_073_741_824.0:F2} GB",
-            >= 1_048_576 => $"{bytes / 1_048_576.0:F2} MB",
-            >= 1024 => $"{bytes / 1024.0:F1} KB",
-            _ => $"{bytes} B"
-        };
-    }
-
-    private static string PatternText(FrameGeneratorType pattern)
-    {
-        return pattern switch
-        {
-            FrameGeneratorType.TvTest => "ТВ-полосы",
-            FrameGeneratorType.MovingBall => "Движущийся мяч",
-            FrameGeneratorType.ScrollingBars => "Движущиеся полосы",
-            FrameGeneratorType.Checkerboard => "Шахматы",
-            _ => "Прямоугольники"
-        };
-    }
-
-    private static string FormatDuration(TimeSpan? duration)
-    {
-        if (duration == null) return "—";
-        var d = duration.Value;
-        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}ч {d.Minutes}м" :
-               d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}м {d.Seconds}с" :
-               $"{d.Seconds}с";
-    }
-
-    private static string FormatDurationMs(long ms)
-    {
-        if (ms <= 0)
-            return "—";
-        var t = TimeSpan.FromMilliseconds(ms);
-        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
     }
 
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
