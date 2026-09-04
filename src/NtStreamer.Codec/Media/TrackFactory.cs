@@ -80,6 +80,15 @@ public static class TrackFactory
                 opus.Configure(sampleRate, channels);
                 return opus;
 
+            case CodecType.VORBIS:
+                // Vorbis требует реальную extradata (3 setup-заголовка, xiph-laced) —
+                // синтезировать её нельзя, в отличие от AAC.
+                if (extradata.IsEmpty)
+                    throw new NotSupportedException("Vorbis track requires codec extradata (setup headers).");
+                var vorbis = new VorbisTrack { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = sampleRate > 0 ? sampleRate : 48000 };
+                vorbis.Configure(sampleRate, channels, extradata.ToArray());
+                return vorbis;
+
             default:
                 throw new NotSupportedException($"Unsupported audio codec: {codec}");
         }

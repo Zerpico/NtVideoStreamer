@@ -1,14 +1,11 @@
 using System.Net;
 using System.Net.WebSockets;
-using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using NtStreamer.Application.Mse;
 using NtStreamer.Core.Abstractions;
-using NtStreamer.SDK.Models.Responses;
-using NtStreamer.SDK.Serialization;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Connection;
 
@@ -23,9 +20,6 @@ namespace NtStreamer.Http.Controllers;
 internal static class MseEndpoint
 {
     private static readonly TimeSpan ProducerWaitTimeout = TimeSpan.FromSeconds(10);
-
-    /// <summary>Сколько ждём ответный close-фрейм от клиента, прежде чем просто бросить сокет.</summary>
-    private static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
 
     internal static IEndpointRouteBuilder MapMse(this IEndpointRouteBuilder builder)
     {
@@ -172,65 +166,11 @@ internal static class MseEndpoint
 
     private static async Task SendUnsupportedAsync(WebSocket socket, IReadOnlyList<string> codecs, CancellationToken ct)
     {
-        if (socket.State != WebSocketState.Open)
-            return;
-
-        // Типизированная SDK-модель + source-generated контекст: одна схема для сервера
-        // и фронта, без reflection-based сериализации (она в приложении отключена).
-        var dto = new MsePlaybackStatusResponse
-        {
-            Reason = codecs.Count > 0
-                ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через fMP4"
-                : "Канал не содержит треков, воспроизводимых через fMP4",
-            Codecs = codecs
-        };
-
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, NtStreamerJsonContext.Default.MsePlaybackStatusResponse);
-
-        try
-        {
-            await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
-        }
-        catch { /* соединение могло оборваться — не критично */ }
+        await MseEndpointShared.SendUnsupportedAsync(socket, codecs, "fMP4", ct);
     }
 
-    private static async Task CloseSocketAsync(WebSocket socket)
-    {
-        if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
-        {
-            using var closeCts = new CancellationTokenSource(CloseHandshakeTimeout);
-            try
-            {
-                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, closeCts.Token);
-            }
-            catch { /* ignore */ }
-        }
-    }
+    private static Task CloseSocketAsync(WebSocket socket) => MseEndpointShared.CloseSocketAsync(socket);
 
-    /// <summary>
-    /// Pumps the receive side purely to detect client-initiated close / socket death —
-    /// the player never sends anything meaningful back. Also stops as soon as the muxer
-    /// or the send loop tears the client down (<paramref name="stopToken"/>).
-    /// </summary>
-    private static async Task ReceiveUntilClosedAsync(WebSocket socket, CancellationToken stopToken)
-    {
-        var buffer = new byte[1024];
-        try
-        {
-            while (socket.State == WebSocketState.Open && !stopToken.IsCancellationRequested)
-            {
-                var result = await socket.ReceiveAsync(buffer, stopToken);
-                if (result.MessageType == WebSocketMessageType.Close)
-                    break;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // stopped by client-side teardown (muxer closed / send failure)
-        }
-        catch (WebSocketException)
-        {
-            // client dropped without a clean close handshake
-        }
-    }
+    private static Task ReceiveUntilClosedAsync(WebSocket socket, CancellationToken stopToken) =>
+        MseEndpointShared.ReceiveUntilClosedAsync(socket, stopToken);
 }

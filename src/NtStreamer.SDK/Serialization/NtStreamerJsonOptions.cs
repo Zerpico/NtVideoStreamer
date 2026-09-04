@@ -5,7 +5,10 @@ using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.SDK.Serialization;
 
-[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(ServerInfoResponse))]
 [JsonSerializable(typeof(SourceConfig))]
 [JsonSerializable(typeof(FileSourceConfig))]

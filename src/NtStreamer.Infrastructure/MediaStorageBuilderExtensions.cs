@@ -20,10 +20,16 @@ public static class MediaStorageBuilderExtensions
         {
             IOptions<StorageConfig> storageConfig = service.GetRequiredService<IOptions<StorageConfig>>();
             var rootPath = ResolveRootPath(storageConfig.Value);
-            var connectionString = $"Data Source={Path.Combine(rootPath, ".index.db")};Mode=ReadWriteCreate;Cache=Shared";
+            // var connectionString = $"Data Source={Path.Combine(rootPath, ".index.db")};Mode=ReadWriteCreate;Cache=Shared";
+            var con = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder()
+            {
+                DataSource = Path.Combine(rootPath, ".index.db"),
+                Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate,
+                Cache = Microsoft.Data.Sqlite.SqliteCacheMode.Shared
+            };
 
             return options
-                .UseSQLite(connectionString, SQLiteProvider.Microsoft);
+                .UseSQLite(con.ToString(), SQLiteProvider.Microsoft);
         });
 
 

@@ -26,6 +26,7 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<IConnectionRegistry>(sp => sp.GetRequiredService<ConnectionRegistry>());
         builder.Services.TryAddSingleton<IChannelMetricsSource, ChannelMetricsSource>();
         builder.Services.TryAddSingleton<Fmp4MuxerRegistry>();
+        builder.Services.TryAddSingleton<WebMMuxerRegistry>();
 
         builder.Services.TryAddSingleton<StreamingCore>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<StreamingCore>());

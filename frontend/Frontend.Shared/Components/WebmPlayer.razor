@@ -1,0 +1,322 @@
+@inject IJSRuntime JS
+@inject ApiEndpoint Api
+@implements IAsyncDisposable
+
+<div class="mse-player-container" style="max-height: @(MaxHeight)px;">
+    <video id="@_videoElementId"
+           class="mse-player"
+           style="max-height: @(MaxHeight)px;"
+           autoplay
+           muted
+           playsinline
+           @ref="_videoElement">
+    </video>
+
+    <div class="mse-player-controls">
+        <button class="mse-control-btn" @onclick="ToggleMute" title="@(_isMuted ? "Включить звук" : "Выключить звук")">
+            @if (_isMuted)
+            {
+                <span class="control-icon">&#x1F507;</span>
+            }
+            else
+            {
+                <span class="control-icon">&#x1F50A;</span>
+            }
+        </button>
+        <button class="mse-control-btn" @onclick="ToggleFullscreen" title="Полноэкранный режим">
+            <span class="control-icon">&#x26F6;</span>
+        </button>
+    </div>
+
+    @if ((_connectionState == "connecting" || _connectionState == "reconnecting") && !_playbackUnsupported)
+    {
+        <div class="mse-player-loading">
+            <Spin Tip="@(_connectionState == "reconnecting" ? "Переподключение..." : "Подключение...")" />
+        </div>
+    }
+
+    @if (_connectionState == "failed" && !_playbackUnsupported)
+    {
+        <div class="mse-player-error">
+            <div class="error-content">
+                <span class="error-icon">&#x26A0;</span>
+                <span class="error-text">Ошибка подключения</span>
+                <button class="retry-btn" @onclick="ReconnectAsync">Повторить</button>
+            </div>
+        </div>
+    }
+
+    @if (_playbackUnsupported)
+    {
+        <div class="mse-player-error">
+            <div class="error-content">
+                <span class="error-icon">&#x26A0;</span>
+                <span class="error-text">@UnsupportedText</span>
+            </div>
+        </div>
+    }
+
+    @if (_audioOnly && !_playbackUnsupported && _connectionState == "connected")
+    {
+        <div class="mse-audio-only-center">
+            <span class="audio-only-icon">&#x1F3B5;</span>
+            <span class="audio-only-caption">Только звук</span>
+        </div>
+        <div class="mse-audio-only-badge">Audio Only</div>
+    }
+
+    @if (!string.IsNullOrEmpty(_errorMessage) && _connectionState != "failed" && !_playbackUnsupported)
+    {
+        <div class="mse-player-error">
+            <Alert Type="@AlertType.Error" Message="@_errorMessage" />
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string ChannelPath { get; set; } = string.Empty;
+    [Parameter] public string? WebSocketUrl { get; set; }
+    [Parameter] public EventCallback<string?> OnError { get; set; }
+    [Parameter] public int MaxHeight { get; set; } = 600;
+
+    /// <summary>Треки канала: из них строится WebM codec-строка (video/webm; codecs="...").</summary>
+    [Parameter] public IReadOnlyList<TrackInfoResponse>? Tracks { get; set; }
+
+    private string _videoElementId = $"webm-video-{Guid.NewGuid():N}";
+    private IJSObjectReference? _jsModule;
+    private DotNetObjectReference<WebmPlayer>? _dotNetRef;
+    private string _connectionState = "connecting";
+    private string? _errorMessage;
+    private bool _audioOnly;
+    private bool _playbackUnsupported;
+    private string? _unsupportedReason;
+    private string[] _unsupportedCodecs = Array.Empty<string>();
+    private bool _initialized;
+    private bool _rendered;
+    private string? _currentChannelPath;
+    private string? _currentTracksSignature;
+    private bool _isMuted = true;
+    private ElementReference _videoElement;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _rendered = true;
+            await InitializePlayerAsync();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_rendered)
+            return;
+
+        var tracksSignature = BuildTracksSignature();
+        if (ChannelPath != _currentChannelPath || tracksSignature != _currentTracksSignature)
+        {
+            _currentTracksSignature = tracksSignature;
+            await StopPlayerAsync();
+            await InitializePlayerAsync();
+        }
+    }
+
+    private string BuildTracksSignature()
+    {
+        if (Tracks is null || Tracks.Count == 0)
+            return string.Empty;
+        return string.Join("|", Tracks.Select(t => $"{t.Index}:{t.CodecType}"));
+    }
+
+    private async Task InitializePlayerAsync()
+    {
+        if (_initialized || string.IsNullOrEmpty(ChannelPath))
+        {
+            return;
+        }
+
+        try
+        {
+            _connectionState = "connecting";
+            _errorMessage = null;
+            _audioOnly = false;
+            _playbackUnsupported = false;
+            _unsupportedReason = null;
+            _unsupportedCodecs = Array.Empty<string>();
+            _currentChannelPath = ChannelPath;
+            _currentTracksSignature = BuildTracksSignature();
+
+            _dotNetRef = DotNetObjectReference.Create(this);
+            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/NtStreamer.Frontend.Shared/js/webm-player.js");
+
+            var wsUrl = WebSocketUrl ?? BuildWebSocketUrl();
+            var (mime, hasVideo) = BuildMimeType();
+
+            await _jsModule.InvokeVoidAsync("start", _videoElementId, ChannelPath, wsUrl, mime, hasVideo, _dotNetRef);
+
+            _initialized = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            _connectionState = "failed";
+            _errorMessage = $"Ошибка подключения: {ex.Message}";
+            await OnError.InvokeAsync(_errorMessage);
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Строит WebM MIME из кодеков треков и сообщает, есть ли видео.</summary>
+    private (string Mime, bool HasVideo) BuildMimeType()
+    {
+        var codecs = new List<string>(2);
+        bool hasVideo = false;
+
+        if (Tracks is not null)
+        {
+            foreach (var t in Tracks)
+            {
+                switch (t.CodecType?.ToUpperInvariant())
+                {
+                    case "VP8": codecs.Add("vp8"); hasVideo = true; break;
+                    case "VP9": codecs.Add("vp9"); hasVideo = true; break;
+                    case "OPUS": codecs.Add("opus"); break;
+                    case "VORBIS": codecs.Add("vorbis"); break;
+                }
+            }
+        }
+
+        if (codecs.Count == 0)
+            codecs.Add("vp9"); // разумный дефолт; браузер всё равно проверит isTypeSupported
+
+        var mime = $"video/webm; codecs=\"{string.Join(",", codecs)}\"";
+        return (mime, hasVideo);
+    }
+
+    private async Task StopPlayerAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+            }
+            catch
+            {
+            }
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+        _initialized = false;
+    }
+
+    [JSInvokable]
+    public void OnConnectionStateChanged(string state)
+    {
+        _connectionState = state;
+        if (state is "connected" or "connecting")
+        {
+            _errorMessage = null;
+        }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnServerError(string message)
+    {
+        _errorMessage = message;
+        StateHasChanged();
+    }
+
+    /// <summary>Сервер не умеет муксить кодек(и) канала в WebM.</summary>
+    [JSInvokable]
+    public void OnUnsupported(string reason, string[]? codecs)
+    {
+        _unsupportedReason = reason;
+        _unsupportedCodecs = codecs ?? Array.Empty<string>();
+        _playbackUnsupported = true;
+        StateHasChanged();
+    }
+
+    /// <summary>Init-поток валиден, но этот браузер не умеет играть его кодеки.</summary>
+    [JSInvokable]
+    public void OnBrowserUnsupported(string[]? codecs)
+    {
+        _unsupportedReason = null;
+        _unsupportedCodecs = codecs ?? Array.Empty<string>();
+        _playbackUnsupported = true;
+        StateHasChanged();
+    }
+
+    /// <summary>В потоке только аудио — показываем режим «только звук».</summary>
+    [JSInvokable]
+    public void OnAudioOnly()
+    {
+        _audioOnly = true;
+        StateHasChanged();
+    }
+
+    private string UnsupportedText
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(_unsupportedReason))
+                return _unsupportedReason!;
+            if (_unsupportedCodecs.Length > 0)
+                return $"Браузер не поддерживает воспроизведение: {string.Join(", ", _unsupportedCodecs)}";
+            return "Кодек не поддерживается для воспроизведения в браузере";
+        }
+    }
+
+    private async Task ToggleMute()
+    {
+        _isMuted = !_isMuted;
+        if (_jsModule != null)
+        {
+            await _jsModule.InvokeVoidAsync("setMuted", _videoElementId, _isMuted);
+        }
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        if (_jsModule != null)
+        {
+            await _jsModule.InvokeVoidAsync("requestFullscreen", _videoElementId);
+        }
+    }
+
+    private async Task ReconnectAsync()
+    {
+        await StopPlayerAsync();
+        await InitializePlayerAsync();
+    }
+
+    private string BuildWebSocketUrl()
+    {
+        // Маршрут на сервере — /mse-webm/{path}, один сегмент: путь канала со слэшами
+        // должен приехать закодированным (эндпоинт делает UrlDecode).
+        return Api.BuildWebSocketUrl($"mse-webm/{Uri.EscapeDataString(ChannelPath.Trim('/'))}");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_initialized && _jsModule != null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("stop", _videoElementId);
+                await _jsModule.DisposeAsync();
+            }
+            catch
+            {
+            }
+        }
+
+        _dotNetRef?.Dispose();
+        _initialized = false;
+        _jsModule = null;
+        _dotNetRef = null;
+    }
+}

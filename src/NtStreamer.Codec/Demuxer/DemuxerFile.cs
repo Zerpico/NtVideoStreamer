@@ -192,6 +192,17 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         opusStream.SampleRate, opusStream.Channels));
                     break;
 
+                case AVCodecID.AV_CODEC_ID_VORBIS when stream is AudioStream vorbisStream:
+                    // extradata Vorbis (xiph-laced 3 заголовка) обязательна для WebM CodecPrivate.
+                    if (vorbisStream.ExtraDataSize > 0)
+                    {
+                        var vorbisExtra = new ReadOnlySpan<byte>(vorbisStream.ExtraData, vorbisStream.ExtraDataSize).ToArray();
+                        mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                            CodecType.VORBIS, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                            vorbisStream.SampleRate, vorbisStream.Channels, vorbisExtra));
+                    }
+                    break;
+
                 case AVCodecID.AV_CODEC_ID_PCM_ALAW when stream is AudioStream:
                     mediaTracks.Add(new PcmTrack(CodecType.PCM_ALAW)
                     {
@@ -424,6 +435,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             AVCodecID.AV_CODEC_ID_AAC => CodecType.AAC,
             AVCodecID.AV_CODEC_ID_MP3 => CodecType.MP3,
             AVCodecID.AV_CODEC_ID_OPUS => CodecType.OPUS,
+            AVCodecID.AV_CODEC_ID_VORBIS => CodecType.VORBIS,
             AVCodecID.AV_CODEC_ID_PCM_ALAW => CodecType.PCM_ALAW,
             AVCodecID.AV_CODEC_ID_PCM_MULAW => CodecType.PCM_MULAW,
             AVCodecID.AV_CODEC_ID_MOV_TEXT => CodecType.MOV_TEXT,

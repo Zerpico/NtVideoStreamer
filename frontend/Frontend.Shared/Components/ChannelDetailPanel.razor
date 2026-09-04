@@ -31,7 +31,14 @@
                 @if (Channel is { Enabled: true, IsActive: true })
                 {
                     <div class="channel-player-col">
-                        <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
+                        @if (UseWebmPlayer(Channel))
+                        {
+                            <WebmPlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
+                        }
+                        else
+                        {
+                            <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
+                        }
                     </div>
                 }
                 @if (Channel.Tracks is { Count: > 0 })
@@ -218,6 +225,26 @@
             _storageFile = null;
         }
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Выбор плеера по видеокодеку канала: VP8/VP9 играют в браузере только через WebM,
+    /// H.264/HEVC — через fMP4. Остальные (нет видео) идут в fMP4-плеер по умолчанию.
+    /// </summary>
+    private static bool UseWebmPlayer(ChannelInfoResponse channel)
+    {
+        if (channel.Tracks is null)
+            return false;
+
+        foreach (var t in channel.Tracks)
+        {
+            var codec = t.CodecType?.ToUpperInvariant();
+            if (codec is "VP8" or "VP9")
+                return true;
+            if (codec is "H264" or "HEVC")
+                return false;
+        }
+        return false;
     }
 
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);

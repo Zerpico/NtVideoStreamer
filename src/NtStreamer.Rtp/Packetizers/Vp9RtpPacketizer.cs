@@ -18,7 +18,6 @@ namespace NtStreamer.Rtp.Packetizers;
 public sealed class Vp9RtpPacketizer : RtpPacketizer
 {
     private int _pictureId;
-    private const int Vp9HeaderSize = 3; // 1 byte flags + 2 bytes PictureID
 
     public Vp9RtpPacketizer(byte payloadType, int maxPayloadSize = 1400)
         : base(payloadType, maxPayloadSize)
@@ -36,13 +35,18 @@ public sealed class Vp9RtpPacketizer : RtpPacketizer
         if (data.IsEmpty)
             return;
 
-        var maxPayload = MaxPayloadSize - RtpHeader.HeaderSize - Vp9HeaderSize;
+        // PictureID инкрементится на КАЖДУЮ кодированную картинку (не только keyframe):
+        // по нему приёмник отслеживает потери/порядок кадров. Одинаковые PID у inter-кадров
+        // ломают reference-management декодера ("Not all references are available").
+        _pictureId = (_pictureId + 1) & 0x7FFF;
+
+        // Дескриптор: 1 байт флагов + PictureID (1 байт при PID<=0x7F, иначе 2 байта с M-битом).
+        bool extendedPid = _pictureId > 0x7F;
+        int descriptorSize = 1 + (extendedPid ? 2 : 1);
+
+        var maxPayload = MaxPayloadSize - RtpHeader.HeaderSize - descriptorSize;
         var offset = 0;
         var isFirst = true;
-
-        // Increment picture ID for each new frame
-        if (isKeyFrame)
-            _pictureId = (_pictureId + 1) & 0x7FFF;
 
         while (offset < data.Length)
         {
@@ -50,7 +54,7 @@ public sealed class Vp9RtpPacketizer : RtpPacketizer
             var payloadSize = Math.Min(remaining, maxPayload);
             var isLast = (offset + payloadSize == data.Length);
 
-            var totalSize = RtpHeader.HeaderSize + Vp9HeaderSize + payloadSize;
+            var totalSize = RtpHeader.HeaderSize + descriptorSize + payloadSize;
             var buffer = ArrayPool<byte>.Shared.Rent(totalSize);
 
             try
@@ -77,9 +81,17 @@ public sealed class Vp9RtpPacketizer : RtpPacketizer
 
                 buffer[headerOffset++] = flags;
 
-                // PictureID (15 bits with M bit)
-                buffer[headerOffset++] = (byte)(0x80 | ((_pictureId >> 8) & 0x7F)); // M=1, high 7 bits
-                buffer[headerOffset++] = (byte)(_pictureId & 0xFF); // low 8 bits
+                if (extendedPid)
+                {
+                    // M=1: 15-битный PictureID в двух байтах.
+                    buffer[headerOffset++] = (byte)(0x80 | ((_pictureId >> 8) & 0x7F));
+                    buffer[headerOffset++] = (byte)(_pictureId & 0xFF);
+                }
+                else
+                {
+                    // M=0: 7-битный PictureID в одном байте.
+                    buffer[headerOffset++] = (byte)(_pictureId & 0x7F);
+                }
 
                 data.Slice(offset, payloadSize).CopyTo(buffer.AsSpan(headerOffset));
 
