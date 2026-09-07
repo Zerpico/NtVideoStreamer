@@ -21,12 +21,11 @@ public sealed class TranscoderFactory
     private readonly ILogger<TranscoderFactory> _logger;
     private readonly HardwareAccelerationSelector _selector;
 
-    public TranscoderFactory(ILoggerFactory loggerFactory, TimeSpan? capabilityTtl = null)
+    public TranscoderFactory(ILoggerFactory loggerFactory)
     {
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<TranscoderFactory>();
-        var cache = new HardwareCapabilityCache(capabilityTtl);
-        _selector = new HardwareAccelerationSelector(cache, loggerFactory);
+        _selector = new HardwareAccelerationSelector(HardwareCapabilityCache.Shared, loggerFactory);
     }
 
     /// <summary>
