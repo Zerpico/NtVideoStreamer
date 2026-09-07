@@ -1,5 +1,5 @@
 using FluentAssertions;
-using NtStreamer.Codec.Muxer;
+using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using SharpMP4.Tracks;
@@ -18,7 +18,7 @@ public class MjpegMuxerTests
     public void MjpegTrack_CreatesValidMp4()
     {
         var fragments = new List<byte[]>();
-        var engine = new Fmp4MuxerEngine(300, data => fragments.Add(data));
+        var engine = new Fmp4Muxer(300, data => fragments.Add(data));
 
         var track = new TestVideoTrack
         {
@@ -80,7 +80,7 @@ public class MjpegMuxerTests
     {
         var outputPath = @"E:\testVideo\output_mjpeg_test.mp4";
         var fragments = new List<byte[]>();
-        var engine = new Fmp4MuxerEngine(300, data => fragments.Add(data));
+        var engine = new Fmp4Muxer(300, data => fragments.Add(data));
 
         var track = new TestVideoTrack
         {

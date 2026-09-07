@@ -24,7 +24,15 @@ public class NtStreamerClient : INtStreamerClient
         var response = await _httpClient.GetAsync("api/v1/server/", ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ServerInfoResponse>(_jsonOptions, ct)
-               ?? throw new InvalidOperationException("Empty response");
+            ?? throw new InvalidOperationException("Empty response");
+    }
+
+    public async Task<ServerEndpointsResponse> GetServerEndpointsAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/server/endpoints", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ServerEndpointsResponse>(_jsonOptions, ct)
+            ?? throw new InvalidOperationException("Empty response");
     }
 
     public async Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default)
@@ -43,6 +51,16 @@ public class NtStreamerClient : INtStreamerClient
             return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<PlaybackOptionsResponse?> GetPlaybackOptionsAsync(string path, CancellationToken ct = default)
+    {
+        var encoded = WebUtility.UrlEncode(path);
+        var response = await _httpClient.GetAsync($"api/v1/channels/{encoded}/playback", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PlaybackOptionsResponse>(_jsonOptions, ct);
     }
 
     public async Task<ChannelInfoResponse> AddSourceAsync(SourceConfig request, CancellationToken ct = default)

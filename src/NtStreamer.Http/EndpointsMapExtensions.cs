@@ -1,4 +1,4 @@
-﻿using Asp.Versioning.Builder;
+using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Routing;
 using NtStreamer.Http.Controllers;
 
@@ -14,7 +14,6 @@ internal static class EndpointsMapExtensions
         builder.MapSystemMetrics(versionSet);
         builder.MapStorage(versionSet);
         builder.MapMse();
-        builder.MapMseWebm();
     }
 }
 

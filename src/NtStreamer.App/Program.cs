@@ -42,6 +42,7 @@ internal static class Program
         builder.Services.Configure<CommonConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Common)));
         builder.Services.Configure<HttpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Http)));
         builder.Services.Configure<RtspConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtsp)));
+        builder.Services.Configure<MuxerConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Muxer)));
 
         builder.Services.AddHttpClient();
         builder.Services.AddSerilog((c, loggerConfiguration) =>

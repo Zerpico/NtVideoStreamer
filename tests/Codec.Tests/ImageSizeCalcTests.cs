@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using NtStreamer.Core.Models;
 

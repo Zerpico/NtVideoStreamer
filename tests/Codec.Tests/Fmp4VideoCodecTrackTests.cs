@@ -1,5 +1,5 @@
 using FluentAssertions;
-using NtStreamer.Codec.Muxer;
+using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Core.Models;
 using SharpMP4.Tracks;
 
@@ -30,7 +30,7 @@ public class Fmp4VideoCodecTrackTests
     private static byte[] MuxTrack(CodecType codec, byte[][] packets)
     {
         var fragments = new List<byte[]>();
-        using (var engine = new Fmp4MuxerEngine(300, fragments.Add))
+        using (var engine = new Fmp4Muxer(300, fragments.Add))
         {
             engine.InitializeTrack(new TestVideoTrack
             {

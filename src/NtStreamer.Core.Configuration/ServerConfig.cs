@@ -16,6 +16,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     public RtspConfig Rtsp { get; set; } = new();
     public CommonConfig Common { get; set; } = new();
     public StorageConfig Storage { get; set; } = new();
+    public MuxerConfig Muxer { get; set; } = new();
     public List<SourceConfig> Sources { get; set; } = [];
 
     public ServerConfig() { }
@@ -26,6 +27,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
         Rtsp = new(8554),
         Common = new(),
         Storage = new(),
+        Muxer = new(),
         Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
 
@@ -95,5 +97,29 @@ public record StorageConfig
     public StorageConfig(string rootPath)
     {
         RootPath = rootPath;
+    }
+}
+
+/// <summary>
+/// Тайминги MSE-муксеров: определяют компромисс «задержка ↔ накладные расходы».
+/// Меньшие значения — быстрее старт и плавнее поток, но больше сообщений по WebSocket.
+/// </summary>
+public record MuxerConfig
+{
+    /// <summary>Длина fMP4-фрагмента (moof+mdat), мс.</summary>
+    public ulong Fmp4FragmentMs { get; init; } = 300;
+
+    /// <summary>
+    /// Целевая длина WebM Cluster'а, мс. Cluster режется на видео-keyframe по достижении
+    /// этой длительности; байты отдаются частями, не дожидаясь конца кластера.
+    /// </summary>
+    public long WebmClusterMs { get; init; } = 1000;
+
+    public MuxerConfig() { }
+
+    public MuxerConfig(ulong fmp4FragmentMs = 300, long webmClusterMs = 1000)
+    {
+        Fmp4FragmentMs = fmp4FragmentMs;
+        WebmClusterMs = webmClusterMs;
     }
 }

@@ -1,21 +1,31 @@
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
-/// Управляющее сообщение MSE-эндпоинта. Отправляется текстовым WebSocket-фреймом
-/// в единственном достоверном для сервера случае: канал не содержит ни одного трека,
-/// который сервер умеет муксить в fMP4. После отправки сервер закрывает соединение.
+/// Управляющее сообщение MSE-эндпоинта (текстовый WebSocket-фрейм перед бинарным потоком).
 ///
-/// Случай «браузер не умеет играть кодек» здесь не покрывается — это определяет только
-/// сам браузер (MediaSource.isTypeSupported) на стороне фронтенда.
+/// Два случая:
+///   * <c>ready</c> — сервер готов отдавать поток; несёт контейнер и MIME с точной
+///     RFC 6381 codec-строкой, чтобы клиент не разбирал init-сегмент сам;
+///   * <c>unsupported</c> — сервер не умеет отдать канал в запрошенном контейнере;
+///     после отправки соединение закрывается.
+///
+/// Случай «браузер не умеет играть» здесь не покрывается: это определяет только сам
+/// браузер (MediaSource.isTypeSupported) — и обрывает соединение на своей стороне.
 /// </summary>
 public sealed class MsePlaybackStatusResponse
 {
-    /// <summary>Дискриминатор сообщения. Всегда <c>"unsupported"</c>.</summary>
+    /// <summary>Дискриминатор сообщения: <c>ready</c> | <c>unsupported</c>.</summary>
     public string Type { get; set; } = "unsupported";
 
-    /// <summary>Человекочитаемая причина (для лога/подсказки).</summary>
-    public string Reason { get; set; } = "";
+    /// <summary>Контейнер потока (<c>fmp4</c>/<c>webm</c>). Только для <c>ready</c>.</summary>
+    public string? Container { get; set; }
 
-    /// <summary>Имена кодеков (CodecType) канала, которые сервер не муксит в fMP4.</summary>
+    /// <summary>Полный MIME для MediaSource, например <c>video/mp4; codecs="avc1.42c01e,mp4a.40.2"</c>.</summary>
+    public string? Mime { get; set; }
+
+    /// <summary>Человекочитаемая причина. Только для <c>unsupported</c>.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>Кодеки канала, не поддержанные сервером в этом контейнере.</summary>
     public IReadOnlyList<string> Codecs { get; set; } = System.Array.Empty<string>();
 }

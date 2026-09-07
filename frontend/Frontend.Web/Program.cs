@@ -27,6 +27,7 @@ builder.Services.AddAntDesign();
 builder.Services.Configure<ProSettings>(builder.Configuration.GetSection("ProSettings"));
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton(new ApiEndpoint(apiBaseUrl));
+        builder.Services.AddSingleton<StreamUrlBuilder>();
 builder.Services.AddNtStreamerClient(apiBaseUrl);
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 

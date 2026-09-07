@@ -1,11 +1,12 @@
-﻿using System.Net;
+using System.Net;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using NtStreamer.Application.Abstractions;
+using NtStreamer.Application.Delivery;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Http.Mappers;
-using NtStreamer.Http.Services;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
@@ -23,6 +24,7 @@ internal static class ChannelEndpoint
 
         channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfoResponse>>();
         channels.MapGet("/{path}", GetChannel).Produces<ChannelInfoResponse>().Produces(404);
+        channels.MapGet("/{path}/playback", GetPlaybackOptions).Produces<PlaybackOptionsResponse>().Produces(404);
         channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404);
         channels.MapPatch("/{path}/disable", DisableChannel).Produces(200).Produces(404);
         channels.MapPost("/", AddSource).Produces<ChannelInfoResponse>(201).Produces(409);
@@ -33,19 +35,56 @@ internal static class ChannelEndpoint
     }
 
     private static async Task<IResult> GetAllChannels(
-        IChannelService service, StreamLinkFactory links, CancellationToken ct)
+        IChannelService service, CancellationToken ct)
     {
         var states = await service.GetAllChannelsAsync(ct);
-        var result = states.Select(s => DtoMapper.ToChannelInfo(s.Source, s.ActiveChannel, links)).ToList();
+        var result = states.Select(s => DtoMapper.ToChannelInfo(s.Source, s.ActiveChannel)).ToList();
         return Results.Ok(result);
     }
 
     private static async Task<IResult> GetChannel(
-        string path, IChannelService service, StreamLinkFactory links, CancellationToken ct)
+        string path, IChannelService service, CancellationToken ct)
     {
         var state = await service.GetChannelAsync(WebUtility.UrlDecode(path), ct);
-        if (state == null) return Results.NotFound();
-        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, links));
+        if (state == null)
+            return Results.NotFound();
+        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
+    }
+
+    /// <summary>
+    /// Способы воспроизведения канала (транспорт/контейнер/URL/кодеки). Вынесены в отдельный
+    /// саб-ресурс: это не свойство самого канала, а то, как сервер умеет его отдавать.
+    /// Клиент выбирает подходящий способ по своим возможностям.
+    /// </summary>
+    private static async Task<IResult> GetPlaybackOptions(
+        string path,
+        IChannelService service,
+        IChannelRegistry channels,
+        IStreamDeliveryCatalog catalog,
+        CancellationToken ct)
+    {
+        var decodedPath = WebUtility.UrlDecode(path);
+
+        var state = await service.GetChannelAsync(decodedPath, ct);
+        if (state == null)
+            return Results.NotFound();
+
+        var channel = channels.TryGetChannel(decodedPath);
+        if (channel == null)
+            return Results.Ok(new PlaybackOptionsResponse());
+
+        var options = catalog.GetOptionsFor(channel)
+            .Select(o => new PlaybackOptionResponse
+            {
+                Id = o.Id,
+                Transport = o.Transport,
+                Container = o.Container,
+                Path = o.Path,
+                Codecs = o.Codecs
+            })
+            .ToList();
+
+        return Results.Ok(new PlaybackOptionsResponse { Options = options });
     }
 
     private static async Task<IResult> EnableChannel(
@@ -63,21 +102,23 @@ internal static class ChannelEndpoint
     }
 
     private static async Task<IResult> AddSource(
-        SourceConfig request, IChannelService service, StreamLinkFactory links, CancellationToken ct)
+        SourceConfig request, IChannelService service, CancellationToken ct)
     {
         var config = DtoMapper.ToSourceConfig(request);
         var state = await service.AddSourceAsync(config, ct);
-        if (state == null) return Results.Conflict(new { error = $"Channel '{request.Path}' already exists" });
-        return Results.Created($"/api/v1/channels/{state.Source.Path}", DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, links));
+        if (state == null)
+            return Results.Conflict(new { error = $"Channel '{request.Path}' already exists" });
+        return Results.Created($"/api/v1/channels/{state.Source.Path}", DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
     }
 
     private static async Task<IResult> UpdateSource(
-        string path, SourceConfig request, IChannelService service, StreamLinkFactory links, CancellationToken ct)
+        string path, SourceConfig request, IChannelService service, CancellationToken ct)
     {
         var config = DtoMapper.ToSourceConfig(request);
         var state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config, ct);
-        if (state == null) return Results.NotFound();
-        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, links));
+        if (state == null)
+            return Results.NotFound();
+        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
     }
 
     private static async Task<IResult> RemoveSource(string path, IChannelService service, CancellationToken ct)

@@ -1,5 +1,6 @@
 @inject IJSRuntime JS
-@inject ApiEndpoint Api
+@inject INtStreamerClient Client
+@inject StreamUrlBuilder StreamUrls
 @implements IAsyncDisposable
 
 <div class="mse-player-container" style="max-height: @(MaxHeight)px;">
@@ -13,7 +14,7 @@
            playsinline
            @ref="_videoElement">
     </video>
-    
+
     <div class="mse-player-controls">
         <button class="mse-control-btn" @onclick="ToggleMute" title="@(_isMuted ? "Включить звук" : "Выключить звук")">
             @if (_isMuted)
@@ -29,14 +30,14 @@
             <span class="control-icon">&#x26F6;</span>
         </button>
     </div>
-    
+
     @if ((_connectionState == "connecting" || _connectionState == "reconnecting") && !_playbackUnsupported)
     {
         <div class="mse-player-loading">
             <Spin Tip="@(_connectionState == "reconnecting" ? "Переподключение..." : "Подключение...")" />
         </div>
     }
-    
+
     @if (_connectionState == "failed" && !_playbackUnsupported)
     {
         <div class="mse-player-error">
@@ -47,7 +48,7 @@
             </div>
         </div>
     }
-    
+
     @if (_playbackUnsupported)
     {
         <div class="mse-player-error">
@@ -77,13 +78,12 @@
 
 @code {
     [Parameter] public string ChannelPath { get; set; } = string.Empty;
-    [Parameter] public string? WebSocketUrl { get; set; }
     [Parameter] public EventCallback<string?> OnError { get; set; }
     [Parameter] public int MaxHeight { get; set; } = 600;
 
     /// <summary>
-    /// Треки канала (для будущей развилки форматов и диагностики). Сейчас источник правды
-    /// о воспроизводимости — сам init-сегмент / браузер, а не метаданные.
+    /// Треки канала — используются только как признак смены конфигурации канала
+    /// (для переподключения). Выбор способа воспроизведения делается по /playback.
     /// </summary>
     [Parameter] public IReadOnlyList<TrackInfoResponse>? Tracks { get; set; }
 
@@ -115,10 +115,8 @@
     protected override async Task OnParametersSetAsync()
     {
         // Переподключаемся, если сменился канал ИЛИ набор кодеков того же канала
-        // (например, после редактирования и сохранения — иначе плашка о неподдерживаемом
-        // кодеке зависла бы со старой конфигурацией). Первый запуск — из
-        // OnAfterRenderAsync: OnParametersSetAsync выполняется ДО первого рендера,
-        // и document.getElementById в JS ещё не нашёл бы <video>.
+        // (после редактирования и сохранения). Первый запуск — из OnAfterRenderAsync:
+        // OnParametersSetAsync выполняется ДО первого рендера, и <video> ещё нет в DOM.
         if (!_rendered)
             return;
 
@@ -131,7 +129,6 @@
         }
     }
 
-    /// <summary>Сигнатура кодеков канала: меняется при смене набора/типа треков.</summary>
     private string BuildTracksSignature()
     {
         if (Tracks is null || Tracks.Count == 0)
@@ -142,9 +139,7 @@
     private async Task InitializePlayerAsync()
     {
         if (_initialized || string.IsNullOrEmpty(ChannelPath))
-        {
             return;
-        }
 
         try
         {
@@ -157,16 +152,30 @@
             _currentChannelPath = ChannelPath;
             _currentTracksSignature = BuildTracksSignature();
 
+            // Спрашиваем сервер, какими способами он умеет отдать канал, и выбираем
+            // тот, который поддерживает этот браузер. Клиент не знает про кодеки —
+            // только про свои возможности воспроизведения контейнеров.
+            var options = await Client.GetPlaybackOptionsAsync(ChannelPath);
+            var chosen = PlaybackOptionSelector.SelectForBrowser(options?.Options);
+
+            if (chosen is null)
+            {
+                _playbackUnsupported = true;
+                _unsupportedReason = "Сервер не предлагает способов воспроизведения этого канала в браузере";
+                StateHasChanged();
+                return;
+            }
+
             _dotNetRef = DotNetObjectReference.Create(this);
             // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content —
-            // путь "./js/..." работал бы только там, где файл лежит в wwwroot самого хоста
-            // (в Web он есть, в MAUI-приложении — нет).
+            // путь "./js/..." работал бы только там, где файл лежит в wwwroot самого хоста.
             _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
-                "import", "./_content/NtStreamer.Frontend.Shared/js/mse-player.js");
+                "import", "./_content/NtStreamer.Frontend.Shared/js/player.js");
 
-            var wsUrl = WebSocketUrl ?? BuildWebSocketUrl();
+            // Путь из /playback + сетевые точки входа сервера → абсолютный ws-адрес.
+            var wsUrl = await StreamUrls.BuildAbsoluteAsync(chosen);
 
-            await _jsModule.InvokeVoidAsync("start", _videoElementId, ChannelPath, wsUrl, _dotNetRef);
+            await _jsModule.InvokeVoidAsync("start", _videoElementId, wsUrl, _dotNetRef);
 
             _initialized = true;
             StateHasChanged();
@@ -202,12 +211,9 @@
     public void OnConnectionStateChanged(string state)
     {
         _connectionState = state;
-        // Успешно переподключились — старое сообщение об ошибке уже неактуально,
-        // иначе оверлей с ним висел бы поверх играющего видео.
+        // Успешно переподключились — старое сообщение об ошибке уже неактуально.
         if (state is "connected" or "connecting")
-        {
             _errorMessage = null;
-        }
         StateHasChanged();
     }
 
@@ -218,7 +224,7 @@
         StateHasChanged();
     }
 
-    /// <summary>Сервер не умеет муксить кодек(и) канала в fMP4.</summary>
+    /// <summary>Сервер не умеет отдать канал в выбранном контейнере.</summary>
     [JSInvokable]
     public void OnUnsupported(string reason, string[]? codecs)
     {
@@ -228,7 +234,7 @@
         StateHasChanged();
     }
 
-    /// <summary>Init-сегмент валиден, но этот браузер не умеет играть его кодеки.</summary>
+    /// <summary>Поток валиден, но этот браузер не умеет играть его MIME.</summary>
     [JSInvokable]
     public void OnBrowserUnsupported(string[]? codecs)
     {
@@ -262,30 +268,19 @@
     {
         _isMuted = !_isMuted;
         if (_jsModule != null)
-        {
             await _jsModule.InvokeVoidAsync("setMuted", _videoElementId, _isMuted);
-        }
     }
 
     private async Task ToggleFullscreen()
     {
         if (_jsModule != null)
-        {
             await _jsModule.InvokeVoidAsync("requestFullscreen", _videoElementId);
-        }
     }
 
     private async Task ReconnectAsync()
     {
         await StopPlayerAsync();
         await InitializePlayerAsync();
-    }
-
-    private string BuildWebSocketUrl()
-    {
-        // Маршрут на сервере — /mse/{path}, один сегмент: путь канала со слэшами
-        // должен приехать закодированным (эндпоинт делает UrlDecode).
-        return Api.BuildWebSocketUrl($"mse/{Uri.EscapeDataString(ChannelPath.Trim('/'))}");
     }
 
     public async ValueTask DisposeAsync()
@@ -301,7 +296,7 @@
             {
             }
         }
-        
+
         _dotNetRef?.Dispose();
         _initialized = false;
         _jsModule = null;

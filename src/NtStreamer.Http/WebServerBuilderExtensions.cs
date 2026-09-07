@@ -1,4 +1,4 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpLogging;
@@ -46,7 +46,7 @@ public static class WebServerBuilderExtensions
     {
         services.AddProblemDetails();
         services.AddAntiforgery();
-        services.AddSingleton<StreamLinkFactory>();
+        services.AddSingleton<PublicHostResolver>();
         /*
         services.AddAuthentication(opt =>
         {

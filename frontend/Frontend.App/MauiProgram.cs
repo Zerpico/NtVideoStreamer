@@ -1,4 +1,4 @@
-﻿using NtStreamer.Frontend.Services;
+using NtStreamer.Frontend.Services;
 using NtStreamer.Frontend.Shared.Services;
 using Microsoft.Extensions.Logging;
 using NtStreamer.SDK;
@@ -26,6 +26,7 @@ public static class MauiProgram
 		// У нативного хоста нет origin, от которого можно оттолкнуться, как в WASM, —
 		// адрес сервера задаётся явно и используется и REST-клиентом, и MSE-плеером.
 		builder.Services.AddSingleton(new ApiEndpoint(ServerBaseAddress));
+        builder.Services.AddSingleton<StreamUrlBuilder>();
 		builder.Services.AddNtStreamerClient(ServerBaseAddress);
 
 #if DEBUG
