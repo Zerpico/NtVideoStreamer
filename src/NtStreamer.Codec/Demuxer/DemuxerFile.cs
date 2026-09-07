@@ -341,10 +341,10 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     {
                         var ts = NextTimestamp(_filteredPacket->stream_index, _filteredPacket->pts);
                         var codec = _streams[_filteredPacket->stream_index].CodecId;
-                        var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size),
-                            Convert(codec), _filteredPacket->stream_index, ts,
-                            codec == AVCodecID.AV_CODEC_ID_MJPEG ? _packet->pts <= 0 : (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0
-                            );
+                        var data = new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size);
+                        var isKey = IsKeyframe(codec, data, (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0, _packet->pts);
+                        var readPacket = PooledMediaPacket.Create(data,
+                            Convert(codec), _filteredPacket->stream_index, ts, isKey);
                         readPacket.DecodeTimestamp = DecodeTimestamp(_filteredPacket->stream_index, _filteredPacket->dts);
 
                         ffmpeg.av_packet_unref(_filteredPacket);
@@ -358,10 +358,10 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                 {
                     var ts = NextTimestamp(_packet->stream_index, _packet->pts);
                     var codec = _streams[_packet->stream_index].CodecId;
-                    var readPacket = PooledMediaPacket.Create(new ReadOnlySpan<byte>(_packet->data, _packet->size),
-                        Convert(codec), _packet->stream_index, ts,
-                        codec == AVCodecID.AV_CODEC_ID_MJPEG ? _packet->pts <= 0 : (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0
-                        );
+                    var data = new ReadOnlySpan<byte>(_packet->data, _packet->size);
+                    var isKey = IsKeyframe(codec, data, (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0, _packet->pts);
+                    var readPacket = PooledMediaPacket.Create(data,
+                        Convert(codec), _packet->stream_index, ts, isKey);
                     readPacket.DecodeTimestamp = DecodeTimestamp(_packet->stream_index, _packet->dts);
 
                     ffmpeg.av_packet_unref(_packet);
@@ -418,6 +418,24 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             return null;
 
         return MathHelper.ToTimeSpan(rawDts, _streams[streamIndex].Timebase) + _loopOffset;
+    }
+
+    /// <summary>
+    /// Достоверное определение keyframe. Для VP8/VP9 контейнерный AV_PKT_FLAG_KEY бывает
+    /// неточным (ложные/пропущенные срабатывания у некоторых мультиплексоров), из-за чего
+    /// GOP-кеш/гейтинг могут стартовать не с реального keyframe → декодер выдаёт
+    /// «Not all references available». Поэтому для VP8/VP9 определяем keyframe строго
+    /// по битстриму; для MJPEG — по первому кадру (pts&lt;=0), для остальных — по флагу.
+    /// </summary>
+    private static bool IsKeyframe(AVCodecID codec, ReadOnlySpan<byte> data, bool containerFlag, long pts)
+    {
+        return codec switch
+        {
+            AVCodecID.AV_CODEC_ID_VP9 => Vp9FrameParser.IsKeyFrame(data),
+            AVCodecID.AV_CODEC_ID_VP8 => Vp8FrameParser.IsKeyFrame(data),
+            AVCodecID.AV_CODEC_ID_MJPEG => pts <= 0,
+            _ => containerFlag,
+        };
     }
 
     private CodecType Convert(AVCodecID codec)
