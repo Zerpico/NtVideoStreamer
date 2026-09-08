@@ -1,4 +1,4 @@
-﻿<Card class="channel-detail-card">
+<Card class="channel-detail-card">
     @if (Channel is null)
     {
         <div class="channel-detail-placeholder">
@@ -31,14 +31,8 @@
                 @if (Channel is { Enabled: true, IsActive: true })
                 {
                     <div class="channel-player-col">
-                        @if (UseWebmPlayer(Channel))
-                        {
-                            <WebmPlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
-                        }
-                        else
-                        {
-                            <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
-                        }
+                        @* Плеер сам спрашивает у сервера способы воспроизведения и выбирает подходящий. *@
+                        <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
                     </div>
                 }
                 @if (Channel.Tracks is { Count: > 0 })
@@ -97,17 +91,18 @@
 
         <Descriptions Size="@DescriptionsSize.Small" Bordered Column="1" Class="channel-detail-descriptions">
             <DescriptionsItem Title="Ссылки">
-                @if (Channel.Links is { Count: > 0 })
+                @if (_externalLinks is { Count: > 0 })
                 {
                     <Dropdown Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="@Placement.BottomRight">
                         <Overlay>
                             <Menu Class="channel-links-menu">
-                                @foreach (var link in Channel.Links)
+                                @* Url — уже собранный абсолютный адрес (см. LoadExternalLinksAsync). *@
+                                @foreach (var link in _externalLinks)
                                 {
                                     <MenuItem>
                                         <div class="channel-link-row">
-                                            <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Protocol)">
-                                                @link.Protocol.ToUpperInvariant()
+                                            <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Transport)">
+                                                @link.Transport.ToUpperInvariant()
                                             </Tag>
                                             <Text Copyable Class="channel-link-url">@link.Url</Text>
                                         </div>
@@ -116,7 +111,7 @@
                             </Menu>
                         </Overlay>
                         <ChildContent>
-                            <Button Size="@ButtonSize.Small">Ссылки (@Channel.Links.Count)
+                            <Button Size="@ButtonSize.Small">Ссылки (@_externalLinks.Count)
                                 <Icon Type="down" />
                             </Button>
                         </ChildContent>
@@ -198,9 +193,12 @@
     [Parameter] public EventCallback OnDelete { get; set; }
 
     [Inject] private INtStreamerClient Client { get; set; } = default!;
+    [Inject] private StreamUrlBuilder StreamUrls { get; set; } = default!;
 
     private SourceConfig? _sourceConfig;
     private UploadFileResponse? _storageFile;
+    private IReadOnlyList<ExternalLink> _externalLinks = Array.Empty<ExternalLink>();
+    private string? _linksLoadedForPath;
 
     protected override void OnParametersSet()
     {
@@ -211,6 +209,15 @@
             _storageFile = null;
             if (newSource is FileSourceConfig { StorageFileId: Guid storageId })
                 _ = ResolveStorageFileAsync(storageId);
+        }
+
+        // Ссылки перезапрашиваем при смене канала (или когда он стал активным).
+        var path = Channel?.Path;
+        if (!string.IsNullOrEmpty(path) && path != _linksLoadedForPath)
+        {
+            _linksLoadedForPath = path;
+            _externalLinks = Array.Empty<ExternalLink>();
+            _ = LoadExternalLinksAsync(path!);
         }
     }
 
@@ -228,24 +235,33 @@
     }
 
     /// <summary>
-    /// Выбор плеера по видеокодеку канала: VP8/VP9 играют в браузере только через WebM,
-    /// H.264/HEVC — через fMP4. Остальные (нет видео) идут в fMP4-плеер по умолчанию.
+    /// Ссылки для внешних плееров (RTSP и т.п.) — берутся из саб-ресурса /playback,
+    /// т.к. способы доставки не являются свойством самого канала.
     /// </summary>
-    private static bool UseWebmPlayer(ChannelInfoResponse channel)
+    private async Task LoadExternalLinksAsync(string path)
     {
-        if (channel.Tracks is null)
-            return false;
-
-        foreach (var t in channel.Tracks)
+        try
         {
-            var codec = t.CodecType?.ToUpperInvariant();
-            if (codec is "VP8" or "VP9")
-                return true;
-            if (codec is "H264" or "HEVC")
-                return false;
+            var options = await Client.GetPlaybackOptionsAsync(path);
+
+            // /playback отдаёт только относительные пути — абсолютный адрес собираем здесь,
+            // подставляя host и порт протокола из сетевых точек входа сервера.
+            var external = PlaybackOptionSelector.ExternalLinks(options?.Options);
+            var links = new List<ExternalLink>(external.Count);
+            foreach (var option in external)
+                links.Add(new ExternalLink(option.Transport, await StreamUrls.BuildAbsoluteAsync(option)));
+
+            _externalLinks = links;
         }
-        return false;
+        catch
+        {
+            _externalLinks = Array.Empty<ExternalLink>();
+        }
+        StateHasChanged();
     }
+
+    /// <summary>Готовая к показу ссылка на поток для внешнего плеера.</summary>
+    private sealed record ExternalLink(string Transport, string Url);
 
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
     private void OnEditClick() => OnEdit.InvokeAsync();

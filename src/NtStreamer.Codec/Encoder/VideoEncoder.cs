@@ -103,7 +103,8 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         if (_context == null || _context.IsDisposed)
             return null;
 
-        _inputFrame ??= VideoFrame.CreateFrame(_context.Width, _context.Height, _swFormat);
+        var inputFormat = IsPlanarYuv420(_swFormat) ? _swFormat : AVPixelFormat.AV_PIX_FMT_YUV420P;
+        _inputFrame ??= VideoFrame.CreateFrame(_context.Width, _context.Height, inputFormat);
 
         if (ffmpeg.av_frame_make_writable(_inputFrame) < 0)
             return null;
@@ -460,6 +461,13 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     /// Copies a tightly-packed planar YUV420P buffer (Y plane w*h, then U and V at (w/2)*(h/2), no padding) into the
     /// frame's planes honoring each plane's linesize.
     /// </summary>
+    /// <summary>
+    /// 3-плоскостной planar YUV 4:2:0 (Y + Cb + Cr), в который можно писать сырые байты
+    /// генератора без конвертации. NV12/P010 сюда не входят (у них 2 плоскости).
+    /// </summary>
+    private static bool IsPlanarYuv420(AVPixelFormat format) =>
+        format is AVPixelFormat.AV_PIX_FMT_YUV420P or AVPixelFormat.AV_PIX_FMT_YUVJ420P;
+
     private static void WriteYuv420Planes(VideoFrame frame, ReadOnlySpan<byte> yuv420, int width, int height)
     {
         var ptr = frame.Pointer;

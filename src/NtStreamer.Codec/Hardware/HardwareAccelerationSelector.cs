@@ -69,4 +69,26 @@ internal sealed class HardwareAccelerationSelector
             sourceCodec, targetCodec);
         return DeviceSelection.Software;
     }
+
+    /// <summary>
+    /// Выбирает устройство для сценария «только кодирование» (кадры уже в системной памяти,
+    /// декодировать нечего — например, генератор тест-паттерна). Возвращает первое устройство
+    /// из приоритетного списка, умеющее кодировать <paramref name="targetCodec"/>, иначе NONE.
+    /// </summary>
+    public AVHWDeviceType SelectForEncode(AVCodecID targetCodec)
+    {
+        foreach (var device in Priority)
+        {
+            if (_cache.CanEncode(targetCodec, device))
+            {
+                _logger.LogInformation(
+                    "Hardware selection: {Device} encode for {Target} (encode-only)", device, targetCodec);
+                return device;
+            }
+        }
+
+        _logger.LogInformation(
+            "Hardware selection: software encode for {Target} (no compatible hardware encoder)", targetCodec);
+        return AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
+    }
 }

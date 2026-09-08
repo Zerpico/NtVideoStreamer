@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
+using NtStreamer.Application.Delivery;
 using NtStreamer.Application.Mse;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Telemetry.Abstractions;
@@ -12,26 +13,36 @@ using NtStreamer.Telemetry.Connection;
 namespace NtStreamer.Http.Controllers;
 
 /// <summary>
-/// Browser MSE player endpoint: upgrades to WebSocket and streams fragmented MP4
-/// (init segment once, then live fragments) produced by the channel's shared
-/// <see cref="Fmp4MuxerSubscriber"/> — muxing happens once per channel regardless
-/// of how many browser tabs are attached here.
+/// Единый MSE-эндпоинт: апгрейд в WebSocket и стриминг выбранного контейнера
+/// (init-сегмент один раз, затем фрагменты/кластеры) от общего на канал
+/// <see cref="MseMuxerSubscriber"/>.
+///
+/// Эндпоинт не знает ни одного кодека: контейнер приходит в маршруте, а всё сопоставление
+/// «кодеки канала ↔ возможности сервера» делает <see cref="IStreamDeliveryCatalog"/>.
 /// </summary>
 internal static class MseEndpoint
 {
     private static readonly TimeSpan ProducerWaitTimeout = TimeSpan.FromSeconds(10);
 
+    // Пока не разобрана конфигурация треков (SPS у транскодера), codec-строка неизвестна
+    // и MIME деградирует до «голого» video/mp4 — часть браузеров такой не принимает.
+    // Ждём её ограниченное время перед ready; не дождалась — шлём как есть.
+    private static readonly TimeSpan CodecStringWait = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan CodecStringPollInterval = TimeSpan.FromMilliseconds(100);
+
     internal static IEndpointRouteBuilder MapMse(this IEndpointRouteBuilder builder)
     {
-        builder.MapGet("/mse/{path}", HandleAsync);
+        builder.MapGet("/mse/{container}/{path}", HandleAsync);
         return builder;
     }
 
     private static async Task HandleAsync(
         HttpContext context,
+        string container,
         string path,
         IChannelRegistry channelRegistry,
-        Fmp4MuxerRegistry muxerRegistry,
+        IStreamDeliveryCatalog catalog,
+        MseMuxerRegistry muxerRegistry,
         IConnectionRegistry connectionRegistry,
         IHostApplicationLifetime lifetime)
     {
@@ -42,8 +53,8 @@ internal static class MseEndpoint
         }
 
         // RequestAborted при штатной остановке приложения НЕ срабатывает — сервер просто ждёт
-        // завершения запроса. Для живого стрима это ожидание бесконечно (клиент не отключится сам),
-        // поэтому явно подмешиваем ApplicationStopping, чтобы оборвать соединение со своей стороны.
+        // завершения запроса. Для живого стрима это ожидание бесконечно, поэтому явно
+        // подмешиваем ApplicationStopping, чтобы оборвать соединение со своей стороны.
         using var shutdownCts = CancellationTokenSource.CreateLinkedTokenSource(
             context.RequestAborted, lifetime.ApplicationStopping);
 
@@ -65,11 +76,14 @@ internal static class MseEndpoint
             return;
         }
 
-        // Единственный достоверный для сервера случай — канал не содержит ни одного
-        // трека, который сервер умеет муксить в fMP4. Тогда принимаем WS, шлём одно
-        // управляющее сообщение и закрываем. «Браузер не умеет играть кодек» —
-        // это уже определяет фронтенд (MediaSource.isTypeSupported).
-        var unsupportedCodecs = CollectUnmuxableCodecs(channel, out bool hasMuxable);
+        var classification = catalog.Classify(channel, container);
+
+        // Неизвестный контейнер — это ошибка запроса, а не состояние канала.
+        if (classification.Factory is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
 
         var remoteEndPoint = context.Connection.RemoteIpAddress != null
             ? $"{context.Connection.RemoteIpAddress}:{context.Connection.RemotePort}"
@@ -77,29 +91,31 @@ internal static class MseEndpoint
 
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
 
-        if (!hasMuxable)
+        if (!classification.HasDeliverable)
         {
-            await SendUnsupportedAsync(socket, unsupportedCodecs, shutdownCts.Token);
-            await CloseSocketAsync(socket);
+            await MseEndpointShared.SendUnsupportedAsync(
+                socket, classification.UnsupportedCodecs, container, shutdownCts.Token);
+            await MseEndpointShared.CloseSocketAsync(socket);
             return;
         }
 
-        Fmp4MuxerSubscriber muxer;
+        MseMuxerSubscriber muxer;
         try
         {
-            muxer = muxerRegistry.Acquire(channel);
+            muxer = muxerRegistry.Acquire(channel, classification.Factory);
         }
         catch (ObjectDisposedException)
         {
             // Канал выключили, пока мы дожидались продьюсера — подписаться уже не на что.
-            await CloseSocketAsync(socket);
+            await MseEndpointShared.CloseSocketAsync(socket);
             return;
         }
         catch (ArgumentException)
         {
             // Гонка: треки исчезли между классификацией и Acquire. Не роняем соединение.
-            await SendUnsupportedAsync(socket, unsupportedCodecs, shutdownCts.Token);
-            await CloseSocketAsync(socket);
+            await MseEndpointShared.SendUnsupportedAsync(
+                socket, classification.UnsupportedCodecs, container, shutdownCts.Token);
+            await MseEndpointShared.CloseSocketAsync(socket);
             return;
         }
 
@@ -108,15 +124,20 @@ internal static class MseEndpoint
 
         try
         {
-            connectionMetrics = connectionRegistry.CreateConnection("mse", remoteEndPoint);
+            // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
+            // Шлём ДО AddClient — пока писателя в сокет ещё нет, гонки не будет.
+            var codecs = await WaitForCodecStringAsync(muxer, shutdownCts.Token);
+            await MseEndpointShared.SendReadyAsync(
+                socket, container, BuildMime(container, codecs), shutdownCts.Token);
+
+            connectionMetrics = connectionRegistry.CreateConnection($"mse-{container}", remoteEndPoint);
             client = new MseWebSocketClient(socket, remoteEndPoint, connectionMetrics);
 
             using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token, client.StopToken);
 
-            // Единственный писатель в сокет — MseWebSocketClient (бинарный поток).
-            // Никаких прямых socket.SendAsync здесь, иначе гонка ломает init-сегмент.
+            // Дальше единственный писатель в сокет — MseWebSocketClient (бинарный поток).
             muxer.AddClient(client);
-            await ReceiveUntilClosedAsync(socket, socketCts.Token);
+            await MseEndpointShared.ReceiveUntilClosedAsync(socket, socketCts.Token);
         }
         finally
         {
@@ -130,47 +151,45 @@ internal static class MseEndpoint
             if (connectionMetrics != null)
                 connectionRegistry.RemoveConnection(connectionMetrics.ConnectionId);
 
-            await CloseSocketAsync(socket);
+            await MseEndpointShared.CloseSocketAsync(socket);
             // socket освобождается через `using` выше.
         }
     }
 
-    /// <summary>
-    /// Собирает имена видео/аудио-кодеков канала, которые сервер НЕ умеет муксить в fMP4,
-    /// и заодно сообщает, есть ли хоть один муксабельный трек.
-    /// </summary>
-    private static IReadOnlyList<string> CollectUnmuxableCodecs(IMediaChannel channel, out bool hasMuxable)
+    /// <summary>MIME для MediaSource по контейнеру и codec-строке муксера.</summary>
+    private static string BuildMime(string container, string? codecs)
     {
-        hasMuxable = false;
-        var unsupported = new List<string>();
+        var baseType = string.Equals(container, "webm", StringComparison.OrdinalIgnoreCase)
+            ? "video/webm"
+            : "video/mp4";
 
-        foreach (var track in channel.Tracks)
+        return string.IsNullOrEmpty(codecs) ? baseType : $"{baseType}; codecs=\"{codecs}\"";
+    }
+
+    /// <summary>
+    /// Короткий ожидание codec-строки муксера: у живых каналов конфигурация трека
+    /// появляется в первые пакеты. Отмена или таймаут — возвращаем что есть (может быть null).
+    /// </summary>
+    private static async Task<string?> WaitForCodecStringAsync(
+        MseMuxerSubscriber muxer, CancellationToken ct)
+    {
+        var codecs = muxer.TryGetCodecString();
+        var deadline = DateTime.UtcNow + CodecStringWait;
+
+        while (codecs is null && DateTime.UtcNow < deadline)
         {
-            if (track.MediaType is not (Core.Models.MediaType.Video or Core.Models.MediaType.Audio))
-                continue;
+            try
+            {
+                await Task.Delay(CodecStringPollInterval, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
 
-            if (MseCodecSupport.IsCodecPlayable(track.CodecType))
-            {
-                hasMuxable = true;
-            }
-            else
-            {
-                var name = track.CodecType.ToString();
-                if (!unsupported.Contains(name))
-                    unsupported.Add(name);
-            }
+            codecs = muxer.TryGetCodecString();
         }
 
-        return unsupported;
+        return codecs;
     }
-
-    private static async Task SendUnsupportedAsync(WebSocket socket, IReadOnlyList<string> codecs, CancellationToken ct)
-    {
-        await MseEndpointShared.SendUnsupportedAsync(socket, codecs, "fMP4", ct);
-    }
-
-    private static Task CloseSocketAsync(WebSocket socket) => MseEndpointShared.CloseSocketAsync(socket);
-
-    private static Task ReceiveUntilClosedAsync(WebSocket socket, CancellationToken stopToken) =>
-        MseEndpointShared.ReceiveUntilClosedAsync(socket, stopToken);
 }

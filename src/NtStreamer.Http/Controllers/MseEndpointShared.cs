@@ -14,8 +14,34 @@ internal static class MseEndpointShared
     private static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// Единственное достоверное для сервера сообщение: он не умеет муксить кодек(и)
-    /// канала в данный контейнер. Отправляется текстовым фреймом; далее сокет закрывается.
+    /// Сервер готов отдавать поток: сообщаем контейнер и точный MIME (с RFC 6381
+    /// codec-строкой), чтобы клиент не разбирал init-сегмент самостоятельно.
+    /// </summary>
+    public static async Task SendReadyAsync(
+        WebSocket socket, string container, string mime, CancellationToken ct)
+    {
+        if (socket.State != WebSocketState.Open)
+            return;
+
+        var dto = new MsePlaybackStatusResponse
+        {
+            Type = "ready",
+            Container = container,
+            Mime = mime
+        };
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, NtStreamerJsonContext.Default.MsePlaybackStatusResponse);
+
+        try
+        {
+            await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
+        }
+        catch { /* соединение могло оборваться — не критично */ }
+    }
+
+    /// <summary>
+    /// Единственное достоверное для сервера сообщение об отказе: он не умеет муксить
+    /// кодек(и) канала в данный контейнер. Далее сокет закрывается.
     /// </summary>
     public static async Task SendUnsupportedAsync(
         WebSocket socket, IReadOnlyList<string> codecs, string container, CancellationToken ct)
@@ -25,6 +51,8 @@ internal static class MseEndpointShared
 
         var dto = new MsePlaybackStatusResponse
         {
+            Type = "unsupported",
+            Container = container,
             Reason = codecs.Count > 0
                 ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {container}"
                 : $"Канал не содержит треков, воспроизводимых через {container}",

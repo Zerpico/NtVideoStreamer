@@ -9,7 +9,7 @@ namespace NtStreamer.Application.Mse;
 
 /// <summary>
 /// One instance per browser WebSocket connection. Owns a bounded, single-writer-task
-/// send queue so <see cref="Fmp4MuxerSubscriber"/> can hand it already-serialized
+/// send queue so <see cref="MseMuxerSubscriber"/> can hand it already-serialized
 /// init-segment/fragment bytes without ever blocking on a slow client's socket.
 /// </summary>
 public sealed class MseWebSocketClient : ISubscriberIdentity
@@ -97,7 +97,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         }
     }
 
-    /// <summary>Called by <see cref="Fmp4MuxerSubscriber"/> when the channel/muxer itself closed.</summary>
+    /// <summary>Called by <see cref="MseMuxerSubscriber"/> when the channel/muxer itself closed.</summary>
     public void CloseDueToChannelClosed() => Stop();
 
     public void Stop()

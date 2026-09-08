@@ -2,6 +2,9 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
+using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Services;
 using NtStreamer.SDK.Models.Responses;
 using System.Reflection;
 
@@ -18,7 +21,35 @@ internal static class ServerEndpoint
            .MapToApiVersion(1);
 
         serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfoResponse>().AllowAnonymous();
+        serverInfoV1.MapGet("/endpoints", GetEndpoints).Produces<ServerEndpointsResponse>().AllowAnonymous();
         return builder;
+    }
+
+    /// <summary>
+    /// Сетевые точки входа сервера: host и протоколы с портами. Клиент склеивает
+    /// абсолютный адрес потока сам: {scheme}://{host}:{port} + path из /playback.
+    /// Здесь же в дальнейшем появится изменение портов (PUT).
+    /// </summary>
+    private static Task<IResult> GetEndpoints(
+        PublicHostResolver hostResolver,
+        IOptions<ServerConfig> config)
+    {
+        var server = config.Value;
+
+        var response = new ServerEndpointsResponse
+        {
+            Host = hostResolver.ResolvePublicHost(),
+            Protocols =
+            [
+                new ServerProtocolResponse { Name = "http", Scheme = "http", Port = server.Http.Port },
+                // WebSocket работает поверх HTTP-слушателя: отдельного порта нет,
+                // но запись даём для единообразия с transport="ws" в /playback.
+                new ServerProtocolResponse { Name = "ws", Scheme = "ws", Port = server.Http.Port },
+                new ServerProtocolResponse { Name = "rtsp", Scheme = "rtsp", Port = server.Rtsp.Port },
+            ]
+        };
+
+        return Task.FromResult(Results.Ok(response));
     }
 
     private static Task<IResult> GetServerInfo(CancellationToken cancellationToken)

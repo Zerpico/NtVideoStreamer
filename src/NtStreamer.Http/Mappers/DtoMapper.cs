@@ -63,7 +63,11 @@ internal static class DtoMapper
         };
     }
 
-    public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel, StreamLinkFactory links)
+    /// <summary>
+    /// Описание самого канала. Способы подключения (ссылки/контейнеры) сюда НЕ входят —
+    /// это отдельный саб-ресурс <c>/channels/{path}/playback</c>.
+    /// </summary>
+    public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel)
     {
         if (channel == null)
         {
@@ -82,10 +86,7 @@ internal static class DtoMapper
             Enabled = source.Enabled,
             IsActive = true,
             Source = ToSourceConfigInfo(source),
-            Tracks = channel.Tracks.Select(ToTrackInfo).ToList(),
-            // Только у активного канала: у выключенного пути реестр не отдаёт канал,
-            // и подключение по такой ссылке всё равно оборвалось бы.
-            Links = links.CreateLinks(channel.Path)
+            Tracks = channel.Tracks.Select(ToTrackInfo).ToList()
         };
     }
 

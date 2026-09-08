@@ -19,7 +19,7 @@ public static class H265NalParser
     public static bool H265DecodeSps(
         ReadOnlySpan<byte> buffer,
         out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc,
-        out int width, out int height, out double fps)
+        out int width, out int height, out double fps, out uint compatibilityFlags)
     {
         profileSpace = 0;
         tierFlag = 0;
@@ -28,6 +28,7 @@ public static class H265NalParser
         width = 0;
         height = 0;
         fps = 0;
+        compatibilityFlags = 0;
 
         if (buffer.Length < 3)
             return false;
@@ -56,7 +57,7 @@ public static class H265NalParser
 
             // profile_tier_level(1, sps_max_sub_layers_minus1)
             ParseProfileTierLevel(buf, len, ref pos, maxSubLayersMinus1,
-                out profileSpace, out tierFlag, out profileIdc, out levelIdc);
+                out profileSpace, out tierFlag, out profileIdc, out levelIdc, out compatibilityFlags);
 
             NalBitReader.Ue(buf, len, ref pos);                         // sps_seq_parameter_set_id ue(v)
 
@@ -173,15 +174,16 @@ public static class H265NalParser
 
     private static void ParseProfileTierLevel(
         ReadOnlySpan<byte> buf, uint len, ref uint pos, uint maxSubLayersMinus1,
-        out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc)
+        out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc,
+        out uint compatibilityFlags)
     {
         // general_profile_space u(2), general_tier_flag u(1), general_profile_idc u(5)
         profileSpace = (int)NalBitReader.U(2, buf, len, ref pos);
         tierFlag = (int)NalBitReader.U(1, buf, len, ref pos);
         profileIdc = (int)NalBitReader.U(5, buf, len, ref pos);
 
-        // general_profile_compatibility_flag[32] — 32 бита.
-        NalBitReader.U(32, buf, len, ref pos);
+        // general_profile_compatibility_flag[32] — 32 бита (нужны для codec-строки RFC 6381).
+        compatibilityFlags = NalBitReader.U(32, buf, len, ref pos);
 
         // general_progressive_source_flag, general_interlaced_source_flag,
         // general_non_packed_constraint_flag, general_frame_only_constraint_flag (4 бита)

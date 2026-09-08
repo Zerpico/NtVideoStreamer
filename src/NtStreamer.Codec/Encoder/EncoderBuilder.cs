@@ -1,6 +1,7 @@
 ﻿using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
+using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Models;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
@@ -15,10 +16,13 @@ namespace NtStreamer.Codec.Encoder;
 internal sealed class EncoderBuilder : IEncoderBuilder
 {
     private readonly ILoggerFactory _loggerFactory;
+    private readonly HardwareAccelerationSelector _selector;
 
     public EncoderBuilder(ILoggerFactory loggerFactory)
     {
         _loggerFactory = loggerFactory;
+        // Общий на процесс кеш возможностей — как у транскодера (одна проба на машину).
+        _selector = new HardwareAccelerationSelector(HardwareCapabilityCache.Shared, loggerFactory);
     }
 
     public IMediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps, bool globalHeader = false)
@@ -30,12 +34,17 @@ internal sealed class EncoderBuilder : IEncoderBuilder
                 ? AVPixelFormat.AV_PIX_FMT_YUVJ420P
                 : AVPixelFormat.AV_PIX_FMT_YUV420P;
 
+            var codecId = codecType.ToAvCodecId();
+
+            // Пробуем аппаратный энкодер, fallback на software, если устройство недоступно/не открылось
+            var deviceType = _selector.SelectForEncode(codecId);
+
             encoder.Initialize(
                 new EncoderParameter(
                     new FrameParameter(width, height, pixelFormat),
-                    codecType.ToAvCodecId(),
+                    codecId,
                     fps,
-                    AVHWDeviceType.AV_HWDEVICE_TYPE_NONE),
+                    deviceType),
                 decoderHwFramesCtx: null);
 
             return encoder;

@@ -47,6 +47,9 @@ public sealed class H265Track : VideoTrack
     /// <summary> general_level_idc (для fmtp level-id). </summary>
     public int? LevelId { get; private set; }
 
+    /// <summary> general_profile_compatibility_flags (32 бита) — для codec-строки RFC 6381. </summary>
+    public uint? CompatibilityFlags { get; private set; }
+
     public override bool IsConfigReady => Vps != null && Sps != null && Pps != null;
 
     public void SetParameterSets(byte[]? vps, byte[]? sps, byte[]? pps)
@@ -112,7 +115,7 @@ public sealed class H265Track : VideoTrack
     {
         if (!H265NalParser.H265DecodeSps(sps,
                 out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc,
-                out int width, out int height, out double fps))
+                out int width, out int height, out double fps, out uint compatibilityFlags))
             return;
 
         if (width > 0)
@@ -126,6 +129,7 @@ public sealed class H265Track : VideoTrack
         ProfileId = profileIdc;
         TierFlag = tierFlag;
         LevelId = levelIdc;
+        CompatibilityFlags = compatibilityFlags;
     }
 
     public override string BuildSdpMediaSection(int rtpPayloadType)

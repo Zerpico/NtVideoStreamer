@@ -1,7 +1,7 @@
 using System.Text;
 using FluentAssertions;
 using NtStreamer.Codec.Media;
-using NtStreamer.Codec.Muxer;
+using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Core.Models;
 
 namespace Codec.Tests;
@@ -32,7 +32,7 @@ public class Tx3gMuxerTests
     private static List<byte[]> Mux(int frameCount, IReadOnlyList<Cue> cues, bool withSubtitleTrack = true)
     {
         var segments = new List<byte[]>();
-        using var engine = new Fmp4MuxerEngine(FragmentMs, data => segments.Add(data));
+        using var engine = new Fmp4Muxer(FragmentMs, data => segments.Add(data));
 
         engine.InitializeTrack(new FakeVideoTrack(Width, Height, Fps)
         {
@@ -200,7 +200,7 @@ public class Tx3gMuxerTests
 
         var outputPath = @"E:\testVideo\output_subtitle_test.mp4";
         var segments = new List<byte[]>();
-        using var engine = new Fmp4MuxerEngine(FragmentMs, data => segments.Add(data));
+        using var engine = new Fmp4Muxer(FragmentMs, data => segments.Add(data));
 
         // Ширину и высоту не задаём — MjpegTrack возьмёт их из первого настоящего JPEG.
         engine.InitializeTrack(new FakeVideoTrack(0, 0, Fps)

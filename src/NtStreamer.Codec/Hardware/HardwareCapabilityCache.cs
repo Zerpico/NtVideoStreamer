@@ -29,7 +29,14 @@ internal sealed unsafe class HardwareCapabilityCache
     private readonly ConcurrentDictionary<CacheKey, CacheEntry> _cache = new();
     private readonly TimeSpan _ttl;
 
-    public HardwareCapabilityCache(TimeSpan? ttl = null)
+    /// <summary>
+    /// Общий на весь процесс кеш: зондирование FFmpeg-возможностей дорогое, а устройства
+    /// одни на машину. Используется всеми потребителями (транскодер, генератор), чтобы
+    /// проба выполнялась один раз, а не на каждый источник.
+    /// </summary>
+    public static readonly HardwareCapabilityCache Shared = new();
+
+    private HardwareCapabilityCache(TimeSpan? ttl = null)
     {
         _ttl = ttl ?? TimeSpan.FromMinutes(5);
     }

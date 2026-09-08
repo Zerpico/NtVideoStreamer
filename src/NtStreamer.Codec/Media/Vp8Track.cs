@@ -1,4 +1,5 @@
 using System.Text;
+using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
@@ -17,33 +18,17 @@ public sealed class Vp8Track : VideoTrack
 
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
-        if (!isKeyFrame || IsConfigReady)
+        if (IsConfigReady)
             return false;
 
-        var span = accessUnit.Span;
-        if (span.Length < 10)
+        // Достоверность keyframe и разбор размеров — по битстриму (не по внешнему флагу).
+        if (!Vp8FrameParser.TryParseKeyFrameDimensions(accessUnit.Span, out int width, out int height))
             return false;
 
-        // Uncompressed data chunk (RFC 6386 §9.1): 3-байтный tag, бит 0 первого байта —
-        // key_frame (0 = keyframe). Затем 3-байтный start code 0x9D 0x01 0x2A и 14-битные
-        // width/height (little-endian, старшие 2 бита — horizontal/vertical scale).
-        if ((span[0] & 0x01) != 0)
-            return false; // не keyframe
-        if (span[3] != 0x9D || span[4] != 0x01 || span[5] != 0x2A)
-            return false; // отсутствует VP8 start code — данные не там, где ожидаем
-
-        int width = ((span[7] << 8) | span[6]) & 0x3FFF;
-        int height = ((span[9] << 8) | span[8]) & 0x3FFF;
-
-        if (width > 0 && height > 0)
-        {
-            Width = width;
-            Height = height;
-            RaiseChanged();
-            return true;
-        }
-
-        return false;
+        Width = width;
+        Height = height;
+        RaiseChanged();
+        return true;
     }
 
     public override string BuildSdpMediaSection(int rtpPayloadType)

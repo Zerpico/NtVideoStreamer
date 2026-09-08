@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -15,8 +15,11 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(GeneratorSourceConfig))]
 [JsonSerializable(typeof(ChannelInfoResponse))]
 [JsonSerializable(typeof(List<ChannelInfoResponse>))]
-[JsonSerializable(typeof(StreamLinkResponse))]
 [JsonSerializable(typeof(MsePlaybackStatusResponse))]
+[JsonSerializable(typeof(PlaybackOptionsResponse))]
+[JsonSerializable(typeof(PlaybackOptionResponse))]
+[JsonSerializable(typeof(ServerEndpointsResponse))]
+[JsonSerializable(typeof(ServerProtocolResponse))]
 [JsonSerializable(typeof(TrackInfoResponse))]
 [JsonSerializable(typeof(VideoTrackInfoResponse))]
 [JsonSerializable(typeof(AudioTrackInfoResponse))]
