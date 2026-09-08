@@ -24,6 +24,12 @@ internal static class MseEndpoint
 {
     private static readonly TimeSpan ProducerWaitTimeout = TimeSpan.FromSeconds(10);
 
+    // Пока не разобрана конфигурация треков (SPS у транскодера), codec-строка неизвестна
+    // и MIME деградирует до «голого» video/mp4 — часть браузеров такой не принимает.
+    // Ждём её ограниченное время перед ready; не дождалась — шлём как есть.
+    private static readonly TimeSpan CodecStringWait = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan CodecStringPollInterval = TimeSpan.FromMilliseconds(100);
+
     internal static IEndpointRouteBuilder MapMse(this IEndpointRouteBuilder builder)
     {
         builder.MapGet("/mse/{container}/{path}", HandleAsync);
@@ -120,8 +126,9 @@ internal static class MseEndpoint
         {
             // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
             // Шлём ДО AddClient — пока писателя в сокет ещё нет, гонки не будет.
+            var codecs = await WaitForCodecStringAsync(muxer, shutdownCts.Token);
             await MseEndpointShared.SendReadyAsync(
-                socket, container, BuildMime(container, muxer.TryGetCodecString()), shutdownCts.Token);
+                socket, container, BuildMime(container, codecs), shutdownCts.Token);
 
             connectionMetrics = connectionRegistry.CreateConnection($"mse-{container}", remoteEndPoint);
             client = new MseWebSocketClient(socket, remoteEndPoint, connectionMetrics);
@@ -157,5 +164,32 @@ internal static class MseEndpoint
             : "video/mp4";
 
         return string.IsNullOrEmpty(codecs) ? baseType : $"{baseType}; codecs=\"{codecs}\"";
+    }
+
+    /// <summary>
+    /// Короткий ожидание codec-строки муксера: у живых каналов конфигурация трека
+    /// появляется в первые пакеты. Отмена или таймаут — возвращаем что есть (может быть null).
+    /// </summary>
+    private static async Task<string?> WaitForCodecStringAsync(
+        MseMuxerSubscriber muxer, CancellationToken ct)
+    {
+        var codecs = muxer.TryGetCodecString();
+        var deadline = DateTime.UtcNow + CodecStringWait;
+
+        while (codecs is null && DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                await Task.Delay(CodecStringPollInterval, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            codecs = muxer.TryGetCodecString();
+        }
+
+        return codecs;
     }
 }

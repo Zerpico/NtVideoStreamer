@@ -3,7 +3,7 @@ using System.Buffers;
 namespace NtStreamer.Rtp.Packetizers;
 
 /// <summary>
-/// VP9 RTP packetizer (draft-ietf-payload-vp9-03, non-flexible mode).
+/// VP9 RTP packetizer (RFC 9628, non-flexible mode).
 ///
 /// Дескриптор — минимальный 1-байтный, как в эталонном rtp-vp9-pack.c из ZLMediaKit:
 ///        0 1 2 3 4 5 6 7
@@ -13,6 +13,9 @@ namespace NtStreamer.Rtp.Packetizers;
 /// PictureID (I) НЕ передаётся: он лишь RECOMMENDED, а его наличие/формат нестабильно
 /// трактуется приёмниками (experimental VP9/RTP депаковщик ffmpeg, VLC). Границы кадра
 /// приёмник определяет по битам B (start) / E (end) и marker — их и выставляем.
+/// P (0x40) по RFC 9628 = «inter-picture predicted frame»: ставим на не-ключевых
+/// кадрах, иначе приёмник сочтёт каждый кадр ключевым и потеряет сигнал
+/// «ждать ключевой кадр» после потерь пакетов.
 /// </summary>
 public sealed class Vp9RtpPacketizer : RtpPacketizer
 {
@@ -58,10 +61,13 @@ public sealed class Vp9RtpPacketizer : RtpPacketizer
                     timestamp: rtpTimestamp,
                     ssrc: state.Ssrc);
 
-                // VP9 payload descriptor byte 0 (I=0, P=0, L=0, F=0, V=0):
+                // VP9 payload descriptor byte 0 (I=0, L=0, F=0, V=0):
+                //   P (0x40) — inter-кадр (RFC 9628), на ключевом сброшен;
                 //   B (0x08) — начало кадра (только на первом пакете),
                 //   E (0x04) — конец кадра (только на последнем пакете).
                 byte flags = 0;
+                if (!isKeyFrame)
+                    flags |= 0x40; // P
                 if (isFirst)
                     flags |= 0x08; // B
                 if (isLast)

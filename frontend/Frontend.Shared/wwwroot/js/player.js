@@ -8,7 +8,8 @@
 //
 // Клиент не разбирает init-сегмент и не знает про кодеки: MIME приходит с сервера.
 // Единственное, что решает клиент — умеет ли его браузер играть этот MIME
-// (MediaSource.isTypeSupported); если нет — обрывает соединение и сообщает причину.
+// (MediaSource.isTypeSupported); если точная codec-строка не поддержана — обрывает
+// соединение и сообщает причину. «Голый» MIME без codecs= — не приговор: переподключение.
 
 const players = new Map();
 
@@ -201,9 +202,22 @@ function createSourceBuffer(config) {
     }
 
     if (!MediaSource.isTypeSupported(mime)) {
-        // Достоверно знает только браузер — прерываем без переподключения.
-        reportBrowserUnsupported(config, mime);
-        terminate(config, 'unsupported');
+        if (/codecs="/i.test(mime)) {
+            // Достоверно знает только браузер — точная строка не поддержана, прерываем.
+            reportBrowserUnsupported(config, mime);
+            terminate(config, 'unsupported');
+        } else {
+            // «Голый» MIME без codec-строки — не приговор: сервер мог не успеть
+            // разобрать конфигурацию трека. Переподключаемся с бэк-оффом.
+            reportError(config, `${mime} не поддержан без codec-строки, переподключение…`);
+            if (config.ws) {
+                config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
+                try { config.ws.close(); } catch { }
+                config.ws = null;
+            }
+            releaseMedia(config);
+            scheduleReconnect(config);
+        }
         return false;
     }
 

@@ -342,7 +342,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         var ts = NextTimestamp(_filteredPacket->stream_index, _filteredPacket->pts);
                         var codec = _streams[_filteredPacket->stream_index].CodecId;
                         var data = new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size);
-                        var isKey = IsKeyframe(codec, data, (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0, _packet->pts);
+                        var isKey = IsKeyframe(codec, data, (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0, _filteredPacket->pts);
                         var readPacket = PooledMediaPacket.Create(data,
                             Convert(codec), _filteredPacket->stream_index, ts, isKey);
                         readPacket.DecodeTimestamp = DecodeTimestamp(_filteredPacket->stream_index, _filteredPacket->dts);

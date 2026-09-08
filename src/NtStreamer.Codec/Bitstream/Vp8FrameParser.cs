@@ -3,10 +3,16 @@ using System;
 namespace NtStreamer.Codec.Bitstream;
 
 /// <summary>
-/// Разбор uncompressed data chunk кадра VP8 (RFC 6386 §9.1) для определения keyframe
+/// Разбор uncompressed data chunk кадра VP8 (RFC 6386 §9.1, §19.1) для определения keyframe
 /// и размеров. Формат начала кадра:
-///   3 байта tag: бит 0 первого байта — key_frame (0 = keyframe);
+///   3 байта tag: бит 0 первого байта — 0 = keyframe (в таблице RFC поле названо
+///   «key_frame», но семантика инвертирована; либvpx трактует бит как «inter»);
 ///   для keyframe далее 3-байтный start code 0x9D 0x01 0x2A и 14-битные width/height.
+///
+/// Start code всегда в [3..5], независимо от числа DCT-партиций: размеры дополнительных
+/// партиций лежат ПОСЛЕ данных первой партиции (§4, §9.5), а не перед заголовком кадра.
+/// Проверено на реальном libvpx-битстриме с log2_nbr_of_dct_partitions &gt; 0
+/// (first_part_size в теге — единицы байт, старт-код на месте).
 /// </summary>
 public static class Vp8FrameParser
 {

@@ -10,6 +10,7 @@ namespace NtStreamer.Frontend.Shared.Services;
 ///
 /// Разделение намеренное: <c>/playback</c> отдаёт только пути и ничего не знает о хосте
 /// и портах, а сетевая топология живёт в одном месте — здесь склейка происходит на клиенте.
+/// Исключение — ws: он всегда строится от адреса API (<see cref="ApiEndpoint"/>).
 /// </summary>
 public sealed class StreamUrlBuilder
 {
@@ -27,18 +28,26 @@ public sealed class StreamUrlBuilder
 
     /// <summary>
     /// Абсолютный URL для подключения к способу воспроизведения.
-    /// Если сетевые точки входа недоступны, для ws используется origin браузера,
-    /// а для остальных протоколов возвращается сам путь — чтобы UI не падал.
+    /// Для ws адрес строится от <see cref="ApiEndpoint"/> (в WASM — origin страницы,
+    /// в MAUI — явно настроенный сервер): тот же хост и порт, куда ходит REST.
+    /// Для остальных протоколов (rtsp и т.п.) берётся сетевая топология сервера из
+    /// <c>/server/endpoints</c>; если она недоступна — возвращается сам путь.
     /// </summary>
     public async Task<string> BuildAbsoluteAsync(PlaybackOptionResponse option, CancellationToken ct = default)
     {
+        // WebSocket-путь живёт на HTTP-слушателе API, отдельного адреса у него нет —
+        // серверный host сюда не подставляем: за TLS/прокси/контейнером он даёт
+        // недостижимый или mixed-content URL.
+        if (string.Equals(option.Transport, "ws", StringComparison.OrdinalIgnoreCase))
+            return _api.BuildWebSocketUrl(option.Path);
+
         var endpoints = await GetEndpointsAsync(ct);
 
         var protocol = endpoints?.Protocols
             .FirstOrDefault(p => string.Equals(p.Name, option.Transport, StringComparison.OrdinalIgnoreCase));
 
         if (endpoints is null || protocol is null || string.IsNullOrEmpty(endpoints.Host))
-            return Fallback(option);
+            return option.Path;
 
         var path = option.Path.StartsWith('/') ? option.Path : "/" + option.Path;
         return $"{protocol.Scheme}://{endpoints.Host}:{protocol.Port}{path}";
@@ -70,9 +79,4 @@ public sealed class StreamUrlBuilder
             _sync.Release();
         }
     }
-
-    private string Fallback(PlaybackOptionResponse option) =>
-        string.Equals(option.Transport, "ws", StringComparison.OrdinalIgnoreCase)
-            ? _api.BuildWebSocketUrl(option.Path)
-            : option.Path;
 }
