@@ -6,13 +6,19 @@ namespace NtStreamer.Codec.Media;
 
 public sealed class Mp3Track : AudioTrack
 {
-    public override CodecType CodecType => CodecType.MP3;
+    private readonly CodecType _codecType;
+
+    public override CodecType CodecType => _codecType;
     public override string SdpCodecName => "MPA";
     public override bool IsConfigReady => SampleRate > 0;
     public override int? StaticPayloadType => 14;
 
-    public Mp3Track()
+    public Mp3Track(CodecType codecType = CodecType.MP3)
     {
+        if (codecType is not (CodecType.MP3 or CodecType.MP2))
+            throw new ArgumentException("Mp3Track supports MP3 and MP2 (MPEG audio layers share the MPA payload format).");
+
+        _codecType = codecType;
         SampleRate = 44100;
         Channels = 2;
         BitsPerSample = 16;

@@ -152,7 +152,12 @@
                                                 <Select TItem="string" TItemValue="string" @bind-Value="@audio.Codec">
                                                     <SelectOption TItem="string" TItemValue="string" Value="@("AAC")" Label="AAC" />
                                                     <SelectOption TItem="string" TItemValue="string" Value="@("MP3")" Label="MP3" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("MP2")" Label="MP2" />
                                                     <SelectOption TItem="string" TItemValue="string" Value="@("OPUS")" Label="Opus" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("PCM_ALAW")" Label="G.711 A-law (8 кГц, моно)" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("PCM_MULAW")" Label="G.711 μ-law (8 кГц, моно)" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("ADPCM_G722")" Label="G.722 (16 кГц, моно)" />
+                                                    <SelectOption TItem="string" TItemValue="string" Value="@("ADPCM_G726")" Label="G.726-32 (8 кГц, моно)" />
                                                 </Select>
                                             </FormItem>
                                             <FormItem Label="Частота" LabelColSpan="10" WrapperColSpan="14">

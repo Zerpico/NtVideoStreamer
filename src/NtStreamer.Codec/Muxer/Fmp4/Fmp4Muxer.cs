@@ -115,11 +115,10 @@ public sealed class Fmp4Muxer : IMseMuxer
                     (byte)Math.Max(1, audioTrack.Channels),
                     timescale,
                     (ushort)Math.Max(8, audioTrack.BitsPerSample)),
-                CodecType.OPUS => new SharpMP4.Tracks.OpusTrack(
+                CodecType.OPUS => CreateOpusTrack(audioTrack),
+                CodecType.MP3 => new Mp3MuxTrack(
                     (byte)Math.Max(1, audioTrack.Channels),
-                    preSkip: 3840,
-                    outputGain: 0,
-                    channelMappingFamily: 0),
+                    Math.Max(8000u, (uint)audioTrack.SampleRate)),
                 _ => null
             };
         }
@@ -169,6 +168,9 @@ public sealed class Fmp4Muxer : IMseMuxer
         }
         return parts.Count > 0 ? string.Join(",", parts) : null;
     }
+
+    private static ITrack CreateOpusTrack(AudioTrack audioTrack)
+        => new OpusMuxTrack((byte)Math.Max(1, audioTrack.Channels));
 
     private static ITrack? CreateSubtitleTrack(SubtitleTrack track, uint timescale)
     {

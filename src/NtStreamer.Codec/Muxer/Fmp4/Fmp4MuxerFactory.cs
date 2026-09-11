@@ -13,6 +13,9 @@ namespace NtStreamer.Codec.Muxer.Fmp4;
 /// Важно: SharpMP4 технически умеет класть в MP4 и MJPEG/MPEG-2/MPEG-4, но браузеры их
 /// через MSE не декодируют — поэтому здесь их нет. VP9 в fMP4 играет только в Chrome,
 /// и для него есть более совместимый WebM-провайдер, поэтому VP9 сюда не включаем.
+/// MP3 (mp4a.6B) в MSE поддерживают только свежие Chromium, Firefox/Safari его не играют;
+/// единый SourceBuffer-MIME с неподдерживаемым кодеком отклоняется целиком (вместе с
+/// рабочим видео), поэтому MP3 в браузерную доставку не включаем — он остаётся в RTSP/архиве.
 /// </summary>
 public sealed class Fmp4MuxerFactory : IMseMuxerFactory
 {

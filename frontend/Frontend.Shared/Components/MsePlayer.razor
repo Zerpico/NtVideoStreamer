@@ -156,7 +156,7 @@
             // тот, который поддерживает этот браузер. Клиент не знает про кодеки —
             // только про свои возможности воспроизведения контейнеров.
             var options = await Client.GetPlaybackOptionsAsync(ChannelPath);
-            var chosen = PlaybackOptionSelector.SelectForBrowser(options?.Options);
+            var chosen = PlaybackOptionSelector.SelectForBrowser(options?.Options, Tracks);
 
             if (chosen is null)
             {

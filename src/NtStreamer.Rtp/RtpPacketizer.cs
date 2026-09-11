@@ -96,7 +96,18 @@ public abstract class RtpPacketizer
             CodecType.MPEG2VIDEO => new Mpeg2RtpPacketizer(payloadType, maxPayloadSize),
             CodecType.MJPEG => track is MjpegTrack vt ? new MjpegRtpPacketizer(vt, payloadType, maxPayloadSize) : new GenericRtpPacketizer(payloadType, maxPayloadSize),
             CodecType.AAC => new AacRtpPacketizer(payloadType, maxPayloadSize),
-            CodecType.MP3 => new Mp3RtpPacketizer(payloadType, maxPayloadSize),
+            // MPA (RFC 5219) covers all MPEG audio layers, so MP2 shares the MP3 packetizer.
+            CodecType.MP3 or CodecType.MP2 => new Mp3RtpPacketizer(payloadType, maxPayloadSize),
+            // Header-less frame-aligned telephony audio: split by frames, advance timestamps per frame.
+            CodecType.PCM_ALAW or CodecType.PCM_MULAW => new AudioFrameRtpPacketizer(payloadType, 160, 160, maxPayloadSize),
+            CodecType.ADPCM_G722 => new AudioFrameRtpPacketizer(payloadType, G722Track.BytesPerFrame, G722Track.SamplesPerFrame, maxPayloadSize),
+            CodecType.GSM => new AudioFrameRtpPacketizer(payloadType, GsmTrack.BytesPerFrame, GsmTrack.SamplesPerFrame, maxPayloadSize),
+            CodecType.ADPCM_G726 or CodecType.ADPCM_G726LE => track is G726Track g726
+                ? new AudioFrameRtpPacketizer(payloadType, g726.BytesPerFrame, G726Track.SamplesPerFrame, maxPayloadSize)
+                : new GenericRtpPacketizer(payloadType, maxPayloadSize),
+            CodecType.PCM_S16LE or CodecType.PCM_S16BE => track is L16Track l16
+                ? new AudioFrameRtpPacketizer(payloadType, l16.BytesPerFrame, L16Track.SamplesPerFrame, maxPayloadSize, swapByteOrder: l16.LittleEndianSource)
+                : new GenericRtpPacketizer(payloadType, maxPayloadSize),
             // MPEG-4: generic packetizer (proper RFC 6416 support requires complex implementation)
             _ => new GenericRtpPacketizer(payloadType, maxPayloadSize),
         };

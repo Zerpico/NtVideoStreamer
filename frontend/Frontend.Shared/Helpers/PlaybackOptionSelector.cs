@@ -22,7 +22,14 @@ public static class PlaybackOptionSelector
     /// Первый подходящий для браузера способ либо null, если сервер не предложил ничего,
     /// что браузер умеет играть.
     /// </summary>
-    public static PlaybackOptionResponse? SelectForBrowser(IReadOnlyList<PlaybackOptionResponse>? options)
+    /// <param name="options">Способы, предложенные сервером.</param>
+    /// <param name="tracks">
+    /// Треки канала (для оценки покрытия): способ, который не отдаёт видео-трек,
+    /// хуже способа, который отдаёт всё — иначе для H.264+Opus победил бы «аудио-only» webm.
+    /// </param>
+    public static PlaybackOptionResponse? SelectForBrowser(
+        IReadOnlyList<PlaybackOptionResponse>? options,
+        IReadOnlyList<TrackInfoResponse>? tracks = null)
     {
         if (options is null || options.Count == 0)
             return null;
@@ -36,18 +43,46 @@ public static class PlaybackOptionSelector
         if (mseOptions.Count == 0)
             return null;
 
+        // Способ, не покрывающий ни один видеотрек канала, — крайний: он даёт звук без картинки.
+        bool hasVideoTracks = tracks?.Any(t => t is VideoTrackInfoResponse) ?? false;
+
+        PlaybackOptionResponse? full = null, withVideo = null;
         foreach (var container in ContainerPreference)
         {
-            var match = mseOptions.FirstOrDefault(o =>
-                string.Equals(o.Container, container, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-                return match;
+            foreach (var option in mseOptions)
+            {
+                if (!string.Equals(option.Container, container, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                full ??= CoversAllTracks(option, tracks) ? option : null;
+                withVideo ??= !hasVideoTracks || CoversVideo(option, tracks) ? option : null;
+            }
         }
 
-        // Неизвестный контейнер — пробуем первый предложенный: браузер сам отклонит
-        // его по isTypeSupported, если не умеет.
-        return mseOptions[0];
+        // 1) полное покрытие всех треков, 2) вариант с видео, 3) первый предложенный —
+        // браузер сам отклонит его по isTypeSupported, если не умеет.
+        return full ?? withVideo ?? mseOptions[0];
     }
+
+    private static bool CoversAllTracks(PlaybackOptionResponse option, IReadOnlyList<TrackInfoResponse>? tracks)
+    {
+        if (tracks is null || tracks.Count == 0)
+            return true;
+
+        return tracks.All(t => ContainsCodec(option, t.CodecType));
+    }
+
+    private static bool CoversVideo(PlaybackOptionResponse option, IReadOnlyList<TrackInfoResponse>? tracks)
+    {
+        var videos = tracks?.OfType<VideoTrackInfoResponse>().ToList();
+        if (videos is null || videos.Count == 0)
+            return true;
+
+        return videos.Any(t => ContainsCodec(option, t.CodecType));
+    }
+
+    private static bool ContainsCodec(PlaybackOptionResponse option, string codecType) =>
+        option.Codecs?.Any(c => string.Equals(c, codecType, StringComparison.OrdinalIgnoreCase)) ?? false;
 
     /// <summary>Ссылки для внешних плееров (RTSP и т.п.) — не для встроенного плеера.</summary>
     public static IReadOnlyList<PlaybackOptionResponse> ExternalLinks(IReadOnlyList<PlaybackOptionResponse>? options) =>

@@ -20,6 +20,7 @@ internal static class Fmp4CodecStrings
         H265Track h265 => TryBuildHevc(h265),
         Media.Vp9Track vp9 => TryBuildVp9(vp9),
         AACTrack => "mp4a.40.2",
+        Media.Mp3Track => "mp4a.6B",
         OpusTrack => "opus",
         _ => null,
     };
