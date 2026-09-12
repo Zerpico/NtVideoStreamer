@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
@@ -6,10 +6,10 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Application.Mse;
 
 /// <summary>
-/// Единый подписчик-муксер для MSE: муксит треки канала выбранным муксером (fMP4 или WebM)
-/// и раздаёт готовые байты подключённым <see cref="MseWebSocketClient"/>. Контейнер и набор
-/// поддерживаемых кодеков задаёт сам муксер — подписчик codec-agnostic.
-/// Один экземпляр на пару (канал, контейнер); ref-count в <see cref="MseMuxerRegistry"/>.
+/// Единый подписчик-муксер для MSE: муксит выбранный набор треков канала выбранным муксером
+/// (fMP4 или WebM) и раздаёт готовые байты подключённым <see cref="MseWebSocketClient"/>. Контейнер
+/// и набор поддерживаемых кодеков задаёт сам муксер — подписчик codec-agnostic.
+/// Один экземпляр на (канал, контейнер, набор треков); ref-count в <see cref="MseMuxerRegistry"/>.
 /// </summary>
 public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 {
@@ -24,6 +24,13 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     /// <summary>Контейнер этого подписчика ("fmp4" | "webm").</summary>
     public string Container { get; }
 
+    /// <summary>
+    /// Стабильный ключ набора треков, которые муксит этот экземпляр (например "0,1").
+    /// Входит в идентификатор подписчика и в ключ реестра: клиенты с тем же набором
+    /// делят один муксер.
+    /// </summary>
+    public string SelectionKey { get; }
+
     public int ClientCount
     {
         get { lock (_clientsLock) return _clients.Count; }
@@ -32,13 +39,15 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     public MseMuxerSubscriber(
         IMediaChannel channel,
         IMseMuxerFactory factory,
+        IReadOnlyList<int> trackIndices,
         ILogger? logger = null)
         : base(channel,
-               subscriberId: $"mse-{factory.Container}:{channel.Path}",
-               trackIndices: GetDeliverableTrackIndices(channel, factory),
+               subscriberId: $"mse-{factory.Container}:{channel.Path}:{TrackSelection.FromIndices(trackIndices).Key}",
+               trackIndices: trackIndices,
                logger: logger)
     {
-        Container = factory.Container;
+        Container = factory.Container ?? string.Empty;
+        SelectionKey = TrackSelection.FromIndices(trackIndices).Key;
         _muxer = factory.Create(OnSegmentReady);
 
         foreach (var index in SubscribedTrackIndices)
@@ -49,9 +58,6 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
             _muxer.InitializeTrack(track);
         }
     }
-
-    private static IEnumerable<int> GetDeliverableTrackIndices(IMediaChannel channel, IMseMuxerFactory factory) =>
-        channel.Tracks.Where(factory.CanDeliver).Select(t => t.Index);
 
     /// <summary>
     /// RFC 6381 codec-строка потока (для mime клиенту). Может быть null, пока муксер
@@ -65,6 +71,8 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         return ValueTask.CompletedTask;
     }
 
+    //FileStream file = new FileStream("som.webm", FileMode.CreateNew, FileAccess.Write);
+
     private void OnSegmentReady(byte[] data)
     {
         MseWebSocketClient[] snapshot;
@@ -74,6 +82,8 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
             _cachedInitSegment ??= data;
             snapshot = _clients.ToArray();
         }
+
+        //file.Write(data);
 
         foreach (var client in snapshot)
             client.Enqueue(data);
@@ -108,6 +118,9 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     protected override void OnClosed()
     {
+        //file.Flush();
+        //file.Close();
+
         MseWebSocketClient[] snapshot;
         lock (_clientsLock)
         {

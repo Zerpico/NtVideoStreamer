@@ -23,6 +23,12 @@ public sealed class MsePlaybackStatusResponse
     /// <summary>Полный MIME для MediaSource, например <c>video/mp4; codecs="avc1.42c01e,mp4a.40.2"</c>.</summary>
     public string? Mime { get; set; }
 
+    /// <summary>
+    /// Нормализованный набор треков потока (например <c>"0,1"</c>) — какой поднабор канала
+    /// реально муксится. Только для <c>ready</c>.
+    /// </summary>
+    public string? Selection { get; set; }
+
     /// <summary>Человекочитаемая причина. Только для <c>unsupported</c>.</summary>
     public string? Reason { get; set; }
 

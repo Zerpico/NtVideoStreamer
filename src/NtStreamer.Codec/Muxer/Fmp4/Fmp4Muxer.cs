@@ -116,7 +116,8 @@ public sealed class Fmp4Muxer : IMseMuxer
                     timescale,
                     (ushort)Math.Max(8, audioTrack.BitsPerSample)),
                 CodecType.OPUS => CreateOpusTrack(audioTrack),
-                CodecType.MP3 => new Mp3MuxTrack(
+                // MPEG audio (MP3/MP2) shares the "mp4a"/OTI 0x6B sample entry.
+                CodecType.MP3 or CodecType.MP2 => new Mp3MuxTrack(
                     (byte)Math.Max(1, audioTrack.Channels),
                     Math.Max(8000u, (uint)audioTrack.SampleRate)),
                 _ => null

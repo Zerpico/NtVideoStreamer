@@ -70,7 +70,13 @@ public sealed class TranscoderFactory
                 selection,
                 _loggerFactory);
 
-            outputTrack = TrackFactory.CreateVideoTrack(config.Codec, track.Index, track.TrackId);
+            // Carry the geometry/fps onto the output track: VP9/VP8 bitstreams don't signal fps,
+            // so without this the channel reports FrameRate 0 and fMP4 falls back to 25fps.
+            outputTrack = TrackFactory.CreateVideoTrack(
+                config.Codec, track.Index, track.TrackId,
+                width: targetWidth,
+                height: targetHeight,
+                fps: track.FrameRate > 0 ? track.FrameRate : null);
             return transcoder;
         }
         catch (Exception ex)

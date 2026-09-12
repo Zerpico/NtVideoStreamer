@@ -1,12 +1,14 @@
 using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Application.Mse;
 
 /// <summary>
-/// Ref-counted реестр MSE-муксеров по паре (путь канала, контейнер): муксинг выполняется
-/// один раз на канал+контейнер независимо от числа подключённых вкладок.
+/// Ref-counted реестр MSE-муксеров по тройке (путь канала, контейнер, набор треков):
+/// муксинг выполняется один раз на уникальный запрос независимо от числа подключённых
+/// клиентов, а клиенты с одинаковым (нормализованным) набором делят один экземпляр.
 /// </summary>
 public sealed class MseMuxerRegistry
 {
@@ -22,11 +24,16 @@ public sealed class MseMuxerRegistry
 
     public MseMuxerRegistry(ILoggerFactory loggerFactory) => _loggerFactory = loggerFactory;
 
-    private static string KeyOf(string path, string container) => $"{container}|{path}";
+    private static string KeyOf(string path, string? container, string selectionKey) =>
+        $"{container}|{selectionKey}|{path}";
 
-    public MseMuxerSubscriber Acquire(IMediaChannel channel, IMseMuxerFactory factory)
+    public MseMuxerSubscriber Acquire(
+        IMediaChannel channel,
+        IMseMuxerFactory factory,
+        IReadOnlyList<int> trackIndices)
     {
-        var key = KeyOf(channel.Path, factory.Container);
+        var selectionKey = TrackSelection.FromIndices(trackIndices).Key;
+        var key = KeyOf(channel.Path, factory.Container, selectionKey);
 
         lock (_gate)
         {
@@ -37,8 +44,8 @@ public sealed class MseMuxerRegistry
             }
 
             var logger = _loggerFactory.CreateLogger(
-                $"NtStreamer.Application.Mse.MseMuxerSubscriber({factory.Container}:{channel.Path})");
-            var muxer = new MseMuxerSubscriber(channel, factory, logger: logger);
+                $"NtStreamer.Application.Mse.MseMuxerSubscriber({factory.Container}:{channel.Path}:{selectionKey})");
+            var muxer = new MseMuxerSubscriber(channel, factory, trackIndices, logger: logger);
             _muxers[key] = new Entry { Muxer = muxer, RefCount = 1 };
 
             muxer.Closed += () => RemoveEntry(key, muxer);
@@ -60,7 +67,7 @@ public sealed class MseMuxerRegistry
 
     public void Release(string path, MseMuxerSubscriber muxer)
     {
-        var key = KeyOf(path, muxer.Container);
+        var key = KeyOf(path, muxer.Container, muxer.SelectionKey);
 
         bool shouldDispose;
         lock (_gate)

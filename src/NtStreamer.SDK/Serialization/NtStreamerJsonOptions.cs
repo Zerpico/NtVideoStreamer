@@ -18,6 +18,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(MsePlaybackStatusResponse))]
 [JsonSerializable(typeof(PlaybackOptionsResponse))]
 [JsonSerializable(typeof(PlaybackOptionResponse))]
+[JsonSerializable(typeof(PlaybackTrackResponse))]
 [JsonSerializable(typeof(ServerEndpointsResponse))]
 [JsonSerializable(typeof(ServerProtocolResponse))]
 [JsonSerializable(typeof(TrackInfoResponse))]

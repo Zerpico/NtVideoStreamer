@@ -80,7 +80,15 @@ internal static class ChannelEndpoint
                 Transport = o.Transport,
                 Container = o.Container,
                 Path = o.Path,
-                Codecs = o.Codecs
+                Codecs = o.Codecs,
+                Tracks = o.Tracks
+                    .Select(t => new PlaybackTrackResponse
+                    {
+                        Index = t.Index,
+                        MediaType = t.MediaType.ToString().ToLowerInvariant(),
+                        CodecType = t.CodecType.ToString()
+                    })
+                    .ToList()
             })
             .ToList();
 

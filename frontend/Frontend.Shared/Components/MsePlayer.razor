@@ -68,6 +68,11 @@
         <div class="mse-audio-only-badge">Audio Only</div>
     }
 
+    @if (_videoOnly && !_playbackUnsupported)
+    {
+        <div class="mse-audio-only-badge">Видео без звука</div>
+    }
+
     @if (!string.IsNullOrEmpty(_errorMessage) && _connectionState != "failed" && !_playbackUnsupported)
     {
         <div class="mse-player-error">
@@ -93,6 +98,7 @@
     private string _connectionState = "connecting";
     private string? _errorMessage;
     private bool _audioOnly;
+    private bool _videoOnly;
     private bool _playbackUnsupported;
     private string? _unsupportedReason;
     private string[] _unsupportedCodecs = Array.Empty<string>();
@@ -102,6 +108,17 @@
     private string? _currentTracksSignature;
     private bool _isMuted = true;
     private ElementReference _videoElement;
+
+    /// <summary>Упорядоченные варианты (способ + поднабор треков), из которых выбирается играемый.</summary>
+    private IReadOnlyList<PlaybackCandidate> _candidates = Array.Empty<PlaybackCandidate>();
+    private int _candidateIndex;
+    private PlaybackCandidate? _currentCandidate;
+
+    /// <summary>
+    /// Тег поколения потока: инкрементируется на каждый запуск кандидата. JS передаёт его
+    /// обратно в колбэках, а устаревшие (от предыдущего канала/варианта) игнорируются.
+    /// </summary>
+    private long _streamGeneration;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -143,22 +160,16 @@
 
         try
         {
-            _connectionState = "connecting";
-            _errorMessage = null;
-            _audioOnly = false;
-            _playbackUnsupported = false;
-            _unsupportedReason = null;
-            _unsupportedCodecs = Array.Empty<string>();
+            ResetPlaybackState();
             _currentChannelPath = ChannelPath;
             _currentTracksSignature = BuildTracksSignature();
 
-            // Спрашиваем сервер, какими способами он умеет отдать канал, и выбираем
-            // тот, который поддерживает этот браузер. Клиент не знает про кодеки —
-            // только про свои возможности воспроизведения контейнеров.
+            // Спрашиваем сервер, какими способами он умеет отдать канал и с какими треками.
+            // Клиент сам выбирает поднабор, который умеет играть, — в приоритете вариант с видео.
             var options = await Client.GetPlaybackOptionsAsync(ChannelPath);
-            var chosen = PlaybackOptionSelector.SelectForBrowser(options?.Options, Tracks);
+            _candidates = PlaybackCandidateSelector.Build(options?.Options);
 
-            if (chosen is null)
+            if (_candidates.Count == 0)
             {
                 _playbackUnsupported = true;
                 _unsupportedReason = "Сервер не предлагает способов воспроизведения этого канала в браузере";
@@ -166,19 +177,23 @@
                 return;
             }
 
-            _dotNetRef = DotNetObjectReference.Create(this);
             // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content —
             // путь "./js/..." работал бы только там, где файл лежит в wwwroot самого хоста.
             _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
                 "import", "./_content/NtStreamer.Frontend.Shared/js/player.js");
 
-            // Путь из /playback + сетевые точки входа сервера → абсолютный ws-адрес.
-            var wsUrl = await StreamUrls.BuildAbsoluteAsync(chosen);
+            // Пробуем MIME каждого варианта через isTypeSupported: неподдерживаемое аудио
+            // отбрасывается, видео сохраняется; ошибка — только если не играется ничего.
+            _candidateIndex = await SelectFirstPlayableCandidateAsync();
+            if (_candidateIndex < 0)
+            {
+                _playbackUnsupported = true;
+                _unsupportedReason = null;
+                StateHasChanged();
+                return;
+            }
 
-            await _jsModule.InvokeVoidAsync("start", _videoElementId, wsUrl, _dotNetRef);
-
-            _initialized = true;
-            StateHasChanged();
+            await StartCurrentCandidateAsync();
         }
         catch (Exception ex)
         {
@@ -187,6 +202,96 @@
             await OnError.InvokeAsync(_errorMessage);
             StateHasChanged();
         }
+    }
+
+    private void ResetPlaybackState()
+    {
+        _connectionState = "connecting";
+        _errorMessage = null;
+        _audioOnly = false;
+        _videoOnly = false;
+        _playbackUnsupported = false;
+        _unsupportedReason = null;
+        _unsupportedCodecs = Array.Empty<string>();
+        _currentCandidate = null;
+        _candidateIndex = 0;
+    }
+
+    /// <summary>
+    /// Возвращает индекс первого кандидата, чей MIME браузер умеет играть; -1 — не играется
+    /// ничего. Кандидат без MIME-подсказки (неизвестный кодек) не блокирует выбор: он годится
+    /// как запасной, если ни одна точная строка не прошла.
+    /// </summary>
+    private async Task<int> SelectFirstPlayableCandidateAsync()
+    {
+        int unknownHint = -1;
+        for (int i = 0; i < _candidates.Count; i++)
+        {
+            var hint = _candidates[i].MimeHint;
+            if (hint is null)
+            {
+                unknownHint = unknownHint < 0 ? i : unknownHint;
+                continue;
+            }
+
+            if (await _jsModule!.InvokeAsync<bool>("isTypeSupported", hint))
+                return i;
+        }
+
+        return unknownHint;
+    }
+
+    private async Task StartCurrentCandidateAsync()
+    {
+        if (_initialized || _jsModule is null || _candidateIndex < 0 || _candidateIndex >= _candidates.Count)
+            return;
+
+        _currentCandidate = _candidates[_candidateIndex];
+        _videoOnly = _currentCandidate.HasVideo && !_currentCandidate.HasAudio;
+        _dotNetRef ??= DotNetObjectReference.Create(this);
+
+        // Новое поколение потока: колбэки от предыдущего запуска будут проигнорированы.
+        var generation = ++_streamGeneration;
+
+        // Путь из /playback + выбранный набор треков + сетевые точки входа → абсолютный ws-адрес.
+        var wsUrl = AppendTracks(await StreamUrls.BuildAbsoluteAsync(_currentCandidate.Option), _currentCandidate);
+
+        await _jsModule.InvokeVoidAsync("start", _videoElementId, wsUrl, _dotNetRef, generation);
+
+        _initialized = true;
+        StateHasChanged();
+    }
+
+    private static string AppendTracks(string url, PlaybackCandidate candidate)
+    {
+        if (candidate.TrackIndices.Count == 0)
+            return url;
+
+        var separator = url.Contains('?') ? '&' : '?';
+        return $"{url}{separator}tracks={Uri.EscapeDataString(candidate.SelectionKey)}";
+    }
+
+    /// <summary>
+    /// Перейти к следующему варианту (браузер или сервер отверг текущий). Пока варианты не
+    /// исчерпаны — переподключаемся; иначе показываем ошибку.
+    /// </summary>
+    private async Task TryAdvanceCandidateAsync()
+    {
+        if (_candidateIndex + 1 < _candidates.Count)
+        {
+            _candidateIndex++;
+            _playbackUnsupported = false;
+            _unsupportedReason = null;
+            _audioOnly = false;
+            _videoOnly = false;
+            await StopPlayerAsync();
+            _currentCandidate = null;
+            await StartCurrentCandidateAsync();
+            return;
+        }
+
+        _playbackUnsupported = true;
+        StateHasChanged();
     }
 
     private async Task StopPlayerAsync()
@@ -208,8 +313,11 @@
     }
 
     [JSInvokable]
-    public void OnConnectionStateChanged(string state)
+    public void OnConnectionStateChanged(string state, long generation)
     {
+        if (generation != _streamGeneration)
+            return;
+
         _connectionState = state;
         // Успешно переподключились — старое сообщение об ошибке уже неактуально.
         if (state is "connected" or "connecting")
@@ -218,37 +326,48 @@
     }
 
     [JSInvokable]
-    public void OnServerError(string message)
+    public void OnServerError(string message, long generation)
     {
+        if (generation != _streamGeneration)
+            return;
+
         _errorMessage = message;
         StateHasChanged();
     }
 
-    /// <summary>Сервер не умеет отдать канал в выбранном контейнере.</summary>
+    /// <summary>Сервер не умеет отдать канал в выбранном контейнере/наборе — пробуем следующий вариант.</summary>
     [JSInvokable]
-    public void OnUnsupported(string reason, string[]? codecs)
+    public async Task OnUnsupported(string reason, string[]? codecs, long generation)
     {
+        if (generation != _streamGeneration)
+            return;
+
         _unsupportedReason = reason;
         _unsupportedCodecs = codecs ?? Array.Empty<string>();
-        _playbackUnsupported = true;
-        StateHasChanged();
+        await TryAdvanceCandidateAsync();
     }
 
-    /// <summary>Поток валиден, но этот браузер не умеет играть его MIME.</summary>
+    /// <summary>Поток валиден, но браузер не умеет играть его MIME — пробуем вариант без него.</summary>
     [JSInvokable]
-    public void OnBrowserUnsupported(string[]? codecs)
+    public async Task OnBrowserUnsupported(string[]? codecs, long generation)
     {
+        if (generation != _streamGeneration)
+            return;
+
         _unsupportedReason = null;
         _unsupportedCodecs = codecs ?? Array.Empty<string>();
-        _playbackUnsupported = true;
-        StateHasChanged();
+        await TryAdvanceCandidateAsync();
     }
 
     /// <summary>В потоке только аудио — показываем режим «только звук».</summary>
     [JSInvokable]
-    public void OnAudioOnly()
+    public void OnAudioOnly(long generation)
     {
+        if (generation != _streamGeneration)
+            return;
+
         _audioOnly = true;
+        _videoOnly = false;
         StateHasChanged();
     }
 

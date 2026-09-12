@@ -18,7 +18,7 @@ internal static class MseEndpointShared
     /// codec-строкой), чтобы клиент не разбирал init-сегмент самостоятельно.
     /// </summary>
     public static async Task SendReadyAsync(
-        WebSocket socket, string container, string mime, CancellationToken ct)
+        WebSocket socket, string container, string mime, string? selection, CancellationToken ct)
     {
         if (socket.State != WebSocketState.Open)
             return;
@@ -27,7 +27,8 @@ internal static class MseEndpointShared
         {
             Type = "ready",
             Container = container,
-            Mime = mime
+            Mime = mime,
+            Selection = selection
         };
 
         var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, NtStreamerJsonContext.Default.MsePlaybackStatusResponse);

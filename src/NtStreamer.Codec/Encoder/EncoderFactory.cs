@@ -460,10 +460,24 @@ internal static unsafe class EncoderFactory
                 ["preset"] = "fast"
             },
 
-            AVCodecID.AV_CODEC_ID_VP8 or AVCodecID.AV_CODEC_ID_VP9 => new Dictionary<string, string>
+            AVCodecID.AV_CODEC_ID_VP8 => new Dictionary<string, string>
             {
                 ["deadline"] = "realtime",
-                ["cpu-used"] = "5"
+                ["cpu-used"] = "8",
+                // libvpx defaults to lag-in-frames=25: the encoder buffers ~25 frames, emits video
+                // in bursts ~1s behind real time and desyncs from audio. For live we need one-in
+                // one-out, so disable the lookahead/alt-ref (otherwise MSE muxers distort timestamps).
+                ["lag-in-frames"] = "0",
+                ["auto-alt-ref"] = "0",
+            },
+
+            AVCodecID.AV_CODEC_ID_VP9 => new Dictionary<string, string>
+            {
+                ["deadline"] = "realtime",
+                ["cpu-used"] = "8",
+                ["lag-in-frames"] = "0",
+                ["auto-alt-ref"] = "0",
+                ["row-mt"] = "1", // row-based multithreading: big realtime speed-up at 1080p
             },
 
             AVCodecID.AV_CODEC_ID_MPEG2VIDEO => new Dictionary<string, string>

@@ -60,7 +60,7 @@ public class MseMuxerSubscriberTests
         // Нулевая длина фрагмента: каждый сэмпл сразу закрывает фрагмент — тесту не нужно
         // ждать накопления по времени.
         var engineFactory = new Fmp4MuxerFactory(Options.Create(new MuxerConfig { Fmp4FragmentMs = 0 }));
-        var subscriber = new MseMuxerSubscriber(channel, engineFactory, logger: logger);
+        var subscriber = new MseMuxerSubscriber(channel, engineFactory, new[] { track.Index }, logger: logger);
 
         socket = new FakeWebSocket();
         var client = new MseWebSocketClient(socket, "127.0.0.1:1");

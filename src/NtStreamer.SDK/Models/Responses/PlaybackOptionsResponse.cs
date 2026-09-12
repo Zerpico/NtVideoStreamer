@@ -30,4 +30,22 @@ public sealed class PlaybackOptionResponse
 
     /// <summary>Кодеки канала, которые этот способ реально доставит.</summary>
     public IReadOnlyList<string> Codecs { get; set; } = System.Array.Empty<string>();
+
+    /// <summary>
+    /// Треки канала, которые этот способ может отдать (с индексами и кодеками). Клиент сам
+    /// выбирает поднабор и передаёт его параметром <c>?tracks=</c> при подключении.
+    /// </summary>
+    public IReadOnlyList<PlaybackTrackResponse> Tracks { get; set; } = System.Array.Empty<PlaybackTrackResponse>();
+}
+
+/// <summary>Один трек, доступный через конкретный способ доставки.</summary>
+public sealed class PlaybackTrackResponse
+{
+    public int Index { get; set; }
+
+    /// <summary>Тип медиа: <c>video</c> | <c>audio</c> | <c>subtitle</c>.</summary>
+    public string MediaType { get; set; } = "";
+
+    /// <summary>Кодек трека, например <c>H264</c> или <c>MP3</c>.</summary>
+    public string CodecType { get; set; } = "";
 }

@@ -4,10 +4,11 @@ using SharpMP4.Tracks;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// Opus sample entry for fragmented MP4 (RFC 7587 / "opus in ISOBMFF"): "Opus" entry +
-/// "dOps" (OpusSpecificBox). A stand-in for SharpMP4's OpusTrack whose CreateSampleEntryBox
-/// forgets to initialize AudioSampleEntry.Children and throws NRE when serialized.
-/// Timescale is fixed at 48 kHz per the spec; a default frame is 960 samples (20 ms).
+/// Opus sample entry for fragmented MP4 ("Encapsulation of Opus in ISOBMFF" v0.6.8):
+/// standard "Opus"/AudioSampleEntry (v0) + mandatory "dOps" (OpusSpecificBox).
+/// A stand-in for SharpMP4's OpusTrack whose CreateSampleEntryBox forgets to initialize
+/// AudioSampleEntry.Children and throws NRE when serialized.
+/// Timescale is fixed at 48 kHz; a default frame is 960 samples (20 ms).
 /// </summary>
 public sealed class OpusMuxTrack : TrackBase
 {
@@ -38,16 +39,17 @@ public sealed class OpusMuxTrack : TrackBase
 
     public override Box CreateSampleEntryBox()
     {
-        var audioSampleEntry = new AudioSampleEntryV1(IsoStream.FromFourCC("Opus"))
+        // OpusSampleEntry extends AudioSampleEntry (v0) — NOT the QuickTime v1 layout.
+        // §4.3.1: samplerate field shall be 48000<<16 (we previously wrote 8000<<16, which
+        // browsers reject, detaching the SourceBuffer on append).
+        var audioSampleEntry = new OpusSampleEntry
         {
             Children = new List<Box>(),
             Channelcount = ChannelCount,
-            // RFC 7587 §2: the sample entry sample rate field must be 8000 while timescale is 48000.
-            Samplerate = 8000 << 16,
+            Samplerate = OpusTimescale << 16,
             DataReferenceIndex = 1,
             Samplesize = 16,
             ReservedSampleEntry = new byte[6],
-            Reserved = new ushort[3],
         };
 
         var dOps = new OpusSpecificBox();
@@ -59,13 +61,10 @@ public sealed class OpusMuxTrack : TrackBase
         dOps._PreSkip = PreSkip;
         dOps._InputSampleRate = OpusTimescale;
         dOps._OutputGain = OutputGain;
+        // Channel mapping family 0: mapping is implied (mono/stereo), there is NO mapping
+        // table on the wire (§4.3.2 / RFC 7845 §5.1.1). Writing one produces an invalid
+        // OpusHead, which makes the browser detach the SourceBuffer on append.
         dOps._ChannelMappingFamily = 0;
-        dOps._ChannelMappingTable = new ChannelMappingTable(ChannelCount)
-        {
-            _StreamCount = 1,
-            _CoupledCount = (byte)(ChannelCount >= 2 ? 1 : 0),
-            _ChannelMapping = ChannelCount >= 2 ? new byte[] { 0, 1 } : new byte[] { 0 },
-        };
 
         return audioSampleEntry;
     }

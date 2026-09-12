@@ -41,7 +41,8 @@ public sealed class Mp3MuxTrack : TrackBase
 
     public override Box CreateSampleEntryBox()
     {
-        var audioSampleEntry = new AudioSampleEntryV1(IsoStream.FromFourCC("mp4a"))
+        // Standard "mp4a"/AudioSampleEntry (v0) + esds (OTI 0x6B), matching FFmpeg's movenc.
+        var audioSampleEntry = new AudioSampleEntry(IsoStream.FromFourCC("mp4a"))
         {
             Children = new List<Box>(),
             Channelcount = ChannelCount,
@@ -49,7 +50,6 @@ public sealed class Mp3MuxTrack : TrackBase
             DataReferenceIndex = 1,
             Samplesize = 16,
             ReservedSampleEntry = new byte[6],
-            Reserved = new ushort[3],
         };
 
         var esds = new ESDBox();

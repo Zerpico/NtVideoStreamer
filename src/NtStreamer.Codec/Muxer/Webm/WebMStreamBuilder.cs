@@ -34,12 +34,6 @@ internal sealed class WebMStreamBuilder
     // int16 relative timecode ограничивает длину Cluster'а ~±32с; режем с большим запасом.
     private const long MaxClusterSpanMs = 30_000;
 
-    // Как часто отдавать накопленные SimpleBlock'и открытого Cluster'а (медиавремя, мс).
-    // Cluster имеет unknown-size, поэтому его байты можно слать частями, не закрывая его:
-    // браузер продолжает наполнять тот же Cluster до заголовка следующего. Это даёт
-    // низкую задержку (первый keyframe уходит быстро) и частые сообщения, как во fMP4.
-    private const long FlushIntervalMs = 200;
-
     private readonly Action<byte[]> _onSegment;
     private readonly long _targetClusterDurationMs;
     private readonly List<TrackInfo> _tracks = new();
@@ -51,7 +45,30 @@ internal sealed class WebMStreamBuilder
 
     private EbmlWriter? _cluster;
     private long _clusterBaseMs;
-    private long _lastFlushMs;
+
+    // MSE/Chromium отвергает WebM-кластер, где SimpleBlock'и идут не по возрастанию времени,
+    // а демуксер отдаёт пакеты в порядке хранения (Matroska допускает перестановки). Поэтому
+    // блоки буферизуются и сбрасываются в кластер отсортированными по PTS, с окном
+    // переупорядочивания; слишком опоздавшие клампятся, чтобы монотонность не сломалась.
+    private sealed class PendingFrame
+    {
+        public required int TrackNumber { get; init; }
+        public required long TimestampMs { get; init; }
+        public required bool IsVideo { get; init; }
+        public required bool IsKeyFrame { get; init; }
+        public required byte[] Frame { get; init; }
+    }
+
+    // Насколько ждать перед отдачей блока, чтобы собрать и переставить соседние audio/video.
+    private const long ReorderWindowMs = 200;
+
+    // Как часто отдавать накопленные байты открытого кластера (не на каждый кадр).
+    private const long EmitIntervalMs = 200;
+
+    private readonly List<PendingFrame> _pending = new();
+    private long _maxSeenMs = long.MinValue;
+    private long _lastEmitMs = long.MinValue;
+    private long _lastWrittenMs = long.MinValue;
 
     public WebMStreamBuilder(Action<byte[]> onSegment, long targetClusterDurationMs = 1000)
     {
@@ -95,11 +112,12 @@ internal sealed class WebMStreamBuilder
     /// </summary>
     public void WriteFrame(int trackNumber, ReadOnlySpan<byte> frame, long timestampMs, bool isKeyFrame, bool isVideo)
     {
-        EnsureInit();
-
         // Если у канала есть видео, поток должен стартовать с видео-keyframe: первый
         // Cluster обязан начинаться с ключевого кадра, иначе браузер не сможет декодировать.
-        // До первого keyframe отбрасываем всё (в т.ч. опережающее аудио).
+        // До первого keyframe отбрасываем всё (в т.ч. опережающее аудио). Init-сегмент здесь
+        // ещё НЕ отдаём: размеры видео (PixelWidth/Height) парсятся из keyframe, и выпущенный
+        // заранее Tracks с 0x0 браузер отвергнет, отсоединив SourceBuffer.
+        var first = !_started;
         if (!_started)
         {
             if (_hasVideoTrack && !(isVideo && isKeyFrame))
@@ -107,38 +125,94 @@ internal sealed class WebMStreamBuilder
             _started = true;
         }
 
+        _pending.Add(new PendingFrame
+        {
+            TrackNumber = trackNumber,
+            TimestampMs = timestampMs,
+            IsVideo = isVideo,
+            IsKeyFrame = isKeyFrame,
+            Frame = frame.ToArray(),
+        });
+
+        if (timestampMs > _maxSeenMs)
+            _maxSeenMs = timestampMs;
+
+        // Переупорядочивание нужно только при нескольких треках: одиночный трек приходит
+        // монотонно. Первый кадр (видео-keyframe) отдаём сразу — он минимальный по времени,
+        // а дальше держим окно, чтобы переставить соседние audio/video.
+        var threshold = _tracks.Count <= 1
+            ? long.MaxValue
+            : (first ? timestampMs : _maxSeenMs - ReorderWindowMs);
+        Drain(threshold);
+    }
+
+    /// <summary>Отдать остаток буфера и текущего Cluster'а (при остановке потока).</summary>
+    public void Flush() => Drain(long.MaxValue, forceEmit: true);
+
+    /// <summary>
+    /// Записать в кластер все буферизованные блоки с временем &lt;= <paramref name="threshold"/>
+    /// в порядке возрастания PTS. Функция держит общий таймлайн кластеров монотонным.
+    /// Отдача в сокет идёт не на каждый кадр, а по интервалу (или при срезе кластера).
+    /// </summary>
+    private void Drain(long threshold, bool forceEmit = false)
+    {
+        if (_pending.Count == 0)
+        {
+            if (forceEmit)
+                EmitPending();
+            return;
+        }
+
+        EnsureInit();
+
+        _pending.Sort(static (a, b) => a.TimestampMs.CompareTo(b.TimestampMs));
+
+        var written = 0;
+        while (written < _pending.Count && _pending[written].TimestampMs <= threshold)
+        {
+            WriteSingle(_pending[written]);
+            written++;
+        }
+
+        if (written == 0)
+        {
+            if (forceEmit)
+                EmitPending();
+            return;
+        }
+
+        _pending.RemoveRange(0, written);
+
+        if (forceEmit || _maxSeenMs >= _lastEmitMs + EmitIntervalMs)
+        {
+            EmitPending();
+            _lastEmitMs = _maxSeenMs;
+        }
+    }
+
+    private void WriteSingle(PendingFrame p)
+    {
+        // Safety net: при экстремальном запаздывании блок всё равно не должен «уехать назад».
+        var ts = Math.Max(p.TimestampMs, _lastWrittenMs);
+
         bool cut = !_clusterOpen
-            || (timestampMs - _clusterBaseMs) >= MaxClusterSpanMs
-            || (isVideo && isKeyFrame && (timestampMs - _clusterBaseMs) >= _targetClusterDurationMs)
-            || (!_hasVideoTrack && (timestampMs - _clusterBaseMs) >= _targetClusterDurationMs);
+            || (ts - _clusterBaseMs) >= MaxClusterSpanMs
+            || (p.IsVideo && p.IsKeyFrame && (ts - _clusterBaseMs) >= _targetClusterDurationMs)
+            || (!_hasVideoTrack && (ts - _clusterBaseMs) >= _targetClusterDurationMs);
 
         if (cut)
-            StartCluster(timestampMs);
+            StartCluster(ts);
 
-        long rel = timestampMs - _clusterBaseMs;
-        // Клампим в int16 (safety; при нормальной резке не достигается).
+        long rel = ts - _clusterBaseMs;
         if (rel > short.MaxValue) rel = short.MaxValue;
         if (rel < short.MinValue) rel = short.MinValue;
 
         byte flags = 0;
-        if (isKeyFrame)
+        if (p.IsKeyFrame)
             flags |= 0x80; // keyframe
 
-        _cluster!.WriteSimpleBlock(trackNumber, (short)rel, flags, frame);
-
-        // Частичная отдача открытого Cluster'а по медиавремени: снижает задержку и
-        // разбивает поток на частые сообщения. Cluster НЕ закрываем.
-        if (timestampMs - _lastFlushMs >= FlushIntervalMs)
-        {
-            EmitPending();
-            _lastFlushMs = timestampMs;
-        }
-    }
-
-    /// <summary>Отдать остаток текущего Cluster'а (при остановке потока).</summary>
-    public void Flush()
-    {
-        EmitPending();
+        _cluster!.WriteSimpleBlock(p.TrackNumber, (short)rel, flags, p.Frame);
+        _lastWrittenMs = ts;
     }
 
     private void EnsureInit()
@@ -166,7 +240,6 @@ internal sealed class WebMStreamBuilder
         _cluster.WriteMasterUnknownSize(MatroskaIds.Cluster);
         _cluster.WriteUInt(MatroskaIds.Timestamp, (ulong)Math.Max(0, baseMs));
         _clusterBaseMs = baseMs;
-        _lastFlushMs = baseMs;
         _clusterOpen = true;
     }
 

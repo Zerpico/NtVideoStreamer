@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Delivery;
 using NtStreamer.Application.Mse;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Connection;
 
@@ -44,13 +46,16 @@ internal static class MseEndpoint
         IStreamDeliveryCatalog catalog,
         MseMuxerRegistry muxerRegistry,
         IConnectionRegistry connectionRegistry,
-        IHostApplicationLifetime lifetime)
+        IHostApplicationLifetime lifetime,
+        ILoggerFactory loggerFactory)
     {
         if (!context.WebSockets.IsWebSocketRequest)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
+
+        var logger = loggerFactory.CreateLogger("NtStreamer.Http.MseEndpoint");
 
         // RequestAborted при штатной остановке приложения НЕ срабатывает — сервер просто ждёт
         // завершения запроса. Для живого стрима это ожидание бесконечно, поэтому явно
@@ -76,7 +81,29 @@ internal static class MseEndpoint
             return;
         }
 
-        var classification = catalog.Classify(channel, container);
+        // ?tracks=0,1 / video / audio / all — какой набор треков муксить. Без параметра — все
+        // доставляемые (обратная совместимость). Один и тот же нормализованный набор делят
+        // все клиенты: реестр вернёт уже существующий муксер.
+        TrackSelection? selection = null;
+        var tracksQuery = context.Request.Query["tracks"].ToString();
+        if (!string.IsNullOrWhiteSpace(tracksQuery))
+        {
+            if (!TrackSelection.TryParse(tracksQuery, channel.Tracks, out var parsed, out var error))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsync(error ?? "Некорректный выбор треков.");
+                return;
+            }
+
+            selection = parsed;
+        }
+
+        var classification = catalog.Classify(channel, container, selection);
+
+        logger.LogDebug(
+            "MSE classify '{Path}' [{Container}]: requested={Selection} deliverable={HasDeliverable} tracks=[{Tracks}] unsupported=[{Unsupported}]",
+            decodedPath, container, selection?.Key ?? "(all)", classification.HasDeliverable,
+            string.Join(',', classification.TrackIndices), string.Join(',', classification.UnsupportedCodecs));
 
         // Неизвестный контейнер — это ошибка запроса, а не состояние канала.
         if (classification.Factory is null)
@@ -93,6 +120,9 @@ internal static class MseEndpoint
 
         if (!classification.HasDeliverable)
         {
+            logger.LogDebug(
+                "MSE unsupported '{Path}' [{Container}] selection={Selection} unsupported=[{Unsupported}]",
+                decodedPath, container, selection?.Key ?? "(all)", string.Join(',', classification.UnsupportedCodecs));
             await MseEndpointShared.SendUnsupportedAsync(
                 socket, classification.UnsupportedCodecs, container, shutdownCts.Token);
             await MseEndpointShared.CloseSocketAsync(socket);
@@ -102,7 +132,7 @@ internal static class MseEndpoint
         MseMuxerSubscriber muxer;
         try
         {
-            muxer = muxerRegistry.Acquire(channel, classification.Factory);
+            muxer = muxerRegistry.Acquire(channel, classification.Factory, classification.TrackIndices);
         }
         catch (ObjectDisposedException)
         {
@@ -127,11 +157,31 @@ internal static class MseEndpoint
             // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
             // Шлём ДО AddClient — пока писателя в сокет ещё нет, гонки не будет.
             var codecs = await WaitForCodecStringAsync(muxer, shutdownCts.Token);
+            var mime = BuildMime(container, codecs);
+
+            // Муксер мог отдать меньше кодеков, чем выбрано (напр. трек не инициализировался) —
+            // это и есть «иногда подписка только на видео/аудио».
+            var codecCount = string.IsNullOrEmpty(codecs) ? 0 : codecs.Split(',').Length;
+            if (codecCount < classification.TrackIndices.Count)
+            {
+                logger.LogDebug(
+                    "MSE ready '{Path}' [{Container}] selection={Selection}: mime='{Mime}' has {CodecCount} codec(s) < {TrackCount} selected track(s)",
+                    decodedPath, container, muxer.SelectionKey, mime, codecCount, classification.TrackIndices.Count);
+            }
+            else
+            {
+                logger.LogDebug(
+                    "MSE ready '{Path}' [{Container}] selection={Selection} mime='{Mime}'",
+                    decodedPath, container, muxer.SelectionKey, mime);
+            }
+
             await MseEndpointShared.SendReadyAsync(
-                socket, container, BuildMime(container, codecs), shutdownCts.Token);
+                socket, container, mime, muxer.SelectionKey, shutdownCts.Token);
 
             connectionMetrics = connectionRegistry.CreateConnection($"mse-{container}", remoteEndPoint);
-            client = new MseWebSocketClient(socket, remoteEndPoint, connectionMetrics);
+            client = new MseWebSocketClient(
+                socket, remoteEndPoint, connectionMetrics,
+                variantLabel: $"mse-{container}:{muxer.SelectionKey}");
 
             using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token, client.StopToken);
 
