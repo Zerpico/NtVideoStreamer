@@ -27,7 +27,7 @@ public class StreamDeliveryCatalogTests
     {
         var option = Catalog().GetOptionsFor(Channel()).Single();
 
-        option.Container.Should().Be("fmp4");
+        option.Container.Should().Be(StreamContainer.Fmp4);
         option.Tracks.Select(t => t.Index).Should().Equal(0, 1);
         option.Tracks[0].MediaType.Should().Be(MediaType.Video);
         option.Tracks[1].MediaType.Should().Be(MediaType.Audio);
@@ -36,7 +36,7 @@ public class StreamDeliveryCatalogTests
     [Fact]
     public void Classify_NullSelection_DeliversAllSupportedTracks()
     {
-        var classification = Catalog().Classify(Channel(), "fmp4");
+        var classification = Catalog().Classify(Channel(), StreamContainer.Fmp4);
 
         classification.Factory.Should().NotBeNull();
         classification.HasDeliverable.Should().BeTrue();
@@ -48,7 +48,7 @@ public class StreamDeliveryCatalogTests
     public void Classify_Selection_NarrowsTrackIndices()
     {
         var classification = Catalog().Classify(
-            Channel(), "fmp4", TrackSelection.FromIndices(new[] { 0 }));
+            Channel(), StreamContainer.Fmp4, TrackSelection.FromIndices(new[] { 0 }));
 
         classification.HasDeliverable.Should().BeTrue();
         classification.TrackIndices.Should().Equal(0);
@@ -63,9 +63,9 @@ public class StreamDeliveryCatalogTests
             new PcmTrack(CodecType.PCM_ALAW) { Index = 1, TrackId = "a1" });
 
         var classification = Catalog().Classify(
-            channel, "fmp4", TrackSelection.FromIndices(new[] { 1 }));
+            channel, StreamContainer.Fmp4, TrackSelection.FromIndices(new[] { 1 }));
 
         classification.HasDeliverable.Should().BeFalse();
-        classification.UnsupportedCodecs.Should().Contain("PCM_ALAW");
+        classification.UnsupportedCodecs.Should().Contain(CodecType.PCM_ALAW);
     }
 }

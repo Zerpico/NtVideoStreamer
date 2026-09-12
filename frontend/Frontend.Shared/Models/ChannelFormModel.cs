@@ -21,7 +21,7 @@ public sealed class GeneratorChannelFormModel : ChannelFormModel
     public int Height { get; set; } = 480;
     public int Fps { get; set; } = 25;
     public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
-    public string VideoCodec { get; set; } = "H264";
+    public CodecType VideoCodec { get; set; } = CodecType.H264;
 }
 
 public sealed class TranscodingFormModel
@@ -32,7 +32,7 @@ public sealed class TranscodingFormModel
 
 public sealed class VideoTranscodeFormModel
 {
-    public string Codec { get; set; } = "H264";
+    public CodecType Codec { get; set; } = CodecType.H264;
     public int? Width { get; set; }
     public int? Height { get; set; }
 
@@ -42,7 +42,7 @@ public sealed class VideoTranscodeFormModel
 
 public sealed class AudioTranscodeFormModel
 {
-    public string Codec { get; set; } = "AAC";
+    public CodecType Codec { get; set; } = CodecType.AAC;
     public int SampleRate { get; set; } = 48000;
     public int Channels { get; set; } = 2;
 

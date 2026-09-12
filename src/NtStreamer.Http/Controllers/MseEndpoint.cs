@@ -57,6 +57,13 @@ internal static class MseEndpoint
 
         var logger = loggerFactory.CreateLogger("NtStreamer.Http.MseEndpoint");
 
+        // Контейнер приходит строкой из маршрута — приводим к enum один раз.
+        if (!Enum.TryParse<StreamContainer>(container, ignoreCase: true, out var containerKind))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
         // RequestAborted при штатной остановке приложения НЕ срабатывает — сервер просто ждёт
         // завершения запроса. Для живого стрима это ожидание бесконечно, поэтому явно
         // подмешиваем ApplicationStopping, чтобы оборвать соединение со своей стороны.
@@ -98,7 +105,7 @@ internal static class MseEndpoint
             selection = parsed;
         }
 
-        var classification = catalog.Classify(channel, container, selection);
+        var classification = catalog.Classify(channel, containerKind, selection);
 
         logger.LogDebug(
             "MSE classify '{Path}' [{Container}]: requested={Selection} deliverable={HasDeliverable} tracks=[{Tracks}] unsupported=[{Unsupported}]",
@@ -124,7 +131,7 @@ internal static class MseEndpoint
                 "MSE unsupported '{Path}' [{Container}] selection={Selection} unsupported=[{Unsupported}]",
                 decodedPath, container, selection?.Key ?? "(all)", string.Join(',', classification.UnsupportedCodecs));
             await MseEndpointShared.SendUnsupportedAsync(
-                socket, classification.UnsupportedCodecs, container, shutdownCts.Token);
+                socket, classification.UnsupportedCodecs, containerKind, shutdownCts.Token);
             await MseEndpointShared.CloseSocketAsync(socket);
             return;
         }
@@ -144,7 +151,7 @@ internal static class MseEndpoint
         {
             // Гонка: треки исчезли между классификацией и Acquire. Не роняем соединение.
             await MseEndpointShared.SendUnsupportedAsync(
-                socket, classification.UnsupportedCodecs, container, shutdownCts.Token);
+                socket, classification.UnsupportedCodecs, containerKind, shutdownCts.Token);
             await MseEndpointShared.CloseSocketAsync(socket);
             return;
         }
@@ -157,7 +164,7 @@ internal static class MseEndpoint
             // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
             // Шлём ДО AddClient — пока писателя в сокет ещё нет, гонки не будет.
             var codecs = await WaitForCodecStringAsync(muxer, shutdownCts.Token);
-            var mime = BuildMime(container, codecs);
+            var mime = BuildMime(containerKind, codecs);
 
             // Муксер мог отдать меньше кодеков, чем выбрано (напр. трек не инициализировался) —
             // это и есть «иногда подписка только на видео/аудио».
@@ -176,7 +183,7 @@ internal static class MseEndpoint
             }
 
             await MseEndpointShared.SendReadyAsync(
-                socket, container, mime, muxer.SelectionKey, shutdownCts.Token);
+                socket, containerKind, mime, muxer.SelectionKey, shutdownCts.Token);
 
             connectionMetrics = connectionRegistry.CreateConnection($"mse-{container}", remoteEndPoint);
             client = new MseWebSocketClient(
@@ -207,11 +214,9 @@ internal static class MseEndpoint
     }
 
     /// <summary>MIME для MediaSource по контейнеру и codec-строке муксера.</summary>
-    private static string BuildMime(string container, string? codecs)
+    private static string BuildMime(StreamContainer container, string? codecs)
     {
-        var baseType = string.Equals(container, "webm", StringComparison.OrdinalIgnoreCase)
-            ? "video/webm"
-            : "video/mp4";
+        var baseType = StreamCodecCatalog.MimeType(container);
 
         return string.IsNullOrEmpty(codecs) ? baseType : $"{baseType}; codecs=\"{codecs}\"";
     }

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Delivery;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -77,16 +78,18 @@ internal static class ChannelEndpoint
             .Select(o => new PlaybackOptionResponse
             {
                 Id = o.Id,
-                Transport = o.Transport,
-                Container = o.Container,
+                Transport = DtoMapper.ToSdkStreamTransport(o.Transport),
+                Container = DtoMapper.ToSdkStreamContainer(o.Container),
                 Path = o.Path,
-                Codecs = o.Codecs,
                 Tracks = o.Tracks
                     .Select(t => new PlaybackTrackResponse
                     {
                         Index = t.Index,
-                        MediaType = t.MediaType.ToString().ToLowerInvariant(),
-                        CodecType = t.CodecType.ToString()
+                        MediaType = DtoMapper.ToSdkMediaType(t.MediaType),
+                        CodecType = DtoMapper.ToSdkCodecType(t.CodecType),
+                        CodecHint = o.Container is { } c
+                            ? StreamCodecCatalog.TryGetCodecHint(c, t.CodecType)
+                            : null
                     })
                     .ToList()
             })

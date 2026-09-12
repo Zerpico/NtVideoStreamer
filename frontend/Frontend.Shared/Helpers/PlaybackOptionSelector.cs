@@ -1,3 +1,4 @@
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Frontend.Shared.Helpers;
@@ -9,6 +10,6 @@ namespace NtStreamer.Frontend.Shared.Helpers;
 public static class PlaybackOptionSelector
 {
     public static IReadOnlyList<PlaybackOptionResponse> ExternalLinks(IReadOnlyList<PlaybackOptionResponse>? options) =>
-        options?.Where(o => !string.Equals(o.Transport, "ws", StringComparison.OrdinalIgnoreCase)).ToList()
+        options?.Where(o => o.Transport != StreamTransport.Ws).ToList()
         ?? (IReadOnlyList<PlaybackOptionResponse>)Array.Empty<PlaybackOptionResponse>();
 }

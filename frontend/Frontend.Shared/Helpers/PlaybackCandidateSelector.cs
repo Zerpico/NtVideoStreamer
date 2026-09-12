@@ -1,3 +1,4 @@
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Frontend.Shared.Helpers;
@@ -20,15 +21,9 @@ public sealed record PlaybackCandidate(
             ? Option.Tracks
             : Option.Tracks.Where(t => TrackIndices.Contains(t.Index));
 
-    public bool HasVideo => SelectedTracks.Any(IsVideo);
+    public bool HasVideo => SelectedTracks.Any(t => t.MediaType == MediaType.Video);
 
-    public bool HasAudio => SelectedTracks.Any(IsAudio);
-
-    private static bool IsVideo(PlaybackTrackResponse t) =>
-        string.Equals(t.MediaType, "video", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsAudio(PlaybackTrackResponse t) =>
-        string.Equals(t.MediaType, "audio", StringComparison.OrdinalIgnoreCase);
+    public bool HasAudio => SelectedTracks.Any(t => t.MediaType == MediaType.Audio);
 }
 
 /// <summary>
@@ -40,7 +35,7 @@ public sealed record PlaybackCandidate(
 /// </summary>
 public static class PlaybackCandidateSelector
 {
-    private static readonly string[] ContainerPreference = { "webm", "fmp4" };
+    private static readonly StreamContainer[] ContainerPreference = { StreamContainer.Webm, StreamContainer.Fmp4 };
 
     public static IReadOnlyList<PlaybackCandidate> Build(IReadOnlyList<PlaybackOptionResponse>? options)
     {
@@ -49,7 +44,7 @@ public static class PlaybackCandidateSelector
 
         // В браузере через MSE играются только WebSocket-способы (fMP4/WebM).
         var mse = options
-            .Where(o => string.Equals(o.Transport, "ws", StringComparison.OrdinalIgnoreCase))
+            .Where(o => o.Transport == StreamTransport.Ws)
             .ToList();
 
         if (mse.Count == 0)
@@ -76,15 +71,15 @@ public static class PlaybackCandidateSelector
         var tracks = option.Tracks ?? Array.Empty<PlaybackTrackResponse>();
         if (tracks.Count == 0)
         {
-            // Сервер без per-track метаданных: один кандидат, набор не задаём (сервер сам
-            // решит, что доставлять), MIME пробуем по списку Codecs.
-            yield return new PlaybackCandidate(option, Array.Empty<int>(), BuildMime(option.Container, option.Codecs));
+            // Сервер без per-track метаданных: набор не задаём (сервер сам решит, что
+            // доставлять), MIME неизвестен — кандидат используется как запасной.
+            yield return new PlaybackCandidate(option, Array.Empty<int>(), MimeHint: null);
             yield break;
         }
 
         var all = tracks.Select(t => t.Index).ToArray();
-        var video = tracks.Where(IsVideo).Select(t => t.Index).ToArray();
-        var audio = tracks.Where(IsAudio).Select(t => t.Index).ToArray();
+        var video = tracks.Where(t => t.MediaType == MediaType.Video).Select(t => t.Index).ToArray();
+        var audio = tracks.Where(t => t.MediaType == MediaType.Audio).Select(t => t.Index).ToArray();
 
         yield return Make(option, tracks, all);
 
@@ -99,61 +94,28 @@ public static class PlaybackCandidateSelector
     private static PlaybackCandidate Make(
         PlaybackOptionResponse option, IReadOnlyList<PlaybackTrackResponse> tracks, int[] indices)
     {
+        // RFC 6381-хинты считает сервер (StreamCodecCatalog), клиент строки не строит.
         var hints = indices
             .Select(i => tracks.First(t => t.Index == i))
-            .Select(t => CodecHint(option.Container, t.CodecType))
+            .Select(t => t.CodecHint)
             .ToList();
 
         var mime = hints.Any(h => h is null) ? null : BuildMime(option.Container, hints!);
         return new PlaybackCandidate(option, indices, mime);
     }
 
-    private static string BuildMime(string? container, IReadOnlyList<string> codecs)
+    private static string BuildMime(StreamContainer? container, IReadOnlyList<string> codecs)
     {
-        var baseType = string.Equals(container, "webm", StringComparison.OrdinalIgnoreCase)
-            ? "video/webm"
-            : "video/mp4";
+        var baseType = container == StreamContainer.Webm ? "video/webm" : "video/mp4";
 
         return codecs.Count == 0 ? baseType : $"{baseType}; codecs=\"{string.Join(",", codecs)}\"";
     }
 
-    private static int ContainerRank(string? container)
+    private static int ContainerRank(StreamContainer? container)
     {
-        for (int i = 0; i < ContainerPreference.Length; i++)
-            if (string.Equals(container, ContainerPreference[i], StringComparison.OrdinalIgnoreCase))
+        for (var i = 0; i < ContainerPreference.Length; i++)
+            if (container == ContainerPreference[i])
                 return i;
         return ContainerPreference.Length;
-    }
-
-    private static bool IsVideo(PlaybackTrackResponse t) =>
-        string.Equals(t.MediaType, "video", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsAudio(PlaybackTrackResponse t) =>
-        string.Equals(t.MediaType, "audio", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Репрезентативная RFC 6381-строка для пробы <c>isTypeSupported</c>. Она зависит от контейнера:
-    /// в WebM VP9 — это <c>vp9</c>, тогда как в ISOBMFF — <c>vp09.PP.LL.DD</c>; смешение форматов
-    /// даёт ложный отказ (и клиент зря деградирует до видео без звука). Для H.264 профиль до первого
-    /// SPS неизвестен — берём baseline: если браузер не умеет даже его, видео точно не пойдёт.
-    /// Точную проверку всё равно делает <c>addSourceBuffer</c> в рантайме.
-    /// </summary>
-    private static string? CodecHint(string? container, string? codecType)
-    {
-        var isWebm = string.Equals(container, "webm", StringComparison.OrdinalIgnoreCase);
-
-        return codecType?.ToUpperInvariant() switch
-        {
-            "H264" => "avc1.42E01E",
-            "HEVC" => "hvc1.1.6.L93.B0",
-            "VP8" => "vp8",
-            "VP9" => isWebm ? "vp9" : "vp09.00.10.08",
-            "AV1" => isWebm ? "av01" : "av01.0.04M.08",
-            "AAC" => "mp4a.40.2",
-            "MP3" or "MP2" => "mp4a.6B",
-            "OPUS" => "opus",
-            "VORBIS" => "vorbis",
-            _ => null,
-        };
     }
 }

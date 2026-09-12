@@ -3,6 +3,7 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.Telemetry;
 using TelemetryMetrics = NtStreamer.Telemetry.Channels;
@@ -58,8 +59,8 @@ internal static class MetricsEndpoint
             Tracks = source.Tracks.Select(t => new TrackMetricsResponse
             {
                 TrackIndex = t.TrackIndex,
-                Codec = t.Codec,
-                MediaType = t.MediaType.ToString(),
+                Codec = DtoMapper.ToSdkCodecType(t.Codec),
+                MediaType = DtoMapper.ToSdkMediaType(t.MediaType),
                 Bitrate = t.Bitrate,
                 TotalBytes = t.TotalBytes,
                 TotalPackets = t.TotalPackets

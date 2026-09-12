@@ -58,24 +58,18 @@ public static class SourceConfigDisplay
         };
     }
 
-    public static string GetProtocolColor(string protocol)
+    public static string GetProtocolColor(StreamTransport protocol) => protocol switch
     {
-        return protocol.ToLowerInvariant() switch
-        {
-            "rtsp" => "green",
-            "rtmp" => "orange",
-            "webrtc" => "blue",
-            _ => "default"
-        };
-    }
+        StreamTransport.Rtsp => "green",
+        StreamTransport.Rtmp => "orange",
+        StreamTransport.Webrtc => "blue",
+        _ => "default"
+    };
 
-    public static string GetTrackTypeColor(string mediaType)
+    public static string GetTrackTypeColor(MediaType mediaType) => mediaType switch
     {
-        return mediaType switch
-        {
-            "Video" => "blue",
-            "Audio" => "green",
-            _ => "default"
-        };
-    }
+        MediaType.Video => "blue",
+        MediaType.Audio => "green",
+        _ => "default"
+    };
 }

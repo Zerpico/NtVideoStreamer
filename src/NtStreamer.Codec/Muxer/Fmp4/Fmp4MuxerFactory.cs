@@ -29,13 +29,11 @@ public sealed class Fmp4MuxerFactory : IMseMuxerFactory
     }
 
     public string Id => "mse-fmp4";
-    public string Transport => "ws";
-    public string? Container => "fmp4";
+    public StreamTransport Transport => StreamTransport.Ws;
+    public StreamContainer? Container => StreamContainer.Fmp4;
 
-    public bool CanDeliver(MediaTrack track) => track.CodecType is
-        CodecType.H264 or CodecType.HEVC or CodecType.VP9 or
-        CodecType.AAC or CodecType.OPUS or
-        CodecType.MP3 or CodecType.MP2;
+    public bool CanDeliver(MediaTrack track) =>
+        StreamCodecCatalog.CanDeliver(StreamContainer.Fmp4, track.CodecType);
 
     public string BuildPath(string channelPath) =>
         $"/mse/{Container}/{Uri.EscapeDataString(channelPath.Trim('/'))}";

@@ -1,3 +1,5 @@
+using NtStreamer.SDK.Models;
+
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
@@ -18,10 +20,9 @@ public sealed class ServerEndpointsResponse
 public sealed class ServerProtocolResponse
 {
     /// <summary>
-    /// Имя протокола, совпадает с <c>transport</c> способов воспроизведения:
-    /// <c>http</c>, <c>ws</c>, <c>rtsp</c>.
+    /// Транспорт, совпадающий с <c>Transport</c> способа воспроизведения.
     /// </summary>
-    public string Name { get; set; } = "";
+    public StreamTransport Name { get; set; }
 
     /// <summary>Схема URL: <c>http</c> | <c>ws</c> | <c>rtsp</c>.</summary>
     public string Scheme { get; set; } = "";

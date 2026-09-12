@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Services;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 using System.Reflection;
 
@@ -41,11 +42,11 @@ internal static class ServerEndpoint
             Host = hostResolver.ResolvePublicHost(),
             Protocols =
             [
-                new ServerProtocolResponse { Name = "http", Scheme = "http", Port = server.Http.Port },
+                new ServerProtocolResponse { Name = StreamTransport.Http, Scheme = "http", Port = server.Http.Port },
                 // WebSocket работает поверх HTTP-слушателя: отдельного порта нет,
                 // но запись даём для единообразия с transport="ws" в /playback.
-                new ServerProtocolResponse { Name = "ws", Scheme = "ws", Port = server.Http.Port },
-                new ServerProtocolResponse { Name = "rtsp", Scheme = "rtsp", Port = server.Rtsp.Port },
+                new ServerProtocolResponse { Name = StreamTransport.Ws, Scheme = "ws", Port = server.Http.Port },
+                new ServerProtocolResponse { Name = StreamTransport.Rtsp, Scheme = "rtsp", Port = server.Rtsp.Port },
             ]
         };
 

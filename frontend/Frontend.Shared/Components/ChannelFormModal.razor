@@ -75,18 +75,12 @@
                                 <Tabs DefaultActiveKey="1" Type="TabType.Line">
                                     <TabPane Key="1" Tab="Параметры кодирования">
                                         <FormItem Label="Кодек" LabelColSpan="10" WrapperColSpan="14">
-                                            <Select TItem="string" TItemValue="string" @bind-Value="@video.Codec">
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")"
-                                                              Label="H.265 (HEVC)" />
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("VVC")"
-                                                              Label="H.266 (VVC)" />
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")"
-                                                              Label="MPEG-2" />
-                                                <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")"
-                                                              Label="MPEG-4" />
+                                            <Select TItem="CodecType" TItemValue="CodecType" @bind-Value="@video.Codec">
+                                                @foreach (var codec in CodecDisplay.VideoCodecs)
+                                                {
+                                                    <SelectOption TItem="CodecType" TItemValue="CodecType" Value="@codec"
+                                                                  Label="@CodecDisplay.GetName(codec)" />
+                                                }
                                             </Select>
                                         </FormItem>
                                         <FormItem Label="Битрейт" LabelColSpan="10" WrapperColSpan="14">
@@ -149,15 +143,12 @@
                                     <Tabs DefaultActiveKey="1">
                                         <TabPane Key="1" Tab="Параметры кодирования">
                                             <FormItem Label="Кодек" LabelColSpan="10" WrapperColSpan="14">
-                                                <Select TItem="string" TItemValue="string" @bind-Value="@audio.Codec">
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("AAC")" Label="AAC" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("MP3")" Label="MP3" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("MP2")" Label="MP2" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("OPUS")" Label="Opus" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("PCM_ALAW")" Label="G.711 A-law (8 кГц, моно)" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("PCM_MULAW")" Label="G.711 μ-law (8 кГц, моно)" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("ADPCM_G722")" Label="G.722 (16 кГц, моно)" />
-                                                    <SelectOption TItem="string" TItemValue="string" Value="@("ADPCM_G726")" Label="G.726-32 (8 кГц, моно)" />
+                                                <Select TItem="CodecType" TItemValue="CodecType" @bind-Value="@audio.Codec">
+                                                    @foreach (var codec in CodecDisplay.AudioCodecs)
+                                                    {
+                                                        <SelectOption TItem="CodecType" TItemValue="CodecType" Value="@codec"
+                                                                      Label="@CodecDisplay.GetName(codec)" />
+                                                    }
                                                 </Select>
                                             </FormItem>
                                             <FormItem Label="Частота" LabelColSpan="10" WrapperColSpan="14">
@@ -218,14 +209,12 @@
                         </Select>
                     </FormItem>
                     <FormItem Label="Кодек">
-                        <Select TItem="string" TItemValue="string" @bind-Value="@generatorModel.VideoCodec">
-                            <SelectOption TItem="string" TItemValue="string" Value="@("H264")" Label="H.264" />
-                            <SelectOption TItem="string" TItemValue="string" Value="@("HEVC")" Label="H.265 (HEVC)" />
-                            <SelectOption TItem="string" TItemValue="string" Value="@("VP8")" Label="VP8" />
-                            <SelectOption TItem="string" TItemValue="string" Value="@("VP9")" Label="VP9" />
-                            <SelectOption TItem="string" TItemValue="string" Value="@("MPEG2VIDEO")" Label="MPEG-2" />
-                            <SelectOption TItem="string" TItemValue="string" Value="@("MPEG4")" Label="MPEG-4" />
-                            <SelectOption TItem="string" TItemValue="string" Value="@("MJPEG")" Label="MJPEG" />
+                        <Select TItem="CodecType" TItemValue="CodecType" @bind-Value="@generatorModel.VideoCodec">
+                            @foreach (var codec in CodecDisplay.GeneratorVideoCodecs)
+                            {
+                                <SelectOption TItem="CodecType" TItemValue="CodecType" Value="@codec"
+                                              Label="@CodecDisplay.GetName(codec)" />
+                            }
                         </Select>
                     </FormItem>
                 }

@@ -102,7 +102,7 @@
                                     <MenuItem>
                                         <div class="channel-link-row">
                                             <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Transport)">
-                                                @link.Transport.ToUpperInvariant()
+                                                @link.Transport.ToString().ToUpperInvariant()
                                             </Tag>
                                             <Text Copyable Class="channel-link-url">@link.Url</Text>
                                         </div>
@@ -164,7 +164,7 @@
                     <Space Class="source-inline">
                         @if (fs.Transcoding.Video is not null)
                         {
-                            <span class="source-name">@fs.Transcoding.Video.Codec</span>
+                            <span class="source-name">@CodecDisplay.GetName(fs.Transcoding.Video.Codec)</span>
                             @if (fs.Transcoding.Video.Width is not null)
                             {
                                 <span class="source-meta"> (@fs.Transcoding.Video.Width × @fs.Transcoding.Video.Height)</span>
@@ -172,7 +172,7 @@
                         }
                         @if (fs.Transcoding.Audio is not null)
                         {
-                            <span class="source-name">@fs.Transcoding.Audio.Codec</span>
+                            <span class="source-name">@CodecDisplay.GetName(fs.Transcoding.Audio.Codec)</span>
                             <span class="source-meta"> (@fs.Transcoding.Audio.SampleRate Hz, @fs.Transcoding.Audio.Channels
                                 ch)</span>
                             }
@@ -261,7 +261,7 @@
     }
 
     /// <summary>Готовая к показу ссылка на поток для внешнего плеера.</summary>
-    private sealed record ExternalLink(string Transport, string Url);
+    private sealed record ExternalLink(StreamTransport Transport, string Url);
 
     private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
     private void OnEditClick() => OnEdit.InvokeAsync();

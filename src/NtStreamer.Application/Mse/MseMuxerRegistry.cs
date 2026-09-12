@@ -24,7 +24,7 @@ public sealed class MseMuxerRegistry
 
     public MseMuxerRegistry(ILoggerFactory loggerFactory) => _loggerFactory = loggerFactory;
 
-    private static string KeyOf(string path, string? container, string selectionKey) =>
+    private static string KeyOf(string path, StreamContainer? container, string selectionKey) =>
         $"{container}|{selectionKey}|{path}";
 
     public MseMuxerSubscriber Acquire(

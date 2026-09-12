@@ -16,10 +16,9 @@ public sealed record DeliveryTrack(int Index, MediaType MediaType, CodecType Cod
 /// </summary>
 public sealed record DeliveryOption(
     string Id,
-    string Transport,
-    string? Container,
+    StreamTransport Transport,
+    StreamContainer? Container,
     string Path,
-    IReadOnlyList<string> Codecs,
     IReadOnlyList<DeliveryTrack> Tracks);
 
 /// <summary>
@@ -30,7 +29,7 @@ public sealed record DeliveryOption(
 public sealed record DeliveryClassification(
     IMseMuxerFactory? Factory,
     bool HasDeliverable,
-    IReadOnlyList<string> UnsupportedCodecs,
+    IReadOnlyList<CodecType> UnsupportedCodecs,
     IReadOnlyList<int> TrackIndices);
 
 /// <summary>
@@ -42,13 +41,13 @@ public interface IStreamDeliveryCatalog
     /// <summary>Все способы, которыми можно смотреть этот канал (для REST /playback).</summary>
     IReadOnlyList<DeliveryOption> GetOptionsFor(IMediaChannel channel);
 
-    /// <summary>MSE-муксер по имени контейнера ("fmp4"/"webm") либо null.</summary>
-    IMseMuxerFactory? ResolveMuxer(string container);
+    /// <summary>MSE-муксер по контейнеру либо null.</summary>
+    IMseMuxerFactory? ResolveMuxer(StreamContainer container);
 
     /// <summary>
     /// Может ли сервер отдать выбранные треки канала в указанном контейнере и какие кодеки
     /// не поддержаны (для понятного сообщения клиенту). <paramref name="selection"/> = null
     /// означает «все доставляемые треки» (обратная совместимость).
     /// </summary>
-    DeliveryClassification Classify(IMediaChannel channel, string container, TrackSelection? selection = null);
+    DeliveryClassification Classify(IMediaChannel channel, StreamContainer container, TrackSelection? selection = null);
 }

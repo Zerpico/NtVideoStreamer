@@ -1,5 +1,7 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using NtStreamer.Core.Models;
+using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Serialization;
 
@@ -13,12 +15,15 @@ internal static class MseEndpointShared
 {
     private static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
 
+    // Единые правила сериализации (camelCase + enum-строки) — тот же набор, что и у REST-слоя.
+    private static readonly JsonSerializerOptions JsonOptions = NtStreamerJsonOptions.Create();
+
     /// <summary>
     /// Сервер готов отдавать поток: сообщаем контейнер и точный MIME (с RFC 6381
     /// codec-строкой), чтобы клиент не разбирал init-сегмент самостоятельно.
     /// </summary>
     public static async Task SendReadyAsync(
-        WebSocket socket, string container, string mime, string? selection, CancellationToken ct)
+        WebSocket socket, StreamContainer container, string mime, string? selection, CancellationToken ct)
     {
         if (socket.State != WebSocketState.Open)
             return;
@@ -26,12 +31,12 @@ internal static class MseEndpointShared
         var dto = new MsePlaybackStatusResponse
         {
             Type = "ready",
-            Container = container,
+            Container = DtoMapper.ToSdkStreamContainer(container),
             Mime = mime,
             Selection = selection
         };
 
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, NtStreamerJsonContext.Default.MsePlaybackStatusResponse);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);
 
         try
         {
@@ -45,22 +50,23 @@ internal static class MseEndpointShared
     /// кодек(и) канала в данный контейнер. Далее сокет закрывается.
     /// </summary>
     public static async Task SendUnsupportedAsync(
-        WebSocket socket, IReadOnlyList<string> codecs, string container, CancellationToken ct)
+        WebSocket socket, IReadOnlyList<CodecType> codecs, StreamContainer container, CancellationToken ct)
     {
         if (socket.State != WebSocketState.Open)
             return;
 
+        var containerName = container.ToString().ToLowerInvariant();
         var dto = new MsePlaybackStatusResponse
         {
             Type = "unsupported",
-            Container = container,
+            Container = DtoMapper.ToSdkStreamContainer(container),
             Reason = codecs.Count > 0
-                ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {container}"
-                : $"Канал не содержит треков, воспроизводимых через {container}",
-            Codecs = codecs
+                ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {containerName}"
+                : $"Канал не содержит треков, воспроизводимых через {containerName}",
+            Codecs = codecs.Select(DtoMapper.ToSdkCodecType).ToList()
         };
 
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, NtStreamerJsonContext.Default.MsePlaybackStatusResponse);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);
 
         try
         {

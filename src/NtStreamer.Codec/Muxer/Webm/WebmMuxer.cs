@@ -40,11 +40,11 @@ public sealed class WebmMuxer : IMseMuxer
 
         if (track is VideoTrack video)
         {
-            var (codecId, codecString) = video.CodecType switch
+            var codecId = video.CodecType switch
             {
-                CodecType.VP8 => (MatroskaIds.CodecVp8, "vp8"),
-                CodecType.VP9 => (MatroskaIds.CodecVp9, "vp9"),
-                _ => (null, null),
+                CodecType.VP8 => MatroskaIds.CodecVp8,
+                CodecType.VP9 => MatroskaIds.CodecVp9,
+                _ => null,
             };
             if (codecId is null)
                 return;
@@ -53,7 +53,7 @@ public sealed class WebmMuxer : IMseMuxer
             // формируется как раз на первом keyframe — к этому моменту размеры уже известны.
             _builder.AddVideoTrack(trackNumber, codecId, () => (video.Width, video.Height), codecPrivate: null);
             _tracks[track.Index] = new TrackCtx { TrackNumber = trackNumber, IsVideo = true };
-            _codecStrings.Add(codecString!);
+            _codecStrings.Add(CodecString(video.CodecType));
         }
         else if (track is AudioTrack audio)
         {
@@ -68,7 +68,7 @@ public sealed class WebmMuxer : IMseMuxer
                         seekPreRollNs: OpusHeadBuilder.SeekPreRollNs,
                         codecDelayNs: OpusHeadBuilder.CodecDelayNs());
                     _tracks[track.Index] = new TrackCtx { TrackNumber = trackNumber, IsVideo = false };
-                    _codecStrings.Add("opus");
+                    _codecStrings.Add(CodecString(audio.CodecType));
                     break;
 
                 case CodecType.VORBIS:
@@ -81,11 +81,15 @@ public sealed class WebmMuxer : IMseMuxer
                         audio.Channels, audio.SampleRate, audio.BitsPerSample,
                         codecPrivate: vorbisPrivate);
                     _tracks[track.Index] = new TrackCtx { TrackNumber = trackNumber, IsVideo = false };
-                    _codecStrings.Add("vorbis");
+                    _codecStrings.Add(CodecString(audio.CodecType));
                     break;
             }
         }
     }
+
+    private static string CodecString(CodecType codec) =>
+        StreamCodecCatalog.TryGetStaticCodecString(StreamContainer.Webm, codec)
+        ?? throw new InvalidOperationException($"No WebM codec string for {codec}.");
 
     public void ProcessPacket(PooledMediaPacket packet)
     {

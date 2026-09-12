@@ -21,8 +21,8 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     public event Action? Closed;
 
-    /// <summary>Контейнер этого подписчика ("fmp4" | "webm").</summary>
-    public string Container { get; }
+    /// <summary>Контейнер этого подписчика.</summary>
+    public StreamContainer Container { get; }
 
     /// <summary>
     /// Стабильный ключ набора треков, которые муксит этот экземпляр (например "0,1").
@@ -46,7 +46,8 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
                trackIndices: trackIndices,
                logger: logger)
     {
-        Container = factory.Container ?? string.Empty;
+        Container = factory.Container
+            ?? throw new InvalidOperationException($"MSE factory '{factory.Id}' does not declare a container.");
         SelectionKey = TrackSelection.FromIndices(trackIndices).Key;
         _muxer = factory.Create(OnSegmentReady);
 

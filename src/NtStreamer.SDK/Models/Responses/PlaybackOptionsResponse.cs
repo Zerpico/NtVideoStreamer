@@ -1,3 +1,5 @@
+using NtStreamer.SDK.Models;
+
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
@@ -15,11 +17,11 @@ public sealed class PlaybackOptionResponse
     /// <summary>Идентификатор способа: <c>mse-fmp4</c>, <c>mse-webm</c>, <c>rtsp</c>, ...</summary>
     public string Id { get; set; } = "";
 
-    /// <summary>Транспорт: <c>ws</c> | <c>rtsp</c> | <c>http</c> | <c>webrtc</c>.</summary>
-    public string Transport { get; set; } = "";
+    /// <summary>Транспорт доставки.</summary>
+    public StreamTransport Transport { get; set; }
 
-    /// <summary>Контейнер: <c>fmp4</c> | <c>webm</c>; <c>null</c> — контейнера нет (RTSP).</summary>
-    public string? Container { get; set; }
+    /// <summary>Контейнер; отсутствует у «сырых» транспортов (RTSP).</summary>
+    public StreamContainer? Container { get; set; }
 
     /// <summary>
     /// Относительный путь эндпоинта, например <c>/mse/webm/ch0</c> или <c>/ch0</c>.
@@ -27,9 +29,6 @@ public sealed class PlaybackOptionResponse
     /// по значению <see cref="Transport"/>.
     /// </summary>
     public string Path { get; set; } = "";
-
-    /// <summary>Кодеки канала, которые этот способ реально доставит.</summary>
-    public IReadOnlyList<string> Codecs { get; set; } = System.Array.Empty<string>();
 
     /// <summary>
     /// Треки канала, которые этот способ может отдать (с индексами и кодеками). Клиент сам
@@ -43,9 +42,13 @@ public sealed class PlaybackTrackResponse
 {
     public int Index { get; set; }
 
-    /// <summary>Тип медиа: <c>video</c> | <c>audio</c> | <c>subtitle</c>.</summary>
-    public string MediaType { get; set; } = "";
+    public MediaType MediaType { get; set; }
 
-    /// <summary>Кодек трека, например <c>H264</c> или <c>MP3</c>.</summary>
-    public string CodecType { get; set; } = "";
+    public CodecType CodecType { get; set; }
+
+    /// <summary>
+    /// Репрезентативная RFC 6381-строка для пробы <c>isTypeSupported</c> на клиенте.
+    /// null — кодек неизвестен клиенту (вариант используется как запасной).
+    /// </summary>
+    public string? CodecHint { get; set; }
 }

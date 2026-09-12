@@ -1,5 +1,6 @@
 using FluentAssertions;
 using NtStreamer.Frontend.Shared.Helpers;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace FrontendShared.Tests;
@@ -10,36 +11,49 @@ namespace FrontendShared.Tests;
 /// </summary>
 public class PlaybackCandidateSelectorTests
 {
-    private static PlaybackOptionResponse Webm(params PlaybackTrackResponse[] tracks) => new()
+    private static PlaybackOptionResponse Webm(params PlaybackTrackResponse[] tracks) =>
+        Option("mse-webm", StreamContainer.Webm, "/mse/webm/ch", tracks);
+
+    private static PlaybackOptionResponse Fmp4(params PlaybackTrackResponse[] tracks) =>
+        Option("mse-fmp4", StreamContainer.Fmp4, "/mse/fmp4/ch", tracks);
+
+    // На сервере RFC 6381-хинты считает StreamCodecCatalog и кладёт в Track.CodecHint.
+    private static PlaybackOptionResponse Option(string id, StreamContainer container, string path, PlaybackTrackResponse[] tracks)
     {
-        Id = "mse-webm",
-        Transport = "ws",
-        Container = "webm",
-        Path = "/mse/webm/ch",
-        Tracks = tracks,
+        foreach (var t in tracks)
+            t.CodecHint = Hint(container, t.CodecType);
+
+        return new PlaybackOptionResponse
+        {
+            Id = id,
+            Transport = StreamTransport.Ws,
+            Container = container,
+            Path = path,
+            Tracks = tracks,
+        };
+    }
+
+    private static string? Hint(StreamContainer container, CodecType codec) => codec switch
+    {
+        CodecType.VP8 => "vp8",
+        CodecType.VP9 => container == StreamContainer.Webm ? "vp9" : "vp09.00.10.08",
+        CodecType.OPUS => "opus",
+        CodecType.AAC => "mp4a.40.2",
+        _ => null,
     };
 
-    private static PlaybackOptionResponse Fmp4(params PlaybackTrackResponse[] tracks) => new()
-    {
-        Id = "mse-fmp4",
-        Transport = "ws",
-        Container = "fmp4",
-        Path = "/mse/fmp4/ch",
-        Tracks = tracks,
-    };
+    private static PlaybackTrackResponse Video(int index, CodecType codec) =>
+        new() { Index = index, MediaType = MediaType.Video, CodecType = codec };
 
-    private static PlaybackTrackResponse Video(int index, string codec) =>
-        new() { Index = index, MediaType = "video", CodecType = codec };
-
-    private static PlaybackTrackResponse Audio(int index, string codec) =>
-        new() { Index = index, MediaType = "audio", CodecType = codec };
+    private static PlaybackTrackResponse Audio(int index, CodecType codec) =>
+        new() { Index = index, MediaType = MediaType.Audio, CodecType = codec };
 
     [Fact]
     public void Webm_Vp9_UsesVp9CodecString_NotIsobmffVp09()
     {
         var candidates = PlaybackCandidateSelector.Build(new[]
         {
-            Webm(Video(0, "VP9"), Audio(1, "OPUS")),
+            Webm(Video(0, CodecType.VP9), Audio(1, CodecType.OPUS)),
         });
 
         var full = candidates[0];
@@ -52,7 +66,7 @@ public class PlaybackCandidateSelectorTests
     {
         var candidates = PlaybackCandidateSelector.Build(new[]
         {
-            Webm(Video(0, "VP9"), Audio(1, "OPUS")),
+            Webm(Video(0, CodecType.VP9), Audio(1, CodecType.OPUS)),
         });
 
         var videoOnly = candidates.Single(c => c.MimeHint == "video/webm; codecs=\"vp9\"");
@@ -67,8 +81,8 @@ public class PlaybackCandidateSelectorTests
         // The full fMP4 candidate must be tried before the WebM video-only one.
         var candidates = PlaybackCandidateSelector.Build(new[]
         {
-            Webm(Video(0, "VP9")),
-            Fmp4(Video(0, "VP9"), Audio(1, "AAC")),
+            Webm(Video(0, CodecType.VP9)),
+            Fmp4(Video(0, CodecType.VP9), Audio(1, CodecType.AAC)),
         });
 
         candidates[0].MimeHint.Should().Be("video/mp4; codecs=\"vp09.00.10.08,mp4a.40.2\"");
@@ -79,7 +93,7 @@ public class PlaybackCandidateSelectorTests
     [Fact]
     public void NonWebSocketOptions_AreIgnored()
     {
-        var rtsp = new PlaybackOptionResponse { Id = "rtsp", Transport = "rtsp", Container = null, Path = "/ch" };
+        var rtsp = new PlaybackOptionResponse { Id = "rtsp", Transport = StreamTransport.Rtsp, Container = null, Path = "/ch" };
 
         PlaybackCandidateSelector.Build(new[] { rtsp }).Should().BeEmpty();
     }
