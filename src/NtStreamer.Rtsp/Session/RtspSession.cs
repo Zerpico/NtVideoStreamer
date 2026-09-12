@@ -35,6 +35,39 @@ internal class RtspSession : TcpSession
     private int _nextDynamicPayloadType = 96;
     private readonly Dictionary<string, byte> _trackPayloadTypes = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Последний абсолютный REQUEST-URI сессии — якорь для относительных ссылок и <c>*</c>
+    /// (RFC 2326 §1.3: первый запрос всегда абсолютный, дальнейшие могут быть относительными
+    /// к Content-Base).
+    /// </summary>
+    private Uri? _contentBase;
+
+    /// <summary>Абсолютный адрес запроса: звёздчик и относительные ссылки раскрываются через Content-Base.</summary>
+    private Uri ResolveRequestUri(RtspRequestMessage message)
+    {
+        lock (_stateLock)
+        {
+            var raw = message.RtspUri;
+
+            if (!message.RequestUriIsWildcard && raw.IsAbsoluteUri)
+            {
+                _contentBase = raw;
+                return raw;
+            }
+
+            if (_contentBase is { } anchor)
+            {
+                if (message.RequestUriIsWildcard)
+                    return anchor;
+
+                // Uri(base, relative) сам различает "/abs" (от корня хоста) и "rel" (от пути Content-Base).
+                return new Uri(anchor, raw);
+            }
+
+            return raw.IsAbsoluteUri ? raw : new Uri("rtsp://127.0.0.1/");
+        }
+    }
+
     public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILogger logger) : base(server)
     {
         _logger = logger;
@@ -177,7 +210,8 @@ internal class RtspSession : TcpSession
 
     private Task HandleDescribe(RtspRequestMessage message)
     {
-        var urlParser = new UrlParser(message.RtspUri.ToString());
+        var requestUri = ResolveRequestUri(message);
+        var urlParser = new UrlParser(requestUri.ToString());
         var path = NormalizePath(urlParser.Path);
 
         var channel = _channelRegistry.TryGetChannel(path);
@@ -211,7 +245,7 @@ internal class RtspSession : TcpSession
 
         var response = message.CreateResponse();
         response.Headers[RtspHeaderNames.ContentType] = "application/sdp";
-        response.Headers[RtspHeaderNames.ContentBase] = message.RtspUri.ToString().TrimEnd('/') + "/";
+        response.Headers[RtspHeaderNames.ContentBase] = requestUri.ToString().TrimEnd('/') + "/";
         var sdpBytes = Encoding.ASCII.GetBytes(sdp);
         SendRtsp(response, sdpBytes);
         return Task.CompletedTask;
@@ -243,7 +277,8 @@ internal class RtspSession : TcpSession
         bool any = false;
         foreach (var track in channel.Tracks)
         {
-            if (!track.IsConfigReady) continue;
+            if (!track.IsConfigReady)
+                continue;
 
             int pt = track.StaticPayloadType ?? GetNextDynamicPayloadType();
             _trackPayloadTypes[track.TrackId] = (byte)pt;
@@ -265,10 +300,11 @@ internal class RtspSession : TcpSession
 
     private Task HandleSetup(RtspRequestMessage message)
     {
+        var requestUri = ResolveRequestUri(message);
         var channel = _channel;
         if (channel == null)
         {
-            var urlParser = new UrlParser(message.RtspUri.ToString());
+            var urlParser = new UrlParser(requestUri.ToString());
             var path = NormalizePath(StripTrackSuffix(urlParser.Path));
             channel = _channelRegistry.TryGetChannel(path);
             if (channel == null)
@@ -282,7 +318,7 @@ internal class RtspSession : TcpSession
             }
         }
 
-        var trackId = ExtractTrackId(message.RtspUri.ToString());
+        var trackId = ExtractTrackId(requestUri.ToString());
         if (string.IsNullOrEmpty(trackId))
         {
             SendSimpleResponse(message, 400);
@@ -422,7 +458,9 @@ internal class RtspSession : TcpSession
         _subscriber = subscriber;
 
         var rtpInfoParts = new List<string>(bindings.Count);
-        var baseUri = message.RtspUri.ToString().TrimEnd('/');
+        // RTP-Info строится от абсолютного адреса сессии: PLAY может прийти как «*» или
+        // относительной ссылкой — берём якорь из SETUP/DESCRIBE.
+        var baseUri = ResolveRequestUri(message).ToString().TrimEnd('/');
         foreach (var b in bindings)
         {
             rtpInfoParts.Add($"url={baseUri}/{b.Track.TrackId};seq={(ushort)(b.State.LastSequence + 1)};rtptime={b.State.BaseTimestamp}");

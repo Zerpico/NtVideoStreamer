@@ -14,10 +14,10 @@ namespace NtStreamer.Application.Delivery;
 public sealed class RtspDeliveryProvider : IStreamDeliveryProvider
 {
     public string Id => "rtsp";
-    public string Transport => "rtsp";
+    public StreamTransport Transport => StreamTransport.Rtsp;
 
     /// <summary>RTSP отдаёт элементарные потоки по RTP — контейнера нет.</summary>
-    public string? Container => null;
+    public StreamContainer? Container => null;
 
     /// <summary>
     /// RTSP отдаёт всё, для чего есть RTP-пакетизатор. Пакетизаторы покрывают основные

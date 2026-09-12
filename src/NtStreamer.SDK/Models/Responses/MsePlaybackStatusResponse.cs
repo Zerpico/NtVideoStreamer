@@ -1,3 +1,5 @@
+using NtStreamer.SDK.Models;
+
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
@@ -17,15 +19,21 @@ public sealed class MsePlaybackStatusResponse
     /// <summary>Дискриминатор сообщения: <c>ready</c> | <c>unsupported</c>.</summary>
     public string Type { get; set; } = "unsupported";
 
-    /// <summary>Контейнер потока (<c>fmp4</c>/<c>webm</c>). Только для <c>ready</c>.</summary>
-    public string? Container { get; set; }
+    /// <summary>Контейнер потока. Только для <c>ready</c>.</summary>
+    public StreamContainer? Container { get; set; }
 
     /// <summary>Полный MIME для MediaSource, например <c>video/mp4; codecs="avc1.42c01e,mp4a.40.2"</c>.</summary>
     public string? Mime { get; set; }
+
+    /// <summary>
+    /// Нормализованный набор треков потока (например <c>"0,1"</c>) — какой поднабор канала
+    /// реально муксится. Только для <c>ready</c>.
+    /// </summary>
+    public string? Selection { get; set; }
 
     /// <summary>Человекочитаемая причина. Только для <c>unsupported</c>.</summary>
     public string? Reason { get; set; }
 
     /// <summary>Кодеки канала, не поддержанные сервером в этом контейнере.</summary>
-    public IReadOnlyList<string> Codecs { get; set; } = System.Array.Empty<string>();
+    public IReadOnlyList<CodecType> Codecs { get; set; } = System.Array.Empty<CodecType>();
 }

@@ -98,17 +98,19 @@ internal static class DtoMapper
             {
                 Index = vt.Index,
                 TrackId = vt.TrackId,
-                CodecType = vt.CodecType.ToString(),
+                MediaType = ToSdkMediaType(vt.MediaType),
+                CodecType = ToSdkCodecType(vt.CodecType),
                 SdpCodecName = vt.SdpCodecName,
                 Width = vt.Width,
                 Height = vt.Height,
-                FrameRate = vt.FrameRate
+                FrameRate = Math.Round(vt.FrameRate, 2)
             },
             AudioTrack at => new AudioTrackInfoResponse
             {
                 Index = at.Index,
                 TrackId = at.TrackId,
-                CodecType = at.CodecType.ToString(),
+                MediaType = ToSdkMediaType(at.MediaType),
+                CodecType = ToSdkCodecType(at.CodecType),
                 SdpCodecName = at.SdpCodecName,
                 SampleRate = at.SampleRate,
                 Channels = at.Channels
@@ -117,11 +119,80 @@ internal static class DtoMapper
             {
                 Index = track.Index,
                 TrackId = track.TrackId,
-                CodecType = track.CodecType.ToString(),
+                MediaType = ToSdkMediaType(track.MediaType),
+                CodecType = ToSdkCodecType(track.CodecType),
                 SdpCodecName = track.SdpCodecName
             }
         };
     }
+
+    /// <summary>Core MediaType → SDK MediaType (клиентский контракт).</summary>
+    public static SDK.Models.MediaType ToSdkMediaType(MediaType mediaType) => mediaType switch
+    {
+        MediaType.Video => SDK.Models.MediaType.Video,
+        MediaType.Audio => SDK.Models.MediaType.Audio,
+        MediaType.Subtitle => SDK.Models.MediaType.Subtitle,
+        _ => SDK.Models.MediaType.None,
+    };
+
+    /// <summary>
+    /// Core CodecType (зеркало FFmpeg) → SDK CodecType (поддерживаемый клиентский набор).
+    /// Незнакомый кодек → <see cref="SDK.Models.CodecType.Unknown"/>.
+    /// </summary>
+    public static SDK.Models.CodecType ToSdkCodecType(CodecType codec) => codec switch
+    {
+        CodecType.H264 => SDK.Models.CodecType.H264,
+        CodecType.HEVC => SDK.Models.CodecType.HEVC,
+        CodecType.VVC => SDK.Models.CodecType.VVC,
+        CodecType.VP8 => SDK.Models.CodecType.VP8,
+        CodecType.VP9 => SDK.Models.CodecType.VP9,
+        CodecType.AV1 => SDK.Models.CodecType.AV1,
+        CodecType.MPEG1VIDEO => SDK.Models.CodecType.MPEG1VIDEO,
+        CodecType.MPEG2VIDEO => SDK.Models.CodecType.MPEG2VIDEO,
+        CodecType.MPEG4 => SDK.Models.CodecType.MPEG4,
+        CodecType.MJPEG => SDK.Models.CodecType.MJPEG,
+        CodecType.AAC => SDK.Models.CodecType.AAC,
+        CodecType.MP3 => SDK.Models.CodecType.MP3,
+        CodecType.MP2 => SDK.Models.CodecType.MP2,
+        CodecType.OPUS => SDK.Models.CodecType.OPUS,
+        CodecType.VORBIS => SDK.Models.CodecType.VORBIS,
+        CodecType.FLAC => SDK.Models.CodecType.FLAC,
+        CodecType.AC3 => SDK.Models.CodecType.AC3,
+        CodecType.EAC3 => SDK.Models.CodecType.EAC3,
+        CodecType.DTS => SDK.Models.CodecType.DTS,
+        CodecType.PCM_ALAW => SDK.Models.CodecType.PCM_ALAW,
+        CodecType.PCM_MULAW => SDK.Models.CodecType.PCM_MULAW,
+        CodecType.PCM_S16LE => SDK.Models.CodecType.PCM_S16LE,
+        CodecType.PCM_S16BE => SDK.Models.CodecType.PCM_S16BE,
+        CodecType.ADPCM_G722 => SDK.Models.CodecType.ADPCM_G722,
+        CodecType.ADPCM_G726 => SDK.Models.CodecType.ADPCM_G726,
+        CodecType.ADPCM_G726LE => SDK.Models.CodecType.ADPCM_G726LE,
+        CodecType.GSM => SDK.Models.CodecType.GSM,
+        CodecType.MOV_TEXT => SDK.Models.CodecType.MOV_TEXT,
+        CodecType.SUBRIP => SDK.Models.CodecType.SUBRIP,
+        CodecType.WEBVTT => SDK.Models.CodecType.WEBVTT,
+        CodecType.NONE => SDK.Models.CodecType.None,
+        _ => SDK.Models.CodecType.Unknown,
+    };
+
+    /// <summary>Core StreamContainer → SDK StreamContainer.</summary>
+    public static SDK.Models.StreamContainer? ToSdkStreamContainer(StreamContainer? container) => container switch
+    {
+        StreamContainer.Fmp4 => SDK.Models.StreamContainer.Fmp4,
+        StreamContainer.Webm => SDK.Models.StreamContainer.Webm,
+        _ => null,
+    };
+
+    /// <summary>Core StreamTransport → SDK StreamTransport.</summary>
+    public static SDK.Models.StreamTransport ToSdkStreamTransport(StreamTransport transport) => transport switch
+    {
+        StreamTransport.Ws => SDK.Models.StreamTransport.Ws,
+        StreamTransport.Rtsp => SDK.Models.StreamTransport.Rtsp,
+        StreamTransport.Http => SDK.Models.StreamTransport.Http,
+        StreamTransport.Rtmp => SDK.Models.StreamTransport.Rtmp,
+        StreamTransport.Webrtc => SDK.Models.StreamTransport.Webrtc,
+        _ => SDK.Models.StreamTransport.Ws,
+    };
 
     public static SDK.Models.SourceConfig ToSourceConfigInfo(SourceConfig config)
     {
@@ -144,7 +215,7 @@ internal static class DtoMapper
                 Height = gsc.Height,
                 Fps = gsc.Fps,
                 Pattern = Convert(gsc.Pattern),
-                VideoCodec = gsc.VideoCodec?.ToString()
+                VideoCodec = gsc.VideoCodec is { } videoCodec ? ToSdkCodecType(videoCodec) : null
             },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
         };
@@ -169,7 +240,7 @@ internal static class DtoMapper
             Height = generator.Height,
             Fps = generator.Fps,
             Pattern = Convert(generator.Pattern),
-            VideoCodec = ParseCodecType(generator.VideoCodec)
+            VideoCodec = ToCoreCodecType(generator.VideoCodec)
         },
         _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
     };
@@ -206,14 +277,14 @@ internal static class DtoMapper
         {
             Video = tc.Video is null ? null : new SDK.Models.VideoTranscodeConfig
             {
-                Codec = tc.Video.Codec.ToString(),
+                Codec = ToSdkCodecType(tc.Video.Codec),
                 Width = tc.Video.Width,
                 Height = tc.Video.Height,
                 Bitrate = tc.Video.Bitrate
             },
             Audio = tc.Audio is null ? null : new SDK.Models.AudioTranscodeConfig
             {
-                Codec = tc.Audio.Codec.ToString(),
+                Codec = ToSdkCodecType(tc.Audio.Codec),
                 SampleRate = tc.Audio.SampleRate,
                 Channels = tc.Audio.Channels,
                 Bitrate = tc.Audio.Bitrate
@@ -227,14 +298,14 @@ internal static class DtoMapper
         {
             Video = tc.Video is null ? null : new VideoTranscodeConfig
             {
-                Codec = ParseCodecType(tc.Video.Codec) ?? CodecType.H264,
+                Codec = ToCoreCodecType(tc.Video.Codec) ?? CodecType.H264,
                 Width = tc.Video.Width,
                 Height = tc.Video.Height,
                 Bitrate = tc.Video.Bitrate
             },
             Audio = tc.Audio is null ? null : new AudioTranscodeConfig
             {
-                Codec = ParseCodecType(tc.Audio.Codec) ?? CodecType.AAC,
+                Codec = ToCoreCodecType(tc.Audio.Codec) ?? CodecType.AAC,
                 SampleRate = tc.Audio.SampleRate,
                 Channels = tc.Audio.Channels,
                 Bitrate = tc.Audio.Bitrate
@@ -242,14 +313,42 @@ internal static class DtoMapper
         };
     }
 
-    private static CodecType? ParseCodecType(string? codecString)
+    /// <summary>
+    /// SDK CodecType (клиентский набор) → Core CodecType. <see cref="SDK.Models.CodecType.None"/>
+    /// и <see cref="SDK.Models.CodecType.Unknown"/> → null (кодек не выбран).
+    /// </summary>
+    private static CodecType? ToCoreCodecType(SDK.Models.CodecType? codec) => codec switch
     {
-        if (string.IsNullOrWhiteSpace(codecString))
-            return null;
-
-        if (Enum.TryParse<CodecType>(codecString, ignoreCase: true, out var codec))
-            return codec;
-
-        return null;
-    }
+        SDK.Models.CodecType.H264 => CodecType.H264,
+        SDK.Models.CodecType.HEVC => CodecType.HEVC,
+        SDK.Models.CodecType.VVC => CodecType.VVC,
+        SDK.Models.CodecType.VP8 => CodecType.VP8,
+        SDK.Models.CodecType.VP9 => CodecType.VP9,
+        SDK.Models.CodecType.AV1 => CodecType.AV1,
+        SDK.Models.CodecType.MPEG1VIDEO => CodecType.MPEG1VIDEO,
+        SDK.Models.CodecType.MPEG2VIDEO => CodecType.MPEG2VIDEO,
+        SDK.Models.CodecType.MPEG4 => CodecType.MPEG4,
+        SDK.Models.CodecType.MJPEG => CodecType.MJPEG,
+        SDK.Models.CodecType.AAC => CodecType.AAC,
+        SDK.Models.CodecType.MP3 => CodecType.MP3,
+        SDK.Models.CodecType.MP2 => CodecType.MP2,
+        SDK.Models.CodecType.OPUS => CodecType.OPUS,
+        SDK.Models.CodecType.VORBIS => CodecType.VORBIS,
+        SDK.Models.CodecType.FLAC => CodecType.FLAC,
+        SDK.Models.CodecType.AC3 => CodecType.AC3,
+        SDK.Models.CodecType.EAC3 => CodecType.EAC3,
+        SDK.Models.CodecType.DTS => CodecType.DTS,
+        SDK.Models.CodecType.PCM_ALAW => CodecType.PCM_ALAW,
+        SDK.Models.CodecType.PCM_MULAW => CodecType.PCM_MULAW,
+        SDK.Models.CodecType.PCM_S16LE => CodecType.PCM_S16LE,
+        SDK.Models.CodecType.PCM_S16BE => CodecType.PCM_S16BE,
+        SDK.Models.CodecType.ADPCM_G722 => CodecType.ADPCM_G722,
+        SDK.Models.CodecType.ADPCM_G726 => CodecType.ADPCM_G726,
+        SDK.Models.CodecType.ADPCM_G726LE => CodecType.ADPCM_G726LE,
+        SDK.Models.CodecType.GSM => CodecType.GSM,
+        SDK.Models.CodecType.MOV_TEXT => CodecType.MOV_TEXT,
+        SDK.Models.CodecType.SUBRIP => CodecType.SUBRIP,
+        SDK.Models.CodecType.WEBVTT => CodecType.WEBVTT,
+        _ => null,
+    };
 }

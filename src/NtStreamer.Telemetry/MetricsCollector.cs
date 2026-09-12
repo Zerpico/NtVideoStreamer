@@ -108,7 +108,7 @@ public class MetricsCollector : IMetricsCollector
                     track.Bitrate,
                     new KeyValuePair<string, object?>("channel", channel.Path),
                     new KeyValuePair<string, object?>("track_index", track.TrackIndex),
-                    new KeyValuePair<string, object?>("codec", track.Codec));
+                    new KeyValuePair<string, object?>("codec", track.Codec.ToString()));
             }
         }
     }

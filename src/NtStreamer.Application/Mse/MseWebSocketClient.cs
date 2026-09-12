@@ -25,7 +25,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
     private volatile bool _stopped;
 
     public string RemoteEndPoint { get; }
-    public string SubscriberId => $"mse:{RemoteEndPoint}";
+    public string SubscriberId { get; }
     public string ConnectionId => _connectionMetrics?.ConnectionId ?? string.Empty;
     public CancellationToken StopToken => _cts.Token;
     public long DroppedPackets => Interlocked.Read(ref _droppedPackets);
@@ -35,12 +35,17 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         string remoteEndPoint,
         ConnectionMetrics? connectionMetrics = null,
         int queueCapacity = 64,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        string? variantLabel = null)
     {
         _socket = socket ?? throw new ArgumentNullException(nameof(socket));
         RemoteEndPoint = remoteEndPoint;
         _connectionMetrics = connectionMetrics;
         _logger = logger ?? NullLogger.Instance;
+        // variantLabel = "mse-{container}:{trackSet}" — различает варианты одного канала в метриках.
+        SubscriberId = string.IsNullOrEmpty(variantLabel)
+            ? $"mse:{remoteEndPoint}"
+            : $"{variantLabel}:{remoteEndPoint}";
 
         _queue = Channel.CreateBounded<byte[]>(
             new BoundedChannelOptions(queueCapacity)

@@ -16,11 +16,11 @@ public interface IStreamDeliveryProvider
     /// <summary>Уникальный идентификатор способа: "mse-fmp4", "mse-webm", "rtsp", ...</summary>
     string Id { get; }
 
-    /// <summary>Транспорт: "ws" | "rtsp" | "http" | "webrtc".</summary>
-    string Transport { get; }
+    /// <summary>Транспорт доставки.</summary>
+    StreamTransport Transport { get; }
 
-    /// <summary>Контейнер: "fmp4" | "webm"; null — контейнера нет (RTSP и прочие сырые).</summary>
-    string? Container { get; }
+    /// <summary>Контейнер; null — контейнера нет (RTSP и прочие сырые).</summary>
+    StreamContainer? Container { get; }
 
     /// <summary>Умеет ли этот способ доставить данный трек (по его кодеку).</summary>
     bool CanDeliver(MediaTrack track);

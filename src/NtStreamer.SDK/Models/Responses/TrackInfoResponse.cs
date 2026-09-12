@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using NtStreamer.SDK.Models;
 
 namespace NtStreamer.SDK.Models.Responses;
 
@@ -10,7 +11,8 @@ public abstract class TrackInfoResponse
 {
     public int Index { get; set; }
     public string TrackId { get; set; } = "";
-    public string CodecType { get; set; } = "";
+    public MediaType MediaType { get; set; }
+    public CodecType CodecType { get; set; }
     public string SdpCodecName { get; set; } = "";
 }
 

@@ -57,11 +57,7 @@
             _channels = await Client.GetChannelsAsync();
 
             if (_selectedChannel is not null)
-            {
-                var updated = _channels.FirstOrDefault(c => c.Path == _selectedChannel.Path);
-                if (updated is not null)
-                    _selectedChannel = updated;
-            }
+                await RefreshSelectedChannelAsync(_selectedChannel.Path);
 
             if (_selectedChannel is not null)
                 await RefreshChannelMetricsAsync(_selectedChannel.Path);
@@ -76,6 +72,47 @@
     {
         _selectedChannel = channel;
         await RefreshChannelMetricsAsync(channel.Path);
+        // Список мог быть снят до первого ключава (у транскода ширина/высота/fps появляются
+        // только когда транскодер выдаст SPS/PPS) — подтягиваем актуальный профиль канала.
+        await RefreshSelectedChannelAsync(channel.Path);
+    }
+
+    /// <summary>Перечитать один канал через GET /channels/{path} и обновить список/выборку.</summary>
+    private async Task RefreshSelectedChannelAsync(string path)
+    {
+        try
+        {
+            var fresh = await Client.GetChannelAsync(path);
+            if (fresh is null)
+                return;
+
+            _channels = _channels is null
+                ? new[] { fresh }
+                : _channels.Select(c => c.Path == fresh.Path ? fresh : c).ToList();
+
+            if (_selectedChannel?.Path == path)
+                _selectedChannel = fresh;
+
+            StateHasChanged();
+        }
+        catch
+        {
+            // канал могли удалить между кликом и запросом — оставляем что есть из списка
+        }
+    }
+
+    /// <summary>
+    /// Фоновый добор после сохранения: даёт транскодеру секунду-другую выдать первый
+    /// ключевой кадр (только тогда у треков появляются реальные ширина/высота/fps)
+    /// и обновляет панель.
+    /// </summary>
+    private async Task RefreshChannelAfterStartAsync(string path)
+    {
+        await Task.Delay(1800);
+        if (_selectedChannel?.Path != path)
+            return;
+
+        await InvokeAsync(() => RefreshSelectedChannelAsync(path));
     }
 
     private async Task RefreshChannelMetricsAsync(string path)
@@ -170,7 +207,7 @@
                 Height = gen.Height,
                 Fps = gen.Fps,
                 Pattern = gen.Pattern,
-                VideoCodec = gen.VideoCodec ?? "H264"
+                VideoCodec = gen.VideoCodec ?? CodecType.H264
             },
             _ => new FileChannelFormModel
             {
@@ -247,6 +284,16 @@
 
             _modalVisible = false;
             await LoadChannelsAsync();
+
+            // Сразу после (пере)запуска канала транскодер ещё не выдал ключев кадр —
+            // размеры/fps треков нулевые. Перевыбираем канал и через момент добиваем
+            // актуальный профиль одним GET.
+            var saved = _channels?.FirstOrDefault(c => c.Path == model.Path);
+            if (saved is not null)
+            {
+                _selectedChannel = saved;
+                _ = RefreshChannelAfterStartAsync(model.Path);
+            }
         }
         catch (Exception ex)
         {

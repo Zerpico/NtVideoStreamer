@@ -26,7 +26,7 @@ public sealed class GeneratorSourceConfig : SourceConfig
     public int Fps { get; set; } = 25;
     public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
 
-    public string? VideoCodec { get; set; }
+    public CodecType? VideoCodec { get; set; }
 }
 
 public enum FrameGeneratorType
@@ -54,7 +54,7 @@ public class TranscodingConfig
 
 public class VideoTranscodeConfig
 {
-    public string Codec { get; set; } = "H264";
+    public CodecType Codec { get; set; } = CodecType.H264;
     public int? Width { get; set; }
     public int? Height { get; set; }
     public int? Bitrate { get; set; }
@@ -70,7 +70,7 @@ public class VideoTranscodeConfig
 
 public class AudioTranscodeConfig
 {
-    public string Codec { get; set; } = "AAC";
+    public CodecType Codec { get; set; } = CodecType.AAC;
     public int SampleRate { get; set; } = 48000;
     public int Channels { get; set; } = 2;
     public int? Bitrate { get; set; }

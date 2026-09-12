@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.SDK.Serialization;
 
@@ -11,6 +12,7 @@ public static class ServiceCollectionExtensions
         {
             client.BaseAddress = new Uri(baseUrl);
         });
+        services.Configure<JsonSerializerOptions>(NtStreamerJsonOptions.Configure);
         return services;
     }
 
@@ -20,6 +22,7 @@ public static class ServiceCollectionExtensions
         {
             client.BaseAddress = baseUri;
         });
+        services.Configure<JsonSerializerOptions>(NtStreamerJsonOptions.Configure);
         return services;
     }
 }

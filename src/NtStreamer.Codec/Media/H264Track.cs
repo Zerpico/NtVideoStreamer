@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Models;
 

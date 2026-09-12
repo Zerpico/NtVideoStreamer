@@ -1,4 +1,4 @@
-namespace NtStreamer.Core.Configuration;
+﻿namespace NtStreamer.Core.Configuration;
 
 public interface ICreatableConfig<T>
 {

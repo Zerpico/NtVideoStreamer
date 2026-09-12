@@ -16,7 +16,9 @@ public class NtStreamerClient : INtStreamerClient
     public NtStreamerClient(HttpClient httpClient, IOptions<JsonSerializerOptions>? jsonOptions)
     {
         _httpClient = httpClient;
-        _jsonOptions = jsonOptions != null ? jsonOptions.Value : NtStreamerJsonOptions.Create();
+        // Правила (enum-строки и пр.) регистрирует AddNtStreamerClient; фолбэк — на случай
+        // ручного создания клиента вне DI.
+        _jsonOptions = jsonOptions?.Value ?? NtStreamerJsonOptions.Create();
     }
 
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)

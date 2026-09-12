@@ -102,7 +102,9 @@ public class VideoTranscodeConfig
 /// <summary> Target audio parameters for transcoding. </summary>
 public class AudioTranscodeConfig
 {
-    /// <summary> Target audio codec. Supported: AAC, MP3, OPUS. </summary>
+    /// <summary>
+    /// Target audio codec. Supported: AAC, MP3, MP2, OPUS, PCM_ALAW, PCM_MULAW, ADPCM_G722, ADPCM_G726, etc.
+    /// </summary>
     public CodecType Codec { get; set; } = CodecType.AAC;
 
     /// <summary> Target audio sample rate. </summary>

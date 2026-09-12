@@ -1,4 +1,4 @@
-// Единый MSE-плеер: играет живой поток из бэкендового WebSocket'а /mse/{container}/{path}.
+﻿// Единый MSE-плеер: играет живой поток из бэкендового WebSocket'а /mse/{container}/{path}.
 //
 // Протокол:
 //   1) сервер шлёт текстовым фреймом управляющее сообщение:
@@ -22,29 +22,30 @@ const BUFFER_KEEP = 10;
 
 /* ─────────────────────────── связь с Blazor ─────────────────────────── */
 
+// Тег поколения потока: Blazor инкрементирует его на каждый запуск кандидата
 function reportState(config, state) {
-    config.dotNetRef?.invokeMethodAsync('OnConnectionStateChanged', state).catch(() => { });
+    config.dotNetRef?.invokeMethodAsync('OnConnectionStateChanged', state, config.generation).catch(() => { });
 }
 
 function reportError(config, message) {
     console.warn(`[MSE ${config.videoElementId}] ${message}`);
-    config.dotNetRef?.invokeMethodAsync('OnServerError', message).catch(() => { });
+    config.dotNetRef?.invokeMethodAsync('OnServerError', message, config.generation).catch(() => { });
 }
 
 // Сервер не умеет отдать канал в этом контейнере.
 function reportServerUnsupported(config, reason, codecs) {
     console.warn(`[MSE ${config.videoElementId}] server unsupported: ${reason}`);
-    config.dotNetRef?.invokeMethodAsync('OnUnsupported', reason || '', codecs || []).catch(() => { });
+    config.dotNetRef?.invokeMethodAsync('OnUnsupported', reason || '', codecs || [], config.generation).catch(() => { });
 }
 
 // Браузер не умеет играть предложенный сервером MIME.
 function reportBrowserUnsupported(config, mime) {
     console.warn(`[MSE ${config.videoElementId}] browser unsupported: ${mime}`);
-    config.dotNetRef?.invokeMethodAsync('OnBrowserUnsupported', [mime]).catch(() => { });
+    config.dotNetRef?.invokeMethodAsync('OnBrowserUnsupported', [mime], config.generation).catch(() => { });
 }
 
 function reportAudioOnly(config) {
-    config.dotNetRef?.invokeMethodAsync('OnAudioOnly').catch(() => { });
+    config.dotNetRef?.invokeMethodAsync('OnAudioOnly', config.generation).catch(() => { });
 }
 
 // Терминальная остановка без переподключения: причина финальная.
@@ -54,29 +55,35 @@ function terminate(config, state) {
         clearTimeout(config.reconnectTimer);
         config.reconnectTimer = null;
     }
-    if (config.ws) {
-        config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
-        try { config.ws.close(); } catch { }
-        config.ws = null;
-    }
+    closeSocket(config);
     releaseMedia(config);
     if (state) reportState(config, state);
 }
 
+// Закрыть текущее соединение и снять обработчик, обязательно перед любым переподключением
+function closeSocket(config) {
+    if (!config.ws) return;
+    try {
+        config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
+        config.ws.close();
+    } catch { }
+    config.ws = null;
+}
+
 /* ─────────────────────────── жизненный цикл ─────────────────────────── */
 
-export function start(videoElementId, wsUrl, dotNetRef) {
+export function start(videoElementId, wsUrl, dotNetRef, generation) {
     stop(videoElementId);
 
     const videoElement = document.getElementById(videoElementId);
     if (!videoElement) {
         console.error(`[MSE] Видео-элемент ${videoElementId} не найден`);
-        dotNetRef?.invokeMethodAsync('OnServerError', 'Видео-элемент не найден').catch(() => { });
+        dotNetRef?.invokeMethodAsync('OnServerError', 'Видео-элемент не найден', generation).catch(() => { });
         return;
     }
 
     const config = {
-        videoElementId, wsUrl, dotNetRef, videoElement,
+        videoElementId, wsUrl, dotNetRef, videoElement, generation,
         ws: null,
         mediaSource: null,
         sourceBuffer: null,
@@ -97,6 +104,7 @@ function connect(config) {
 
     console.log(`[MSE ${config.videoElementId}] Подключение к ${config.wsUrl}`);
     reportState(config, 'connecting');
+    closeSocket(config);
     releaseMedia(config);
     config.mime = null;
 
@@ -138,6 +146,9 @@ function handleClose(config, event) {
 function scheduleReconnect(config) {
     if (config.stopped || config.reconnectTimer) return;
 
+    // Рвём соединение сразу: пока ждём таймер, старый сокет не должен слать кадры.
+    closeSocket(config);
+
     if (config.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         reportState(config, 'failed');
         return;
@@ -157,6 +168,9 @@ function scheduleReconnect(config) {
 
 function handleMessage(config, event) {
     if (config.stopped) return;
+
+    // Пока ждём переподключения, кадры старого (уже закрытого) сокета не принимаем.
+    if (config.reconnectTimer) return;
 
     // Текстовый фрейм — управляющее сообщение; бинарный — медиа.
     if (typeof event.data === 'string') {
@@ -196,8 +210,7 @@ function handleControlMessage(config, text) {
 function createSourceBuffer(config) {
     const mime = config.mime;
     if (!mime) {
-        reportError(config, 'Сервер не сообщил MIME потока');
-        terminate(config, 'unsupported');
+        // ready ещё не пришёл (обычно — догоняющие кадры старого сокета) — тихо игнорируем.
         return false;
     }
 
@@ -210,11 +223,7 @@ function createSourceBuffer(config) {
             // «Голый» MIME без codec-строки — не приговор: сервер мог не успеть
             // разобрать конфигурацию трека. Переподключаемся с бэк-оффом.
             reportError(config, `${mime} не поддержан без codec-строки, переподключение…`);
-            if (config.ws) {
-                config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
-                try { config.ws.close(); } catch { }
-                config.ws = null;
-            }
+            closeSocket(config);
             releaseMedia(config);
             scheduleReconnect(config);
         }
@@ -267,12 +276,11 @@ function flush(config) {
     try {
         sb.appendBuffer(data);
     } catch (err) {
-        // InvalidStateError означает, что SourceBuffer уже удалён из MediaSource
-        // (поток закрылся или сменился канал) — переподключимся.
+        // InvalidStateError означает, что SourceBuffer уже отсоединён от MediaSource
+        // (поток закрылся или сменился канал) — переподключимся
         if (err && err.name === 'InvalidStateError') {
-            reportError(config, 'Поток прерван (SourceBuffer недоступен), переподключение…');
-            releaseMedia(config);
-            scheduleReconnect(config);
+            reportBrowserUnsupported(config, config.mime || '');
+            terminate(config, 'unsupported');
             return;
         }
         reportError(config, `appendBuffer: ${err}`);
@@ -345,11 +353,7 @@ export function stop(videoElementId) {
         config.reconnectTimer = null;
     }
 
-    if (config.ws) {
-        config.ws.onopen = config.ws.onclose = config.ws.onerror = config.ws.onmessage = null;
-        try { config.ws.close(); } catch { }
-        config.ws = null;
-    }
+    closeSocket(config);
 
     releaseMedia(config);
 
@@ -364,6 +368,15 @@ export function stop(videoElementId) {
 export function setMuted(videoElementId, muted) {
     const config = players.get(videoElementId);
     if (config) config.videoElement.muted = muted;
+}
+
+// Проба поддержки MIME для выбора варианта доставки до подключения.
+export function isTypeSupported(mime) {
+    try {
+        return typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(mime);
+    } catch {
+        return false;
+    }
 }
 
 export function requestFullscreen(videoElementId) {

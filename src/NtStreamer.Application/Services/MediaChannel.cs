@@ -225,7 +225,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IChannelMe
             result[i] = new TrackMetrics
             {
                 TrackIndex = _tracks[i].Index,
-                Codec = _tracks[i].CodecType.ToString(),
+                Codec = _tracks[i].CodecType,
                 MediaType = _tracks[i].MediaType,
                 Bitrate = _trackBitrateCalculators[i].GetBitrate(),
                 TotalBytes = _trackBytes[i],

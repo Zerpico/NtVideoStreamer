@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using NtStreamer.Codec.Bitstream;
 using NtStreamer.Core.Models;
 
@@ -8,7 +8,7 @@ public sealed class Vp9Track : VideoTrack
 {
     public override CodecType CodecType => CodecType.VP9;
     public override string SdpCodecName => "VP9";
-    public override bool IsConfigReady => Width > 0 && Height > 0;
+    public override bool IsConfigReady => Width > 0 && Height > 0 && FrameRate > 0;
 
     /// <summary>VP9 profile (0..3), извлекается из keyframe. Идёт в fmtp profile-id.</summary>
     public int Profile { get; private set; }

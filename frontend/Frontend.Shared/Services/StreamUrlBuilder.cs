@@ -1,4 +1,5 @@
 using NtStreamer.SDK;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Frontend.Shared.Services;
@@ -38,13 +39,13 @@ public sealed class StreamUrlBuilder
         // WebSocket-путь живёт на HTTP-слушателе API, отдельного адреса у него нет —
         // серверный host сюда не подставляем: за TLS/прокси/контейнером он даёт
         // недостижимый или mixed-content URL.
-        if (string.Equals(option.Transport, "ws", StringComparison.OrdinalIgnoreCase))
+        if (option.Transport == StreamTransport.Ws)
             return _api.BuildWebSocketUrl(option.Path);
 
         var endpoints = await GetEndpointsAsync(ct);
 
         var protocol = endpoints?.Protocols
-            .FirstOrDefault(p => string.Equals(p.Name, option.Transport, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(p => p.Name == option.Transport);
 
         if (endpoints is null || protocol is null || string.IsNullOrEmpty(endpoints.Host))
             return option.Path;

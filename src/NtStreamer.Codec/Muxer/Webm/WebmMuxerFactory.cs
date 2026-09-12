@@ -21,12 +21,11 @@ public sealed class WebmMuxerFactory : IMseMuxerFactory
     }
 
     public string Id => "mse-webm";
-    public string Transport => "ws";
-    public string? Container => "webm";
+    public StreamTransport Transport => StreamTransport.Ws;
+    public StreamContainer? Container => StreamContainer.Webm;
 
-    public bool CanDeliver(MediaTrack track) => track.CodecType is
-        CodecType.VP8 or CodecType.VP9 or
-        CodecType.OPUS or CodecType.VORBIS;
+    public bool CanDeliver(MediaTrack track) =>
+        StreamCodecCatalog.CanDeliver(StreamContainer.Webm, track.CodecType);
 
     public string BuildPath(string channelPath) =>
         $"/mse/{Container}/{Uri.EscapeDataString(channelPath.Trim('/'))}";

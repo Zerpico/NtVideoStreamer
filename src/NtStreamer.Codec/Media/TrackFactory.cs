@@ -53,6 +53,7 @@ public static class TrackFactory
     /// <summary>
     /// Creates an audio track for <paramref name="codec"/>. For AAC the AudioSpecificConfig is taken from
     /// <paramref name="extradata"/> when supplied, otherwise it is synthesized from the sample rate and channel count.
+    /// <paramref name="bitsPerCodedSample"/> selects the G.726 rate (2..5 bits → G726-16/24/32/40); ignored otherwise.
     /// </summary>
     public static AudioTrack CreateAudioTrack(
         CodecType codec,
@@ -60,7 +61,8 @@ public static class TrackFactory
         string trackId,
         int sampleRate,
         int channels,
-        ReadOnlySpan<byte> extradata = default)
+        ReadOnlySpan<byte> extradata = default,
+        int bitsPerCodedSample = 0)
     {
         switch (codec)
         {
@@ -71,7 +73,8 @@ public static class TrackFactory
                 return aac;
 
             case CodecType.MP3:
-                var mp3 = new Mp3Track { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = sampleRate > 0 ? sampleRate : 44100 };
+            case CodecType.MP2:
+                var mp3 = new Mp3Track(codec) { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = sampleRate > 0 ? sampleRate : 44100 };
                 mp3.Configure(sampleRate, channels);
                 return mp3;
 
@@ -79,6 +82,41 @@ public static class TrackFactory
                 var opus = new OpusTrack { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 48000 };
                 opus.Configure(sampleRate, channels);
                 return opus;
+
+            case CodecType.PCM_ALAW:
+            case CodecType.PCM_MULAW:
+                var pcm = new PcmTrack(codec) { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 8000 };
+                pcm.Configure(sampleRate > 0 ? sampleRate : 8000, channels > 0 ? channels : 1);
+                return pcm;
+
+            case CodecType.ADPCM_G722:
+                // 16 kHz audio, but the RTP timestamp clock is 8 kHz (RFC 3551).
+                var g722 = new G722Track { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = G722Track.RtpClockRate };
+                g722.Configure(sampleRate > 0 ? sampleRate : 16000, channels > 0 ? channels : 1);
+                return g722;
+
+            case CodecType.ADPCM_G726:
+            case CodecType.ADPCM_G726LE:
+                // bitsPerCodedSample selects the rate; default 4 → G726-32.
+                var g726 = new G726Track(bitsPerCodedSample > 0 ? bitsPerCodedSample : 4, codec == CodecType.ADPCM_G726LE)
+                {
+                    Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 8000,
+                };
+                return g726;
+
+            case CodecType.GSM:
+                var gsm = new GsmTrack { Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 8000 };
+                gsm.Configure(sampleRate > 0 ? sampleRate : 8000, channels > 0 ? channels : 1);
+                return gsm;
+
+            case CodecType.PCM_S16LE:
+            case CodecType.PCM_S16BE:
+                var l16 = new L16Track(codec == CodecType.PCM_S16LE)
+                {
+                    Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = sampleRate > 0 ? sampleRate : 8000,
+                };
+                l16.Configure(sampleRate > 0 ? sampleRate : 8000, channels > 0 ? channels : 1);
+                return l16;
 
             case CodecType.VORBIS:
                 // Vorbis требует реальную extradata (3 setup-заголовка, xiph-laced) —

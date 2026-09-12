@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 
 namespace NtStreamer.Rtsp.Messages;
@@ -52,21 +51,34 @@ public class RtspRequestMessage : RtspMessage
 
     private Uri? _rtspUri;
 
-    /// <summary> Gets or sets the Rtsp asked URI </summary>
+    /// <summary>
+    /// Wildcard REQUEST-URI (<c>OPTIONS * RTSP/1.0</c> — keep-alive/ping, RFC 2326 §6).
+    /// </summary>
+    public bool RequestUriIsWildcard =>
+        commandArray.Length < 2 || string.Equals(commandArray[1], "*", StringComparison.InvariantCulture);
+
+    /// <summary> Gets the Rtsp asked URI. </summary>
     /// <value>The Rtsp asked URI.</value>
-    /// <remarks>The request with uri * is return with null URI</remarks>
+    /// <remarks>
+    /// Never throws: RTSP allows <c>*</c> and relative REQUEST-URIs (resolved against the last
+    /// Content-Base by the session). A wildcard or unparsable URI yields an absolute sentinel
+    /// (<c>rtsp://0.0.0.0/</c>) so callers can log/print it; a relative reference is returned as a
+    /// relative <see cref="Uri"/>.
+    /// </remarks>
     public Uri RtspUri
     {
         get
         {
-            if (commandArray.Length < 2 || string.Equals(commandArray[1], "*", StringComparison.InvariantCulture))
-            {
-                return new Uri(IPAddress.Any.ToString());
-            }
+            if (RequestUriIsWildcard)
+                return WildcardUri;
+
             if (_rtspUri == null)
             {
-                if (!Uri.TryCreate(commandArray[1], UriKind.Absolute, out _rtspUri))
-                    _rtspUri = new Uri(IPAddress.Any.ToString());
+                if (!Uri.TryCreate(commandArray[1], UriKind.RelativeOrAbsolute, out _rtspUri!) ||
+                    !_rtspUri.IsAbsoluteUri && string.IsNullOrEmpty(_rtspUri.OriginalString))
+                {
+                    _rtspUri = WildcardUri;
+                }
             }
             return _rtspUri;
         }
@@ -80,6 +92,8 @@ public class RtspRequestMessage : RtspMessage
             commandArray[1] = value != null ? value.ToString() : "*";
         }
     }
+
+    private static readonly Uri WildcardUri = new("rtsp://0.0.0.0/");
 
     //public static RtspRequestMessage CreateRtspRequestMessage(PipeStream stream)
     //{

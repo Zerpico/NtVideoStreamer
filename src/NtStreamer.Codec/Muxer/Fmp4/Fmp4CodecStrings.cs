@@ -19,9 +19,7 @@ internal static class Fmp4CodecStrings
         H264Track h264 => TryBuildAvc(h264),
         H265Track h265 => TryBuildHevc(h265),
         Media.Vp9Track vp9 => TryBuildVp9(vp9),
-        AACTrack => "mp4a.40.2",
-        OpusTrack => "opus",
-        _ => null,
+        _ => StreamCodecCatalog.TryGetStaticCodecString(StreamContainer.Fmp4, track.CodecType),
     };
 
     /// <summary>avc1.PPCCLL — profile_idc / constraint flags / level_idc из SPS.</summary>

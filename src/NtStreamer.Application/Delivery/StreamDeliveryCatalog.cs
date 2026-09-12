@@ -24,55 +24,61 @@ public sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
 
         foreach (var provider in _providers)
         {
-            // Кодеки, которые этот способ реально доставит для данного канала.
-            var codecs = channel.Tracks
+            // Треки, которые этот способ реально доставит для данного канала.
+            var deliverable = channel.Tracks
                 .Where(t => t.MediaType is MediaType.Video or MediaType.Audio)
                 .Where(provider.CanDeliver)
-                .Select(t => t.CodecType.ToString())
-                .Distinct()
-                .ToArray();
+                .ToList();
 
-            if (codecs.Length == 0)
+            if (deliverable.Count == 0)
                 continue; // способ не покрывает ни один трек канала — не предлагаем его
+
+            var tracks = deliverable
+                .Select(t => new DeliveryTrack(t.Index, t.MediaType, t.CodecType))
+                .ToArray();
 
             options.Add(new DeliveryOption(
                 provider.Id, provider.Transport, provider.Container,
-                provider.BuildPath(channel.Path), codecs));
+                provider.BuildPath(channel.Path), tracks));
         }
 
         return options;
     }
 
-    public IMseMuxerFactory? ResolveMuxer(string container) =>
+    public IMseMuxerFactory? ResolveMuxer(StreamContainer container) =>
         _providers.OfType<IMseMuxerFactory>()
-                  .FirstOrDefault(m => string.Equals(m.Container, container, StringComparison.OrdinalIgnoreCase));
+                  .FirstOrDefault(m => m.Container == container);
 
-    public DeliveryClassification Classify(IMediaChannel channel, string container)
+    public DeliveryClassification Classify(
+        IMediaChannel channel, StreamContainer container, TrackSelection? selection = null)
     {
         var factory = ResolveMuxer(container);
         if (factory is null)
-            return new DeliveryClassification(null, false, Array.Empty<string>());
+            return new DeliveryClassification(null, false, Array.Empty<CodecType>(), Array.Empty<int>());
 
-        bool hasDeliverable = false;
-        var unsupported = new List<string>();
+        var deliverable = new List<int>();
+        var unsupported = new List<CodecType>();
 
         foreach (var track in channel.Tracks)
         {
             if (track.MediaType is not (MediaType.Video or MediaType.Audio))
                 continue;
 
+            // Явно выбранный набор сужает кандидатов; без выбора — все медиа-треки.
+            if (selection is not null && !selection.Contains(track.Index))
+                continue;
+
             if (factory.CanDeliver(track))
             {
-                hasDeliverable = true;
+                deliverable.Add(track.Index);
             }
-            else
+            else if (!unsupported.Contains(track.CodecType))
             {
-                var name = track.CodecType.ToString();
-                if (!unsupported.Contains(name))
-                    unsupported.Add(name);
+                unsupported.Add(track.CodecType);
             }
         }
 
-        return new DeliveryClassification(factory, hasDeliverable, unsupported);
+        deliverable.Sort();
+        return new DeliveryClassification(factory, deliverable.Count > 0, unsupported, deliverable);
     }
 }

@@ -153,6 +153,10 @@ internal static unsafe class EncoderFactory
             &codecContext->ch_layout, parameters.AudioParameter.Channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
         codecContext->bit_rate = parameters.Bitrate ?? 128000;
 
+        // G.726 encodes at a bit rate that is part of the format: 2/3/4/5 bits per sample (16/24/32/40 kbit/s).
+        if (codecId is AVCodecID.AV_CODEC_ID_ADPCM_G726 or AVCodecID.AV_CODEC_ID_ADPCM_G726LE)
+            codecContext->bits_per_coded_sample = G726BitsPerSample(parameters.Bitrate);
+
         var encOpts = codec->id switch
         {
             AVCodecID.AV_CODEC_ID_AAC => new Dictionary<string, string> { ["profile"] = "aac_low" },
@@ -177,8 +181,9 @@ internal static unsafe class EncoderFactory
             ret.ThrowIfError("Failed to open audio encoder");
         }
 
-        // Some codecs (e.g. PCM) report frame_size 0 and accept any number of samples per frame.
-        frameSize = codecContext->frame_size > 0 ? codecContext->frame_size : 1024;
+        // Some codecs (e.g. PCM) report frame_size 0/1 and accept any number of samples per frame —
+        // frame_size == 1 means "arbitrary", so batch fixed-size 1024-sample packets regardless.
+        frameSize = codecContext->frame_size > 1 ? codecContext->frame_size : 1024;
 
         logger.LogInformation("Audio encoder opened: {Codec} {SampleRate} Hz {Channels} ch fmt={Format} frame={FrameSize}",
             parameters.Codec, parameters.AudioParameter.SampleRate, parameters.AudioParameter.Channels, sampleFormat, frameSize);
@@ -398,6 +403,13 @@ internal static unsafe class EncoderFactory
         return null;
     }
 
+    /// <summary> G.726 bits-per-sample from a target bitrate: 16/24/32/40 kbit/s → 2/3/4/5, default G726-32. </summary>
+    private static int G726BitsPerSample(int? bitrate)
+    {
+        var bits = bitrate is { } bps ? bps / 8000 : 4;
+        return bits is >= 2 and <= 5 ? bits : 4;
+    }
+
     /// <summary> Chooses a sample format the audio encoder supports, preferring planar float. </summary>
     private static AVSampleFormat PickSampleFormat(AVCodec* codec)
     {
@@ -448,10 +460,24 @@ internal static unsafe class EncoderFactory
                 ["preset"] = "fast"
             },
 
-            AVCodecID.AV_CODEC_ID_VP8 or AVCodecID.AV_CODEC_ID_VP9 => new Dictionary<string, string>
+            AVCodecID.AV_CODEC_ID_VP8 => new Dictionary<string, string>
             {
                 ["deadline"] = "realtime",
-                ["cpu-used"] = "5"
+                ["cpu-used"] = "8",
+                // libvpx defaults to lag-in-frames=25: the encoder buffers ~25 frames, emits video
+                // in bursts ~1s behind real time and desyncs from audio. For live we need one-in
+                // one-out, so disable the lookahead/alt-ref (otherwise MSE muxers distort timestamps).
+                ["lag-in-frames"] = "0",
+                ["auto-alt-ref"] = "0",
+            },
+
+            AVCodecID.AV_CODEC_ID_VP9 => new Dictionary<string, string>
+            {
+                ["deadline"] = "realtime",
+                ["cpu-used"] = "8",
+                ["lag-in-frames"] = "0",
+                ["auto-alt-ref"] = "0",
+                ["row-mt"] = "1", // row-based multithreading: big realtime speed-up at 1080p
             },
 
             AVCodecID.AV_CODEC_ID_MPEG2VIDEO => new Dictionary<string, string>

@@ -1,6 +1,7 @@
 using FFmpeg.AutoGen;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
+using NtStreamer.Codec.Types;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
 
@@ -153,7 +154,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                     Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
-                    Fps = ffmpeg.av_q2d(stream->r_frame_rate),
+                    Fps = VideoStream.GuessFps(stream),
                     Width = stream->codecpar->width,
                     Height = stream->codecpar->height
                 },

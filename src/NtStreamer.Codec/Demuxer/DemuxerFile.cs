@@ -186,6 +186,12 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         mp3Stream.SampleRate, mp3Stream.Channels));
                     break;
 
+                case AVCodecID.AV_CODEC_ID_MP2 when stream is AudioStream mp2Stream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.MP2, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        mp2Stream.SampleRate, mp2Stream.Channels));
+                    break;
+
                 case AVCodecID.AV_CODEC_ID_OPUS when stream is AudioStream opusStream:
                     mediaTracks.Add(TrackFactory.CreateAudioTrack(
                         CodecType.OPUS, stream.StreamIndex, $"trackID={stream.StreamIndex}",
@@ -221,6 +227,45 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         TimebaseNum = 1,
                         TimebaseDen = 8000,
                     });
+                    break;
+
+                // Telephony / linear audio common on IP cameras. G.726 rate comes from bits_per_coded_sample.
+                case AVCodecID.AV_CODEC_ID_ADPCM_G722 when stream is AudioStream g722Stream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.ADPCM_G722, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        g722Stream.SampleRate, g722Stream.Channels));
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_GSM when stream is AudioStream gsmStream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.GSM, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        gsmStream.SampleRate, gsmStream.Channels));
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_PCM_S16LE when stream is AudioStream l16leStream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.PCM_S16LE, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        l16leStream.SampleRate, l16leStream.Channels));
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_PCM_S16BE when stream is AudioStream l16beStream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.PCM_S16BE, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        l16beStream.SampleRate, l16beStream.Channels));
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_ADPCM_G726 when stream is AudioStream g726Stream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.ADPCM_G726, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        g726Stream.SampleRate, g726Stream.Channels,
+                        bitsPerCodedSample: G726Bits(g726Stream)));
+                    break;
+
+                case AVCodecID.AV_CODEC_ID_ADPCM_G726LE when stream is AudioStream g726leStream:
+                    mediaTracks.Add(TrackFactory.CreateAudioTrack(
+                        CodecType.ADPCM_G726LE, stream.StreamIndex, $"trackID={stream.StreamIndex}",
+                        g726leStream.SampleRate, g726leStream.Channels,
+                        bitsPerCodedSample: G726Bits(g726leStream)));
                     break;
 
                 case AVCodecID.AV_CODEC_ID_MOV_TEXT:
@@ -438,6 +483,26 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
         };
     }
 
+    /// <summary>
+    /// Bits per coded sample for G.726 (2/3/4/5 → G726-16/24/32/40). Demuxers may report it via
+    /// bits_per_coded_sample; when absent, derive it from the bit rate (8 kHz telephony sample rate).
+    /// </summary>
+    private static int G726Bits(AudioStream stream)
+    {
+        var bits = stream.CodecPair->bits_per_coded_sample;
+        if (bits is >= 2 and <= 5)
+            return bits;
+
+        if (stream.BitRate > 0)
+        {
+            bits = (int)(stream.BitRate / 8000);
+            if (bits is >= 2 and <= 5)
+                return bits;
+        }
+
+        return 0; // factory defaults to G726-32
+    }
+
     private CodecType Convert(AVCodecID codec)
     {
         return codec switch
@@ -452,10 +517,17 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             AVCodecID.AV_CODEC_ID_MJPEG => CodecType.MJPEG,
             AVCodecID.AV_CODEC_ID_AAC => CodecType.AAC,
             AVCodecID.AV_CODEC_ID_MP3 => CodecType.MP3,
+            AVCodecID.AV_CODEC_ID_MP2 => CodecType.MP2,
             AVCodecID.AV_CODEC_ID_OPUS => CodecType.OPUS,
             AVCodecID.AV_CODEC_ID_VORBIS => CodecType.VORBIS,
             AVCodecID.AV_CODEC_ID_PCM_ALAW => CodecType.PCM_ALAW,
             AVCodecID.AV_CODEC_ID_PCM_MULAW => CodecType.PCM_MULAW,
+            AVCodecID.AV_CODEC_ID_ADPCM_G722 => CodecType.ADPCM_G722,
+            AVCodecID.AV_CODEC_ID_ADPCM_G726 => CodecType.ADPCM_G726,
+            AVCodecID.AV_CODEC_ID_ADPCM_G726LE => CodecType.ADPCM_G726LE,
+            AVCodecID.AV_CODEC_ID_GSM => CodecType.GSM,
+            AVCodecID.AV_CODEC_ID_PCM_S16LE => CodecType.PCM_S16LE,
+            AVCodecID.AV_CODEC_ID_PCM_S16BE => CodecType.PCM_S16BE,
             AVCodecID.AV_CODEC_ID_MOV_TEXT => CodecType.MOV_TEXT,
             AVCodecID.AV_CODEC_ID_SUBRIP => CodecType.SUBRIP,
             AVCodecID.AV_CODEC_ID_WEBVTT => CodecType.WEBVTT,
