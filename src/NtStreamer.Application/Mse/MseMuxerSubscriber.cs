@@ -72,8 +72,6 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         return ValueTask.CompletedTask;
     }
 
-    //FileStream file = new FileStream("som.webm", FileMode.CreateNew, FileAccess.Write);
-
     private void OnSegmentReady(byte[] data)
     {
         MseWebSocketClient[] snapshot;
@@ -83,8 +81,6 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
             _cachedInitSegment ??= data;
             snapshot = _clients.ToArray();
         }
-
-        //file.Write(data);
 
         foreach (var client in snapshot)
             client.Enqueue(data);
@@ -119,9 +115,6 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     protected override void OnClosed()
     {
-        //file.Flush();
-        //file.Close();
-
         MseWebSocketClient[] snapshot;
         lock (_clientsLock)
         {

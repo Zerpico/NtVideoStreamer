@@ -1,4 +1,4 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.Types;
 
@@ -30,24 +30,27 @@ internal unsafe class MediaStream : UnsafeWrapper<AVStream>
 
 internal unsafe class VideoStream : MediaStream
 {
-    public double Fps
+    public double Fps => GuessFps(Pointer);
+
+    public static double GuessFps(AVStream* stream)
     {
-        get
+        foreach (var rate in new[]
+                 {
+                     stream->avg_frame_rate,
+                     ffmpeg.av_guess_frame_rate(null, stream, null),
+                     stream->r_frame_rate,
+                 })
         {
-            // r_frame_rate у VP8/VP9/WebM часто нулевой или недостоверный — берём первое
-            // валидное из r_frame_rate → avg_frame_rate → guessed.
-            foreach (var rate in new[] { Pointer->r_frame_rate, Pointer->avg_frame_rate, GuessedFrameRate })
+            if (rate.num > 0 && rate.den > 0)
             {
-                if (rate.num > 0 && rate.den > 0)
-                {
-                    var fps = ffmpeg.av_q2d(rate);
-                    if (fps is > 0 and < 1000)
-                        return fps;
-                }
+                var fps = ffmpeg.av_q2d(rate);
+                if (fps is > 0 and < 1000)
+                    return fps;
             }
-            return 0;
         }
+        return 0;
     }
+
     public AVRational AvgFrameRate => Pointer->avg_frame_rate;
     public AVRational FrameRate => CodecPair->framerate;
     public AVRational RealFrameRate => Pointer->r_frame_rate;

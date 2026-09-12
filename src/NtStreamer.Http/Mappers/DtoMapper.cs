@@ -103,7 +103,7 @@ internal static class DtoMapper
                 SdpCodecName = vt.SdpCodecName,
                 Width = vt.Width,
                 Height = vt.Height,
-                FrameRate = vt.FrameRate
+                FrameRate = Math.Round(vt.FrameRate, 2)
             },
             AudioTrack at => new AudioTrackInfoResponse
             {
