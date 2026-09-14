@@ -40,13 +40,18 @@
 @code {
     private ServerEndpointsResponse? _info;
     private string? _error;
-    [Parameter] public ServerConfigFormModel FormData { get; set; } = new ServerConfigFormModel();
+    [Parameter] public ServerConfigFormModel FormData { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             _info = await Client.GetServerEndpointsAsync();
+            FormData = new()
+            {
+                HttpPort = (ushort)_info.Protocols.First(p => p.Name == StreamTransport.Http).Port,
+                RtspPort = (ushort)_info.Protocols.First(p => p.Name == StreamTransport.Rtsp).Port
+            };
         }
         catch (Exception ex)
         {

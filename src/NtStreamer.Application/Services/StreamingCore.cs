@@ -1,9 +1,10 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Core.Abstractions;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class StreamingCore : IHostedService, IDisposable
+public sealed class StreamingCore : IHostedService
 {
     private readonly ChannelRegistryService _channels;
     private readonly ProducerRegistryService _producers;
@@ -28,14 +29,12 @@ public sealed class StreamingCore : IHostedService, IDisposable
 
     public async Task StopAsync(CancellationToken ct)
     {
-        _logger.LogInformation("StreamingCore stopping...");
+        if (!_producers.IsRunning)
+            return;
+
+        _logger.LogWarning("StreamingCore stopping...");
         await _producers.StopAllAsync(ct).ConfigureAwait(false);
         _channels.Clear();
         _logger.LogInformation("StreamingCore stopped");
-    }
-
-    public void Dispose()
-    {
-        try { StopAsync(CancellationToken.None).GetAwaiter().GetResult(); } catch { /* ignore */ }
     }
 }

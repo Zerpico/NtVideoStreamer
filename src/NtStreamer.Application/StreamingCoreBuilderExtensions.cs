@@ -31,8 +31,7 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtspDeliveryProvider>());
         builder.Services.TryAddSingleton<IStreamDeliveryCatalog, StreamDeliveryCatalog>();
 
-        builder.Services.TryAddSingleton<StreamingCore>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<StreamingCore>());
+        builder.Services.AddHostedService<StreamingCore>();
 
         builder.Services.TryAddSingleton<ISourceManager, SourceManager>();
         builder.Services.AddHostedService(sp => (SourceManager)sp.GetRequiredService<ISourceManager>());
@@ -40,7 +39,6 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<IChannelService, ChannelService>();
         builder.Services.TryAddSingleton<IMetricsCollector, MetricsCollector>();
         builder.Services.AddHostedService<StreamingMetrics>();
-        builder.Services.TryAddSingleton<IStreamingMetrics>(sp => sp.GetRequiredService<StreamingMetrics>());
 
         builder.Services.Configure<TelemetryConfig>(builder.Configuration.GetSection("Telemetry"));
         return builder;

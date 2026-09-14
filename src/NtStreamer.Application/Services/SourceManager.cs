@@ -66,6 +66,7 @@ internal sealed class SourceManager : IHostedService, ISourceManager
             {
                 await _registry.DetachProducerAsync(producer, ct).ConfigureAwait(false);
                 _logger.LogInformation("Source '{Path}' stopped", producer.Path);
+                await producer.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -80,7 +81,8 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         var started = new List<SourceConfig>();
         foreach (var src in _serverConfig.Value.Sources)
         {
-            if (!src.Enabled) continue;
+            if (!src.Enabled)
+                continue;
             try
             {
                 var producer = await _factory.CreateAsync(src, ct).ConfigureAwait(false);
@@ -109,7 +111,9 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to attach source '{Path}'", config.Path);
-            try { await producer.DisposeAsync().ConfigureAwait(false); } catch { }
+            try
+            { await producer.DisposeAsync().ConfigureAwait(false); }
+            catch { }
             return null;
         }
     }
@@ -131,7 +135,10 @@ internal sealed class SourceManager : IHostedService, ISourceManager
             // Detach отдаёт продьюсера нам обратно и больше о нём не помнит: если его не
             // освободить здесь, ресурсы источника (файл, сокет к камере) переживут выключение
             // канала и могут помешать повторному включению того же пути.
-            try { await producer.DisposeAsync().ConfigureAwait(false); }
+            try
+            {
+                await producer.DisposeAsync().ConfigureAwait(false);
+            }
             catch (Exception ex) { _logger.LogWarning(ex, "Failed to dispose source '{Path}'", path); }
         }
         catch (Exception ex)
