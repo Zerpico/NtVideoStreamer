@@ -15,7 +15,7 @@
                 </AntDesign.Col>
                 <AntDesign.Col Xs="24" Sm="12" Md="6">
                     <Card>
-                        <Statistic Title="Channels" Value="@_totalChannels" Suffix="@($"{_enabledCount} active")" />
+                        <Statistic Title="Channels" Value="@_totalChannels" Suffix="@($"/ {_enabledCount} active")" />
                     </Card>
                 </AntDesign.Col>
                 <AntDesign.Col Xs="24" Sm="12" Md="6">
@@ -47,54 +47,66 @@
                                 @{
                                     var ch = context as ChannelInfoResponse;
                                     var isFile = ch?.Source is FileSourceConfig;
-                                    <Tag Color="@(isFile ? "blue" : "green")">@SourceConfigDisplay.GetSourceTypeLabel(ch?.Source)</Tag>
-                                }
-                            </Template>
-                        </Column>
-                        <Column TData="ChannelInfoResponse" Title="Status">
-                            <Template>
-                                @{
-                                    var ch = context as ChannelInfoResponse;
-                                    if (ch is not null)
-                                    {
-                                        var statusColor = ch.Enabled && ch.IsActive ? "success" : ch.Enabled ? "warning" : "error";
-                                        var statusText = ch.Enabled && ch.IsActive ? "Active" : ch.Enabled ? "Starting" : "Disabled";
-                                        <Tag Color="@statusColor">@statusText</Tag>
+                                    <Tag Color="@(isFile ? "blue" : "green")">
+                                        @SourceConfigDisplay.GetSourceTypeLabel(ch?.Source)</Tag>
                                     }
-                                }
-                            </Template>
-                        </Column>
-                        <Column TData="ChannelInfoResponse" Title="Tracks">
-                            <Template>
-                                @{
-                                    var ch = context as ChannelInfoResponse;
-                                    <span>@(ch?.Tracks?.Count ?? 0)</span>
-                                }
-                            </Template>
-                        </Column>
-                        <Column TData="ChannelInfoResponse" Title="Bitrate">
-                            <Template>
-                                @{
-                                    var ch = context as ChannelInfoResponse;
-                                    var metric = ch is not null ? _metricCache.GetValueOrDefault(ch.Path) : null;
-                                    <span>@FormatHelpers.FormatBitrate(metric?.TotalBitrate ?? 0)</span>
-                                }
-                            </Template>
-                        </Column>
-                    </Table>
-                }
+                                </Template>
+                            </Column>
+                            <Column TData="ChannelInfoResponse" Title="Status">
+                                <Template>
+                                    @{
+                                        var ch = context as ChannelInfoResponse;
+                                        if (ch is not null)
+                                        {
+                                            var statusColor = ch.Enabled && ch.IsActive ? "success" : ch.Enabled ? "warning" : "error";
+                                            var statusText = ch.Enabled && ch.IsActive ? "Active" : ch.Enabled ? "Starting" :
+                  "Disabled";
+                                            <Tag Color="@statusColor">@statusText</Tag>
+                                        }
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TData="ChannelInfoResponse" Title="Tracks">
+                                <Template>
+                                    @{
+                                        var ch = context as ChannelInfoResponse;
+                                        <span>@(ch?.Tracks?.Count ?? 0)</span>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TData="ChannelInfoResponse" Title="Bitrate">
+                                <Template>
+                                    @{
+                                        var ch = context as ChannelInfoResponse;
+                                        var metric = ch is not null ? _metricCache.GetValueOrDefault(ch.Path) : null;
+                                        <span>@FormatHelpers.FormatBitrate(metric?.TotalBitrate ?? 0)</span>
+                                    }
+                                </Template>
+                            </Column>
+                        </Table>
+                    }
                 else
-                {
-                    <Empty Description="@("No channels configured")" />
-                }
-            </Card>
-        </Spin>
-    </ChildContent>
-</PageContainer>
+                    {
+                        <Empty Description="@("No channels configured")" />
+                    }
+                </Card>
+
+                <br />
+                <Flex Direction="FlexDirection.Vertical" Wrap="FlexWrap.Wrap" Gap="FlexGap.Small">
+                    <span class="stat-card-empty">@(_serverInfo == null ? null : _serverInfo.Version)</span>
+                    <span class="stat-card-empty">@(_serverInfo == null ? null :
+                                            DateTime.Parse(_serverInfo.BuildTime))</span>
+                        <span class="stat-card-empty">@(_serverInfo == null ? null : _serverInfo.CommitHash[..12])</span>
+
+                    </Flex>
+                </Spin>
+            </ChildContent>
+        </PageContainer>
 
 @code {
     private bool _loading = true;
     private ServerInfoResponse? _serverInfo;
+    private DateTime? _serverBuildTime => _serverInfo == null ? null : DateTime.Parse(_serverInfo.BuildTime);
     private IReadOnlyList<ChannelInfoResponse>? _channels;
     private ServerMetricsResponse? _serverMetrics;
     private Dictionary<string, ChannelMetricsResponse> _metricCache = new();

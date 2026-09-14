@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.SDK.Serialization;
@@ -26,6 +27,8 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(StreamTransport))]
 [JsonSerializable(typeof(IReadOnlyList<CodecType>))]
 [JsonSerializable(typeof(ServerEndpointsResponse))]
+[JsonSerializable(typeof(ServerEndpointsRequest))]
+[JsonSerializable(typeof(ServerProtocolRequest))]
 [JsonSerializable(typeof(ServerProtocolResponse))]
 [JsonSerializable(typeof(TrackInfoResponse))]
 [JsonSerializable(typeof(VideoTrackInfoResponse))]
@@ -63,13 +66,9 @@ public static class NtStreamerJsonOptions
         options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
         options.PropertyNameCaseInsensitive = true;
         options.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
 
-        // Enum'ы на проводе — snake_case-строки ("h264", "pcm_alaw", "vp9"). Правим правила
-        // идемпотентно: хост может вызвать Configure и сам, и через AddNtStreamerClient.
-        if (!options.Converters.OfType<JsonStringEnumConverter>().Any())
-            options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
-
-        if (!options.TypeInfoResolverChain.Contains(NtStreamerJsonContext.Default))
-            options.TypeInfoResolverChain.Insert(0, NtStreamerJsonContext.Default);
+        // if (!options.TypeInfoResolverChain.Contains(NtStreamerJsonContext.Default))
+        options.TypeInfoResolverChain.Insert(0, NtStreamerJsonContext.Default);
     }
 }

@@ -1,57 +1,90 @@
-@page "/server-info"
+@page "/server-config"
+
+@using System.ComponentModel.DataAnnotations;
+@using System.ComponentModel
+
 @inject INtStreamerClient Client
+@inject INotificationService NotificationService
 
-<PageTitle>Server Info - NtStreamer</PageTitle>
+<PageTitle>Config — NtStreamer</PageTitle>
 
-<PageContainer Title="Server Information">
-    <Breadcrumb>
-        <BreadcrumbItem>Home</BreadcrumbItem>
-        <BreadcrumbItem>Server Info</BreadcrumbItem>
-    </Breadcrumb>
+<PageContainer Title="Configuration">
+
     <ChildContent>
-        @if (_error is not null)
-        {
-            <Alert Message="Error loading server info" Description="@_error" Type="@AlertType.Error" ShowIcon="true" />
-        }
-        else if (_info is not null)
-        {
-            <Card Title="Build Information">
-                <Descriptions Bordered Column="1">
-                    <DescriptionsItem Title="Version">
-                        <Tag Color="@("blue")">@_info.Version</Tag>
-                    </DescriptionsItem>
-                    <DescriptionsItem Title="Build Time">
-                        <Text>@_info.BuildTime</Text>
-                    </DescriptionsItem>
-                    <DescriptionsItem Title="Commit Hash">
-                        <Text Copyable>@_info.CommitHash</Text>
-                    </DescriptionsItem>
-                    <DescriptionsItem Title="Branch">
-                        <Tag>@_info.CommitBranch</Tag>
-                    </DescriptionsItem>
-                </Descriptions>
-            </Card>
-        }
-        else
-        {
-            <Spin Spinning="true" />
-        }
+        <GridRow>
+
+            <GridCol Span="6">
+                <Card>
+                    <Form Model="@FormData" LabelColSpan="4" WrapperColSpan="8">
+                        <FormItem Label="Http порт">
+                            <InputNumber TValue="ushort" Min="1" Step="@(ushort.MaxValue)"
+                                         @bind-Value="@context.HttpPort" />
+                        </FormItem>
+                        <FormItem Label="Rtsp порт">
+                            <InputNumber TValue="ushort" Min="1" Step="@(ushort.MaxValue)"
+                                         @bind-Value="@context.RtspPort" />
+                        </FormItem>
+                        <FormItem WrapperColOffset="4" WrapperColSpan="8">
+                            <Button Type="ButtonType.Primary" OnClick="HandleSave">
+                                Сохранить
+                            </Button>
+                        </FormItem>
+                    </Form>
+                </Card>
+            </GridCol>
+        </GridRow>
     </ChildContent>
 </PageContainer>
 
+
 @code {
-    private ServerInfoResponse? _info;
+    private ServerEndpointsResponse? _info;
     private string? _error;
+    [Parameter] public ServerConfigFormModel FormData { get; set; } = new ServerConfigFormModel();
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            _info = await Client.GetServerInfoAsync();
+            _info = await Client.GetServerEndpointsAsync();
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось загрузить список файлов",
+                Description = ex.Message
+            });
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        try
+        {
+            var request = new SDK.Models.Requests.ServerEndpointsRequest
+            {
+                Protocols = [
+                    new SDK.Models.Requests.ServerProtocolRequest() { Name = StreamTransport.Http, Port = FormData.HttpPort},
+                    new SDK.Models.Requests.ServerProtocolRequest() { Name = StreamTransport.Rtsp, Port = FormData.RtspPort}
+                ]
+            };
+
+            var response = await Client.ChangeServerEndpointsAsync(request);
+            _info = response;
+            await NotificationService.Info(new NotificationConfig
+            {
+                Message = "Настройки применены",
+                Description = "Сервер будет перезапущен"
+            });
+        }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Ошибка сохранения настроек",
+                Description = ex.Message
+            });
         }
     }
 }

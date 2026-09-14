@@ -85,7 +85,8 @@
                                         </FormItem>
                                         <FormItem Label="Битрейт" LabelColSpan="10" WrapperColSpan="14">
                                             <InputNumber TValue="int?" Min="100" Step="100" Formatter="@(v => FormatKbit(v))"
-                                                         Parser="@(s => ParseKbit(s))" @bind-Value="@video.Bitrate" Style="width:100%;" />
+                                                         PlaceHolder="кбит/с" Parser="@(s => ParseKbit(s))" @bind-Value="@video.Bitrate"
+                                                         Style="width:100%;" />
                                         </FormItem>
                                     </TabPane>
                                     <TabPane Key="2" Tab="Разрешение">
@@ -171,7 +172,8 @@
                                             </FormItem>
                                             <FormItem Label="Битрейт" LabelColSpan="10" WrapperColSpan="14">
                                                 <InputNumber TValue="int?" Min="32" Step="1" Formatter="@(v => FormatKbit(v))"
-                                                             Parser="@(s => ParseKbit(s))" @bind-Value="@audio.Bitrate" Style="width:100%;" />
+                                                             PlaceHolder="кбит/с" Parser="@(s => ParseKbit(s))" @bind-Value="@audio.Bitrate"
+                                                             Style="width:100%;" />
                                             </FormItem>
                                         </TabPane>
                                     </Tabs>

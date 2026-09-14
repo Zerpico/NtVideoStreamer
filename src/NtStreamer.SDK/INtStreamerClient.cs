@@ -1,4 +1,5 @@
 ﻿using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.SDK;
@@ -12,6 +13,7 @@ public interface INtStreamerClient
     /// абсолютный адрес потока из относительного пути способа воспроизведения.
     /// </summary>
     Task<ServerEndpointsResponse> GetServerEndpointsAsync(CancellationToken ct = default);
+    Task<ServerEndpointsResponse> ChangeServerEndpointsAsync(ServerEndpointsRequest request, CancellationToken ct = default);
 
     Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default);
     Task<ChannelInfoResponse?> GetChannelAsync(string path, CancellationToken ct = default);

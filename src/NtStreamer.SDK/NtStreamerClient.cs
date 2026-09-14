@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Serialization;
 
@@ -35,6 +36,14 @@ public class NtStreamerClient : INtStreamerClient
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ServerEndpointsResponse>(_jsonOptions, ct)
             ?? throw new InvalidOperationException("Empty response");
+    }
+
+    public async Task<ServerEndpointsResponse> ChangeServerEndpointsAsync(ServerEndpointsRequest request, CancellationToken ct = default)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/v1/server/endpoints", request, _jsonOptions, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ServerEndpointsResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
     }
 
     public async Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default)
