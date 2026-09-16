@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Telemetry;
@@ -9,7 +10,7 @@ using NtStreamer.Core.Models;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposable
+internal sealed class MediaChannel : IProducerChannel, IDisposable
 {
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IMediaSubscriber> _subscribers = new();
@@ -42,7 +43,7 @@ public sealed class MediaChannel : IMediaChannel, IPublishingChannel, IDisposabl
     internal event Action<MediaChannel>? Ready;
     internal event Action<MediaChannel>? Closed;
 
-    internal void InitializeTracks(IReadOnlyList<MediaTrack> tracks)
+    public void InitializeTracks(IReadOnlyList<MediaTrack> tracks)
     {
         if (_tracks.Length > 0)
             throw new InvalidOperationException($"Channel '{Path}' already has tracks initialized.");

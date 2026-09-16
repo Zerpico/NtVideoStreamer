@@ -22,9 +22,11 @@ public static class StreamingCoreBuilderExtensions
     {
         builder.Services.TryAddSingleton<ChannelRegistryService>();
         builder.Services.TryAddSingleton<IChannelRegistry>(sp => sp.GetRequiredService<ChannelRegistryService>());
+        builder.Services.TryAddSingleton<IChannelRegistryInternal>(sp => sp.GetRequiredService<ChannelRegistryService>());
 
         builder.Services.TryAddSingleton<ProducerRegistryService>();
         builder.Services.TryAddSingleton<IProducerRegistry>(sp => sp.GetRequiredService<ProducerRegistryService>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ProducerRegistryService>());
 
         builder.Services.TryAddSingleton<IConnectionRegistry, ConnectionRegistry>();
 
@@ -41,8 +43,6 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<MseMuxerRegistry>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtspDeliveryProvider>());
         builder.Services.TryAddSingleton<IStreamDeliveryCatalog, StreamDeliveryCatalog>();
-
-        builder.Services.AddHostedService<StreamingCore>();
 
         builder.Services.TryAddSingleton<ISourceManager, SourceManager>();
         builder.Services.AddHostedService(sp => (SourceManager)sp.GetRequiredService<ISourceManager>());

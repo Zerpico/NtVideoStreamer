@@ -30,10 +30,8 @@ public class ProducerRegistryTests
             Options.Create(new CommonConfig()),
             metricsSink,
             NullLoggerFactory.Instance);
-        var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance)
-        {
-            IsRunning = true
-        };
+        var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance);
+        producers.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return (channels, producers);
     }
 
@@ -181,7 +179,8 @@ public class ProducerRegistryTests
         public void Deliver(PooledMediaPacket packet) => packet.ReleaseReference();
         public void DeliverSnapshot(PooledMediaPacket[] snapshot)
         {
-            foreach (var p in snapshot) p.ReleaseReference();
+            foreach (var p in snapshot)
+                p.ReleaseReference();
         }
         public void Dispose() => Disposed = true;
     }

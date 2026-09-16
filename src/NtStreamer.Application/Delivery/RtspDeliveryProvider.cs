@@ -11,7 +11,7 @@ namespace NtStreamer.Application.Delivery;
 /// Порт и host здесь намеренно не используются: путь относительный, а сетевой адрес
 /// клиент собирает из <c>GET /api/v1/server/endpoints</c>.
 /// </summary>
-public sealed class RtspDeliveryProvider : IStreamDeliveryProvider
+internal sealed class RtspDeliveryProvider : IStreamDeliveryProvider
 {
     public string Id => "rtsp";
     public StreamTransport Transport => StreamTransport.Rtsp;

@@ -6,7 +6,7 @@ using NtStreamer.Core.Configuration;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class ChannelService : IChannelService
+internal sealed class ChannelService : IChannelService
 {
     private readonly ISourceManager _sourceManager;
     private readonly IChannelRegistry _channelRegistry;

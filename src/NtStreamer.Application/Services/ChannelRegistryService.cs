@@ -1,13 +1,14 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Telemetry;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class ChannelRegistryService : IChannelRegistry
+internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistryInternal
 {
     private readonly ConcurrentDictionary<string, MediaChannel> _channels = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILoggerFactory _loggerFactory;
@@ -30,7 +31,13 @@ public sealed class ChannelRegistryService : IChannelRegistry
 
     public IEnumerable<MediaChannel> Channels => _channels.Values;
 
-    // ── IChannelRegistry ──────────────────────────────────────────
+    // ── IChannelRegistryInternal ──
+
+    IProducerChannel IChannelRegistryInternal.GetOrCreateChannel(string path) => GetOrCreateChannel(path);
+    bool IChannelRegistryInternal.RemoveChannel(string path) => RemoveChannel(path);
+    void IChannelRegistryInternal.Clear() => Clear();
+
+    // ── IChannelRegistry ──
 
     IMediaChannel? IChannelRegistry.TryGetChannel(string path) => TryGetChannel(path);
 
