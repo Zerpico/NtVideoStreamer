@@ -6,6 +6,7 @@ using NtStreamer.Core.Models;
 using NtStreamer.Rtp;
 using NtStreamer.Rtsp.Messages;
 using NtStreamer.Rtsp.Transport;
+using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Connection;
 using System.Buffers;
 using System.Net.Sockets;
@@ -20,7 +21,7 @@ internal class RtspSession : TcpSession
 {
     private readonly ILogger _logger;
     private readonly IChannelRegistry _channelRegistry;
-    private readonly ConnectionRegistry _connectionRegistry;
+    private readonly IConnectionRegistry _connectionRegistry;
     private readonly RtspRtpParser _parser = new();
     private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
 
@@ -68,7 +69,7 @@ internal class RtspSession : TcpSession
         }
     }
 
-    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILogger logger) : base(server)
+    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, IConnectionRegistry connectionRegistry, ILogger logger) : base(server)
     {
         _logger = logger;
         _channelRegistry = channelRegistry;

@@ -4,7 +4,7 @@ using NetCoreServer;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Infrastructure.Services;
-using NtStreamer.Telemetry.Connection;
+using NtStreamer.Telemetry.Abstractions;
 using System.Net;
 using System.Net.Sockets;
 
@@ -23,7 +23,7 @@ public sealed class RtspServerService : TcpProtocolServerService
 
     public override string ProtocolName => "RTSP";
 
-    public RtspServerService(IOptions<ServerConfig> config, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory)
+    public RtspServerService(IOptions<ServerConfig> config, IChannelRegistry channelRegistry, IConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory)
         : base(ResolvePort(config), loggerFactory.CreateLogger<RtspServerService>())
     {
         _server = new RtspServer(IPAddress.Any, Port, channelRegistry, connectionRegistry, loggerFactory);
@@ -44,10 +44,10 @@ public class RtspServer : TcpServer
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly IChannelRegistry _channelRegistry;
-    private readonly ConnectionRegistry _connectionRegistry;
+    private readonly IConnectionRegistry _connectionRegistry;
     private readonly ILogger _logger;
 
-    public RtspServer(IPAddress address, int port, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory) : base(address, port)
+    public RtspServer(IPAddress address, int port, IChannelRegistry channelRegistry, IConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory) : base(address, port)
     {
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtspServer>();

@@ -9,6 +9,7 @@ using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Configuration;
+using NtStreamer.Telemetry.Metrics;
 using Xunit;
 
 namespace NtStreamer.Core.Tests;
@@ -24,9 +25,10 @@ public class ProducerRegistryTests
 {
     private static (ChannelRegistryService Channels, ProducerRegistryService Producers) CreateRegistries()
     {
+        var metricsSink = new MetricsSink(Options.Create(new TelemetryConfig()));
         var channels = new ChannelRegistryService(
             Options.Create(new CommonConfig()),
-            Options.Create(new TelemetryConfig()),
+            metricsSink,
             NullLoggerFactory.Instance);
         var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance)
         {

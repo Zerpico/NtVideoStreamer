@@ -20,6 +20,7 @@ internal sealed class AudioTranscoder : ITranscoder
     private readonly AudioDecoder _decoder;
     private readonly AudioEncoder _encoder;
     private readonly AudioDecoderParameter _decoderParam;
+    private readonly TranscodeMetricsReporter? _metrics;
     private bool _decoderInitialized;
     private bool _disposed;
 
@@ -27,11 +28,13 @@ internal sealed class AudioTranscoder : ITranscoder
         int streamIndex,
         AudioDecoderParameter decoderParam,
         AudioEncoderParameter encoderParam,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        TranscodeMetricsReporter? metrics = null)
     {
         StreamIndex = streamIndex;
         TargetCodec = encoderParam.Codec.ToCodecType();
         _decoderParam = decoderParam;
+        _metrics = metrics;
         _logger = loggerFactory.CreateLogger<AudioTranscoder>();
 
         _decoder = new AudioDecoder();
@@ -105,18 +108,27 @@ internal sealed class AudioTranscoder : ITranscoder
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            var tDec = TranscodeMetricsReporter.Now;
             var frame = _decoder.ReceiveFrame(out var failed);
             if (frame == null)
             {
                 if (failed)
+                {
                     _logger.LogDebug("Audio decoder reported an error while draining");
+                    _metrics?.DecodeFailed();
+                }
                 return;
             }
+            _metrics?.Decoded(tDec);
 
             try
             {
                 // The encoder resamples internally when the decoded frame's format differs from its target.
-                outputs.AddRange(_encoder.Encode(frame, packetTimestamp.Ticks, StreamIndex, cancellationToken));
+                var tEnc = TranscodeMetricsReporter.Now;
+                var encoded = _encoder.Encode(frame, packetTimestamp.Ticks, StreamIndex, cancellationToken);
+                foreach (var outPkt in encoded)
+                    _metrics?.Encoded(outPkt.DataLength, tEnc);
+                outputs.AddRange(encoded);
             }
             finally
             {

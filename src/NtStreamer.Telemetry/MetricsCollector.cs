@@ -1,6 +1,7 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Channels;
+using NtStreamer.Telemetry.Metrics;
 using OpenTelemetry;
 using System.Diagnostics.Metrics;
 
@@ -9,9 +10,9 @@ namespace NtStreamer.Telemetry;
 public class MetricsCollector : IMetricsCollector
 {
     private readonly IConnectionRegistry _connections;
-    private readonly IChannelMetricsSource _channels;
+    private readonly IStreamMetricsCatalog _channels;
 
-    public MetricsCollector(IConnectionRegistry connections, IChannelMetricsSource channels)
+    public MetricsCollector(IConnectionRegistry connections, IStreamMetricsCatalog channels)
     {
         _connections = connections;
         _channels = channels;
@@ -21,7 +22,7 @@ public class MetricsCollector : IMetricsCollector
     /// Подписчик-группа (общий мьюксер) в метриках заменяется своими конечными клиентами:
     /// для канала он один получатель пакетов, а для отчёта — N зрителей.
     /// </summary>
-    private static IEnumerable<ISubscriberIdentity> Expand(IMediaSubscriber subscriber) =>
+    private static IEnumerable<ISubscriberIdentity> Expand(ISubscriberIdentity subscriber) =>
         subscriber is ISubscriberGroup group ? group.GetMembers() : [subscriber];
 
     public ChannelMetrics? GetChannelMetrics(string channelPath)
@@ -30,10 +31,10 @@ public class MetricsCollector : IMetricsCollector
         if (channel == null)
             return null;
 
-        var trackMetrics = channel.GetAllTrackMetrics();
+        var trackMetrics = channel.Tracks;
         var subscriberMetrics = new List<SubscriberMetrics>();
 
-        foreach (var sub in channel.GetSubscribers().SelectMany(Expand))
+        foreach (var sub in channel.Subscribers.SelectMany(Expand))
         {
             var connection = _connections.GetConnection(sub.ConnectionId);
             if (connection != null)
@@ -76,7 +77,7 @@ public class MetricsCollector : IMetricsCollector
 
         foreach (var channel in channels)
         {
-            var metrics = GetChannelMetrics(channel.Path);
+            var metrics = GetChannelMetrics(channel.Channel);
             if (metrics != null)
             {
                 channelMetrics.Add(metrics);
@@ -97,26 +98,10 @@ public class MetricsCollector : IMetricsCollector
         };
     }
 
-    public IEnumerable<Measurement<double>> GetBitrates()
-    {
-        foreach (var channel in _channels.GetChannels())
-        {
-            var trackMetrics = channel.GetAllTrackMetrics();
-            foreach (var track in trackMetrics)
-            {
-                yield return new Measurement<double>(
-                    track.Bitrate,
-                    new KeyValuePair<string, object?>("channel", channel.Path),
-                    new KeyValuePair<string, object?>("track_index", track.TrackIndex),
-                    new KeyValuePair<string, object?>("codec", track.Codec.ToString()));
-            }
-        }
-    }
-
     public IEnumerable<Measurement<int>> GetSubscriberCounts()
     {
         var connectionIds = _channels.GetChannels()
-            .SelectMany(ch => ch.GetSubscribers())
+            .SelectMany(ch => ch.Subscribers)
             .SelectMany(Expand)
             .Select(sub => sub.ConnectionId)
             .ToList();

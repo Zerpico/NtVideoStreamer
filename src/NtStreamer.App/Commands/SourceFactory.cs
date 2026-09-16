@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Sources.File;
@@ -31,6 +32,7 @@ public sealed class SourceFactory : ISourceFactory
         var logger = _services.GetRequiredService<ILogger<FileSource>>();
         var loggerFactory = _services.GetRequiredService<ILoggerFactory>();
         var demuxerFactory = _services.GetRequiredService<IFileDemuxerFactory>();
+        var metricsSink = _services.GetRequiredService<IMetricsSink>();
 
         // Файл из медиахранилища задаётся StorageFileId: открываем поток через хранилище.
         if (config.StorageFileId is Guid storageId)
@@ -41,7 +43,7 @@ public sealed class SourceFactory : ISourceFactory
             try
             {
                 var demuxer = demuxerFactory.Create(stream);
-                return new FileSource(config.Path, demuxer, logger, stream, config.Transcoding, loggerFactory);
+                return new FileSource(config.Path, demuxer, logger, stream, config.Transcoding, loggerFactory, metricsSink);
             }
             catch
             {
@@ -52,7 +54,7 @@ public sealed class SourceFactory : ISourceFactory
 
         // Прямой путь на диске — обратная совместимость с прежним способом указания файла.
         var fileDemuxer = demuxerFactory.Create(config.FilePath);
-        return new FileSource(config.Path, fileDemuxer, logger, stream: null, config.Transcoding, loggerFactory);
+        return new FileSource(config.Path, fileDemuxer, logger, stream: null, config.Transcoding, loggerFactory, metricsSink);
     }
 
     private IMediaProducer CreateGenerator(GeneratorSourceConfig config)

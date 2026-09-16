@@ -24,6 +24,7 @@ internal sealed class VideoTranscoder : ITranscoder
     private readonly CodecType _sourceCodec;
     private readonly int _targetWidth;
     private readonly int _targetHeight;
+    private readonly TranscodeMetricsReporter? _metrics;
 
     private bool _disposed;
 
@@ -38,13 +39,15 @@ internal sealed class VideoTranscoder : ITranscoder
         int targetHeight,
         int? videoBitrate,
         DeviceSelection deviceSelection,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        TranscodeMetricsReporter? metrics = null)
     {
         StreamIndex = streamIndex;
         TargetCodec = targetCodec;
         _sourceCodec = sourceCodec;
         _targetWidth = targetWidth;
         _targetHeight = targetHeight;
+        _metrics = metrics;
         _logger = loggerFactory.CreateLogger<VideoTranscoder>();
 
         var fps = frameRate > 0 ? frameRate : 25;
@@ -140,13 +143,18 @@ internal sealed class VideoTranscoder : ITranscoder
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            var t0 = TranscodeMetricsReporter.Now;
             var frame = _decoder.ReceiveFrame(out var failed);
             if (frame == null)
             {
                 if (failed)
+                {
                     _logger.LogDebug("Video decoder reported an error while draining");
+                    _metrics?.DecodeFailed();
+                }
                 return;
             }
+            _metrics?.Decoded(t0);
 
             ProcessFrame(frame, outputs, cancellationToken);
         }
@@ -156,15 +164,22 @@ internal sealed class VideoTranscoder : ITranscoder
     {
         try
         {
+            var t0 = TranscodeMetricsReporter.Now;
             var packets = _encoder.Encode(decoded, cancellationToken, out var encodeFailed);
             if (encodeFailed)
+            {
                 _logger.LogDebug("Video encoder reported an error");
+                _metrics?.EncodeSkipped();
+            }
 
             foreach (var encoded in packets)
             {
                 var converted = ConvertToPooled(encoded);
                 if (converted != null)
+                {
+                    _metrics?.Encoded(converted.DataLength, t0);
                     outputs.Add(converted);
+                }
                 encoded.Dispose();
             }
         }

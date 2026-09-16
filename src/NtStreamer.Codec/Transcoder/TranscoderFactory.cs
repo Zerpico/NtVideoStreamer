@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Media;
 using NtStreamer.Codec.Models;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
@@ -32,19 +33,29 @@ public sealed class TranscoderFactory
     /// Builds a transcoder for <paramref name="sourceTrack"/>, or returns null when the track should be passed through.
     /// The matching output track is returned via <paramref name="outputTrack"/>.
     /// </summary>
-    public ITranscoder? TryCreate(MediaTrack sourceTrack, TranscodingConfig config, out MediaTrack outputTrack)
+    /// <param name="metricsSink">
+    /// Приёмник телеметрии (опционально): если задан, транскодер эмитит метрики декода/энкода
+    /// по треку канала <paramref name="channel"/>. null отключает телеметрию транскодирования.
+    /// </param>
+    public ITranscoder? TryCreate(
+        MediaTrack sourceTrack, TranscodingConfig config, out MediaTrack outputTrack,
+        IMetricsSink? metricsSink = null, string channel = "")
     {
         outputTrack = sourceTrack;
 
+        var reporter = metricsSink != null
+            ? new TranscodeMetricsReporter(metricsSink, channel, sourceTrack.Index)
+            : null;
+
         return sourceTrack switch
         {
-            VideoTrack videoTrack when config.Video is not null => TryCreateVideo(videoTrack, config.Video, out outputTrack),
-            AudioTrack audioTrack when config.Audio is not null => TryCreateAudio(audioTrack, config.Audio, out outputTrack),
+            VideoTrack videoTrack when config.Video is not null => TryCreateVideo(videoTrack, config.Video, out outputTrack, reporter),
+            AudioTrack audioTrack when config.Audio is not null => TryCreateAudio(audioTrack, config.Audio, out outputTrack, reporter),
             _ => null,
         };
     }
 
-    private ITranscoder? TryCreateVideo(VideoTrack track, VideoTranscodeConfig config, out MediaTrack outputTrack)
+    private ITranscoder? TryCreateVideo(VideoTrack track, VideoTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
     {
         outputTrack = track;
 
@@ -68,7 +79,8 @@ public sealed class TranscoderFactory
                 targetHeight,
                 config.Bitrate,
                 selection,
-                _loggerFactory);
+                _loggerFactory,
+                metrics);
 
             // Carry the geometry/fps onto the output track: VP9/VP8 bitstreams don't signal fps,
             // so without this the channel reports FrameRate 0 and fMP4 falls back to 25fps.
@@ -86,7 +98,7 @@ public sealed class TranscoderFactory
         }
     }
 
-    private ITranscoder? TryCreateAudio(AudioTrack track, AudioTranscodeConfig config, out MediaTrack outputTrack)
+    private ITranscoder? TryCreateAudio(AudioTrack track, AudioTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
     {
         outputTrack = track;
 
@@ -116,7 +128,7 @@ public sealed class TranscoderFactory
             var decoderParam = new AudioDecoderParameter(track.CodecType.ToAvCodecId(), sourceAudio, extradata);
             var encoderParam = new AudioEncoderParameter(config.Codec.ToAvCodecId(), targetAudio, config.Bitrate);
 
-            var transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory);
+            var transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory, metrics);
 
             // Prefer the encoder's real extradata (exact AudioSpecificConfig) so SDP advertises what the stream
             // actually carries; TrackFactory falls back to a synthesized config when it is empty.
