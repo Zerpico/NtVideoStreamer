@@ -1,14 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
+﻿using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Media;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Sources.Generator;
 
@@ -35,6 +34,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     private Task? _runTask;
     private readonly GeneratorSourceConfig _config;
     private readonly IEncoderBuilder _encoderBuilder;
+    private readonly IMetricsSink? _metricsSink;
 
     public string Path { get; init; }
     public IReadOnlyList<MediaTrack> Tracks { get; }
@@ -51,11 +51,13 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     public VideoGeneratorProducer(GeneratorSourceConfig config,
         IEncoderBuilder encoderBuilder,
-        ILogger<VideoGeneratorProducer>? logger = null)
+        ILogger<VideoGeneratorProducer>? logger = null,
+        IMetricsSink? metricsSink = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(config.Path);
 
         _config = config;
+        _metricsSink = metricsSink;
         _codecType = config.VideoCodec ?? CodecType.H264;
 
         if (Array.IndexOf(SupportedCodecs, _codecType) < 0)
@@ -73,67 +75,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     private MediaTrack CreateTrack(CodecType codecType)
     {
-        return codecType switch
-        {
-            CodecType.H264 => new H264Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-                PacketizationMode = 1,
-            },
-            CodecType.HEVC => new H265Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.VVC => new VvcTrack
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.VP8 => new Vp8Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.VP9 => new Vp9Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.MPEG2VIDEO => new Mpeg2Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.MPEG4 => new Mpeg4Track
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            CodecType.MJPEG => new MjpegTrack
-            {
-                Index = VideoTrackIndex,
-                TrackId = "trackID=0",
-                TimebaseNum = 1,
-                TimebaseDen = 90000,
-            },
-            _ => throw new ArgumentException($"Cannot create track for codec {codecType}")
-        };
+        return TrackFactory.CreateVideoTrack(codecType, VideoTrackIndex, "trackID=0");
     }
 
     Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
@@ -168,6 +110,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
             while (!ct.IsCancellationRequested)
             {
                 PooledMediaPacket? pkt;
+                long encodeStart = Stopwatch.GetTimestamp();
                 try
                 {
                     pkt = generator.GetNextPacket();
@@ -178,9 +121,22 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                     break;
                 }
 
-                if (pkt == null) continue;
+                if (pkt == null)
+                    continue;
 
                 pkt.StreamIndex = VideoTrackIndex;
+
+                // Генератор = энкодер: GetNextPacket рисует и кодирует кадр. Эмитим EncodeMetric
+                // (байты результата + длительность). Source-стадии нет — генератор не читает извне.
+                _metricsSink?.Record(new EncodeMetric
+                {
+                    Channel = Path,
+                    TrackIndex = VideoTrackIndex,
+                    TimestampTicks = Stopwatch.GetTimestamp(),
+                    Bytes = pkt.DataLength,
+                    DurationTicks = Stopwatch.GetTimestamp() - encodeStart
+                });
+
                 channel.Publish(pkt);
 
                 if ((++published % 100) == 0)
@@ -200,12 +156,14 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     async Task IMediaProducer.StopAsync(CancellationToken cancellationToken)
     {
-        try { _runCts?.Cancel(); }
+        try
+        { _runCts?.Cancel(); }
         catch (ObjectDisposedException) { }
 
         if (_runTask != null)
         {
-            try { await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            try
+            { await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _logger.LogWarning(ex, "Generator stop wait failed"); }
         }

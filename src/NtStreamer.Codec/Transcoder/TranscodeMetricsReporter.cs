@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Codec.Transcoder;
 

@@ -1,6 +1,7 @@
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Telemetry;
 
-namespace NtStreamer.Core.Abstractions.Telemetry;
+namespace NtStreamer.Core.Models.Telemetry;
 
 public enum SubscriberChange
 {

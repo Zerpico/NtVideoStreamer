@@ -4,6 +4,7 @@ public class ChannelMetrics
 {
     public string ChannelPath { get; set; } = string.Empty;
     public double TotalBitrate { get; set; }
+    public long SourceReconnects { get; set; }
     public IReadOnlyList<TrackMetrics> Tracks { get; set; } = Array.Empty<TrackMetrics>();
     public IReadOnlyList<SubscriberMetrics> Subscribers { get; set; } = Array.Empty<SubscriberMetrics>();
     public Dictionary<string, int> SubscribersByProtocol { get; set; } = new();

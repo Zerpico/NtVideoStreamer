@@ -6,6 +6,7 @@ using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Sources.File;
 

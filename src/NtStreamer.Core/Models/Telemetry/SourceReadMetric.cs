@@ -1,4 +1,6 @@
-namespace NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions.Telemetry;
+
+namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
 /// Источник прочитал один пакет (File read, passthrough). Репортёр сообщает только факт:

@@ -61,7 +61,8 @@ public sealed class SourceFactory : ISourceFactory
     {
         var logger = _services.GetRequiredService<ILogger<VideoGeneratorProducer>>();
         var encoderBuilder = _services.GetRequiredService<IEncoderBuilder>();
+        var metricsSink = _services.GetRequiredService<IMetricsSink>();
 
-        return new VideoGeneratorProducer(config, encoderBuilder, logger);
+        return new VideoGeneratorProducer(config, encoderBuilder, logger, metricsSink);
     }
 }

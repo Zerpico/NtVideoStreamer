@@ -1,4 +1,6 @@
-namespace NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions.Telemetry;
+
+namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
 /// Сигнал закрытия канала: агрегатор по нему сразу вычищает все ячейки метрик этого потока,

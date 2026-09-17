@@ -1,4 +1,6 @@
-namespace NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions.Telemetry;
+
+namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
 /// Успешно закодирован один кадр в выходной пакет. Несёт размер результата и длительность

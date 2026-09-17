@@ -136,6 +136,19 @@ internal static class DtoMapper
     };
 
     /// <summary>
+    /// Core MetricsStage → SDK MetricsStage. Неизвестная (будущая) стадия → <see cref="SDK.Models.MetricsStage.Unknown"/>,
+    /// чтобы старый клиент не ломался на десериализации.
+    /// </summary>
+    public static SDK.Models.MetricsStage ToSdkMetricsStage(Core.Abstractions.Telemetry.MetricsStage stage) => stage switch
+    {
+        Core.Abstractions.Telemetry.MetricsStage.Source => SDK.Models.MetricsStage.Source,
+        Core.Abstractions.Telemetry.MetricsStage.Decode => SDK.Models.MetricsStage.Decode,
+        Core.Abstractions.Telemetry.MetricsStage.Encode => SDK.Models.MetricsStage.Encode,
+        Core.Abstractions.Telemetry.MetricsStage.Channel => SDK.Models.MetricsStage.Channel,
+        _ => SDK.Models.MetricsStage.Unknown,
+    };
+
+    /// <summary>
     /// Core CodecType (зеркало FFmpeg) → SDK CodecType (поддерживаемый клиентский набор).
     /// Незнакомый кодек → <see cref="SDK.Models.CodecType.Unknown"/>.
     /// </summary>

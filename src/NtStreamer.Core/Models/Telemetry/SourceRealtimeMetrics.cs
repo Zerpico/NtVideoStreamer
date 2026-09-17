@@ -1,4 +1,6 @@
-namespace NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions.Telemetry;
+
+namespace NtStreamer.Core.Models.Telemetry;
 
 // ── Заготовки под реалтайм-источники (RTSP-камера) ────────────────
 // Типы вводятся заранее, чтобы модель и агрегатор были готовы; эмиссия из RTSP-источника

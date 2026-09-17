@@ -1,6 +1,7 @@
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
 
-namespace NtStreamer.Core.Abstractions.Telemetry;
+namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
 /// Метаданные трека канала (индекс, тип медиа, кодек). Из потока пакетов их вывести нельзя,

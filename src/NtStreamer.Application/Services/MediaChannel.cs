@@ -7,6 +7,7 @@ using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Application.Services;
 
@@ -102,17 +103,6 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
         packet.SequenceNumber = ++_sequence;
         var tracksSnapshot = _tracks;
 
-        // Метрики уходят в приёмник телеметрии (push): канал их не хранит и не считает —
-        // только эмитит факт доставки пакета, остальное делает фоновый агрегатор.
-        _metricsSink.Record(new ChannelPacketMetric
-        {
-            Channel = Path,
-            TrackIndex = packet.StreamIndex,
-            TimestampTicks = Stopwatch.GetTimestamp(),
-            Bytes = packet.DataLength,
-            IsKeyPacket = packet.IsKeyPacket
-        });
-
         int trackIndex = -1;
         if (packet.StreamIndex < _streamIndexToTrackIndex.Length)
             trackIndex = _streamIndexToTrackIndex[packet.StreamIndex];
@@ -126,16 +116,28 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             catch (Exception ex) { _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path); }
         }
 
+        // Fan-out замер скорости отправки пакета подписчикам
         var subs = GetSubscribersSnapshot();
-        long startTs = (_slowPublishWarningMs > 0 && subs.Length > 0) ? Stopwatch.GetTimestamp() : 0;
-        for (int i = 0; i < subs.Length; i++)
-            DeliverOne(subs[i], packet);
-        if (startTs != 0)
+        long fanoutTicks = 0;
+        if (subs.Length > 0)
         {
-            var elapsedMs = (Stopwatch.GetTimestamp() - startTs) * 1000.0 / Stopwatch.Frequency;
-            if (elapsedMs >= _slowPublishWarningMs)
-                _logger.LogWarning("Slow Publish on '{Path}': {Elapsed:F1} ms for {SubCount} subs", Path, elapsedMs, subs.Length);
+            var startTs = Stopwatch.GetTimestamp();
+            for (int i = 0; i < subs.Length; i++)
+                DeliverOne(subs[i], packet);
+            fanoutTicks = Stopwatch.GetTimestamp() - startTs;
         }
+
+        // метрика отправки пакета подписчикам
+        _metricsSink.Record(new ChannelPacketMetric
+        {
+            Channel = Path,
+            TrackIndex = packet.StreamIndex,
+            TimestampTicks = Stopwatch.GetTimestamp(),
+            Bytes = packet.DataLength,
+            IsKeyPacket = packet.IsKeyPacket,
+            FanoutDurationTicks = fanoutTicks
+        });
+
         _gopCache?.Add(packet);
         packet.ReleaseReference();
     }

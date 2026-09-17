@@ -55,16 +55,9 @@ internal static class MetricsEndpoint
         {
             ChannelPath = source.ChannelPath,
             TotalBitrate = source.TotalBitrate,
+            SourceReconnects = source.SourceReconnects,
             SubscribersByProtocol = source.SubscribersByProtocol,
-            Tracks = source.Tracks.Select(t => new TrackMetricsResponse
-            {
-                TrackIndex = t.TrackIndex,
-                Codec = DtoMapper.ToSdkCodecType(t.Codec),
-                MediaType = DtoMapper.ToSdkMediaType(t.MediaType),
-                Bitrate = t.Bitrate,
-                TotalBytes = t.TotalBytes,
-                TotalPackets = t.TotalPackets
-            }).ToList(),
+            Tracks = source.Tracks.Select(MapTrack).ToList(),
             Subscribers = source.Subscribers.Select(s => new SubscriberMetricsResponse
             {
                 SubscriberId = s.SubscriberId,
@@ -78,5 +71,45 @@ internal static class MetricsEndpoint
                 DroppedPackets = s.DroppedPackets
             }).ToList()
         };
+    }
+
+    private static TrackMetricsResponse MapTrack(TelemetryMetrics.TrackMetrics t)
+    {
+        var stages = t.Stages.Select(s => new StageMetricsResponse
+        {
+            Stage = DtoMapper.ToSdkMetricsStage(s.Stage),
+            TotalItems = s.TotalItems,
+            TotalBytes = s.TotalBytes,
+            Bitrate = s.Bitrate,
+            AvgDuration = s.AvgDuration,
+            MinDuration = s.MinDuration,
+            MaxDuration = s.MaxDuration,
+            Errors = s.Errors
+        }).ToList();
+
+        var mediaType = DtoMapper.ToSdkMediaType(t.MediaType);
+        var codec = DtoMapper.ToSdkCodecType(t.Codec);
+
+        TrackMetricsResponse track = t.MediaType switch
+        {
+            NtStreamer.Core.Models.MediaType.Video => new VideoTrackMetricsResponse
+            {
+                Width = t.Width,
+                Height = t.Height,
+                FrameRate = t.FrameRate
+            },
+            NtStreamer.Core.Models.MediaType.Audio => new AudioTrackMetricsResponse
+            {
+                SampleRate = t.SampleRate,
+                Channels = t.Channels
+            },
+            _ => new GenericTrackMetricsResponse()
+        };
+
+        track.TrackIndex = t.TrackIndex;
+        track.MediaType = mediaType;
+        track.Codec = codec;
+        track.Stages = stages;
+        return track;
     }
 }

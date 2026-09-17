@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Metrics;
 using System.Diagnostics.Metrics;
 

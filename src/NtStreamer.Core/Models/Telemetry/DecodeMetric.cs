@@ -1,4 +1,6 @@
-namespace NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions.Telemetry;
+
+namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
 /// Успешно декодирован один кадр. Несёт длительность декода; среднее/минимум/максимум и

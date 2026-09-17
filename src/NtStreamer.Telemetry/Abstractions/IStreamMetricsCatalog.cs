@@ -1,7 +1,7 @@
 using NtStreamer.Core.Abstractions;
-using NtStreamer.Telemetry.Channels;
+using NtStreamer.Telemetry.Metrics;
 
-namespace NtStreamer.Telemetry.Metrics;
+namespace NtStreamer.Telemetry.Abstractions;
 
 /// <summary>
 /// Готовый (уже посчитанный) снимок метрик одного канала. Строится агрегатором из
@@ -11,10 +11,7 @@ public interface IChannelMetricsSnapshot
 {
     string Channel { get; }
 
-    /// <summary>Плоский вид метрик канала-стадии (delivery) — совместимость с текущим REST API.</summary>
-    IReadOnlyList<TrackMetrics> Tracks { get; }
-
-    /// <summary>Полный многостадийный вид: по одной записи на (трек, стадия). Источник для OTel.</summary>
+    /// <summary>Полный многостадийный вид: по одной записи на (трек, стадия). Источник для OTel и REST.</summary>
     IReadOnlyList<StageTrackMetrics> Stages { get; }
 
     /// <summary>Метаданные треков (кодек/геометрия) — для info-метрики в OTel.</summary>

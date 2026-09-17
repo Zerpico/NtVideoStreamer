@@ -1,4 +1,6 @@
-namespace NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions.Telemetry;
+
+namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
 /// Факт доставки пакета подписчикам канала. Самое частое событие телеметрии —
@@ -11,4 +13,10 @@ public readonly struct ChannelPacketMetric : IMetricEvent
     public required long TimestampTicks { get; init; }
     public required int Bytes { get; init; }
     public required bool IsKeyPacket { get; init; }
+
+    /// <summary>
+    /// Длительность fan-out'а пакета подписчикам в тиках Stopwatch (время раздачи в очереди
+    /// подписчиков). 0, если у канала нет подписчиков или замер не выполнялся.
+    /// </summary>
+    public long FanoutDurationTicks { get; init; }
 }
