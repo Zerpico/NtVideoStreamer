@@ -13,7 +13,7 @@ public enum SubscriberChange
 /// Событие изменения состава подписчиков канала. Приход/уход подписчика в push-модели —
 /// это тоже метрика: агрегатор ведёт по ним учёт зрителей и джойнит с соединениями.
 /// </summary>
-public readonly struct SubscriberMetric : IMetricEvent
+public readonly struct SubscriberMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required long TimestampTicks { get; init; }

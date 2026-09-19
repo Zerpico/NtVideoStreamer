@@ -12,5 +12,5 @@ public class ChannelMetricsResponse
 
     public IReadOnlyList<TrackMetricsResponse> Tracks { get; set; } = Array.Empty<TrackMetricsResponse>();
     public IReadOnlyList<SubscriberMetricsResponse> Subscribers { get; set; } = Array.Empty<SubscriberMetricsResponse>();
-    public Dictionary<string, int> SubscribersByProtocol { get; set; } = new();
+    public Dictionary<StreamTransport, int> SubscribersByProtocol { get; set; } = new();
 }

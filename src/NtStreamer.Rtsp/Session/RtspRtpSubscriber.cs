@@ -4,8 +4,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Application;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
-using NtStreamer.Telemetry.Connection;
 
 using NtStreamer.Rtp;
 
@@ -52,7 +52,7 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
 
     private readonly Dictionary<int, TrackBinding> _bindings;
     private readonly SendInterleavedDelegate _send;
-    private readonly ConnectionMetrics? _connectionMetrics;
+    private readonly ConnectionMetricsReporter? _connection;
 
     // ── RTCP Sender Report (A/V-синхронизация) ────────────────────────────────
     private const double SrIntervalSeconds = 5.0;
@@ -68,7 +68,7 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         IReadOnlyList<TrackBinding> bindings,
         SendInterleavedDelegate sendDelegate,
         string connectionId,
-        ConnectionMetrics? connectionMetrics = null,
+        ConnectionMetricsReporter? connection = null,
         int queueCapacity = 512,
         ILogger? logger = null)
         : base(
@@ -80,9 +80,10 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
             connectionId: connectionId)
     {
         _send = sendDelegate ?? throw new ArgumentNullException(nameof(sendDelegate));
-        _connectionMetrics = connectionMetrics;
+        _connection = connection;
         _bindings = new Dictionary<int, TrackBinding>(bindings.Count);
-        foreach (var b in bindings) _bindings[b.TrackIndex] = b;
+        foreach (var b in bindings)
+            _bindings[b.TrackIndex] = b;
     }
 
     private static IEnumerable<int> ExtractIndices(IReadOnlyList<TrackBinding> bindings)
@@ -90,7 +91,8 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         if (bindings == null || bindings.Count == 0)
             throw new ArgumentException("At least one binding required", nameof(bindings));
         var arr = new int[bindings.Count];
-        for (int i = 0; i < bindings.Count; i++) arr[i] = bindings[i].TrackIndex;
+        for (int i = 0; i < bindings.Count; i++)
+            arr[i] = bindings[i].TrackIndex;
         return arr;
     }
 
@@ -109,11 +111,9 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
             {
                 EmitInterleaved(binding.RtpChannel, rtpPacket);
                 binding.State.OnPacketSent(rtpPacket.Length);
-                _connectionMetrics?.RecordSend(rtpPacket.Length + 4); // +4 for interleaved header
+                // метрика сколько данных отправили клиенту
+                _connection?.Sent(rtpPacket.Length);
             });
-
-        // Записываем медиа-метрики (размер исходных медиа данных)
-        _connectionMetrics?.RecordMediaSend(packet.DataLength);
 
         // Периодически шлём RTCP SR с парой NTP↔RTP — для синхронизации видео/аудио на клиенте.
         MaybeSendSenderReport(binding, packet.Timestamp);

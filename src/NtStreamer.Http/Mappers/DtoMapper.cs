@@ -204,7 +204,7 @@ internal static class DtoMapper
         StreamTransport.Http => SDK.Models.StreamTransport.Http,
         StreamTransport.Rtmp => SDK.Models.StreamTransport.Rtmp,
         StreamTransport.Webrtc => SDK.Models.StreamTransport.Webrtc,
-        _ => SDK.Models.StreamTransport.Ws,
+        _ => SDK.Models.StreamTransport.Unknown,
     };
 
     public static SDK.Models.SourceConfig ToSourceConfigInfo(SourceConfig config)

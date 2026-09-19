@@ -10,7 +10,7 @@ namespace NtStreamer.Core.Models.Telemetry;
 /// Реалтайм-источник принял один кадр (RTSP receive). Аналог <see cref="SourceReadMetric"/>,
 /// но для сетевого приёма: интересны битрейт приёма и время получения.
 /// </summary>
-public readonly struct SourceReceiveMetric : IMetricEvent
+public readonly struct SourceReceiveMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required int TrackIndex { get; init; }
@@ -31,7 +31,7 @@ public enum SourceLinkChange
 /// Событие соединения реалтайм-источника (переподключение/обрыв). Относится к источнику
 /// целиком, поэтому без <c>TrackIndex</c>. Агрегатор копит счётчики.
 /// </summary>
-public readonly struct SourceLinkMetric : IMetricEvent
+public readonly struct SourceLinkMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required long TimestampTicks { get; init; }
@@ -43,7 +43,7 @@ public readonly struct SourceLinkMetric : IMetricEvent
 /// на транскод/публикацию). Репортёр сообщает дельту <see cref="Count"/> «сейчас выброшено»,
 /// нарастающий итог и процент потерь копит агрегатор.
 /// </summary>
-public readonly struct SourceDropMetric : IMetricEvent
+public readonly struct SourceDropMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required int TrackIndex { get; init; }

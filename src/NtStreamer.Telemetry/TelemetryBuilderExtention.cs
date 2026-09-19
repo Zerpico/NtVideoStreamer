@@ -8,7 +8,6 @@ using NtStreamer.Telemetry.Metrics;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Configuration;
-using NtStreamer.Telemetry.Connection;
 
 namespace NtStreamer.Telemetry;
 
@@ -30,8 +29,6 @@ public static class TelemetryBuilderExtensions
         builder.Services.AddSingleton<SystemMetricsCollector>();
         builder.Services.AddSingleton<ISystemMetricsCollector>(sp => sp.GetRequiredService<SystemMetricsCollector>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemMetricsCollector>());
-
-        builder.Services.TryAddSingleton<IConnectionRegistry, ConnectionRegistry>();
 
         // Push-телеметрия: приёмник событий (IMetricsSink) принимает факты от компонентов
         // и складывает в очередь; фоновый агрегатор (MetricsAggregator) дренит её, считает и

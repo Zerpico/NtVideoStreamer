@@ -34,7 +34,7 @@ internal static class MetricsEndpoint
             TotalChannels = source.TotalChannels,
             TotalSubscribers = source.TotalSubscribers,
             TotalBitrate = source.TotalBitrate,
-            SubscribersByProtocol = source.SubscribersByProtocol,
+            SubscribersByProtocol = source.SubscribersByProtocol.ToDictionary(kvp => DtoMapper.ToSdkStreamTransport(kvp.Key), kvp => kvp.Value),
             Channels = source.Channels.Select(MapChannelMetrics).ToList()
         };
         return Results.Ok(result);
@@ -56,18 +56,17 @@ internal static class MetricsEndpoint
             ChannelPath = source.ChannelPath,
             TotalBitrate = source.TotalBitrate,
             SourceReconnects = source.SourceReconnects,
-            SubscribersByProtocol = source.SubscribersByProtocol,
+            SubscribersByProtocol = source.SubscribersByProtocol
+                .ToDictionary(kvp => DtoMapper.ToSdkStreamTransport(kvp.Key), kvp => kvp.Value),
             Tracks = source.Tracks.Select(MapTrack).ToList(),
             Subscribers = source.Subscribers.Select(s => new SubscriberMetricsResponse
             {
                 SubscriberId = s.SubscriberId,
-                Protocol = s.Protocol,
+                Protocol = DtoMapper.ToSdkStreamTransport(s.Protocol),
                 RemoteEndPoint = s.RemoteEndPoint,
                 ConnectedAt = s.ConnectedAt,
                 BytesSent = s.BytesSent,
                 BytesReceived = s.BytesReceived,
-                MediaBytesSent = s.MediaBytesSent,
-                MediaPacketsSent = s.MediaPacketsSent,
                 DroppedPackets = s.DroppedPackets
             }).ToList()
         };

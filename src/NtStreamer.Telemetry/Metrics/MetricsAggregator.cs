@@ -24,10 +24,14 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
     // Изменяемое состояние — трогает только цикл агрегатора (single reader), локи не нужны.
     private readonly Dictionary<string, ChannelAccumulator> _channels =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ConnectionAccumulator> _connections =
+        new(StringComparer.Ordinal);
 
-    // Публикуемый снимок — читается потребителями без блокировок.
+    // Публикуемые снимки — читаются потребителями без блокировок.
     private volatile IReadOnlyDictionary<string, IChannelMetricsSnapshot> _snapshot =
         new Dictionary<string, IChannelMetricsSnapshot>(StringComparer.OrdinalIgnoreCase);
+    private volatile IReadOnlyDictionary<string, IConnectionMetricsSnapshot> _connectionSnapshot =
+        new Dictionary<string, IConnectionMetricsSnapshot>(StringComparer.Ordinal);
 
     public MetricsAggregator(MetricsSink sink, IOptions<TelemetryConfig> config, ILogger<MetricsAggregator> logger)
     {
@@ -42,6 +46,11 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
 
     public IChannelMetricsSnapshot? TryGetChannel(string channel) =>
         _snapshot.TryGetValue(channel, out var snap) ? snap : null;
+
+    public IEnumerable<IConnectionMetricsSnapshot> GetConnections() => _connectionSnapshot.Values;
+
+    public IConnectionMetricsSnapshot? TryGetConnection(string connectionId) =>
+        _connectionSnapshot.TryGetValue(connectionId, out var snap) ? snap : null;
 
     // ── Фоновый цикл ──────────────────────────────────────────────
 
@@ -140,6 +149,29 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
                     GetOrAdd(link.Channel).AddReconnect();
                 break;
 
+            // ── Соединения подписчиков (RTSP/MSE) ─────────────────
+            case ConnectionOpenedMetric co:
+                _connections[co.ConnectionId] =
+                    new ConnectionAccumulator(co.ConnectionId, co.Protocol, co.RemoteEndPoint);
+                break;
+            case ConnectionSendMetric cs2:
+                if (_connections.TryGetValue(cs2.ConnectionId, out var sendAcc))
+                {
+                    sendAcc.RecordSend(cs2.Bytes);
+                    sendAcc.Touch();
+                }
+                break;
+            case ConnectionReceiveMetric cr:
+                if (_connections.TryGetValue(cr.ConnectionId, out var recvAcc))
+                {
+                    recvAcc.RecordReceive(cr.Bytes);
+                    recvAcc.Touch();
+                }
+                break;
+            case ConnectionClosedMetric cc:
+                _connections.Remove(cc.ConnectionId);
+                break;
+
             default:
                 break;
         }
@@ -163,15 +195,26 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
             return;
 
         var cutoff = DateTime.UtcNow - TimeSpan.FromSeconds(ttl);
-        List<string>? dead = null;
+
+        List<string>? deadChannels = null;
         foreach (var (channel, acc) in _channels)
         {
             if (acc.LastSeenUtc < cutoff)
-                (dead ??= new List<string>()).Add(channel);
+                (deadChannels ??= new List<string>()).Add(channel);
         }
-        if (dead != null)
-            foreach (var channel in dead)
+        if (deadChannels != null)
+            foreach (var channel in deadChannels)
                 _channels.Remove(channel);
+
+        List<string>? deadConns = null;
+        foreach (var (id, acc) in _connections)
+        {
+            if (acc.LastSeenUtc < cutoff)
+                (deadConns ??= new List<string>()).Add(id);
+        }
+        if (deadConns != null)
+            foreach (var id in deadConns)
+                _connections.Remove(id);
     }
 
     private void PublishSnapshot()
@@ -180,5 +223,10 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
         foreach (var (channel, acc) in _channels)
             snapshot[channel] = acc.Snapshot();
         _snapshot = snapshot;
+
+        var connSnapshot = new Dictionary<string, IConnectionMetricsSnapshot>(_connections.Count, StringComparer.Ordinal);
+        foreach (var (id, acc) in _connections)
+            connSnapshot[id] = acc.Snapshot();
+        _connectionSnapshot = connSnapshot;
     }
 }

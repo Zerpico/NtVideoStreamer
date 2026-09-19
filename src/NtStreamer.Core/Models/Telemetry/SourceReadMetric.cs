@@ -6,7 +6,7 @@ namespace NtStreamer.Core.Models.Telemetry;
 /// Источник прочитал один пакет (File read, passthrough). Репортёр сообщает только факт:
 /// размер и сколько заняло чтение. Счётчики, битрейт и «пакетов в секунду» выводит агрегатор.
 /// </summary>
-public readonly struct SourceReadMetric : IMetricEvent
+public readonly struct SourceReadMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required int TrackIndex { get; init; }

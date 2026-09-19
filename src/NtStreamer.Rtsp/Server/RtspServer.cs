@@ -2,9 +2,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetCoreServer;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Infrastructure.Services;
-using NtStreamer.Telemetry.Abstractions;
 using System.Net;
 using System.Net.Sockets;
 
@@ -23,10 +23,10 @@ public sealed class RtspServerService : TcpProtocolServerService
 
     public override string ProtocolName => "RTSP";
 
-    public RtspServerService(IOptions<ServerConfig> config, IChannelRegistry channelRegistry, IConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory)
+    public RtspServerService(IOptions<ServerConfig> config, IChannelRegistry channelRegistry, IMetricsSink metricsSink, ILoggerFactory loggerFactory)
         : base(ResolvePort(config), loggerFactory.CreateLogger<RtspServerService>())
     {
-        _server = new RtspServer(IPAddress.Any, Port, channelRegistry, connectionRegistry, loggerFactory);
+        _server = new RtspServer(IPAddress.Any, Port, channelRegistry, metricsSink, loggerFactory);
     }
 
     private static int ResolvePort(IOptions<ServerConfig> config)
@@ -44,20 +44,20 @@ public class RtspServer : TcpServer
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly IChannelRegistry _channelRegistry;
-    private readonly IConnectionRegistry _connectionRegistry;
+    private readonly IMetricsSink _metricsSink;
     private readonly ILogger _logger;
 
-    public RtspServer(IPAddress address, int port, IChannelRegistry channelRegistry, IConnectionRegistry connectionRegistry, ILoggerFactory loggerFactory) : base(address, port)
+    public RtspServer(IPAddress address, int port, IChannelRegistry channelRegistry, IMetricsSink metricsSink, ILoggerFactory loggerFactory) : base(address, port)
     {
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtspServer>();
         _channelRegistry = channelRegistry;
-        _connectionRegistry = connectionRegistry;
+        _metricsSink = metricsSink;
     }
 
     protected override TcpSession CreateSession()
     {
-        return new Session.RtspSession(this, _channelRegistry, _connectionRegistry, _loggerFactory.CreateLogger<Session.RtspSession>());
+        return new Session.RtspSession(this, _channelRegistry, _metricsSink, _loggerFactory.CreateLogger<Session.RtspSession>());
     }
 
     protected override void OnError(SocketError error)

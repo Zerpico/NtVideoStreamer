@@ -1,5 +1,6 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Channels;
 using System.Diagnostics.Metrics;
@@ -8,13 +9,11 @@ namespace NtStreamer.Telemetry;
 
 public class MetricsCollector : IMetricsCollector
 {
-    private readonly IConnectionRegistry _connections;
-    private readonly IStreamMetricsCatalog _channels;
+    private readonly IStreamMetricsCatalog _catalog;
 
-    public MetricsCollector(IConnectionRegistry connections, IStreamMetricsCatalog channels)
+    public MetricsCollector(IStreamMetricsCatalog catalog)
     {
-        _connections = connections;
-        _channels = channels;
+        _catalog = catalog;
     }
 
     /// <summary>
@@ -26,7 +25,7 @@ public class MetricsCollector : IMetricsCollector
 
     public ChannelMetrics? GetChannelMetrics(string channelPath)
     {
-        var channel = _channels.TryGetChannel(channelPath);
+        var channel = _catalog.TryGetChannel(channelPath);
         if (channel == null)
             return null;
 
@@ -35,7 +34,7 @@ public class MetricsCollector : IMetricsCollector
 
         foreach (var sub in channel.Subscribers.SelectMany(Expand))
         {
-            var connection = _connections.GetConnection(sub.ConnectionId);
+            var connection = _catalog.TryGetConnection(sub.ConnectionId);
             if (connection != null)
             {
                 subscriberMetrics.Add(new SubscriberMetrics
@@ -46,8 +45,6 @@ public class MetricsCollector : IMetricsCollector
                     ConnectedAt = connection.ConnectedAt,
                     BytesSent = connection.BytesSent,
                     BytesReceived = connection.BytesReceived,
-                    MediaBytesSent = connection.MediaBytesSent,
-                    MediaPacketsSent = connection.MediaPacketsSent,
                     DroppedPackets = sub.DroppedPackets
                 });
             }
@@ -122,7 +119,7 @@ public class MetricsCollector : IMetricsCollector
 
     public ServerMetrics GetServerMetrics()
     {
-        var channels = _channels.GetChannels().ToList();
+        var channels = _catalog.GetChannels().ToList();
         var channelMetrics = new List<ChannelMetrics>();
         var allSubscribers = new List<SubscriberMetrics>();
         double totalBitrate = 0;
@@ -152,7 +149,7 @@ public class MetricsCollector : IMetricsCollector
 
     public IEnumerable<Measurement<int>> GetSubscriberCounts()
     {
-        var connectionIds = _channels.GetChannels()
+        var connectionIds = _catalog.GetChannels()
             .SelectMany(ch => ch.Subscribers)
             .SelectMany(Expand)
             .Select(sub => sub.ConnectionId)
@@ -161,8 +158,8 @@ public class MetricsCollector : IMetricsCollector
         var grouped = connectionIds
             .GroupBy(connectionId =>
             {
-                var connection = _connections.GetConnection(connectionId);
-                return connection?.Protocol ?? "unknown";
+                var connection = _catalog.TryGetConnection(connectionId);
+                return connection?.Protocol ?? StreamTransport.Unknown;
             });
 
         foreach (var group in grouped)

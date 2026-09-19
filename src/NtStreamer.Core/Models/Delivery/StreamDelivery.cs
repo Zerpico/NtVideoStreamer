@@ -3,6 +3,7 @@ namespace NtStreamer.Core.Models;
 /// <summary>Способ доставки потока (транспорт).</summary>
 public enum StreamTransport
 {
+    Unknown,
     Ws,
     Rtsp,
     Http,

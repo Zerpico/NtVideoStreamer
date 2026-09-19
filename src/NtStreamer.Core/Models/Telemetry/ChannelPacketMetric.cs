@@ -6,7 +6,7 @@ namespace NtStreamer.Core.Models.Telemetry;
 /// Факт доставки пакета подписчикам канала. Самое частое событие телеметрии —
 /// эмитится в горячем пути публикации, поэтому это value-тип без собственного состояния.
 /// </summary>
-public readonly struct ChannelPacketMetric : IMetricEvent
+public readonly struct ChannelPacketMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required int TrackIndex { get; init; }

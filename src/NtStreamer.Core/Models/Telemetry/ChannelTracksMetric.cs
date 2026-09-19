@@ -26,7 +26,7 @@ public readonly struct ChannelTrackInfo
     public int Channels { get; init; }
 }
 
-public readonly struct ChannelTracksMetric : IMetricEvent
+public readonly struct ChannelTracksMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required long TimestampTicks { get; init; }

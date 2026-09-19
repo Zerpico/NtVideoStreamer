@@ -1,4 +1,5 @@
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Metrics;
 
 namespace NtStreamer.Telemetry.Abstractions;
@@ -24,11 +25,30 @@ public interface IChannelMetricsSnapshot
 }
 
 /// <summary>
-/// Каталог посчитанных метрик по всем каналам. Иммутабельный снимок, публикуемый агрегатором
-/// раз в период; чтение не требует блокировок и всегда консистентно.
+/// Готовый снимок метрик одного соединения подписчика (RTSP-сессия / MSE-клиент). Отдельная ось
+/// от каналов: соединение живёт по своему жизненному циклу и связывается с подписчиком по
+/// <c>ConnectionId</c> при чтении.
+/// </summary>
+public interface IConnectionMetricsSnapshot
+{
+    string ConnectionId { get; }
+    StreamTransport Protocol { get; }
+    string RemoteEndPoint { get; }
+    DateTime ConnectedAt { get; }
+    long BytesSent { get; }
+    long BytesReceived { get; }
+}
+
+/// <summary>
+/// Каталог посчитанных метрик: каналы и соединения — две оси одного иммутабельного снимка,
+/// публикуемого агрегатором раз в период. Чтение не требует блокировок и всегда консистентно.
+/// Склейка подписчик↔соединение выполняется потребителем по <c>ConnectionId</c>.
 /// </summary>
 public interface IStreamMetricsCatalog
 {
     IEnumerable<IChannelMetricsSnapshot> GetChannels();
     IChannelMetricsSnapshot? TryGetChannel(string channel);
+
+    IEnumerable<IConnectionMetricsSnapshot> GetConnections();
+    IConnectionMetricsSnapshot? TryGetConnection(string connectionId);
 }

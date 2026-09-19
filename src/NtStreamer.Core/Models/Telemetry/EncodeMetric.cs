@@ -6,7 +6,7 @@ namespace NtStreamer.Core.Models.Telemetry;
 /// Успешно закодирован один кадр в выходной пакет. Несёт размер результата и длительность
 /// кодирования; средние, битрейт выхода и «кадров в секунду» считает агрегатор.
 /// </summary>
-public readonly struct EncodeMetric : IMetricEvent
+public readonly struct EncodeMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required int TrackIndex { get; init; }
@@ -21,7 +21,7 @@ public readonly struct EncodeMetric : IMetricEvent
 /// Кадр пропущен энкодером (ошибка/отбрасывание, без выходного пакета). Отдельное событие;
 /// агрегатор копит счётчик пропусков по треку.
 /// </summary>
-public readonly struct EncodeSkippedMetric : IMetricEvent
+public readonly struct EncodeSkippedMetric : IChannelMetricEvent
 {
     public required string Channel { get; init; }
     public required int TrackIndex { get; init; }
