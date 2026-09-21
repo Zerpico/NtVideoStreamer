@@ -3,10 +3,11 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using NtStreamer.Core.Models;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models.Responses;
-using NtStreamer.Telemetry;
-using TelemetryMetrics = NtStreamer.Telemetry.Channels;
+using NtStreamer.Telemetry.Abstractions;
+using NtStreamer.Telemetry.Metrics;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -26,55 +27,104 @@ internal static class MetricsEndpoint
         return builder;
     }
 
-    private static IResult GetServerMetrics(IMetricsCollector collector)
+    private static IResult GetServerMetrics(IStreamMetricsCatalog catalog)
     {
-        var source = collector.GetServerMetrics();
+        var channels = catalog.GetChannels().Select(ch => MapChannel(ch, catalog)).ToList();
+
+        var byProtocol = new Dictionary<SDK.Models.StreamTransport, int>();
+        double totalBitrate = 0;
+        foreach (var channel in channels)
+        {
+            totalBitrate += channel.TotalBitrate;
+            foreach (var (protocol, count) in channel.SubscribersByProtocol)
+                byProtocol[protocol] = byProtocol.GetValueOrDefault(protocol) + count;
+        }
+
         var result = new ServerMetricsResponse
         {
-            TotalChannels = source.TotalChannels,
-            TotalSubscribers = source.TotalSubscribers,
-            TotalBitrate = source.TotalBitrate,
-            SubscribersByProtocol = source.SubscribersByProtocol.ToDictionary(kvp => DtoMapper.ToSdkStreamTransport(kvp.Key), kvp => kvp.Value),
-            Channels = source.Channels.Select(MapChannelMetrics).ToList()
+            TotalChannels = channels.Count,
+            TotalSubscribers = byProtocol.Values.Sum(),
+            TotalBitrate = totalBitrate,
+            SubscribersByProtocol = byProtocol,
+            Channels = channels
         };
         return Results.Ok(result);
     }
 
-    private static IResult GetChannelMetrics(string path, IMetricsCollector collector)
+    private static IResult GetChannelMetrics(string path, IStreamMetricsCatalog catalog)
     {
         var decodedPath = WebUtility.UrlDecode(path);
-        var source = collector.GetChannelMetrics(decodedPath);
-        if (source == null)
+        var channel = catalog.TryGetChannel(decodedPath);
+        if (channel == null)
             return Results.NotFound();
-        return Results.Ok(MapChannelMetrics(source));
+        return Results.Ok(MapChannel(channel, catalog));
     }
 
-    private static ChannelMetricsResponse MapChannelMetrics(TelemetryMetrics.ChannelMetrics source)
+    private static ChannelMetricsResponse MapChannel(IChannelMetricsSnapshot channel, IStreamMetricsCatalog catalog)
     {
+        var subscribers = new List<SubscriberMetricsResponse>();
+        var byProtocol = new Dictionary<SDK.Models.StreamTransport, int>();
+
+        foreach (var sub in channel.Subscribers)
+        {
+            var connection = catalog.TryGetConnection(sub.ConnectionId);
+            if (connection == null)
+                continue;
+
+            var protocol = DtoMapper.ToSdkStreamTransport(connection.Protocol);
+            subscribers.Add(new SubscriberMetricsResponse
+            {
+                SubscriberId = sub.SubscriberId,
+                Protocol = protocol,
+                RemoteEndPoint = connection.RemoteEndPoint,
+                ConnectedAt = connection.ConnectedAt,
+                BytesSent = connection.BytesSent,
+                BytesReceived = connection.BytesReceived,
+                DroppedPackets = sub.DroppedPackets
+            });
+            byProtocol[protocol] = byProtocol.GetValueOrDefault(protocol) + 1;
+        }
+
         return new ChannelMetricsResponse
         {
-            ChannelPath = source.ChannelPath,
-            TotalBitrate = source.TotalBitrate,
-            SourceReconnects = source.SourceReconnects,
-            SubscribersByProtocol = source.SubscribersByProtocol
-                .ToDictionary(kvp => DtoMapper.ToSdkStreamTransport(kvp.Key), kvp => kvp.Value),
-            Tracks = source.Tracks.Select(MapTrack).ToList(),
-            Subscribers = source.Subscribers.Select(s => new SubscriberMetricsResponse
-            {
-                SubscriberId = s.SubscriberId,
-                Protocol = DtoMapper.ToSdkStreamTransport(s.Protocol),
-                RemoteEndPoint = s.RemoteEndPoint,
-                ConnectedAt = s.ConnectedAt,
-                BytesSent = s.BytesSent,
-                BytesReceived = s.BytesReceived,
-                DroppedPackets = s.DroppedPackets
-            }).ToList()
+            ChannelPath = channel.Channel,
+            TotalBitrate = MetricsAggregation.ChannelPublishBitrate(channel),
+            SourceReconnects = channel.SourceReconnects,
+            SubscribersByProtocol = byProtocol,
+            Tracks = MapTracks(channel),
+            Subscribers = subscribers
         };
     }
 
-    private static TrackMetricsResponse MapTrack(TelemetryMetrics.TrackMetrics t)
+    /// <summary>
+    /// Собирает треки: метаданные из <c>TrackInfos</c> + разрез по стадиям из <c>Stages</c>,
+    /// сгруппированный по индексу трека. Трек может существовать в стадиях без метаданных и наоборот.
+    /// </summary>
+    private static List<TrackMetricsResponse> MapTracks(IChannelMetricsSnapshot channel)
     {
-        var stages = t.Stages.Select(s => new StageMetricsResponse
+        var stagesByTrack = channel.Stages
+            .GroupBy(s => s.TrackIndex)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var infoByTrack = channel.TrackInfos.ToDictionary(i => i.TrackIndex);
+
+        var trackIndices = new SortedSet<int>(infoByTrack.Keys);
+        foreach (var idx in stagesByTrack.Keys)
+            trackIndices.Add(idx);
+
+        var result = new List<TrackMetricsResponse>(trackIndices.Count);
+        foreach (var idx in trackIndices)
+        {
+            infoByTrack.TryGetValue(idx, out var info);
+            stagesByTrack.TryGetValue(idx, out var stages);
+            result.Add(MapTrack(idx, info, stages));
+        }
+        return result;
+    }
+
+    private static TrackMetricsResponse MapTrack(int trackIndex, TrackInfoSnapshot? info, List<StageTrackMetrics>? stages)
+    {
+        var stageResponses = (stages ?? []).Select(s => new StageMetricsResponse
         {
             Stage = DtoMapper.ToSdkMetricsStage(s.Stage),
             TotalItems = s.TotalItems,
@@ -86,29 +136,27 @@ internal static class MetricsEndpoint
             Errors = s.Errors
         }).ToList();
 
-        var mediaType = DtoMapper.ToSdkMediaType(t.MediaType);
-        var codec = DtoMapper.ToSdkCodecType(t.Codec);
-
-        TrackMetricsResponse track = t.MediaType switch
+        var mediaType = info?.MediaType ?? default;
+        TrackMetricsResponse track = mediaType switch
         {
-            NtStreamer.Core.Models.MediaType.Video => new VideoTrackMetricsResponse
+            MediaType.Video => new VideoTrackMetricsResponse
             {
-                Width = t.Width,
-                Height = t.Height,
-                FrameRate = t.FrameRate
+                Width = info?.Width ?? 0,
+                Height = info?.Height ?? 0,
+                FrameRate = info?.FrameRate ?? 0
             },
-            NtStreamer.Core.Models.MediaType.Audio => new AudioTrackMetricsResponse
+            MediaType.Audio => new AudioTrackMetricsResponse
             {
-                SampleRate = t.SampleRate,
-                Channels = t.Channels
+                SampleRate = info?.SampleRate ?? 0,
+                Channels = info?.Channels ?? 0
             },
             _ => new GenericTrackMetricsResponse()
         };
 
-        track.TrackIndex = t.TrackIndex;
-        track.MediaType = mediaType;
-        track.Codec = codec;
-        track.Stages = stages;
+        track.TrackIndex = trackIndex;
+        track.MediaType = DtoMapper.ToSdkMediaType(mediaType);
+        track.Codec = DtoMapper.ToSdkCodecType(info?.Codec ?? default);
+        track.Stages = stageResponses;
         return track;
     }
 }

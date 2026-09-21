@@ -1,8 +1,9 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Core.Abstractions;
+using Microsoft.Extensions.Options;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Telemetry.Abstractions;
+using NtStreamer.Telemetry.Configuration;
 using NtStreamer.Telemetry.Metrics;
 using System.Diagnostics.Metrics;
 
@@ -15,19 +16,30 @@ namespace NtStreamer.Telemetry;
 /// и соединения подписчиков (теги <c>channel</c>/<c>subscriber</c>/<c>protocol</c>). Сам ничего
 /// не считает — только проецирует уже посчитанное. Единая точка сопоставления «мера → инструмент».
 /// </summary>
-public class StreamingMetrics : IHostedService
+public class StreamingMetrics : IHostedService, IDisposable
 {
     private const string MeterName = "NtStreamer";
 
     private readonly Meter _meter;
     private readonly IStreamMetricsCatalog _catalog;
-    private readonly IMetricsCollector _collector;
+    private readonly MetricsSink _sink;
+    private readonly IOptionsMonitor<TelemetryConfig> _options;
     private readonly ILogger<StreamingMetrics> _logger;
 
-    public StreamingMetrics(IStreamMetricsCatalog catalog, IMetricsCollector collector, ILogger<StreamingMetrics> logger)
+    // «Мягко горячий» выключатель экспорта: при EnableOpenTelemetry=false инструменты перестают
+    // отдавать measurement'ы (метрик нет), но зарегистрированный экспортёр остаётся — честно
+    // погасить OTLP-пайплайн в рантайме нельзя, это конфигурация хоста.
+    private bool ExportEnabled => _options.CurrentValue.EnableOpenTelemetry;
+
+    public StreamingMetrics(
+        IStreamMetricsCatalog catalog,
+        MetricsSink sink,
+        IOptionsMonitor<TelemetryConfig> options,
+        ILogger<StreamingMetrics> logger)
     {
         _catalog = catalog;
-        _collector = collector;
+        _sink = sink;
+        _options = options;
         _logger = logger;
         _meter = new Meter(MeterName, "1.0");
 
@@ -60,8 +72,12 @@ public class StreamingMetrics : IHostedService
             "Пакетов отброшено при переполнении очереди клиента (медленный получатель)");
 
         // ── Число активных подписчиков в разрезе протокола ──
-        _meter.CreateObservableGauge("ntstreamer.subscribers.active", () => _collector.GetSubscriberCounts(),
+        _meter.CreateObservableGauge("ntstreamer.subscribers.active", ObserveSubscriberCounts,
             "{subscriber}", "Число активных подписчиков по протоколу");
+
+        // ── Здоровье самой телеметрии: события, отброшенные при переполнении очереди приёмника ──
+        _meter.CreateObservableCounter("ntstreamer.metrics.dropped_events", ObserveDroppedEvents,
+            "{event}", "Событий телеметрии отброшено из-за переполнения очереди (перегрузка сбора)");
 
         _logger.LogInformation("StreamingMetrics initialized with Meter '{Meter}'", MeterName);
     }
@@ -80,6 +96,7 @@ public class StreamingMetrics : IHostedService
 
     private IEnumerable<Measurement<long>> ObserveItems()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             foreach (var s in ch.Stages)
                 yield return new Measurement<long>(s.TotalItems, Tags(ch.Channel, s));
@@ -87,6 +104,7 @@ public class StreamingMetrics : IHostedService
 
     private IEnumerable<Measurement<long>> ObserveBytes()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             foreach (var s in ch.Stages)
                 yield return new Measurement<long>(s.TotalBytes, Tags(ch.Channel, s));
@@ -94,6 +112,7 @@ public class StreamingMetrics : IHostedService
 
     private IEnumerable<Measurement<long>> ObserveErrors()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             foreach (var s in ch.Stages)
                 yield return new Measurement<long>(s.Errors, Tags(ch.Channel, s));
@@ -101,6 +120,7 @@ public class StreamingMetrics : IHostedService
 
     private IEnumerable<Measurement<long>> ObserveReconnects()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             yield return new Measurement<long>(ch.SourceReconnects,
                 new KeyValuePair<string, object?>("channel", ch.Channel));
@@ -110,6 +130,7 @@ public class StreamingMetrics : IHostedService
 
     private IEnumerable<Measurement<double>> ObserveBitrate()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             foreach (var s in ch.Stages)
                 if (s.TotalBytes > 0)
@@ -118,6 +139,7 @@ public class StreamingMetrics : IHostedService
 
     private IEnumerable<Measurement<double>> ObserveAvgDurationMs()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             foreach (var s in ch.Stages)
                 if (s.AvgDuration > TimeSpan.Zero)
@@ -127,6 +149,7 @@ public class StreamingMetrics : IHostedService
     // Info-метрика: значение всегда 1, вся полезная нагрузка — в тегах (кодек/разрешение/fps).
     private IEnumerable<Measurement<int>> ObserveTrackInfo()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
             foreach (var ti in ch.TrackInfos)
             {
@@ -174,12 +197,13 @@ public class StreamingMetrics : IHostedService
             yield return new Measurement<long>(sub.DroppedPackets, ConnectionTags(ch, sub, conn));
     }
 
-    /// <summary>Плоский обход (канал, подписчик, соединение) с раскрытием групп-мьюксеров.</summary>
-    private IEnumerable<(string Channel, ISubscriberIdentity Subscriber, IConnectionMetricsSnapshot Connection)>
+    /// <summary>Плоский обход (канал, подписчик, соединение). Подписчики в снимке уже раскрыты.</summary>
+    private IEnumerable<(string Channel, SubscriberSnapshot Subscriber, IConnectionMetricsSnapshot Connection)>
         EnumerateConnections()
     {
+        if (!ExportEnabled) yield break;
         foreach (var ch in _catalog.GetChannels())
-            foreach (var sub in ch.Subscribers.SelectMany(Expand))
+            foreach (var sub in ch.Subscribers)
             {
                 var conn = _catalog.TryGetConnection(sub.ConnectionId);
                 if (conn != null)
@@ -187,11 +211,20 @@ public class StreamingMetrics : IHostedService
             }
     }
 
-    private static IEnumerable<ISubscriberIdentity> Expand(ISubscriberIdentity subscriber) =>
-        subscriber is ISubscriberGroup group ? group.GetMembers() : [subscriber];
+    private IEnumerable<Measurement<int>> ObserveSubscriberCounts()
+    {
+        if (!ExportEnabled) yield break;
+        // Доменный разрез протокол→кол-во считает хелпер; обёртку в OTel-примитив делаем здесь.
+        foreach (var (protocol, count) in MetricsAggregation.CountSubscribersByProtocol(_catalog))
+            yield return new Measurement<int>(count,
+                new KeyValuePair<string, object?>("protocol", protocol));
+    }
+
+    private IEnumerable<Measurement<long>> ObserveDroppedEvents() =>
+        ExportEnabled ? [new Measurement<long>(_sink.DroppedEventCount)] : [];
 
     private static KeyValuePair<string, object?>[] ConnectionTags(
-        string channel, ISubscriberIdentity sub, IConnectionMetricsSnapshot conn) =>
+        string channel, SubscriberSnapshot sub, IConnectionMetricsSnapshot conn) =>
     [
         new("channel", channel),
         new("subscriber", sub.SubscriberId),

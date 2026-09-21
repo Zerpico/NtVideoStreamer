@@ -1,4 +1,3 @@
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Telemetry.Abstractions;
 
 namespace NtStreamer.Telemetry.Metrics;
@@ -15,7 +14,7 @@ internal sealed class ChannelMetricsSnapshot : IChannelMetricsSnapshot
         IReadOnlyList<StageTrackMetrics> stages,
         IReadOnlyList<TrackInfoSnapshot> trackInfos,
         long sourceReconnects,
-        IReadOnlyList<ISubscriberIdentity> subscribers)
+        IReadOnlyList<SubscriberSnapshot> subscribers)
     {
         Channel = channel;
         Stages = stages;
@@ -28,5 +27,5 @@ internal sealed class ChannelMetricsSnapshot : IChannelMetricsSnapshot
     public IReadOnlyList<StageTrackMetrics> Stages { get; }
     public IReadOnlyList<TrackInfoSnapshot> TrackInfos { get; }
     public long SourceReconnects { get; }
-    public IReadOnlyList<ISubscriberIdentity> Subscribers { get; }
+    public IReadOnlyList<SubscriberSnapshot> Subscribers { get; }
 }

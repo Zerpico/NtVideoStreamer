@@ -36,11 +36,11 @@ public class BitrateCalculator
         _buffer = new List<PacketInfo>(1024);
     }
 
-    public void RecordPacket(long timestampTicks, int bytes, bool isKeyPacket = false)
+    public void RecordPacket(long timestampTicks, int bytes)
     {
         lock (_lock)
         {
-            _buffer.Add(new PacketInfo(timestampTicks, bytes, isKeyPacket));
+            _buffer.Add(new PacketInfo(timestampTicks, bytes));
             TrimOldEntries(timestampTicks);
         }
     }
@@ -117,12 +117,10 @@ public readonly struct PacketInfo
 {
     public long TimestampTicks { get; }
     public int Bytes { get; }
-    public bool IsKeyPacket { get; }
 
-    public PacketInfo(long timestampTicks, int bytes, bool isKeyPacket)
+    public PacketInfo(long timestampTicks, int bytes)
     {
         TimestampTicks = timestampTicks;
         Bytes = bytes;
-        IsKeyPacket = isKeyPacket;
     }
 }

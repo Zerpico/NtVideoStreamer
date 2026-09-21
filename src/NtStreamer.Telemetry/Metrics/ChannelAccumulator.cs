@@ -90,10 +90,37 @@ internal sealed class ChannelAccumulator
                 Channels = meta.Channels
             });
 
-        var subs = _subscribers.Count == 0
-            ? Array.Empty<ISubscriberIdentity>()
-            : _subscribers.Values.ToArray();
+        var subs = SnapshotSubscribers();
 
         return new ChannelMetricsSnapshot(_channel, stages, infos, _reconnects, subs);
     }
+
+    /// <summary>
+    /// Зафиксировать подписчиков в иммутабельный вид: раскрыть группы-мьюксеры в конечных
+    /// участников и прочитать <c>DroppedPackets</c> здесь, в цикле агрегатора — чтобы снимок был
+    /// полностью самодостаточным и не держал живых ссылок.
+    /// </summary>
+    private IReadOnlyList<SubscriberSnapshot> SnapshotSubscribers()
+    {
+        if (_subscribers.Count == 0)
+            return Array.Empty<SubscriberSnapshot>();
+
+        var result = new List<SubscriberSnapshot>(_subscribers.Count);
+        foreach (var subscriber in _subscribers.Values)
+            foreach (var member in Expand(subscriber))
+                result.Add(new SubscriberSnapshot
+                {
+                    SubscriberId = member.SubscriberId,
+                    ConnectionId = member.ConnectionId,
+                    DroppedPackets = member.DroppedPackets
+                });
+        return result;
+    }
+
+    /// <summary>
+    /// Подписчик-группа (общий мьюксер) в метриках заменяется своими конечными клиентами:
+    /// для канала он один получатель пакетов, а для отчёта — N зрителей.
+    /// </summary>
+    private static IEnumerable<ISubscriberIdentity> Expand(ISubscriberIdentity subscriber) =>
+        subscriber is ISubscriberGroup group ? group.GetMembers() : [subscriber];
 }

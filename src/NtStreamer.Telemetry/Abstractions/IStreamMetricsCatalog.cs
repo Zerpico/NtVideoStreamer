@@ -1,4 +1,3 @@
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Metrics;
 
@@ -21,7 +20,8 @@ public interface IChannelMetricsSnapshot
     /// <summary>Счётчик переподключений источника (реалтайм). 0 для файловых источников.</summary>
     long SourceReconnects { get; }
 
-    IReadOnlyList<ISubscriberIdentity> Subscribers { get; }
+    /// <summary>Подписчики канала (группы раскрыты), зафиксированные в снимок вместе с DroppedPackets.</summary>
+    IReadOnlyList<SubscriberSnapshot> Subscribers { get; }
 }
 
 /// <summary>
@@ -48,7 +48,5 @@ public interface IStreamMetricsCatalog
 {
     IEnumerable<IChannelMetricsSnapshot> GetChannels();
     IChannelMetricsSnapshot? TryGetChannel(string channel);
-
-    IEnumerable<IConnectionMetricsSnapshot> GetConnections();
     IConnectionMetricsSnapshot? TryGetConnection(string connectionId);
 }

@@ -43,18 +43,17 @@ internal sealed class StageAccumulator
     public double Bitrate => _bitrate.GetBitrate();
 
     /// <summary>Прошёл элемент (пакет/кадр): +1 к счётчику, +bytes к объёму и в расчёт битрейта.</summary>
-    public void Throughput(int bytes, TelemetryConfig config)
+    public void Throughput(int bytes)
     {
         _items++;
         _bytes += bytes;
-        if (config.Enabled)
-            _bitrate.RecordPacket(Stopwatch.GetTimestamp(), bytes);
+        _bitrate.RecordPacket(Stopwatch.GetTimestamp(), bytes);
     }
 
     /// <summary>Прошёл элемент с известной длительностью операции (read/encode/receive).</summary>
-    public void ThroughputWithLatency(int bytes, long durationTicks, TelemetryConfig config)
+    public void ThroughputWithLatency(int bytes, long durationTicks)
     {
-        Throughput(bytes, config);
+        Throughput(bytes);
         AddLatency(durationTicks);
     }
 
