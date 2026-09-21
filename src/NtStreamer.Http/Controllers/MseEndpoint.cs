@@ -194,7 +194,7 @@ internal static class MseEndpoint
 
             // Дальше единственный писатель в сокет — MseWebSocketClient (бинарный поток).
             muxer.AddClient(client);
-            await MseEndpointShared.ReceiveUntilClosedAsync(socket, socketCts.Token);
+            await MseEndpointShared.ReceiveUntilClosedAsync(socket, connection, socketCts.Token);
         }
         finally
         {

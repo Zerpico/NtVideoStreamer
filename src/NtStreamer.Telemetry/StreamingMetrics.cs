@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Metrics;
@@ -10,10 +11,11 @@ namespace NtStreamer.Telemetry;
 /// <summary>
 /// Мост в OpenTelemetry: регистрирует наблюдаемые инструменты и на каждый scrape читает
 /// готовый снимок агрегатора (<see cref="IStreamMetricsCatalog"/>), разворачивая его в плоский
-/// список measurement'ов с тегами <c>channel</c>/<c>track</c>/<c>stage</c>. Сам ничего не
-/// считает — только проецирует уже посчитанное. Единая точка сопоставления «мера → инструмент».
+/// список measurement'ов. Две оси: конвейер канала (теги <c>channel</c>/<c>track</c>/<c>stage</c>)
+/// и соединения подписчиков (теги <c>channel</c>/<c>subscriber</c>/<c>protocol</c>). Сам ничего
+/// не считает — только проецирует уже посчитанное. Единая точка сопоставления «мера → инструмент».
 /// </summary>
-public class StreamingMetrics : IStreamingMetrics, IHostedService
+public class StreamingMetrics : IHostedService
 {
     private const string MeterName = "NtStreamer";
 
@@ -29,29 +31,37 @@ public class StreamingMetrics : IStreamingMetrics, IHostedService
         _logger = logger;
         _meter = new Meter(MeterName, "1.0");
 
-        // ── Счётчики (монотонно растущие) → ObservableCounter: дашборд сам считает rate ──
-        _meter.CreateObservableCounter("ntstreamer.stage.items", ObserveItems, "items",
-            "Всего обработано элементов (packets/frames) по стадии");
-        _meter.CreateObservableCounter("ntstreamer.stage.bytes", ObserveBytes, "bytes",
-            "Всего байт по стадии");
-        _meter.CreateObservableCounter("ntstreamer.stage.errors", ObserveErrors, "errors",
-            "Всего ошибок/пропусков/дропов по стадии");
-        _meter.CreateObservableCounter("ntstreamer.source.reconnects", ObserveReconnects, "events",
-            "Всего переподключений источника");
+        // ── Конвейер: счётчики (монотонно растут) → ObservableCounter, дашборд сам считает rate ──
+        _meter.CreateObservableCounter("ntstreamer.pipeline.items", ObserveItems, "{item}",
+            "Обработано элементов (пакетов/кадров) на стадии конвейера");
+        _meter.CreateObservableCounter("ntstreamer.pipeline.bytes", ObserveBytes, "By",
+            "Обработано байт на стадии конвейера");
+        _meter.CreateObservableCounter("ntstreamer.pipeline.errors", ObserveErrors, "{error}",
+            "Ошибок и дропов на стадии конвейера");
+        _meter.CreateObservableCounter("ntstreamer.source.reconnects", ObserveReconnects, "{event}",
+            "Переподключений источника (обрывы realtime-входа)");
 
-        // ── Мгновенные значения → ObservableGauge ──
-        _meter.CreateObservableGauge("ntstreamer.stage.bitrate", ObserveBitrate, "bit/s",
-            "Битрейт по стадии, бит/с");
-        _meter.CreateObservableGauge("ntstreamer.stage.duration", ObserveAvgDurationMs, "ms",
-            "Среднее время операции по стадии (read/decode/encode), мс");
+        // ── Конвейер: мгновенные значения → ObservableGauge ──
+        _meter.CreateObservableGauge("ntstreamer.pipeline.bitrate", ObserveBitrate, "bit/s",
+            "Текущий битрейт на стадии конвейера");
+        _meter.CreateObservableGauge("ntstreamer.pipeline.latency", ObserveAvgDurationMs, "ms",
+            "Средняя длительность операции на стадии (чтение/декод/энкод/раздача)");
 
         // ── Метаданные трека (кодек/разрешение/fps) как info-gauge (значение всегда 1) ──
-        _meter.CreateObservableGauge("ntstreamer.track.info", ObserveTrackInfo, "info",
+        _meter.CreateObservableGauge("ntstreamer.track.info", ObserveTrackInfo, "{info}",
             "Метаданные трека: кодек, разрешение, fps (в тегах)");
 
-        // ── Подписчики: требуют джойна с реестром соединений, берём у коллектора ──
-        _meter.CreateObservableGauge("ntstreamer.subscribers", () => _collector.GetSubscriberCounts(),
-            description: "Число подписчиков по протоколу");
+        // ── Соединения подписчиков: трафик и потери по каждому клиенту ──
+        _meter.CreateObservableCounter("ntstreamer.connection.sent", ObserveConnectionSent, "By",
+            "Байт отдано клиенту по соединению");
+        _meter.CreateObservableCounter("ntstreamer.connection.received", ObserveConnectionReceived, "By",
+            "Байт принято от клиента по соединению (управляющий трафик)");
+        _meter.CreateObservableCounter("ntstreamer.connection.dropped", ObserveConnectionDropped, "{packet}",
+            "Пакетов отброшено при переполнении очереди клиента (медленный получатель)");
+
+        // ── Число активных подписчиков в разрезе протокола ──
+        _meter.CreateObservableGauge("ntstreamer.subscribers.active", () => _collector.GetSubscriberCounts(),
+            "{subscriber}", "Число активных подписчиков по протоколу");
 
         _logger.LogInformation("StreamingMetrics initialized with Meter '{Meter}'", MeterName);
     }
@@ -143,6 +153,50 @@ public class StreamingMetrics : IStreamingMetrics, IHostedService
                 yield return new Measurement<int>(1, tags.ToArray());
             }
     }
+
+    // ── Соединения: обходим подписчиков каждого канала и джойним с их соединением по ConnectionId. ──
+
+    private IEnumerable<Measurement<long>> ObserveConnectionSent()
+    {
+        foreach (var (ch, sub, conn) in EnumerateConnections())
+            yield return new Measurement<long>(conn.BytesSent, ConnectionTags(ch, sub, conn));
+    }
+
+    private IEnumerable<Measurement<long>> ObserveConnectionReceived()
+    {
+        foreach (var (ch, sub, conn) in EnumerateConnections())
+            yield return new Measurement<long>(conn.BytesReceived, ConnectionTags(ch, sub, conn));
+    }
+
+    private IEnumerable<Measurement<long>> ObserveConnectionDropped()
+    {
+        foreach (var (ch, sub, conn) in EnumerateConnections())
+            yield return new Measurement<long>(sub.DroppedPackets, ConnectionTags(ch, sub, conn));
+    }
+
+    /// <summary>Плоский обход (канал, подписчик, соединение) с раскрытием групп-мьюксеров.</summary>
+    private IEnumerable<(string Channel, ISubscriberIdentity Subscriber, IConnectionMetricsSnapshot Connection)>
+        EnumerateConnections()
+    {
+        foreach (var ch in _catalog.GetChannels())
+            foreach (var sub in ch.Subscribers.SelectMany(Expand))
+            {
+                var conn = _catalog.TryGetConnection(sub.ConnectionId);
+                if (conn != null)
+                    yield return (ch.Channel, sub, conn);
+            }
+    }
+
+    private static IEnumerable<ISubscriberIdentity> Expand(ISubscriberIdentity subscriber) =>
+        subscriber is ISubscriberGroup group ? group.GetMembers() : [subscriber];
+
+    private static KeyValuePair<string, object?>[] ConnectionTags(
+        string channel, ISubscriberIdentity sub, IConnectionMetricsSnapshot conn) =>
+    [
+        new("channel", channel),
+        new("subscriber", sub.SubscriberId),
+        new("protocol", conn.Protocol.ToString())
+    ];
 
     private static KeyValuePair<string, object?>[] Tags(string channel, StageTrackMetrics s) =>
     [
