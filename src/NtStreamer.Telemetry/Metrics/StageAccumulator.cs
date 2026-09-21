@@ -23,10 +23,18 @@ internal sealed class StageAccumulator
     private long _bytes;
     private long _errors;
 
-    private long _latencyCount;
-    private long _latencySumTicks;
-    private long _latencyMinTicks = long.MaxValue;
-    private long _latencyMaxTicks;
+    /// <summary>
+    /// Момент последнего события по этой ячейке — база для TTL-выселения «мёртвых» стадий.
+    /// Пример: выключили транскодирование → decode/encode перестают получать события, и их надо
+    /// убрать из снимка, а не показывать замороженными.
+    /// </summary>
+    public DateTime LastActivityUtc { get; private set; } = DateTime.UtcNow;
+
+    // Замеры латентности в скользящем окне: пара (когда замерили, сколько длилось) в тиках
+    // Stopwatch. avg/min/max считаются только по записям внутри окна — метрика отражает недавнее
+    // состояние, а не всю историю. Старые записи отбрасываются при добавлении и при снятии снимка.
+    private readonly long _latencyWindowTicks;
+    private readonly Queue<(long AtTicks, long DurationTicks)> _latency = new();
 
     public StageAccumulator(int trackIndex, MetricsStage stage, TelemetryConfig config)
     {
@@ -34,8 +42,11 @@ internal sealed class StageAccumulator
         _stage = stage;
         // Битрейт считается в шкале Stopwatch, т.к. timestamp'ы событий — тики Stopwatch.
         _bitrate = new BitrateCalculator(
-            config.BitrateWindowSeconds, config.BitrateMinSamples, config.BitrateEwmaAlpha,
+            config.BitrateWindowSeconds, config.BitrateEwmaAlpha,
             ticksPerSecond: StopwatchTicksPerSecond);
+
+        var windowSeconds = Math.Max(0.1, config.LatencyWindowSeconds);
+        _latencyWindowTicks = (long)(windowSeconds * StopwatchTicksPerSecond);
     }
 
     public long TotalItems => _items;
@@ -45,6 +56,7 @@ internal sealed class StageAccumulator
     /// <summary>Прошёл элемент (пакет/кадр): +1 к счётчику, +bytes к объёму и в расчёт битрейта.</summary>
     public void Throughput(int bytes)
     {
+        LastActivityUtc = DateTime.UtcNow;
         _items++;
         _bytes += bytes;
         _bitrate.RecordPacket(Stopwatch.GetTimestamp(), bytes);
@@ -60,37 +72,62 @@ internal sealed class StageAccumulator
     /// <summary>Операция с длительностью, но без байтов (decode): +1 к счётчику и замер времени.</summary>
     public void Latency(long durationTicks)
     {
+        LastActivityUtc = DateTime.UtcNow;
         _items++;
         AddLatency(durationTicks);
     }
 
     /// <summary>Добавить только замер длительности, не трогая счётчик элементов (items учтён отдельно).</summary>
-    public void AddLatencyOnly(long durationTicks) => AddLatency(durationTicks);
+    public void AddLatencyOnly(long durationTicks)
+    {
+        LastActivityUtc = DateTime.UtcNow;
+        AddLatency(durationTicks);
+    }
 
     /// <summary>Зафиксировать ошибки/пропуски/дропы стадии (нарастающий итог).</summary>
-    public void Error(int count) => _errors += count;
+    public void Error(int count)
+    {
+        LastActivityUtc = DateTime.UtcNow;
+        _errors += count;
+    }
 
     private void AddLatency(long durationTicks)
     {
         if (durationTicks < 0)
             durationTicks = 0;
-        _latencyCount++;
-        _latencySumTicks += durationTicks;
-        if (durationTicks < _latencyMinTicks)
-            _latencyMinTicks = durationTicks;
-        if (durationTicks > _latencyMaxTicks)
-            _latencyMaxTicks = durationTicks;
+        var now = Stopwatch.GetTimestamp();
+        _latency.Enqueue((now, durationTicks));
+        TrimLatency(now);
+    }
+
+    /// <summary>Выбросить замеры латентности, выпавшие за пределы окна относительно <paramref name="nowTicks"/>.</summary>
+    private void TrimLatency(long nowTicks)
+    {
+        var cutoff = nowTicks - _latencyWindowTicks;
+        while (_latency.TryPeek(out var head) && head.AtTicks < cutoff)
+            _latency.Dequeue();
     }
 
     /// <summary>Снять иммутабельный снимок ячейки: длительности переводятся в <see cref="TimeSpan"/>.</summary>
     public StageTrackMetrics ToMetrics()
     {
+        // На снятии снимка чистим окно ещё раз: если по стадии давно не было замеров, старые
+        // записи не должны «висеть» и искажать avg/min/max.
+        TrimLatency(Stopwatch.GetTimestamp());
+
         TimeSpan avg = TimeSpan.Zero, min = TimeSpan.Zero, max = TimeSpan.Zero;
-        if (_latencyCount > 0)
+        if (_latency.Count > 0)
         {
-            avg = FromStopwatchTicks(_latencySumTicks / (double)_latencyCount);
-            min = FromStopwatchTicks(_latencyMinTicks);
-            max = FromStopwatchTicks(_latencyMaxTicks);
+            long sum = 0, minTicks = long.MaxValue, maxTicks = 0;
+            foreach (var (_, duration) in _latency)
+            {
+                sum += duration;
+                if (duration < minTicks) minTicks = duration;
+                if (duration > maxTicks) maxTicks = duration;
+            }
+            avg = FromStopwatchTicks(sum / (double)_latency.Count);
+            min = FromStopwatchTicks(minTicks);
+            max = FromStopwatchTicks(maxTicks);
         }
 
         return new StageTrackMetrics

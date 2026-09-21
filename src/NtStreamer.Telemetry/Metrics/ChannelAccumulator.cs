@@ -52,6 +52,27 @@ internal sealed class ChannelAccumulator
 
     public void AddReconnect() => _reconnects++;
 
+    /// <summary>
+    /// Выселить «мёртвые» стадии — те, по которым не было событий дольше TTL. Нужно, когда набор
+    /// стадий трека меняется на лету (напр. выключили транскодирование → decode/encode замолкают):
+    /// иначе они висели бы в снимке с замороженными значениями. Возвращает true, если что-то удалили.
+    /// </summary>
+    public bool EvictStaleStages(DateTime cutoff)
+    {
+        List<(int, MetricsStage)>? dead = null;
+        foreach (var (key, acc) in _stages)
+        {
+            if (acc.LastActivityUtc < cutoff)
+                (dead ??= new()).Add(key);
+        }
+        if (dead == null)
+            return false;
+
+        foreach (var key in dead)
+            _stages.Remove(key);
+        return true;
+    }
+
     /// <summary>Учесть вход/выход подписчика (по факту событий от канала).</summary>
     public void RecordSubscriber(in SubscriberMetric s)
     {

@@ -195,11 +195,24 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
 
     private void EvictStale()
     {
-        var ttl = Config.CellTtlSeconds;
+        var config = Config;
+        var now = DateTime.UtcNow;
+
+        // Выселение «мёртвых» стадий внутри живых каналов (короткий TTL): набор стадий трека
+        // может меняться на лету (вкл/выкл транскодирования), молчащие стадии не должны висеть.
+        var stageTtl = config.StageTtlSeconds;
+        if (stageTtl > 0)
+        {
+            var stageCutoff = now - TimeSpan.FromSeconds(stageTtl);
+            foreach (var acc in _channels.Values)
+                acc.EvictStaleStages(stageCutoff);
+        }
+
+        var ttl = config.CellTtlSeconds;
         if (ttl <= 0)
             return;
 
-        var cutoff = DateTime.UtcNow - TimeSpan.FromSeconds(ttl);
+        var cutoff = now - TimeSpan.FromSeconds(ttl);
 
         List<string>? deadChannels = null;
         foreach (var (channel, acc) in _channels)

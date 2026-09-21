@@ -25,6 +25,14 @@ public static class FormatHelpers
         };
     }
 
+    /// <summary>
+    /// Битрейт в мегабитах/с как число — для оси Y и тултипов графиков (где нужен double, а не строка).
+    /// </summary>
+    public static double ToMbps(double bps) => Math.Round(bps / 1_000_000.0, 3);
+
+    /// <summary>Форматирование значения оси битрейта графика (число мегабит/с уже на входе).</summary>
+    public static string FormatMbpsAxis(double mbps) => $"{mbps:0.##} Mbps";
+
     public static string FormatDuration(long ms)
     {
         if (ms <= 0)

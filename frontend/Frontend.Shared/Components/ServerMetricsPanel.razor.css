@@ -1,0 +1,24 @@
+.server-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.server-metrics__stats {
+    margin-bottom: 0;
+}
+
+.server-metrics__charts {
+    margin-top: 0;
+}
+
+.server-metrics__protocols-label {
+    color: rgba(0, 0, 0, 0.45);
+    font-size: 14px;
+    padding-bottom: 8px;
+}
+
+.server-metrics__empty {
+    color: rgba(0, 0, 0, 0.35);
+}
