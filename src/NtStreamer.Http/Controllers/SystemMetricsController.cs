@@ -2,6 +2,7 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.Telemetry;
 
@@ -26,15 +27,36 @@ internal static class SystemMetricsEndpoint
         var snapshot = collector.GetCurrentSnapshot();
         var result = new SystemMetricsResponse
         {
-            CpuUsagePercent = snapshot.CpuUsagePercent,
-            WorkingSetBytes = snapshot.WorkingSetBytes,
-            GcMemoryBytes = snapshot.GcMemoryBytes,
-            ThreadCount = snapshot.ThreadCount,
-            GcHeapSizeBytes = snapshot.GcHeapSizeBytes,
-            GcAllocatedBytes = snapshot.GcAllocatedBytes,
-            OsDescription = snapshot.OsDescription,
-            Architecture = snapshot.Architecture,
-            UptimeSeconds = snapshot.UptimeSeconds
+            Os = new OsMetricsResponse
+            {
+                Description = snapshot.Os.Description,
+                Type = snapshot.Os.Type.ToOsType(),
+                Architecture = snapshot.Os.Architecture,
+                UptimeSeconds = snapshot.Os.UptimeSeconds
+            },
+            Cpu = new CpuMetricsResponse
+            {
+                UsagePercent = snapshot.Cpu.UsagePercent,
+                ProcessorCount = snapshot.Cpu.ProcessorCount
+            },
+            Memory = new MemoryMetricsResponse
+            {
+                WorkingSetBytes = snapshot.Memory.WorkingSetBytes,
+                GcHeapBytes = snapshot.Memory.GcHeapBytes,
+                GcManagedBytes = snapshot.Memory.GcManagedBytes,
+                GcAllocatedBytes = snapshot.Memory.GcAllocatedBytes,
+                MachineTotalBytes = snapshot.Memory.MachineTotalBytes,
+                MachineUsedBytes = snapshot.Memory.MachineUsedBytes
+            },
+            Network = snapshot.Network.Select(n => new NetworkMetricsResponse
+            {
+                Name = n.Name,
+                ReceivedBytesPerSec = n.ReceivedBytesPerSec,
+                SentBytesPerSec = n.SentBytesPerSec,
+                Ip = n.Ip?.ToString(),
+                Mask = n.Mask,
+                Gateway = n.Gateway?.ToString()
+            }).ToList()
         };
         return Results.Ok(result);
     }

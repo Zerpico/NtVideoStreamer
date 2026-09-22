@@ -43,7 +43,8 @@
     <Row Gutter="16" Class="server-metrics__charts">
         <AntDesign.Col Xs="24" Md="16">
             <Card Title="Total Bitrate (Mbps)">
-                <Area @ref="_bitrateChart" Config="_bitrateConfig" />
+                @* AreaConfig не умеет ColorFunction — цвет задаём raw-конфигом. *@
+                <Area @ref="_bitrateChart" Config="_bitrateConfig" JsConfig="{ color: '#1890ff' }" />
             </Card>
         </AntDesign.Col>
         <AntDesign.Col Xs="24" Md="8">
@@ -65,11 +66,12 @@
     {
         AutoFit = true,
         Height = 240,
-        XField = "time",
+        // Числовая временная ось: X — epoch мс (точки двигаются, а не перерисовываются).
+        XField = "ts",
         YField = "value",
         SeriesField = "series",
         Smooth = true,
-        Color = new[] { "#1890ff" },
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
         Legend = new Legend { Visible = false }
     };
 
@@ -77,11 +79,12 @@
     {
         AutoFit = true,
         Height = 240,
-        XField = "time",
+        XField = "ts",
         YField = "value",
         SeriesField = "series",
         Smooth = false,
-        Color = new[] { "#52c41a" },
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
+        ColorFunction = StagePalette.BuildColorFunction(new[] { ("subscribers", "#52c41a") }),
         Legend = new Legend { Visible = false }
     };
 

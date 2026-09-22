@@ -55,10 +55,13 @@ else
     {
         AutoFit = true,
         Height = 200,
-        XField = "time",
+        // Числовая временная ось: X — epoch мс. Точки сохраняют идентичность, и при сдвиге окна
+        // g2plot двигает их по X (плавный сдвиг влево), а не перерисовывает весь ряд.
+        XField = "ts",
         YField = "value",
         SeriesField = "series",
-        Smooth = true,
+        Smooth = false,
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
         ColorFunction = StagePalette.BuildColorFunction(),
         Legend = new Legend { Visible = true, Position = "top" }
     };

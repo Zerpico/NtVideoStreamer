@@ -1,4 +1,7 @@
 @page "/server-monitor"
+@using AntDesign.Charts
+@using NtStreamer.Frontend.Shared.Helpers
+@using NtStreamer.Frontend.Shared.Models
 @inject INtStreamerClient Client
 @inject IConfiguration Config
 @implements IDisposable
@@ -20,58 +23,122 @@
         <Spin Spinning="@(_loading && _metrics is null)">
             @if (_metrics is not null)
             {
+                @* ── Сводка ── *@
                 <Row Gutter="16" Style="margin-bottom: 24px;">
                     <AntDesign.Col Xs="24" Sm="12" Md="8">
                         <Card>
-                            <Statistic Title="CPU Usage" Value="@_metrics.CpuUsagePercent" Suffix="%" ValueStyle="@GetCpuColor(_metrics.CpuUsagePercent)" />
-                            <Progress Percent="@Math.Min(_metrics.CpuUsagePercent, 100)" Status="@GetProgressStatus(_metrics.CpuUsagePercent)" ShowInfo="false" />
+                            <Statistic Title="CPU Usage" Value="@_metrics.Cpu.UsagePercent" Suffix="%"
+                                       ValueStyle="@GetCpuColor(_metrics.Cpu.UsagePercent)" />
+                            <AntDesign.Progress Percent="@Math.Min(_metrics.Cpu.UsagePercent, 100)"
+                                                Status="@GetProgressStatus(_metrics.Cpu.UsagePercent)" ShowInfo="false" />
                         </Card>
                     </AntDesign.Col>
                     <AntDesign.Col Xs="24" Sm="12" Md="8">
                         <Card>
-                            <Statistic Title="Memory (Working Set)" Value="@FormatHelpers.FormatBytes(_metrics.WorkingSetBytes)" />
+                            <Statistic Title="Memory (Working Set)"
+                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.WorkingSetBytes)" />
                         </Card>
                     </AntDesign.Col>
                     <AntDesign.Col Xs="24" Sm="12" Md="8">
                         <Card>
-                            <Statistic Title="Threads" Value="@_metrics.ThreadCount" />
+                            <Statistic Title="Uptime" Value="@FormatHelpers.FormatUptime(_metrics.Os.UptimeSeconds)" />
                         </Card>
                     </AntDesign.Col>
                 </Row>
 
+                @* ── Блок ОС/Runtime ── *@
                 <Row Gutter="16" Style="margin-bottom: 24px;">
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="GC Heap Size" Value="@FormatHelpers.FormatBytes(_metrics.GcHeapSizeBytes)" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="GC Managed Memory" Value="@FormatHelpers.FormatBytes(_metrics.GcMemoryBytes)" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="Uptime" Value="@FormatHelpers.FormatUptime(_metrics.UptimeSeconds)" />
-                        </Card>
-                    </AntDesign.Col>
-                </Row>
-
-                <Row Gutter="16">
                     <AntDesign.Col Xs="24">
                         <Card Title="Runtime">
                             <Descriptions Bordered Column="1" Size="@DescriptionsSize.Small">
                                 <DescriptionsItem Title="OS">
-                                    <Text Ellipsis>@_metrics.OsDescription</Text>
+                                    <Text Ellipsis>@_metrics.Os.Description</Text>
                                 </DescriptionsItem>
                                 <DescriptionsItem Title="Architecture">
-                                    <Tag>@_metrics.Architecture</Tag>
+                                    <Tag>@_metrics.Os.Architecture</Tag>
+                                </DescriptionsItem>
+                                <DescriptionsItem Title="CPU Cores">
+                                    @_metrics.Cpu.ProcessorCount
                                 </DescriptionsItem>
                                 <DescriptionsItem Title="Total Allocated">
-                                    @FormatHelpers.FormatBytes(_metrics.GcAllocatedBytes)
+                                    @FormatHelpers.FormatBytes(_metrics.Memory.GcAllocatedBytes)
                                 </DescriptionsItem>
                             </Descriptions>
                         </Card>
+                    </AntDesign.Col>
+                </Row>
+
+                @* ── Блок памяти/GC ── *@
+                <Row Gutter="16" Style="margin-bottom: 24px;">
+                    <AntDesign.Col Xs="24" Sm="12" Md="8">
+                        <Card>
+                            <Statistic Title="GC Heap Size"
+                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.GcHeapBytes)" />
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="24" Sm="12" Md="8">
+                        <Card>
+                            <Statistic Title="GC Managed Memory"
+                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.GcManagedBytes)" />
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="24" Sm="12" Md="8">
+                        <Card>
+                            <Statistic Title="Machine Memory"
+                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.MachineUsedBytes)"
+                                       Suffix="@($"/ {FormatHelpers.FormatBytes(_metrics.Memory.MachineTotalBytes)}")" />
+                        </Card>
+                    </AntDesign.Col>
+                </Row>
+
+                @* ── Графики: CPU + Память ── *@
+                <Row Gutter="16" Style="margin-bottom: 24px;">
+                    <AntDesign.Col Xs="24" Md="12">
+                        <Card Title="CPU %">
+                            <Line @ref="_cpuChart" Config="_cpuConfig" />
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="24" Md="12">
+                        <Card Title="Memory (MB)">
+                            <Line @ref="_memoryChart" Config="_memoryConfig" />
+                        </Card>
+                    </AntDesign.Col>
+                </Row>
+
+                @* ── График сети + карточки сети ── *@
+                <Row Gutter="16" Style="margin-bottom: 24px;">
+                    <AntDesign.Col Xs="24" Md="12">
+                        <Card Title="Network (Mbps)">
+                            <Line @ref="_netChart" Config="_netConfig" />
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="24" Md="12">
+                        @if (_metrics.Network.Count > 0)
+                        {
+                            <Card Title="Network Devices">
+                                <table class="data-table data-table--compact">
+                                    <thead>
+                                        <tr>
+                                            <th>Interface</th>
+                                            <th>Ip</th>
+                                            <th>Mask</th>
+                                            <th>Gateway</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var iface in _metrics.Network)
+                                        {
+                                            <tr>
+                                                <td>@iface.Name</td>
+                                                <td>@iface.Ip</td>
+                                                <td>@iface.Mask</td>
+                                                <td>@iface.Gateway</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </Card>
+                        }
                     </AntDesign.Col>
                 </Row>
             }
@@ -88,14 +155,78 @@
     private CancellationTokenSource? _cts;
     private int _refreshIntervalMs = 2000;
 
+    private SystemMetricsHistory _history = new();
+
+    private IChartComponent? _cpuChart;
+    private IChartComponent? _memoryChart;
+    private IChartComponent? _netChart;
+
+    private double TotalReceived => _metrics?.Network.Sum(n => n.ReceivedBytesPerSec) ?? 0;
+    private double TotalSent => _metrics?.Network.Sum(n => n.SentBytesPerSec) ?? 0;
+
+    private readonly LineConfig _cpuConfig = new()
+    {
+        AutoFit = true,
+        Height = 220,
+        // Числовая временная ось: X — epoch мс (точки двигаются, а не перерисовываются).
+        XField = "ts",
+        YField = "value",
+        SeriesField = "series",
+        Smooth = false,
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
+        ColorFunction = StagePalette.BuildColorFunction(new[] { ("cpu", "#1890ff") }),
+        Legend = new Legend { Visible = false }
+    };
+
+    private readonly LineConfig _memoryConfig = new()
+    {
+        AutoFit = true,
+        Height = 220,
+        XField = "ts",
+        YField = "value",
+        SeriesField = "series",
+        Smooth = false,
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
+        ColorFunction = StagePalette.BuildColorFunction(new[] { ("memory", "#52c41a") }),
+        Legend = new Legend { Visible = false }
+    };
+
+    private readonly LineConfig _netConfig = new()
+    {
+        AutoFit = true,
+        Height = 220,
+        XField = "ts",
+        YField = "value",
+        SeriesField = "series",
+        Smooth = false,
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
+        ColorFunction = StagePalette.BuildColorFunction(NetworkPalette.Series),
+        Legend = new Legend { Visible = true, Position = "top" }
+    };
+
     protected override async Task OnInitializedAsync()
     {
         _refreshIntervalMs = Config.GetValue("Metrics:RefreshIntervalMs", 2000);
+        // Окно графиков ~60с: количество точек = 60000 / интервал.
+        var window = Math.Max(2, 60000 / Math.Max(100, _refreshIntervalMs));
+        _history = new SystemMetricsHistory(window);
+
         await LoadMetricsAsync();
 
         _cts = new CancellationTokenSource();
         _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_refreshIntervalMs));
         _ = RunTimerAsync(_cts.Token);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Обновляем данные графиков после каждого рендера (ref'ы уже доступны).
+        if (_cpuChart is not null)
+            await _cpuChart.ChangeData(_history.Cpu());
+        if (_memoryChart is not null)
+            await _memoryChart.ChangeData(_history.Memory());
+        if (_netChart is not null)
+            await _netChart.ChangeData(_history.Network());
     }
 
     private async Task RunTimerAsync(CancellationToken ct)
@@ -122,6 +253,8 @@
         try
         {
             _metrics = await Client.GetSystemMetricsAsync();
+            if (_metrics is not null)
+                _history.Append(_metrics);
         }
         catch
         {

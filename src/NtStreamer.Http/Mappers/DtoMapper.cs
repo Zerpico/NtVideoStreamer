@@ -364,4 +364,13 @@ internal static class DtoMapper
         SDK.Models.CodecType.WEBVTT => CodecType.WEBVTT,
         _ => null,
     };
+
+    public static OsType ToOsType(this Core.Models.Telemetry.OperatingSystem system) => system switch
+    {
+        Core.Models.Telemetry.OperatingSystem.windows => OsType.windows,
+        Core.Models.Telemetry.OperatingSystem.linux => OsType.linux,
+        Core.Models.Telemetry.OperatingSystem.macos => OsType.macos,
+        Core.Models.Telemetry.OperatingSystem.freebsd => OsType.freebsd,
+        _ => OsType.unknown
+    };
 }

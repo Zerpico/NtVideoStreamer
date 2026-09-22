@@ -10,7 +10,13 @@ namespace NtStreamer.Frontend.Shared.Models;
 /// </summary>
 public sealed class ChartPoint
 {
+    /// <summary>Числовой X (epoch, мс). Стабильный идентификатор точки во времени — по нему g2plot
+    /// двигает точку при сдвиге окна, а не перерисовывает весь ряд.</summary>
+    public required long Ts { get; init; }
+
+    /// <summary>Читаемая метка времени (для тултипа).</summary>
     public required string Time { get; init; }
+
     public required double Value { get; init; }
     public required string Series { get; init; }
 }
@@ -48,11 +54,12 @@ public sealed class MetricsHistory
     /// <summary>Добавить точку по серверному снимку. Вызывается на каждый тик поллинга.</summary>
     public void Append(ServerMetricsResponse metrics)
     {
-        var label = DateTime.Now.ToString("HH:mm:ss");
+        // Числовой X (epoch мс) — стабильный идентификатор точки во времени.
+        var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
         // Битрейт храним в мегабитах/с — читаемая величина для оси графика.
-        _serverBitrate.Add(label, FormatHelpers.ToMbps(metrics.TotalBitrate));
-        _serverSubscribers.Add(label, metrics.TotalSubscribers);
+        _serverBitrate.Add(ts, FormatHelpers.ToMbps(metrics.TotalBitrate));
+        _serverSubscribers.Add(ts, metrics.TotalSubscribers);
 
         var alive = new HashSet<string>(StringComparer.Ordinal);
         foreach (var channel in metrics.Channels)
@@ -79,8 +86,8 @@ public sealed class MetricsHistory
                         series = new StageSeries(_capacity);
                         stages[stage.Stage] = series;
                     }
-                    series.Bitrate.Add(label, FormatHelpers.ToMbps(stage.Bitrate));
-                    series.Latency.Add(label, stage.AvgDuration.TotalMilliseconds);
+                    series.Bitrate.Add(ts, FormatHelpers.ToMbps(stage.Bitrate));
+                    series.Latency.Add(ts, stage.AvgDuration.TotalMilliseconds);
                 }
 
                 // Вычистить стадии, исчезнувшие из снимка (напр. выключили транскодирование →
@@ -166,30 +173,36 @@ public sealed class MetricsHistory
         public RingSeries Latency { get; }
     }
 
-    /// <summary>Кольцевой буфер точек (метка времени + значение) одной серии.</summary>
+    /// <summary>Кольцевой буфер точек (числовой ts + значение) одной серии.</summary>
     private sealed class RingSeries
     {
         private readonly int _capacity;
-        private readonly Queue<(string Label, double Value)> _points;
+        private readonly Queue<(long Ts, double Value)> _points;
 
         public RingSeries(int capacity)
         {
             _capacity = capacity;
-            _points = new Queue<(string, double)>(capacity);
+            _points = new Queue<(long, double)>(capacity);
         }
 
-        public void Add(string label, double value)
+        public void Add(long ts, double value)
         {
             if (_points.Count >= _capacity)
                 _points.Dequeue();
-            _points.Enqueue((label, value));
+            _points.Enqueue((ts, value));
         }
 
         public IReadOnlyList<ChartPoint> ToPoints(string series)
         {
             var list = new List<ChartPoint>(_points.Count);
-            foreach (var (label, value) in _points)
-                list.Add(new ChartPoint { Time = label, Value = value, Series = series });
+            foreach (var (ts, value) in _points)
+                list.Add(new ChartPoint
+                {
+                    Ts = ts,
+                    Time = DateTimeOffset.FromUnixTimeMilliseconds(ts).LocalDateTime.ToString("HH:mm:ss"),
+                    Value = value,
+                    Series = series
+                });
             return list;
         }
     }

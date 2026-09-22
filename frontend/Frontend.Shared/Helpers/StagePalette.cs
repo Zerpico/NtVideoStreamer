@@ -51,4 +51,13 @@ public static class StagePalette
         return "(item) => { const k = (item && item.series) ? item.series : item; " +
                $"return ({{ {map} }})[k] || '{Fallback}'; }}";
     }
+
+    /// <summary>Построить JS-функцию цвета из произвольного списка (серия → цвет).</summary>
+    public static string BuildColorFunction(IEnumerable<(string Series, string Color)> stages)
+    {
+        var list = stages.ToList();
+        var map = string.Join(", ", list.Select(s => $"{s.Series}: '{s.Color}'"));
+        return "(item) => { const k = (item && item.series) ? item.series : item; " +
+               $"return ({{ {map} }})[k] || '{Fallback}'; }}";
+    }
 }
