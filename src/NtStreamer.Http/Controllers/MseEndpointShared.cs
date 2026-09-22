@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models.Responses;
@@ -90,9 +91,11 @@ internal static class MseEndpointShared
 
     /// <summary>
     /// Качает приёмную сторону только чтобы поймать закрытие клиентом / смерть сокета —
-    /// плеер ничего осмысленного не шлёт назад.
+    /// плеер ничего осмысленного не шлёт назад. Принятые байты учитываются как входящий
+    /// (управляющий) трафик соединения.
     /// </summary>
-    public static async Task ReceiveUntilClosedAsync(WebSocket socket, CancellationToken stopToken)
+    public static async Task ReceiveUntilClosedAsync(
+        WebSocket socket, ConnectionMetricsReporter? connection, CancellationToken stopToken)
     {
         var buffer = new byte[1024];
         try
@@ -100,6 +103,8 @@ internal static class MseEndpointShared
             while (socket.State == WebSocketState.Open && !stopToken.IsCancellationRequested)
             {
                 var result = await socket.ReceiveAsync(buffer, stopToken);
+                if (result.Count > 0)
+                    connection?.Received(result.Count);
                 if (result.MessageType == WebSocketMessageType.Close)
                     break;
             }

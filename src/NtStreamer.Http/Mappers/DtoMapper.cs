@@ -136,6 +136,19 @@ internal static class DtoMapper
     };
 
     /// <summary>
+    /// Core MetricsStage → SDK MetricsStage. Неизвестная (будущая) стадия → <see cref="SDK.Models.MetricsStage.Unknown"/>,
+    /// чтобы старый клиент не ломался на десериализации.
+    /// </summary>
+    public static SDK.Models.MetricsStage ToSdkMetricsStage(Core.Abstractions.Telemetry.MetricsStage stage) => stage switch
+    {
+        Core.Abstractions.Telemetry.MetricsStage.Source => SDK.Models.MetricsStage.Source,
+        Core.Abstractions.Telemetry.MetricsStage.Decode => SDK.Models.MetricsStage.Decode,
+        Core.Abstractions.Telemetry.MetricsStage.Encode => SDK.Models.MetricsStage.Encode,
+        Core.Abstractions.Telemetry.MetricsStage.Channel => SDK.Models.MetricsStage.Channel,
+        _ => SDK.Models.MetricsStage.Unknown,
+    };
+
+    /// <summary>
     /// Core CodecType (зеркало FFmpeg) → SDK CodecType (поддерживаемый клиентский набор).
     /// Незнакомый кодек → <see cref="SDK.Models.CodecType.Unknown"/>.
     /// </summary>
@@ -191,7 +204,7 @@ internal static class DtoMapper
         StreamTransport.Http => SDK.Models.StreamTransport.Http,
         StreamTransport.Rtmp => SDK.Models.StreamTransport.Rtmp,
         StreamTransport.Webrtc => SDK.Models.StreamTransport.Webrtc,
-        _ => SDK.Models.StreamTransport.Ws,
+        _ => SDK.Models.StreamTransport.Unknown,
     };
 
     public static SDK.Models.SourceConfig ToSourceConfigInfo(SourceConfig config)
@@ -350,5 +363,14 @@ internal static class DtoMapper
         SDK.Models.CodecType.SUBRIP => CodecType.SUBRIP,
         SDK.Models.CodecType.WEBVTT => CodecType.WEBVTT,
         _ => null,
+    };
+
+    public static OsType ToOsType(this Core.Models.Telemetry.OperatingSystem system) => system switch
+    {
+        Core.Models.Telemetry.OperatingSystem.windows => OsType.windows,
+        Core.Models.Telemetry.OperatingSystem.linux => OsType.linux,
+        Core.Models.Telemetry.OperatingSystem.macos => OsType.macos,
+        Core.Models.Telemetry.OperatingSystem.freebsd => OsType.freebsd,
+        _ => OsType.unknown
     };
 }

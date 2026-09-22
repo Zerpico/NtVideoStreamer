@@ -3,6 +3,7 @@ namespace NtStreamer.SDK.Models;
 /// <summary>Транспорт доставки потока (клиентский контракт).</summary>
 public enum StreamTransport
 {
+    Unknown,
     Ws,
     Rtsp,
     Http,

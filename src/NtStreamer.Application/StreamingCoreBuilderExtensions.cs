@@ -7,10 +7,6 @@ using NtStreamer.Application.Mse;
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Delivery;
-using NtStreamer.Telemetry;
-using NtStreamer.Telemetry.Abstractions;
-using NtStreamer.Telemetry.Configuration;
-using NtStreamer.Telemetry.Connection;
 
 namespace NtStreamer.Application;
 
@@ -20,27 +16,21 @@ public static class StreamingCoreBuilderExtensions
     {
         builder.Services.TryAddSingleton<ChannelRegistryService>();
         builder.Services.TryAddSingleton<IChannelRegistry>(sp => sp.GetRequiredService<ChannelRegistryService>());
+        builder.Services.TryAddSingleton<IChannelRegistryInternal>(sp => sp.GetRequiredService<ChannelRegistryService>());
 
         builder.Services.TryAddSingleton<ProducerRegistryService>();
         builder.Services.TryAddSingleton<IProducerRegistry>(sp => sp.GetRequiredService<ProducerRegistryService>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ProducerRegistryService>());
 
-        builder.Services.TryAddSingleton<ConnectionRegistry>();
-        builder.Services.TryAddSingleton<IConnectionRegistry>(sp => sp.GetRequiredService<ConnectionRegistry>());
-        builder.Services.TryAddSingleton<IChannelMetricsSource, ChannelMetricsSource>();
         builder.Services.TryAddSingleton<MseMuxerRegistry>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtspDeliveryProvider>());
         builder.Services.TryAddSingleton<IStreamDeliveryCatalog, StreamDeliveryCatalog>();
-
-        builder.Services.AddHostedService<StreamingCore>();
 
         builder.Services.TryAddSingleton<ISourceManager, SourceManager>();
         builder.Services.AddHostedService(sp => (SourceManager)sp.GetRequiredService<ISourceManager>());
 
         builder.Services.TryAddSingleton<IChannelService, ChannelService>();
-        builder.Services.TryAddSingleton<IMetricsCollector, MetricsCollector>();
-        builder.Services.AddHostedService<StreamingMetrics>();
 
-        builder.Services.Configure<TelemetryConfig>(builder.Configuration.GetSection("Telemetry"));
         return builder;
     }
 }

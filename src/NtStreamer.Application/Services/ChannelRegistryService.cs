@@ -1,18 +1,19 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
-using NtStreamer.Telemetry.Configuration;
+using NtStreamer.Core.Abstractions.Telemetry;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class ChannelRegistryService : IChannelRegistry
+internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistryInternal
 {
     private readonly ConcurrentDictionary<string, MediaChannel> _channels = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILoggerFactory _loggerFactory;
     private readonly IOptions<CommonConfig> _options;
-    private readonly IOptions<TelemetryConfig> _telemetryOptions;
+    private readonly IMetricsSink _metricsSink;
     private readonly ILogger<ChannelRegistryService> _logger;
 
     public event Action<string>? ChannelRemoved;
@@ -20,17 +21,23 @@ public sealed class ChannelRegistryService : IChannelRegistry
     /// <summary>Канал получил треки от продьюсера — на это событие ждут <see cref="IChannelRegistry.WaitForProducerAsync"/>.</summary>
     private event Action<MediaChannel>? ChannelReady;
 
-    public ChannelRegistryService(IOptions<CommonConfig> options, IOptions<TelemetryConfig> telemetryOptions, ILoggerFactory loggerFactory)
+    public ChannelRegistryService(IOptions<CommonConfig> options, IMetricsSink metricsSink, ILoggerFactory loggerFactory)
     {
         _options = options;
-        _telemetryOptions = telemetryOptions;
+        _metricsSink = metricsSink;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<ChannelRegistryService>();
     }
 
     public IEnumerable<MediaChannel> Channels => _channels.Values;
 
-    // ── IChannelRegistry ──────────────────────────────────────────
+    // ── IChannelRegistryInternal ──
+
+    IProducerChannel IChannelRegistryInternal.GetOrCreateChannel(string path) => GetOrCreateChannel(path);
+    bool IChannelRegistryInternal.RemoveChannel(string path) => RemoveChannel(path);
+    void IChannelRegistryInternal.Clear() => Clear();
+
+    // ── IChannelRegistry ──
 
     IMediaChannel? IChannelRegistry.TryGetChannel(string path) => TryGetChannel(path);
 
@@ -111,7 +118,7 @@ public sealed class ChannelRegistryService : IChannelRegistry
     {
         var logger = _loggerFactory.CreateLogger($"NtStreamer.Application.MediaChannel({path})");
         _logger.LogInformation("Channel '{Path}' created", path);
-        var channel = new MediaChannel(path, _options.Value, _telemetryOptions.Value, logger);
+        var channel = new MediaChannel(path, _options.Value, _metricsSink, logger);
         channel.Ready += c => ChannelReady?.Invoke(c);
         return channel;
     }

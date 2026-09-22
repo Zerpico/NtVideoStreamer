@@ -3,7 +3,7 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Abstractions;
-using NtStreamer.Telemetry.Connection;
+using NtStreamer.Core.Abstractions.Telemetry;
 
 namespace NtStreamer.Application.Mse;
 
@@ -15,7 +15,7 @@ namespace NtStreamer.Application.Mse;
 public sealed class MseWebSocketClient : ISubscriberIdentity
 {
     private readonly WebSocket _socket;
-    private readonly ConnectionMetrics? _connectionMetrics;
+    private readonly ConnectionMetricsReporter? _connection;
     private readonly ILogger _logger;
     private readonly Channel<byte[]> _queue;
     private readonly CancellationTokenSource _cts = new();
@@ -26,21 +26,21 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
 
     public string RemoteEndPoint { get; }
     public string SubscriberId { get; }
-    public string ConnectionId => _connectionMetrics?.ConnectionId ?? string.Empty;
+    public string ConnectionId => _connection?.ConnectionId ?? string.Empty;
     public CancellationToken StopToken => _cts.Token;
     public long DroppedPackets => Interlocked.Read(ref _droppedPackets);
 
     public MseWebSocketClient(
         WebSocket socket,
         string remoteEndPoint,
-        ConnectionMetrics? connectionMetrics = null,
+        ConnectionMetricsReporter? connection = null,
         int queueCapacity = 64,
         ILogger? logger = null,
         string? variantLabel = null)
     {
         _socket = socket ?? throw new ArgumentNullException(nameof(socket));
         RemoteEndPoint = remoteEndPoint;
-        _connectionMetrics = connectionMetrics;
+        _connection = connection;
         _logger = logger ?? NullLogger.Instance;
         // variantLabel = "mse-{container}:{trackSet}" — различает варианты одного канала в метриках.
         SubscriberId = string.IsNullOrEmpty(variantLabel)
@@ -78,8 +78,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
                 try
                 {
                     await _socket.SendAsync(data, WebSocketMessageType.Binary, endOfMessage: true, ct).ConfigureAwait(false);
-                    _connectionMetrics?.RecordSend(data.Length);
-                    _connectionMetrics?.RecordMediaSend(data.Length);
+                    _connection?.Sent(data.Length);
                 }
                 catch (OperationCanceledException)
                 {
@@ -107,11 +106,13 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
 
     public void Stop()
     {
-        if (_stopped) return;
+        if (_stopped)
+            return;
         _stopped = true;
 
         _queue.Writer.TryComplete();
-        try { _cts.Cancel(); }
+        try
+        { _cts.Cancel(); }
         catch (ObjectDisposedException) { }
     }
 }

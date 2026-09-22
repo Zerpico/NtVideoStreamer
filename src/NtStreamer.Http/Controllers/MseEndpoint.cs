@@ -9,8 +9,7 @@ using NtStreamer.Application.Delivery;
 using NtStreamer.Application.Mse;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
-using NtStreamer.Telemetry.Abstractions;
-using NtStreamer.Telemetry.Connection;
+using NtStreamer.Core.Abstractions.Telemetry;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -45,7 +44,7 @@ internal static class MseEndpoint
         IChannelRegistry channelRegistry,
         IStreamDeliveryCatalog catalog,
         MseMuxerRegistry muxerRegistry,
-        IConnectionRegistry connectionRegistry,
+        IMetricsSink metricsSink,
         IHostApplicationLifetime lifetime,
         ILoggerFactory loggerFactory)
     {
@@ -157,7 +156,7 @@ internal static class MseEndpoint
         }
 
         MseWebSocketClient? client = null;
-        ConnectionMetrics? connectionMetrics = null;
+        ConnectionMetricsReporter? connection = null;
 
         try
         {
@@ -185,16 +184,17 @@ internal static class MseEndpoint
             await MseEndpointShared.SendReadyAsync(
                 socket, containerKind, mime, muxer.SelectionKey, shutdownCts.Token);
 
-            connectionMetrics = connectionRegistry.CreateConnection($"mse-{container}", remoteEndPoint);
+            connection = new ConnectionMetricsReporter(metricsSink, Guid.NewGuid().ToString());
+            connection.Opened(StreamTransport.Ws, remoteEndPoint);
             client = new MseWebSocketClient(
-                socket, remoteEndPoint, connectionMetrics,
+                socket, remoteEndPoint, connection,
                 variantLabel: $"mse-{container}:{muxer.SelectionKey}");
 
             using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token, client.StopToken);
 
             // Дальше единственный писатель в сокет — MseWebSocketClient (бинарный поток).
             muxer.AddClient(client);
-            await MseEndpointShared.ReceiveUntilClosedAsync(socket, socketCts.Token);
+            await MseEndpointShared.ReceiveUntilClosedAsync(socket, connection, socketCts.Token);
         }
         finally
         {
@@ -205,8 +205,7 @@ internal static class MseEndpoint
             }
 
             muxerRegistry.Release(decodedPath, muxer);
-            if (connectionMetrics != null)
-                connectionRegistry.RemoveConnection(connectionMetrics.ConnectionId);
+            connection?.Closed();
 
             await MseEndpointShared.CloseSocketAsync(socket);
             // socket освобождается через `using` выше.

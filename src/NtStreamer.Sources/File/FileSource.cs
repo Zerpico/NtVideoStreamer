@@ -3,8 +3,10 @@ using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Transcoder;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Sources.File;
 
@@ -28,6 +30,7 @@ public class FileSource : IMediaProducer
 
     private readonly IDemuxerFile _demuxer;
     private readonly Stream? _stream;
+    private readonly IMetricsSink? _metricsSink;
 
     // Опциональное транскодирование: streamIndex -> транскодер. Пусто в режиме passthrough.
     private readonly Dictionary<int, ITranscoder> _transcoders = new();
@@ -41,12 +44,14 @@ public class FileSource : IMediaProducer
         ILogger<FileSource> logger,
         Stream? stream = null,
         TranscodingConfig? transcoding = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        IMetricsSink? metricsSink = null)
     {
         Path = path;
         _demuxer = demuxer;
         _logger = logger;
         _stream = stream;
+        _metricsSink = metricsSink;
 
         var sourceTracks = _demuxer.Tracks;
 
@@ -83,7 +88,7 @@ public class FileSource : IMediaProducer
         {
             try
             {
-                var transcoder = factory.TryCreate(track, transcoding, out var outputTrack);
+                var transcoder = factory.TryCreate(track, transcoding, out var outputTrack, _metricsSink, Path);
                 if (transcoder != null)
                 {
                     _transcoders[transcoder.StreamIndex] = transcoder;
@@ -155,10 +160,30 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        await foreach (var pkt in _demuxer.ReadPacketsAsync(ct).WithCancellation(ct))
+        // Ручное перечисление, чтобы замерить длительность чтения каждого пакета (время
+        // MoveNextAsync демуксера) и эмитить SourceReadMetric — без работы по подсчёту в источнике.
+        await using var enumerator = _demuxer.ReadPacketsAsync(ct).GetAsyncEnumerator(ct);
+
+        while (true)
         {
-            if (_channel == null)
+            var readStart = Stopwatch.GetTimestamp();
+            bool hasNext;
+            try
+            {
+                hasNext = await enumerator.MoveNextAsync();
+            }
+            catch (OperationCanceledException) { break; }
+            if (!hasNext)
                 break;
+            var readDurationTicks = Stopwatch.GetTimestamp() - readStart;
+
+            var pkt = enumerator.Current;
+
+            if (_channel == null)
+            {
+                pkt.Dispose();
+                break;
+            }
 
             try
             {
@@ -168,6 +193,16 @@ public class FileSource : IMediaProducer
                     pkt.Dispose();
                     continue;
                 }
+
+                // Факт чтения пакета источником (стадия Source). Байты/битрейт/скорость выведет агрегатор.
+                _metricsSink?.Record(new SourceReadMetric
+                {
+                    Channel = Path,
+                    TrackIndex = pkt.StreamIndex,
+                    TimestampTicks = Stopwatch.GetTimestamp(),
+                    Bytes = pkt.DataLength,
+                    ReadDurationTicks = readDurationTicks
+                });
 
                 if (_transcoders.TryGetValue(pkt.StreamIndex, out var transcoder))
                 {

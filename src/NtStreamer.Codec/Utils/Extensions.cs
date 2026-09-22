@@ -8,16 +8,6 @@ namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 internal static class Extensions
 {
-    /// <summary> Gets the <see cref="DescriptionAttribute"/> value of the specified enumeration value. </summary>
-    /// <param name="value">The enum value.</param>
-    /// <returns>The description attribute string of this enum value.</returns>
-    public static string GetDescription(this EncoderPreset value)
-    {
-        var field = value.GetType().GetField(value.ToString());
-        ArgumentNullException.ThrowIfNull(field);
-        return Attribute.GetCustomAttribute(field, typeof(DescriptionAttribute)) is DescriptionAttribute attribute
-            ? attribute.Description : value.ToString();
-    }
     /// <summary> Checks if this object is equal to at least one of specified objects. </summary>
     /// <typeparam name="T">Type of the objects.</typeparam>
     /// <param name="value">This object.</param>
@@ -77,14 +67,6 @@ internal static class Extensions
             throw new FFmpegException(exceptionMessage, errorCode);
         }
     }
-
-    /// <summary> Gets video frame rate as a FFmpeg <see cref="AVRational"/> value. </summary>
-    internal static AVRational GetFramerateRational(this VideoEncoderSettings config) =>
-        new() { num = config.Framerate, den = 1 };
-
-    /// <summary> Gets the calculated time base for the video stream. </summary>
-    internal static AVRational GetTimeBase(this VideoEncoderSettings config) =>
-        new() { num = config.GetFramerateRational().den, den = config.GetFramerateRational().num };
 
     public static AVPixelFormat FixLegacyFormat(AVPixelFormat format) => format switch
     {

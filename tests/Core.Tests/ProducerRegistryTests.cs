@@ -9,6 +9,7 @@ using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Telemetry.Configuration;
+using NtStreamer.Telemetry.Metrics;
 using Xunit;
 
 namespace NtStreamer.Core.Tests;
@@ -24,14 +25,13 @@ public class ProducerRegistryTests
 {
     private static (ChannelRegistryService Channels, ProducerRegistryService Producers) CreateRegistries()
     {
+        var metricsSink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
         var channels = new ChannelRegistryService(
             Options.Create(new CommonConfig()),
-            Options.Create(new TelemetryConfig()),
+            metricsSink,
             NullLoggerFactory.Instance);
-        var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance)
-        {
-            IsRunning = true
-        };
+        var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance);
+        producers.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return (channels, producers);
     }
 
@@ -179,8 +179,18 @@ public class ProducerRegistryTests
         public void Deliver(PooledMediaPacket packet) => packet.ReleaseReference();
         public void DeliverSnapshot(PooledMediaPacket[] snapshot)
         {
-            foreach (var p in snapshot) p.ReleaseReference();
+            foreach (var p in snapshot)
+                p.ReleaseReference();
         }
         public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>Минимальный IOptionsMonitor с фиксированным значением — для тестов без конфиг-инфраструктуры.</summary>
+    private sealed class StaticOptionsMonitor<T> : IOptionsMonitor<T>
+    {
+        public StaticOptionsMonitor(T value) => CurrentValue = value;
+        public T CurrentValue { get; }
+        public T Get(string? name) => CurrentValue;
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 }

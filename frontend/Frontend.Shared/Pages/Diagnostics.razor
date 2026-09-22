@@ -1,5 +1,6 @@
 @page "/diagnostics"
 @using AntDesign.TableModels
+@using NtStreamer.Frontend.Shared.Models
 @inject INtStreamerClient Client
 @inject IConfiguration Config
 @inject IJSRuntime JS
@@ -21,42 +22,11 @@
         <Spin Spinning="@(_loading && _metrics is null)">
             @if (_metrics is not null)
             {
-                <Row Gutter="16" Style="margin-bottom: 24px;">
-                    <AntDesign.Col Xs="24" Sm="12" Md="6">
-                        <Card>
-                            <Statistic Title="Channels" Value="@_metrics.TotalChannels" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="6">
-                        <Card>
-                            <Statistic Title="Subscribers" Value="@_metrics.TotalSubscribers" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="6">
-                        <Card>
-                            <Statistic Title="Total Bitrate" Value="@FormatHelpers.FormatBitrate(_metrics.TotalBitrate)" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="6">
-                        <Card>
-                            <div class="stat-card-label">Protocols</div>
-                            <div>
-                                @foreach (var kvp in _metrics.SubscribersByProtocol)
-                                {
-                                    <Tag Color="@("blue")">@kvp.Key: @kvp.Value</Tag>
-                                }
-                                @if (_metrics.SubscribersByProtocol.Count == 0)
-                                {
-                                    <span class="stat-card-empty">None</span>
-                                }
-                            </div>
-                        </Card>
-                    </AntDesign.Col>
-                </Row>
+                <ServerMetricsPanel @ref="_serverPanel" Metrics="_metrics" History="_history" />
 
                 @if (_metrics.Channels.Count > 0)
                 {
-                    <Card Title="@($"Channels ({_metrics.Channels.Count})")">
+                    <Card Title="@($"Channels ({_metrics.Channels.Count})")" Class="diag-channels">
                         <Table @ref="table" TItem="ChannelMetricsResponse" DataSource="_metrics.Channels"
                                RowKey="c => c.ChannelPath" OnExpand="OnChannelExpand">
                             <ColumnDefinitions>
@@ -81,41 +51,12 @@
                             </ColumnDefinitions>
                             <ExpandTemplate>
                                 <div class="diag-expand-content">
-                                    @if (context.Data.Tracks.Count > 0)
-                                    {
-                                        <div class="diag-section">
-                                            <p class="diag-section__title">Tracks:</p>
-                                            <table class="data-table data-table--compact">
-                                                <thead>
-                                                    <tr>
-                                                        <th>#</th>
-                                                        <th>Codec</th>
-                                                        <th>Type</th>
-                                                        <th>Bitrate</th>
-                                                        <th>Bytes</th>
-                                                        <th>Packets</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach (var track in context.Data.Tracks)
-                                                    {
-                                                        <tr>
-                                                            <td>@track.TrackIndex</td>
-                                                            <td>
-                                                                <Tag>@track.Codec</Tag>
-                                                            </td>
-                                                            <td>
-                                                                <Tag Color="@SourceConfigDisplay.GetTrackTypeColor(track.MediaType)">@track.MediaType</Tag>
-                                                            </td>
-                                                            <td>@FormatHelpers.FormatBitrate(track.Bitrate)</td>
-                                                            <td>@FormatHelpers.FormatBytes(track.TotalBytes)</td>
-                                                            <td>@track.TotalPackets</td>
-                                                        </tr>
-                                                    }
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    }
+                                    <div class="diag-section">
+                                        <p class="diag-section__title">
+                                            Pipeline by stage (@StagePipelineTitle)
+                                        </p>
+                                        <ChannelMetricsCharts @ref="_channelCharts" Channel="context.Data" History="_history" />
+                                    </div>
                                     @if (context.Data.Subscribers.Count > 0)
                                     {
                                         <div class="diag-section">
@@ -128,7 +69,7 @@
                                                         <th>Client</th>
                                                         <th>Connected</th>
                                                         <th>Sent</th>
-                                                        <th>Media</th>
+                                                        <th>Received</th>
                                                         <th>Drops</th>
                                                     </tr>
                                                 </thead>
@@ -143,7 +84,7 @@
                                                             <td>@sub.RemoteEndPoint</td>
                                                             <td>@sub.ConnectedAt.ToLocalTime().ToString("HH:mm:ss")</td>
                                                             <td>@FormatHelpers.FormatBytes(sub.BytesSent)</td>
-                                                            <td>@FormatHelpers.FormatBytes(sub.MediaBytesSent)</td>
+                                                            <td>@FormatHelpers.FormatBytes(sub.BytesReceived)</td>
                                                             <td>
                                                                 @if (sub.DroppedPackets > 0)
                                                                 {
@@ -190,6 +131,27 @@
     private HashSet<string> _expandedChannels = new();
     private bool _needsRestoreExpanded;
 
+    private MetricsHistory _history = new();
+    private ServerMetricsPanel? _serverPanel;
+    private ChannelMetricsCharts? _channelCharts;
+
+    // Заголовок пайплайна: имена стадий в тех же цветах, что и серии графика (единый StagePalette).
+    private RenderFragment StagePipelineTitle => builder =>
+    {
+        var stages = StagePalette.Stages;
+        for (int i = 0; i < stages.Count; i++)
+        {
+            if (i > 0)
+            {
+                builder.AddContent(1, " → ");
+            }
+            builder.OpenElement(2, "span");
+            builder.AddAttribute(3, "style", $"color: {stages[i].Color}; font-weight: 600;");
+            builder.AddContent(4, stages[i].Series);
+            builder.CloseElement();
+        }
+    };
+
     private void OnChannelExpand(RowData<ChannelMetricsResponse> row)
     {
         if (row.Expanded)
@@ -211,11 +173,18 @@
             {
             }
         }
+
+        // Обновляем данные графиков после каждого рендера (ref'ы уже доступны).
+        await RefreshChartsAsync();
     }
 
     protected override async Task OnInitializedAsync()
     {
         _refreshIntervalMs = Config.GetValue("Metrics:RefreshIntervalMs", 1000);
+        // Окно графиков ~30с: количество точек = 30000 / интервал.
+        var window = Math.Max(2, 30000 / Math.Max(100, _refreshIntervalMs));
+        _history = new MetricsHistory(window);
+
         await LoadMetricsAsync();
 
         _cts = new CancellationTokenSource();
@@ -248,6 +217,8 @@
         try
         {
             _metrics = await Client.GetServerMetricsAsync();
+            if (_metrics is not null)
+                _history.Append(_metrics);
         }
         catch
         {
@@ -257,6 +228,14 @@
             _loading = false;
             _refreshing = false;
         }
+    }
+
+    private async Task RefreshChartsAsync()
+    {
+        if (_serverPanel is not null)
+            await _serverPanel.RefreshChartsAsync();
+        if (_channelCharts is not null)
+            await _channelCharts.RefreshChartsAsync();
     }
 
     private void TogglePause() => _paused = !_paused;

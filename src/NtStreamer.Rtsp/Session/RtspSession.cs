@@ -2,11 +2,11 @@
 using NetCoreServer;
 using NtStreamer.Infrastructure.Utilities;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
 using NtStreamer.Rtp;
 using NtStreamer.Rtsp.Messages;
 using NtStreamer.Rtsp.Transport;
-using NtStreamer.Telemetry.Connection;
 using System.Buffers;
 using System.Net.Sockets;
 using System.Text;
@@ -20,7 +20,7 @@ internal class RtspSession : TcpSession
 {
     private readonly ILogger _logger;
     private readonly IChannelRegistry _channelRegistry;
-    private readonly ConnectionRegistry _connectionRegistry;
+    private readonly IMetricsSink _metricsSink;
     private readonly RtspRtpParser _parser = new();
     private readonly Dictionary<string, Func<RtspRequestMessage, Task>> _rtspMessageHandle;
 
@@ -29,7 +29,7 @@ internal class RtspSession : TcpSession
     private IMediaChannel? _channel;
     private readonly Dictionary<string, PendingTrackBinding> _pendingBindings = new(StringComparer.OrdinalIgnoreCase);
     private RtspRtpSubscriber? _subscriber;
-    private ConnectionMetrics? _connectionMetrics;
+    private ConnectionMetricsReporter? _connection;
     private readonly Action<string> _onChannelRemoved;
 
     private int _nextDynamicPayloadType = 96;
@@ -68,11 +68,11 @@ internal class RtspSession : TcpSession
         }
     }
 
-    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, ConnectionRegistry connectionRegistry, ILogger logger) : base(server)
+    public RtspSession(TcpServer server, IChannelRegistry channelRegistry, IMetricsSink metricsSink, ILogger logger) : base(server)
     {
         _logger = logger;
         _channelRegistry = channelRegistry;
-        _connectionRegistry = connectionRegistry;
+        _metricsSink = metricsSink;
         _parser.OnNewRtspMessage += OnNewRtspMessage;
         _parser.OnInterleavedFrame += OnInterleavedFrame;
         _onChannelRemoved = OnChannelRemoved;
@@ -91,7 +91,8 @@ internal class RtspSession : TcpSession
     protected override void OnConnected()
     {
         var remoteEndPoint = Socket?.RemoteEndPoint?.ToString() ?? "unknown";
-        _connectionMetrics = _connectionRegistry.CreateConnection("rtsp", remoteEndPoint);
+        _connection = new ConnectionMetricsReporter(_metricsSink, Guid.NewGuid().ToString());
+        _connection.Opened(StreamTransport.Rtsp, remoteEndPoint);
         _logger.LogInformation("Client {Id} from {Ip} connected", Id, remoteEndPoint);
     }
 
@@ -105,16 +106,16 @@ internal class RtspSession : TcpSession
         _channelRegistry.ChannelRemoved -= _onChannelRemoved;
         TryUnsubscribe();
 
-        if (_connectionMetrics != null)
+        if (_connection != null)
         {
-            _connectionRegistry.RemoveConnection(_connectionMetrics.ConnectionId);
-            _connectionMetrics = null;
+            _connection.Closed();
+            _connection = null;
         }
     }
 
     protected override void OnReceived(byte[] buffer, long offset, long size)
     {
-        _connectionMetrics?.RecordReceive((int)size);
+        _connection?.Received((int)size);
         try
         {
             _parser.Parse(buffer, (int)offset, (int)size);
@@ -440,8 +441,8 @@ internal class RtspSession : TcpSession
             subscriberId: $"rtsp:{Id:N}",
             bindings: subscriberBindings,
             sendDelegate: SendInterleaved,
-            connectionId: _connectionMetrics?.ConnectionId ?? string.Empty,
-            connectionMetrics: _connectionMetrics,
+            connectionId: _connection?.ConnectionId ?? string.Empty,
+            connection: _connection,
             logger: _logger);
 
         try
@@ -511,8 +512,12 @@ internal class RtspSession : TcpSession
 
         if (sub != null && channel != null)
         {
-            try { channel.Unsubscribe(sub); } catch { /* ignore */ }
-            try { sub.Dispose(); } catch { /* ignore */ }
+            try
+            { channel.Unsubscribe(sub); }
+            catch { /* ignore */ }
+            try
+            { sub.Dispose(); }
+            catch { /* ignore */ }
         }
     }
 
@@ -520,7 +525,8 @@ internal class RtspSession : TcpSession
     {
         var resp = message.CreateResponse();
         resp.ReturnCode = code;
-        if (_sessionId != null) resp.Session = _sessionId;
+        if (_sessionId != null)
+            resp.Session = _sessionId;
         SendRtsp(resp);
     }
 
@@ -545,13 +551,15 @@ internal class RtspSession : TcpSession
         var head = Encoding.ASCII.GetBytes(sb.ToString());
         var total = head.Length + bodyLen;
 
-        if (!IsConnected || IsSocketDisposed) return false;
+        if (!IsConnected || IsSocketDisposed)
+            return false;
 
         var buf = ArrayPool<byte>.Shared.Rent(total);
         try
         {
             System.Buffer.BlockCopy(head, 0, buf, 0, head.Length);
-            if (bodyLen > 0) System.Buffer.BlockCopy(body!, 0, buf, head.Length, bodyLen);
+            if (bodyLen > 0)
+                System.Buffer.BlockCopy(body!, 0, buf, head.Length, bodyLen);
 
             _logger.LogDebug("RTSP > {Status} CSeq={CSeq} bodyLen={Body}", response.Command, response.CSeq, bodyLen);
             return SendAsync(buf, 0, total);
@@ -568,8 +576,9 @@ internal class RtspSession : TcpSession
     /// </summary>
     private bool SendInterleaved(ReadOnlySpan<byte> frame)
     {
-        if (IsSocketDisposed || !IsConnected) return false;
-     //   if (!IsConnected || IsSocketDisposed) return false;
+        if (IsSocketDisposed || !IsConnected)
+            return false;
+        //   if (!IsConnected || IsSocketDisposed) return false;
         var tmp = ArrayPool<byte>.Shared.Rent(frame.Length);
         try
         {
@@ -584,7 +593,8 @@ internal class RtspSession : TcpSession
 
     private static string NormalizePath(string p)
     {
-        if (string.IsNullOrEmpty(p)) return "/";
+        if (string.IsNullOrEmpty(p))
+            return "/";
         p = p.Trim('/').Trim('\\');
         return StripTrackSuffix(p);
     }
@@ -592,7 +602,8 @@ internal class RtspSession : TcpSession
     private static string StripTrackSuffix(string p)
     {
         var idx = p.LastIndexOf('/');
-        if (idx < 0) return p;
+        if (idx < 0)
+            return p;
         var last = p.AsSpan(idx + 1);
         if (last.StartsWith("trackID=") || last.StartsWith("track"))
             return p.Substring(0, idx);
@@ -602,10 +613,12 @@ internal class RtspSession : TcpSession
     private static string ExtractTrackId(string uri)
     {
         var idx = uri.LastIndexOf('/');
-        if (idx < 0) return string.Empty;
+        if (idx < 0)
+            return string.Empty;
         var last = uri.Substring(idx + 1);
         var qIdx = last.IndexOf('?');
-        if (qIdx >= 0) last = last.Substring(0, qIdx);
+        if (qIdx >= 0)
+            last = last.Substring(0, qIdx);
         return last;
     }
 

@@ -1,20 +1,21 @@
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Configuration;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class ChannelService : IChannelService
+internal sealed class ChannelService : IChannelService
 {
     private readonly ISourceManager _sourceManager;
-    private readonly ChannelRegistryService _channelRegistry;
+    private readonly IChannelRegistry _channelRegistry;
     private readonly IAppConfigurationProvider<ServerConfig> _configProvider;
     private readonly ILogger<ChannelService> _logger;
 
     public ChannelService(
         ISourceManager sourceManager,
-        ChannelRegistryService channelRegistry,
+        IChannelRegistry channelRegistry,
         IAppConfigurationProvider<ServerConfig> configProvider,
         ILogger<ChannelService> logger)
     {

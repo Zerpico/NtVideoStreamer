@@ -1,34 +1,54 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Abstractions;
 
 namespace NtStreamer.Application.Services;
 
-public sealed class ProducerRegistryService : IProducerRegistry
+/// <summary>
+/// Реестр продьюсеров + владелец жизненного цикла привязки. Как <see cref="IHostedService"/>:
+/// на старте открывает «ворота» привязки (<see cref="_isRunning"/>), на остановке гарантированно
+/// останавливает ВСЕ оставшиеся продьюсеры и очищает каналы — safety-net независимо от того,
+/// кто их привязал (SourceManager обычно снимает свои раньше, здесь подчищаются остатки).
+/// </summary>
+internal sealed class ProducerRegistryService : IProducerRegistry, IHostedService
 {
-    private readonly ChannelRegistryService _channels;
+    private readonly IChannelRegistryInternal _channels;
     private readonly ConcurrentDictionary<string, IMediaProducer> _producers = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger<ProducerRegistryService> _logger;
     private volatile bool _isRunning;
 
-    public ProducerRegistryService(ChannelRegistryService channels, ILogger<ProducerRegistryService> logger)
+    public ProducerRegistryService(IChannelRegistryInternal channels, ILogger<ProducerRegistryService> logger)
     {
         _channels = channels;
         _logger = logger;
     }
 
-    internal bool IsRunning
+    public Task StartAsync(CancellationToken ct)
     {
-        get => _isRunning;
-        set => _isRunning = value;
+        _isRunning = true;
+        _logger.LogInformation("ProducerRegistry started (attach gate open)");
+        return Task.CompletedTask;
     }
 
-    // ── IProducerRegistry ─────────────────────────────────────────
+    public async Task StopAsync(CancellationToken ct)
+    {
+        if (!_isRunning)
+            return;
+        _isRunning = false;
+
+        _logger.LogWarning("ProducerRegistry stopping — draining producers and channels...");
+        await StopAllAsync(ct).ConfigureAwait(false);
+        _channels.Clear();
+        _logger.LogInformation("ProducerRegistry stopped");
+    }
 
     public async Task<IMediaChannel> AttachProducerAsync(IMediaProducer producer, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(producer);
-        if (!_isRunning) throw new InvalidOperationException("StreamingCore is not running.");
+        if (!_isRunning)
+            throw new InvalidOperationException("ProducerRegistry is not running.");
 
         var channel = _channels.GetOrCreateChannel(producer.Path);
         if (!_producers.TryAdd(producer.Path, producer))
@@ -55,12 +75,19 @@ public sealed class ProducerRegistryService : IProducerRegistry
 
     public async Task DetachProducerAsync(IMediaProducer producer, CancellationToken ct)
     {
-        if (producer == null) return;
+        if (producer == null)
+            return;
         if (!_producers.TryGetValue(producer.Path, out var existing) || !ReferenceEquals(existing, producer))
             return;
 
-        try { await producer.StopAsync(ct).ConfigureAwait(false); }
-        catch (Exception ex) { _logger.LogWarning(ex, "Producer '{Path}' StopAsync threw", producer.Path); }
+        try
+        {
+            await producer.StopAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Producer '{Path}' StopAsync threw", producer.Path);
+        }
 
         _producers.TryRemove(producer.Path, out _);
 
@@ -74,9 +101,8 @@ public sealed class ProducerRegistryService : IProducerRegistry
         _channels.RemoveChannel(producer.Path);
     }
 
-    // ── Internal ──────────────────────────────────────────────────
-
-    internal async Task StopAllAsync(CancellationToken ct)
+    /// <summary> Внутренняя остановка всех продьюсеров </summary>
+    private async Task StopAllAsync(CancellationToken ct)
     {
         var snapshot = _producers.ToArray();
         _producers.Clear();

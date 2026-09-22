@@ -6,7 +6,7 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Application.Delivery;
 
 /// <inheritdoc />
-public sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
+internal sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
 {
     private readonly IReadOnlyList<IStreamDeliveryProvider> _providers;
 

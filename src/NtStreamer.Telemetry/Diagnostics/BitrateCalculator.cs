@@ -1,65 +1,92 @@
+using System.Diagnostics;
+
 namespace NtStreamer.Telemetry.Diagnostics;
 
+/// <summary>
+/// Скользящий расчёт битрейта по окну реального времени. Хранит пакеты (время + размер) за
+/// последние <c>windowSeconds</c> и на каждый запрос считает: <c>сумма_байт * 8 / прошедшее_время</c>.
+///
+/// <para><b>Знаменатель — фактически прошедшее время</b> (<c>now − первый пакет в окне</c>), а не
+/// «последний минус первый»: так значение корректно и на старте (когда окно ещё не заполнено), и
+/// после прогрева. От стартового всплеска (пачка пакетов из GOP-кэша за доли секунды) защищает
+/// минимальный знаменатель <see cref="MinElapsedFraction"/> от окна — делить на микроинтервал нельзя.</para>
+///
+/// <para>Поверх оконного среднего — лёгкий EWMA, чтобы убрать дёрганье между запросами.</para>
+///
+    /// <para>Шкало-агностичен: и окно, и timestamp'ы — в одной единице (тиках), задаваемой
+    /// <paramref name="ticksPerSecond"/>. Текущее время передаётся снаружи в
+    /// <see cref="GetBitrate(long)"/>, чтобы совпадать со шкалой <see cref="RecordPacket"/> и
+    /// быть тестируемым.</para>
+    /// </summary>
 public class BitrateCalculator
 {
+    /// <summary>Минимальная доля окна, на которую делим на старте — защита от деления на микроинтервал.</summary>
+    private const double MinElapsedFraction = 0.1;
+
     private readonly List<PacketInfo> _buffer;
     private readonly object _lock = new();
-    private readonly TimeSpan _window;
-    private readonly int _minSamples;
+    private readonly long _windowTicks;
+    private readonly long _minElapsedTicks;
+    private readonly double _ticksPerSecond;
     private readonly double _alpha;
+
+    private long _windowBytes;
     private double _smoothedBitrate;
     private bool _initialized;
 
-    public BitrateCalculator(double windowSeconds = 10, int minSamples = 30, double ewmaAlpha = 0.15)
+    /// <param name="ticksPerSecond">
+    /// Частота тиков шкалы, в которой приходят timestamp'ы (<see cref="Stopwatch.Frequency"/> для
+    /// монотонного таймера). И окно, и битрейт считаются в этой единице.
+    /// </param>
+    public BitrateCalculator(double windowSeconds = 10, double ewmaAlpha = 0.3,
+        double ticksPerSecond = TimeSpan.TicksPerSecond)
     {
         if (windowSeconds <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowSeconds));
-        if (minSamples <= 0)
-            throw new ArgumentOutOfRangeException(nameof(minSamples));
         if (ewmaAlpha <= 0 || ewmaAlpha > 1)
             throw new ArgumentOutOfRangeException(nameof(ewmaAlpha));
+        if (ticksPerSecond <= 0)
+            throw new ArgumentOutOfRangeException(nameof(ticksPerSecond));
 
-        _window = TimeSpan.FromSeconds(windowSeconds);
-        _minSamples = minSamples;
+        _ticksPerSecond = ticksPerSecond;
+        _windowTicks = (long)(windowSeconds * ticksPerSecond);
+        _minElapsedTicks = Math.Max(1, (long)(_windowTicks * MinElapsedFraction));
         _alpha = ewmaAlpha;
         _buffer = new List<PacketInfo>(1024);
     }
 
-    public void RecordPacket(long timestampTicks, int bytes, bool isKeyPacket = false)
+    public void RecordPacket(long timestampTicks, int bytes)
     {
         lock (_lock)
         {
-            _buffer.Add(new PacketInfo(timestampTicks, bytes, isKeyPacket));
+            _buffer.Add(new PacketInfo(timestampTicks, bytes));
+            _windowBytes += bytes;
             TrimOldEntries(timestampTicks);
         }
     }
 
-    public double GetBitrate()
+    /// <summary>Текущий битрейт. Удобная перегрузка: берёт «сейчас» из монотонного таймера.</summary>
+    public double GetBitrate() => GetBitrate(Stopwatch.GetTimestamp());
+
+    /// <param name="nowTicks">Текущий момент в той же шкале, что и timestamp'ы пакетов.</param>
+    public double GetBitrate(long nowTicks)
     {
         lock (_lock)
         {
-            if (_buffer.Count < _minSamples)
-                return _initialized ? _smoothedBitrate : 0;
+            var now = nowTicks;
+            TrimOldEntries(now);
 
-            TrimOldEntries(_buffer[^1].TimestampTicks);
+            if (_buffer.Count == 0)
+                return 0;
 
-            if (_buffer.Count < _minSamples)
-                return _initialized ? _smoothedBitrate : 0;
+            // Знаменатель — прошедшее время от первого пакета в окне до текущего момента,
+            // но не меньше защитного минимума (иначе burst на старте даст ложный всплеск).
+            var elapsedTicks = now - _buffer[0].TimestampTicks;
+            if (elapsedTicks < _minElapsedTicks)
+                elapsedTicks = _minElapsedTicks;
 
-            var first = _buffer[0];
-            var last = _buffer[^1];
-            var timeSpanTicks = last.TimestampTicks - first.TimestampTicks;
-
-            if (timeSpanTicks <= 0)
-                return _initialized ? _smoothedBitrate : 0;
-
-            var timeSpanSeconds = timeSpanTicks / (double)TimeSpan.TicksPerSecond;
-
-            long totalBytes = 0;
-            foreach (var p in _buffer)
-                totalBytes += p.Bytes;
-
-            var rawBitrate = (totalBytes * 8.0) / timeSpanSeconds;
+            var elapsedSeconds = elapsedTicks / _ticksPerSecond;
+            var rawBitrate = (_windowBytes * 8.0) / elapsedSeconds;
 
             if (!_initialized)
             {
@@ -77,13 +104,14 @@ public class BitrateCalculator
 
     private void TrimOldEntries(long newestTimestampTicks)
     {
-        var cutoff = newestTimestampTicks - _window.Ticks;
+        var cutoff = newestTimestampTicks - _windowTicks;
         var removeCount = 0;
 
         for (int i = 0; i < _buffer.Count; i++)
         {
             if (_buffer[i].TimestampTicks >= cutoff)
                 break;
+            _windowBytes -= _buffer[i].Bytes;
             removeCount++;
         }
 
@@ -96,6 +124,7 @@ public class BitrateCalculator
         lock (_lock)
         {
             _buffer.Clear();
+            _windowBytes = 0;
             _smoothedBitrate = 0;
             _initialized = false;
         }
@@ -106,12 +135,10 @@ public readonly struct PacketInfo
 {
     public long TimestampTicks { get; }
     public int Bytes { get; }
-    public bool IsKeyPacket { get; }
 
-    public PacketInfo(long timestampTicks, int bytes, bool isKeyPacket)
+    public PacketInfo(long timestampTicks, int bytes)
     {
         TimestampTicks = timestampTicks;
         Bytes = bytes;
-        IsKeyPacket = isKeyPacket;
     }
 }

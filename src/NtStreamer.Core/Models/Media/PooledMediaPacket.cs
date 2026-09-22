@@ -58,7 +58,7 @@ public sealed class PooledMediaPacket : IDisposable
     public static PooledMediaPacket Create(ReadOnlySpan<byte> data, CodecType codecType, int streamIndex,
         TimeSpan timestamp, bool isKeyPacket = false)
     {
-        IMemoryOwner<byte> memoryOwner = MemoryPool<byte>.Shared.Rent(data.Length);
+        var memoryOwner = PinnedMemoryPool<byte>.Shared.Rent(data.Length);
         data.CopyTo(memoryOwner.Memory.Span);
         return new PooledMediaPacket(memoryOwner, data.Length)
         {
@@ -77,7 +77,7 @@ public sealed class PooledMediaPacket : IDisposable
 
     public static PooledMediaPacket CreateEmpty(int capacity, CodecType codecType, int streamIndex)
     {
-        IMemoryOwner<byte> memoryOwner = MemoryPool<byte>.Shared.Rent(capacity);
+        var memoryOwner = PinnedMemoryPool<byte>.Shared.Rent(capacity);
         return new PooledMediaPacket(memoryOwner, 0) { CodecType = codecType, StreamIndex = streamIndex };
     }
 
