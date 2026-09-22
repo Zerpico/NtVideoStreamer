@@ -3,55 +3,98 @@
 @inject INotificationService NotificationService
 @implements IAsyncDisposable
 
-<div class="file-upload">
-    <input id="@_fileInputId" type="file" accept="@AcceptTypes" hidden />
-    <Button Icon="folder-open" OnClick="PickFileAsync" Disabled="@IsDisabled">
-        Выбрать файл
-    </Button>
-    <span class="file-upload__file">
-        @if (_selectedFileName.Length > 0)
-        {
-            <span>@_selectedFileName</span>
-            <span class="file-upload__size">@FormatHelpers.FormatBytes(_selectedFileSize)</span>
-        }
-        else
-        {
-            <span class="file-upload__placeholder">Файл не выбран</span>
-        }
-    </span>
-    <Button Type="@ButtonType.Primary" Icon="upload" Loading="@_uploading"
-            Disabled="@(_uploading || _selectedFileName.Length == 0 || IsDisabled)" OnClick="UploadSelectedAsync">
-        Загрузить
-    </Button>
-    @if (_uploading)
+<div class="file-upload @(IsDisabled ? "file-upload--disabled" : null)">
+    <input id="@_fileInputId" type="file" multiple accept="@AcceptTypes" hidden />
+
+    <div id="@_dropZoneId" class="file-upload__dropzone" @onclick="PickFilesAsync">
+        <Icon Type="cloud-upload" Class="file-upload__dropzone-icon" />
+        <div class="file-upload__dropzone-title">Перетащите файлы сюда</div>
+        <div class="file-upload__dropzone-hint">или нажмите, чтобы выбрать несколько файлов</div>
+    </div>
+
+    @if (_items.Count > 0)
     {
-        <Button Type="@ButtonType.Primary" Danger OnClick="CancelUploadAsync">
-            Отмена
-        </Button>
+        <div class="file-upload__list">
+            @foreach (var item in _items)
+            {
+                <div class="file-upload__item" @key="item">
+                    <div class="file-upload__item-main">
+                        <div class="file-upload__item-header">
+                            <span class="file-upload__item-name" title="@item.Name">@item.Name</span>
+                            <span class="file-upload__item-size">@FormatHelpers.FormatBytes(item.Size)</span>
+                            <Tag Color="@GetTagColor(item.State)">@GetStateText(item.State)</Tag>
+                        </div>
+
+                        @if (item.State is UploadState.Queued or UploadState.Uploading)
+                        {
+                            <Progress Percent="@item.Percent" Status="@ProgressStatus.Active"
+                                      StrokeColor="@("#1890ff")" />
+                        }
+                        else if (item.State == UploadState.Error && !string.IsNullOrEmpty(item.Error))
+                        {
+                            <div class="file-upload__item-error">@item.Error</div>
+                        }
+                    </div>
+
+                    <div class="file-upload__item-actions">
+                        @if (item.State is UploadState.Queued or UploadState.Uploading)
+                        {
+                            <Button Size="@ButtonSize.Small" Type="@ButtonType.Text" Icon="close"
+                                    OnClick="() => CancelItemAsync(item)" />
+                        }
+                        else
+                        {
+                            @if (item.State == UploadState.Error)
+                            {
+                                <Button Size="@ButtonSize.Small" Type="@ButtonType.Text" Icon="reload"
+                                        OnClick="() => RetryItemAsync(item)" />
+                            }
+                            <Button Size="@ButtonSize.Small" Type="@ButtonType.Text" Icon="delete"
+                                    OnClick="() => RemoveItemAsync(item)" />
+                        }
+                    </div>
+                </div>
+            }
+        </div>
     }
 </div>
-@if (_uploading)
-{
-    <div class="file-upload-progress">
-        <Progress Percent="@_uploadProgress" Status="@ProgressStatus.Active"
-                  StrokeColor="@("#1890ff")" />
-    </div>
-}
 
 @code {
     [Parameter] public EventCallback<UploadFileResponse> OnUploaded { get; set; }
     [Parameter] public bool IsDisabled { get; set; }
     [Parameter] public string AcceptTypes { get; set; } = "video/*,.mp4,.m4v,.3gp,.3g2,.mov,.avi,.flv,.mkv,.webm,.wmv,.mpg,.mpeg,.ts,.m2ts,.mts,.ogv,.vob,.rmvb,.rm,.f4v,.asf";
 
+    private const int MaxParallelUploads = 3;
+    private const int CompletedRowLifetimeMs = 4000;
+
     private readonly string _fileInputId = $"file-upload-input-{Guid.NewGuid():N}";
+    private readonly string _dropZoneId = $"file-upload-dropzone-{Guid.NewGuid():N}";
+
     private IJSObjectReference? _jsModule;
     private DotNetObjectReference<FileUpload>? _dotNetRef;
+    private readonly List<UploadItem> _items = [];
+    private readonly SemaphoreSlim _uploadGate = new(MaxParallelUploads, MaxParallelUploads);
 
-    private string _selectedFileName = "";
-    private long _selectedFileSize;
-    private bool _uploading;
-    private int _uploadProgress;
-    private bool _uploadCancelled;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            await EnsureJsModuleAsync();
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await _jsModule!.InvokeVoidAsync("attachDropZone", _dropZoneId, _dotNetRef);
+        }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось подготовить область загрузки",
+                Description = ex.Message
+            });
+        }
+    }
 
     private async Task EnsureJsModuleAsync()
     {
@@ -59,115 +102,291 @@
             "import", "./_content/NtStreamer.Frontend.Shared/js/storage-upload.js");
     }
 
-    private async Task PickFileAsync()
+    private async Task PickFilesAsync()
     {
+        if (IsDisabled)
+            return;
+
         try
         {
             await EnsureJsModuleAsync();
-            var meta = await _jsModule!.InvokeAsync<FileMeta?>("pickFile", _fileInputId);
-            if (meta is not null)
-            {
-                _selectedFileName = meta.Name;
-                _selectedFileSize = meta.Size;
-            }
+            var result = await _jsModule!.InvokeAsync<SelectResult>("selectFiles", _fileInputId);
+            await InvokeAsync(() => EnqueueAsync(result.JsIds, result.Names, result.Sizes, result.Rejected));
         }
         catch (Exception ex)
         {
             await NotificationService.Error(new NotificationConfig
             {
-                Message = "Не удалось выбрать файл",
+                Message = "Не удалось выбрать файлы",
                 Description = ex.Message
             });
         }
     }
 
-    private async Task UploadSelectedAsync()
+    /// <summary>Вызывается из JS после drag-n-drop.</summary>
+    [JSInvokable]
+    public Task OnFilesSelected(string[] jsIds, string[] names, long[] sizes, string[] rejected)
     {
-        if (_uploading || _selectedFileName.Length == 0)
+        return InvokeAsync(() => EnqueueAsync(jsIds, names, sizes, rejected));
+    }
+
+    [JSInvokable]
+    public void OnUploadProgress(string taskId, int percent)
+    {
+        var item = _items.FirstOrDefault(i => i.TaskId == taskId);
+        if (item is null)
             return;
 
-        _uploading = true;
-        _uploadProgress = 0;
-        _uploadCancelled = false;
-        _dotNetRef = DotNetObjectReference.Create(this);
+        item.Percent = Math.Clamp(percent, 0, 100);
+        InvokeAsync(StateHasChanged);
+    }
 
+    private async Task EnqueueAsync(string[] jsIds, string[] names, long[] sizes, string[] rejected)
+    {
+        var added = new List<UploadItem>(jsIds.Length);
+        for (int i = 0; i < jsIds.Length; i++)
+        {
+            var item = new UploadItem
+            {
+                JsId = jsIds[i],
+                TaskId = Guid.NewGuid().ToString("N"),
+                Name = names[i],
+                Size = sizes[i],
+                State = UploadState.Queued
+            };
+            _items.Add(item);
+            added.Add(item);
+        }
+
+        if (rejected.Length > 0)
+        {
+            await NotificationService.Warning(new NotificationConfig
+            {
+                Message = "Часть файлов пропущена",
+                Description = $"Не видео: {string.Join(", ", rejected)}"
+            });
+        }
+
+        StateHasChanged();
+
+        foreach (var item in added)
+            _ = SafeStartUploadAsync(item);
+    }
+
+    private async Task SafeStartUploadAsync(UploadItem item)
+    {
         try
         {
+            await StartUploadAsync(item);
+        }
+        catch
+        {
+            // Компонент мог быть выгружен прямо во время загрузки — терять уже нечего.
+        }
+    }
+
+    private async Task StartUploadAsync(UploadItem item)
+    {
+        await _uploadGate.WaitAsync();
+        try
+        {
+            if (item.State != UploadState.Queued)
+                return;
+
+            item.State = UploadState.Uploading;
+            item.Percent = 0;
+            item.Error = null;
+            await InvokeAsync(StateHasChanged);
+
             await EnsureJsModuleAsync();
             string url = $"{Api.BaseAddress}/api/v1/storage/files";
-            string json = await _jsModule!.InvokeAsync<string>("uploadFile", _fileInputId, url, _dotNetRef);
+            string json = await _jsModule!.InvokeAsync<string>(
+                "startUpload", url, _dotNetRef, item.JsId, item.TaskId);
 
             var uploaded = System.Text.Json.JsonSerializer.Deserialize<UploadFileResponse>(
                 json, NtStreamer.SDK.Serialization.NtStreamerJsonOptions.Create());
             if (uploaded is null)
                 throw new InvalidOperationException("Пустой ответ сервера");
 
-            _selectedFileName = "";
-            _selectedFileSize = 0;
+            item.State = UploadState.Done;
+            item.Percent = 100;
+            item.Result = uploaded;
+            await InvokeAsync(StateHasChanged);
 
+            await _jsModule!.InvokeVoidAsync("releaseFile", item.JsId);
             await OnUploaded.InvokeAsync(uploaded);
-            await NotificationService.Success(new NotificationConfig
-            {
-                Message = "Файл загружен",
-                Description = uploaded.Filename
-            });
+
+            _ = RemoveCompletedLaterAsync(item);
         }
         catch (Exception ex)
         {
-            if (!_uploadCancelled)
+            if (item.State == UploadState.Cancelled)
             {
-                await NotificationService.Error(new NotificationConfig
-                {
-                    Message = "Ошибка загрузки",
-                    Description = ex.Message
-                });
+                // Отмена инициирована пользователем — отдельное уведомление не нужно.
+            }
+            else
+            {
+                item.State = UploadState.Error;
+                item.Error = ex.Message;
             }
         }
         finally
         {
-            _dotNetRef?.Dispose();
-            _dotNetRef = null;
-            _uploading = false;
-            _uploadProgress = 0;
-            if (_uploadCancelled)
+            _uploadGate.Release();
+            try
             {
-                _selectedFileName = "";
-                _selectedFileSize = 0;
+                await InvokeAsync(StateHasChanged);
             }
-            _uploadCancelled = false;
+            catch
+            {
+            }
         }
     }
 
-    private async Task CancelUploadAsync()
+    private async Task RemoveCompletedLaterAsync(UploadItem item)
     {
-        _uploadCancelled = true;
+        await Task.Delay(CompletedRowLifetimeMs);
         try
         {
-            await EnsureJsModuleAsync();
-            await _jsModule!.InvokeVoidAsync("cancelUpload");
+            await InvokeAsync(() =>
+            {
+                if (item.State == UploadState.Done)
+                {
+                    _items.Remove(item);
+                    StateHasChanged();
+                }
+            });
         }
         catch
         {
         }
     }
 
-    [JSInvokable]
-    public void OnUploadProgress(int percent)
+    private async Task CancelItemAsync(UploadItem item)
     {
-        _uploadProgress = percent;
-        InvokeAsync(StateHasChanged);
+        if (item.State is not (UploadState.Queued or UploadState.Uploading))
+            return;
+
+        item.State = UploadState.Cancelled;
+        StateHasChanged();
+
+        if (_jsModule is not null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("cancelUpload", item.TaskId);
+            }
+            catch
+            {
+            }
+        }
     }
 
-    private sealed record FileMeta(string Name, long Size);
+    private async Task RetryItemAsync(UploadItem item)
+    {
+        if (item.State is not (UploadState.Error or UploadState.Cancelled))
+            return;
+
+        item.State = UploadState.Queued;
+        item.Percent = 0;
+        item.Error = null;
+        StateHasChanged();
+
+        await SafeStartUploadAsync(item);
+    }
+
+    private async Task RemoveItemAsync(UploadItem item)
+    {
+        if (item.State is UploadState.Queued or UploadState.Uploading)
+            return;
+
+        _items.Remove(item);
+        StateHasChanged();
+
+        if (item.State == UploadState.Done)
+            return;
+
+        if (_jsModule is not null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("releaseFile", item.JsId);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static string GetStateText(UploadState state) => state switch
+    {
+        UploadState.Queued => "В очереди",
+        UploadState.Uploading => "Загрузка",
+        UploadState.Done => "Готово",
+        UploadState.Error => "Ошибка",
+        UploadState.Cancelled => "Отменено",
+        _ => "—"
+    };
+
+    private static string GetTagColor(UploadState state) => state switch
+    {
+        UploadState.Queued => "default",
+        UploadState.Uploading => "processing",
+        UploadState.Done => "success",
+        UploadState.Error => "error",
+        UploadState.Cancelled => "warning",
+        _ => "default"
+    };
+
+    private sealed class UploadItem
+    {
+        public string JsId { get; init; } = "";
+        public string TaskId { get; init; } = "";
+        public string Name { get; init; } = "";
+        public long Size { get; init; }
+        public int Percent { get; set; }
+        public UploadState State { get; set; }
+        public string? Error { get; set; }
+        public UploadFileResponse? Result { get; set; }
+    }
+
+    private enum UploadState
+    {
+        Queued,
+        Uploading,
+        Done,
+        Error,
+        Cancelled
+    }
+
+    private sealed record SelectResult(
+        [property: System.Text.Json.Serialization.JsonPropertyName("jsIds")] string[] JsIds,
+        [property: System.Text.Json.Serialization.JsonPropertyName("names")] string[] Names,
+        [property: System.Text.Json.Serialization.JsonPropertyName("sizes")] long[] Sizes,
+        [property: System.Text.Json.Serialization.JsonPropertyName("rejected")] string[] Rejected);
 
     public async ValueTask DisposeAsync()
     {
+        if (_jsModule is not null && _dotNetRef is not null)
+        {
+            try
+            {
+                await _jsModule.InvokeVoidAsync("detachDropZone", _dropZoneId);
+            }
+            catch
+            {
+            }
+        }
+
         _dotNetRef?.Dispose();
         _dotNetRef = null;
+
         if (_jsModule is not null)
         {
             await _jsModule.DisposeAsync();
             _jsModule = null;
         }
+
+        _uploadGate.Dispose();
     }
 }
