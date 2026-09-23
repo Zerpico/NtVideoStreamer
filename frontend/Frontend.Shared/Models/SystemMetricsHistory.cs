@@ -7,20 +7,30 @@ namespace NtStreamer.Frontend.Shared.Models;
 /// Клиентский буфер истории системных метрик за скользящее окно (по умолчанию ~60с при поллинге).
 /// Сервер отдаёт только текущий снимок; историю для графиков копим здесь на каждый тик поллинга.
 /// Кольцевое поведение — старые точки за пределами окна отбрасываются.
+///
+/// Ряды разделены по смыслу: ресурсы машины (CPU/память), ресурсы процесса и загрузка каждого GPU
+/// по движкам (серия = движок). Исчезнувшие GPU вычищаются, чтобы буфер не рос бесконечно.
 /// </summary>
 public sealed class SystemMetricsHistory
 {
     private readonly int _capacity;
-    private readonly RingSeries _cpu;
-    private readonly RingSeries _memory;
+    private readonly RingSeries _machineCpu;
+    private readonly RingSeries _machineMemory;
+    private readonly RingSeries _processCpu;
+    private readonly RingSeries _processMemory;
     private readonly RingSeries _netReceived;
     private readonly RingSeries _netSent;
+
+    // "gpuId::engine" → ряд загрузки (0..100%).
+    private readonly Dictionary<string, RingSeries> _gpu = new(StringComparer.Ordinal);
 
     public SystemMetricsHistory(int capacity = 30)
     {
         _capacity = Math.Max(2, capacity);
-        _cpu = new RingSeries(_capacity);
-        _memory = new RingSeries(_capacity);
+        _machineCpu = new RingSeries(_capacity);
+        _machineMemory = new RingSeries(_capacity);
+        _processCpu = new RingSeries(_capacity);
+        _processMemory = new RingSeries(_capacity);
         _netReceived = new RingSeries(_capacity);
         _netSent = new RingSeries(_capacity);
     }
@@ -31,9 +41,13 @@ public sealed class SystemMetricsHistory
         // Числовой X (epoch мс) — стабильный идентификатор точки во времени.
         var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        _cpu.Add(ts, Math.Round(metrics.Cpu.UsagePercent, 1));
-        // Память — в мегабайтах, читаемая величина для оси.
-        _memory.Add(ts, Math.Round(metrics.Memory.WorkingSetBytes / 1_000_000.0, 1));
+        // Машина.
+        _machineCpu.Add(ts, Math.Round(metrics.Cpu.UsagePercent, 1));
+        _machineMemory.Add(ts, Math.Round(metrics.Memory.UsedBytes / 1_000_000.0, 1));
+
+        // Процесс.
+        _processCpu.Add(ts, Math.Round(metrics.Process.CpuUsagePercent, 1));
+        _processMemory.Add(ts, Math.Round(metrics.Process.WorkingSetBytes / 1_000_000.0, 1));
 
         // Сеть — сумма по всем устройствам, в мегабитах/с (как принято для полосы пропускания).
         double received = 0, sent = 0;
@@ -44,14 +58,65 @@ public sealed class SystemMetricsHistory
         }
         _netReceived.Add(ts, FormatHelpers.ToMbps(received * 8));
         _netSent.Add(ts, FormatHelpers.ToMbps(sent * 8));
+
+        // GPU: серия на каждый движок, в процентах.
+        var aliveGpu = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var gpu in metrics.Gpu)
+        {
+            foreach (var usage in gpu.Utilization)
+            {
+                var key = GpuSeriesKey(gpu.Id, usage.Engine.ToString());
+                aliveGpu.Add(key);
+                if (!_gpu.TryGetValue(key, out var series))
+                {
+                    series = new RingSeries(_capacity);
+                    _gpu[key] = series;
+                }
+                series.Add(ts, Math.Round(usage.Utilization * 100.0, 1));
+            }
+        }
+
+        // Вычистить GPU/движки, исчезнувшие из снимка.
+        if (_gpu.Count != aliveGpu.Count)
+        {
+            var dead = _gpu.Keys.Where(k => !aliveGpu.Contains(k)).ToList();
+            foreach (var key in dead)
+                _gpu.Remove(key);
+        }
     }
 
-    public IReadOnlyList<ChartPoint> Cpu() => _cpu.ToPoints("cpu");
+    /// <summary>Загрузка CPU машины, % — одна серия.</summary>
+    public IReadOnlyList<ChartPoint> MachineCpu() => _machineCpu.ToPoints("cpu");
 
-    public IReadOnlyList<ChartPoint> Memory() => _memory.ToPoints("memory");
+    /// <summary>Память машины, МБ — одна серия.</summary>
+    public IReadOnlyList<ChartPoint> MachineMemory() => _machineMemory.ToPoints("memory");
+
+    /// <summary>Загрузка CPU процесса, % — одна серия.</summary>
+    public IReadOnlyList<ChartPoint> ProcessCpu() => _processCpu.ToPoints("cpu");
+
+    /// <summary>Память процесса (working set), МБ — одна серия.</summary>
+    public IReadOnlyList<ChartPoint> ProcessMemory() => _processMemory.ToPoints("memory");
 
     public IReadOnlyList<ChartPoint> Network() =>
         _netReceived.ToPoints("received").Concat(_netSent.ToPoints("sent")).ToList();
+
+    /// <summary>
+    /// Загрузка одного GPU за окно (%), мульти-серия по движкам (general/encode/decode/...).
+    /// Пустой список, если по этому GPU ещё нет истории.
+    /// </summary>
+    public IReadOnlyList<ChartPoint> GpuUtilization(string gpuId)
+    {
+        var prefix = gpuId + "::";
+        var result = new List<ChartPoint>();
+        foreach (var (key, series) in _gpu)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal))
+                result.AddRange(series.ToPoints(key[prefix.Length..]));
+        }
+        return result;
+    }
+
+    private static string GpuSeriesKey(string gpuId, string engine) => gpuId + "::" + engine;
 
     /// <summary>Кольцевой буфер точек (числовой ts + значение) одной серии.</summary>
     private sealed class RingSeries
