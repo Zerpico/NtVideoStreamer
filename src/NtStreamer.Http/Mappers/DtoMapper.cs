@@ -4,6 +4,7 @@ using NtStreamer.Core.Models;
 using NtStreamer.Http.Services;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models.Responses;
+using TelemetryGpuEngine = NtStreamer.Telemetry.Gpu.GpuEngine;
 
 namespace NtStreamer.Http.Mappers;
 
@@ -363,6 +364,20 @@ internal static class DtoMapper
         SDK.Models.CodecType.SUBRIP => CodecType.SUBRIP,
         SDK.Models.CodecType.WEBVTT => CodecType.WEBVTT,
         _ => null,
+    };
+
+    /// <summary>
+    /// Core GpuEngine → SDK GpuEngine (клиентский контракт). Незнакомый движок → general.
+    /// </summary>
+    public static SDK.Models.Responses.GpuEngine ToSdkGpuEngine(TelemetryGpuEngine engine) => engine switch
+    {
+        TelemetryGpuEngine.General => SDK.Models.Responses.GpuEngine.general,
+        TelemetryGpuEngine.Encode => SDK.Models.Responses.GpuEngine.encode,
+        TelemetryGpuEngine.Decode => SDK.Models.Responses.GpuEngine.decode,
+        TelemetryGpuEngine.Copy => SDK.Models.Responses.GpuEngine.copy,
+        TelemetryGpuEngine.Compute => SDK.Models.Responses.GpuEngine.compute,
+        TelemetryGpuEngine.VideoProcessing => SDK.Models.Responses.GpuEngine.video_processing,
+        _ => SDK.Models.Responses.GpuEngine.general,
     };
 
     public static OsType ToOsType(this Core.Models.Telemetry.OperatingSystem system) => system switch

@@ -5,119 +5,342 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Telemetry.Gpu;
 
 namespace NtStreamer.Telemetry.System;
 
-public class SystemMetricsCollector : ISystemMetricsCollector, IHostedService, IDisposable
+/// <summary>
+/// Сбор системных метрик. Три независимых цикла с разной частотой пишут каждый свой блок
+/// в отдельное <c>volatile</c>-поле, а <see cref="GetCurrentSnapshot"/> собирает из них
+/// снимок на чтении (без локов и без lost update):
+/// <list type="bullet">
+///   <item>host (2 с) — ОС, загрузка машины, ресурсы процесса, память машины;</item>
+///   <item>network (2 с) — сетевые интерфейсы (скорости считаются по дельте);</item>
+///   <item>GPU (5 с) — адаптеры, обнаруженные один раз и переоткрываемые раз в час/по ошибке.</item>
+/// </list>
+/// <see cref="PeriodicTimer"/> не накладывает тики, поэтому блокирующий сбор GPU (PDH ждёт
+/// зазор до 250 мс) не мешает остальным блокам.
+/// </summary>
+public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
 {
+    // ── Частота циклов. Разные метрики имеют разную стоимость, поэтому и разные такты. ──
+
+    private static readonly TimeSpan HostInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan NetworkInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan GpuInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>Переоткрытие адаптеров GPU (протухшие хэндлы после обновления драйвера/hot-plug).</summary>
+    private static readonly TimeSpan GpuRediscoverInterval = TimeSpan.FromHours(1);
+
+    /// <summary>Пауза перед повторной попыткой после неудачного переоткрытия, чтобы не долбить источник.</summary>
+    private static readonly TimeSpan GpuRediscoverBackoff = TimeSpan.FromMinutes(1);
+
     private readonly ILogger<SystemMetricsCollector> _logger;
-    private readonly TimeSpan _interval;
-    private Timer? _timer;
     private readonly Process _process;
+    private readonly MachineCpuSampler _machineCpu = new();
+    private readonly DateTime _startTime;
+
+    // ── Состояние host-цикла (загрузка CPU процесса) ──
     private TimeSpan _lastCpuTime;
-    private DateTime _lastCheckTime;
+    private DateTime _lastCpuCheckTime;
+
+    // ── Состояние network-цикла: прошлые счётчики байт по интерфейсам ──
+    private readonly Dictionary<string, (long Received, long Sent)> _lastNetCounters = new(StringComparer.Ordinal);
     private DateTime _lastNetCheckTime;
 
-    // Прошлые счётчики байт по каждому интерфейсу (имя → (rx, tx)) — для расчёта скорости приёма/отправки.
-    private readonly Dictionary<string, (long Received, long Sent)> _lastNetCounters = new(StringComparer.Ordinal);
+    // ── GPU ──
+    private GpuMonitor? _gpuMonitor;
 
-    private volatile SystemMetricsSnapshot _snapshot = Empty();
-    private readonly DateTime _startTime;
+    // ── Публикуемые блоки: каждый цикл пишет только свой, читаются без блокировок ──
+    private volatile OsMetrics _os = EmptyOs();
+    private volatile CpuMetrics _cpu = EmptyCpu();
+    private volatile ProcessMetrics _processMetrics = EmptyProcess();
+    private volatile MemoryMetrics _memory = EmptyMemory();
+    private volatile IReadOnlyList<NetworkMetrics> _network = Array.Empty<NetworkMetrics>();
+    private volatile IReadOnlyList<GpuInfo> _gpu = Array.Empty<GpuInfo>();
 
     public SystemMetricsCollector(ILogger<SystemMetricsCollector> logger)
     {
         _logger = logger;
-        _interval = TimeSpan.FromSeconds(2);
         _process = Process.GetCurrentProcess();
         _lastCpuTime = _process.TotalProcessorTime;
-        _lastCheckTime = DateTime.UtcNow;
+        _lastCpuCheckTime = DateTime.UtcNow;
         _startTime = _process.StartTime.ToUniversalTime();
 
-        // Сразу снимаем базу сетевых счётчиков, чтобы первый же тик дал корректную скорость,
-        // а не 0 из-за отсутствия предыдущего замера.
-        CollectNetwork(DateTime.UtcNow);
+        _os = new OsMetrics
+        {
+            Description = RuntimeInformation.OSDescription,
+            Version = Environment.OSVersion.Version.ToString(),
+            Type = GetOperatingSystem(),
+            Architecture = RuntimeInformation.ProcessArchitecture.ToString()
+        };
     }
 
-    public SystemMetricsSnapshot GetCurrentSnapshot() => _snapshot;
-
-    public Task StartAsync(CancellationToken cancellationToken)
+    public SystemMetricsSnapshot GetCurrentSnapshot() => new()
     {
-        CollectMetrics();
-        _timer = new Timer(_ => CollectMetrics(), null, _interval, _interval);
-        _logger.LogInformation("SystemMetricsCollector started with interval {Interval}s", _interval.TotalSeconds);
-        return Task.CompletedTask;
-    }
+        Os = _os,
+        Cpu = _cpu,
+        Process = _processMetrics,
+        Memory = _memory,
+        Network = _network,
+        Gpu = _gpu
+    };
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _timer?.Change(Timeout.Infinite, 0);
-        _logger.LogInformation("SystemMetricsCollector stopping");
-        return Task.CompletedTask;
+        // Baseline: сразу заполняем блоки, чтобы первый HTTP-запрос не отдавал пустоту.
+        CollectHostMetrics();
+        CollectNetworkMetrics();
+        await InitializeGpuAsync(stoppingToken).ConfigureAwait(false);
+
+        _logger.LogInformation(
+            "SystemMetricsCollector started (host {Host}s, network {Net}s, gpu {Gpu}s)",
+            HostInterval.TotalSeconds, NetworkInterval.TotalSeconds, GpuInterval.TotalSeconds);
+
+        await Task.WhenAll(
+            HostLoopAsync(stoppingToken),
+            NetworkLoopAsync(stoppingToken),
+            GpuLoopAsync(stoppingToken)).ConfigureAwait(false);
+
+        _logger.LogInformation("SystemMetricsCollector stopped");
     }
 
-    private void CollectMetrics()
+    // ── Циклы ──────────────────────────────────────────────────────
+
+    private async Task HostLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(HostInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                CollectHostMetrics();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // нормальная остановка
+        }
+    }
+
+    private async Task NetworkLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(NetworkInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                CollectNetworkMetrics();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // нормальная остановка
+        }
+    }
+
+    private async Task GpuLoopAsync(CancellationToken cancellationToken)
+    {
+        if (_gpuMonitor is null)
+        {
+            return;
+        }
+
+        var nextRediscover = DateTime.UtcNow + GpuRediscoverInterval;
+        using var timer = new PeriodicTimer(GpuInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (DateTime.UtcNow >= nextRediscover)
+                {
+                    await TryRediscoverGpuAsync(cancellationToken).ConfigureAwait(false);
+                    nextRediscover = DateTime.UtcNow + GpuRediscoverInterval;
+                }
+
+                try
+                {
+                    await SampleGpuAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    // Хэндлы могли протухнуть — пробуем переоткрыть адаптеры.
+                    _logger.LogWarning(ex, "GPU sampling failed; re-discovering adapters");
+                    if (await TryRediscoverGpuAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        nextRediscover = DateTime.UtcNow + GpuRediscoverInterval;
+                        await TrySampleAfterRediscoverAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        nextRediscover = DateTime.UtcNow + GpuRediscoverBackoff;
+                        _gpu = Array.Empty<GpuInfo>();
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // нормальная остановка
+        }
+    }
+
+    // ── Сбор блоков ────────────────────────────────────────────────
+
+    private void CollectHostMetrics()
     {
         try
         {
             _process.Refresh();
 
             var now = DateTime.UtcNow;
-            var cpuTimeDelta = _process.TotalProcessorTime - _lastCpuTime;
-            var wallTimeDelta = now - _lastCheckTime;
-            var cpuPercent = wallTimeDelta.TotalMilliseconds > 0
-                ? cpuTimeDelta.TotalMilliseconds / (wallTimeDelta.TotalMilliseconds * Environment.ProcessorCount) * 100.0
+
+            var cpuDelta = _process.TotalProcessorTime - _lastCpuTime;
+            var wallDelta = now - _lastCpuCheckTime;
+            var processCpuPercent = wallDelta.TotalMilliseconds > 0
+                ? cpuDelta.TotalMilliseconds / (wallDelta.TotalMilliseconds * Environment.ProcessorCount) * 100.0
                 : 0.0;
             _lastCpuTime = _process.TotalProcessorTime;
-            _lastCheckTime = now;
+            _lastCpuCheckTime = now;
 
-            var network = CollectNetwork(now);
+            var machineCpuPercent = _machineCpu.Sample() ?? _cpu.UsagePercent;
 
             var gcInfo = GC.GetGCMemoryInfo();
+            var machineTotal = gcInfo.TotalAvailableMemoryBytes;
+            var machineUsed = gcInfo.MemoryLoadBytes;
+            var machineAvailable = Math.Max(0, machineTotal - machineUsed);
 
-            _snapshot = new SystemMetricsSnapshot
+            _cpu = new CpuMetrics
             {
-                Os = new OsMetrics
-                {
-                    Description = RuntimeInformation.OSDescription,
-                    Type = GetOperatingSystem(),
-                    Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
-                    UptimeSeconds = (now - _startTime).TotalSeconds
-                },
-                Cpu = new CpuMetrics
-                {
-                    UsagePercent = Math.Round(cpuPercent, 1),
-                    ProcessorCount = Environment.ProcessorCount
-                },
-                Memory = new MemoryMetrics
-                {
-                    WorkingSetBytes = _process.WorkingSet64,
-                    GcHeapBytes = gcInfo.HeapSizeBytes,
-                    GcManagedBytes = GC.GetTotalMemory(false),
-                    GcAllocatedBytes = GC.GetTotalAllocatedBytes(),
-                    MachineTotalBytes = gcInfo.TotalAvailableMemoryBytes,
-                    MachineUsedBytes = gcInfo.MemoryLoadBytes
-                },
-                Network = network
+                UsagePercent = Math.Round(machineCpuPercent, 1),
+                ProcessorCount = Environment.ProcessorCount
+            };
+
+            _processMetrics = new ProcessMetrics
+            {
+                CpuUsagePercent = Math.Round(processCpuPercent, 1),
+                WorkingSetBytes = _process.WorkingSet64,
+                PrivateMemoryBytes = _process.PrivateMemorySize64,
+                GcHeapBytes = gcInfo.HeapSizeBytes,
+                GcManagedBytes = GC.GetTotalMemory(false),
+                GcAllocatedBytes = GC.GetTotalAllocatedBytes(),
+                ThreadCount = _process.Threads.Count,
+                HandleCount = _process.HandleCount,
+                UptimeSeconds = (now - _startTime).TotalSeconds
+            };
+
+            _memory = new MemoryMetrics
+            {
+                TotalBytes = machineTotal,
+                UsedBytes = machineUsed,
+                AvailableBytes = machineAvailable,
+                UsagePercent = machineTotal > 0 ? Math.Round((double)machineUsed / machineTotal * 100.0, 1) : 0.0
             };
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to collect system metrics");
+            _logger.LogWarning(ex, "Failed to collect host metrics");
         }
     }
 
-    static Core.Models.Telemetry.OperatingSystem GetOperatingSystem()
+    private void CollectNetworkMetrics()
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            return Core.Models.Telemetry.OperatingSystem.windows;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-            return Core.Models.Telemetry.OperatingSystem.linux;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            return Core.Models.Telemetry.OperatingSystem.macos;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.FreeBSD))
-            return Core.Models.Telemetry.OperatingSystem.freebsd;
-        return Core.Models.Telemetry.OperatingSystem.unknown;
+        try
+        {
+            _network = CollectNetwork(DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Network statistics collection failed");
+        }
     }
+
+    private async Task InitializeGpuAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var provider = GpuProviderSelector.TryCreate();
+            if (provider is null)
+            {
+                _logger.LogInformation("GPU metrics are not supported on this platform");
+                return;
+            }
+
+            _gpuMonitor = new GpuMonitor(provider);
+            await _gpuMonitor.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("GPU metrics provider: {Provider}", _gpuMonitor.ProviderName);
+            await SampleGpuAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // остановка на старте
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GPU metrics unavailable");
+            _gpuMonitor?.Dispose();
+            _gpuMonitor = null;
+        }
+    }
+
+    private async Task SampleGpuAsync(CancellationToken cancellationToken)
+    {
+        if (_gpuMonitor is null)
+        {
+            return;
+        }
+
+        var snapshot = await _gpuMonitor.SampleAsync(cancellationToken).ConfigureAwait(false);
+        _gpu = snapshot.Gpus;
+    }
+
+    private async Task TrySampleAfterRediscoverAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SampleGpuAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // остановка
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GPU sampling still failing after re-discovery");
+            _gpu = Array.Empty<GpuInfo>();
+        }
+    }
+
+    /// <summary>Переоткрыть адаптеры. true — успешно.</summary>
+    private async Task<bool> TryRediscoverGpuAsync(CancellationToken cancellationToken)
+    {
+        if (_gpuMonitor is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await _gpuMonitor.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("GPU adapters re-discovered");
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GPU re-discovery failed");
+            return false;
+        }
+    }
+
+    // ── Сеть (без изменений по логике) ─────────────────────────────
 
     /// <summary>
     /// Посчитать сетевую нагрузку по каждому «живому» интерфейсу (без loopback/tunnel): дельта байт
@@ -255,26 +478,58 @@ public class SystemMetricsCollector : ISystemMetricsCollector, IHostedService, I
         return (primary.Address, mask);
     }
 
-    public void Dispose()
+    private static Core.Models.Telemetry.OperatingSystem GetOperatingSystem()
     {
-        _timer?.Dispose();
-        _process.Dispose();
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return Core.Models.Telemetry.OperatingSystem.windows;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            return Core.Models.Telemetry.OperatingSystem.linux;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            return Core.Models.Telemetry.OperatingSystem.macos;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.FreeBSD))
+            return Core.Models.Telemetry.OperatingSystem.freebsd;
+        return Core.Models.Telemetry.OperatingSystem.unknown;
     }
 
-    /// <summary>Пустой снимок для старта — до первого сбора метрик.</summary>
-    private static SystemMetricsSnapshot Empty() => new()
+    public override void Dispose()
     {
-        Os = new OsMetrics { Description = string.Empty, Architecture = string.Empty, UptimeSeconds = 0 },
-        Cpu = new CpuMetrics { UsagePercent = 0, ProcessorCount = Environment.ProcessorCount },
-        Memory = new MemoryMetrics
-        {
-            WorkingSetBytes = 0,
-            GcHeapBytes = 0,
-            GcManagedBytes = 0,
-            GcAllocatedBytes = 0,
-            MachineTotalBytes = 0,
-            MachineUsedBytes = 0
-        },
-        Network = Array.Empty<NetworkMetrics>()
+        _gpuMonitor?.Dispose();
+        _process.Dispose();
+        base.Dispose();
+    }
+
+    // ── Пустые блоки для старта — до первого сбора метрик ──────────
+
+    private static OsMetrics EmptyOs() => new()
+    {
+        Description = string.Empty,
+        Architecture = string.Empty
+    };
+
+    private static CpuMetrics EmptyCpu() => new()
+    {
+        UsagePercent = 0,
+        ProcessorCount = Environment.ProcessorCount
+    };
+
+    private static ProcessMetrics EmptyProcess() => new()
+    {
+        CpuUsagePercent = 0,
+        WorkingSetBytes = 0,
+        PrivateMemoryBytes = 0,
+        GcHeapBytes = 0,
+        GcManagedBytes = 0,
+        GcAllocatedBytes = 0,
+        ThreadCount = 0,
+        HandleCount = 0,
+        UptimeSeconds = 0
+    };
+
+    private static MemoryMetrics EmptyMemory() => new()
+    {
+        TotalBytes = 0,
+        UsedBytes = 0,
+        AvailableBytes = 0,
+        UsagePercent = 0
     };
 }

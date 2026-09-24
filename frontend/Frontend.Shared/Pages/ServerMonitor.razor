@@ -2,6 +2,7 @@
 @using AntDesign.Charts
 @using NtStreamer.Frontend.Shared.Helpers
 @using NtStreamer.Frontend.Shared.Models
+@using NtStreamer.SDK.Models.Responses
 @inject INtStreamerClient Client
 @inject IConfiguration Config
 @implements IDisposable
@@ -23,106 +24,110 @@
         <Spin Spinning="@(_loading && _metrics is null)">
             @if (_metrics is not null)
             {
-                @* ── Сводка ── *@
-                <Row Gutter="16" Style="margin-bottom: 24px;">
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
+                @* ══════════════════ СИСТЕМА ══════════════════ *@
+                <h2 class="monitor-section">Система</h2>
+
+                <Row Gutter="16" Style="margin-bottom: 16px;">
+                    <AntDesign.Col Xs="24" Md="8">
+                        <Card Title="Операционная система">
+                            <div class="os-card">
+                                <div class="os-card__head">
+                                    <span class="os-card__name">@OsTypeName(_metrics.Os.Type)</span>
+                                    <Tag>@_metrics.Os.Architecture</Tag>
+                                    @if (!string.IsNullOrEmpty(_metrics.Os.Version))
+                                    {
+                                        <Tag Color="@("blue")">@_metrics.Os.Version</Tag>
+                                    }
+                                </div>
+                                <div class="os-card__desc" title="@_metrics.Os.Description">
+                                    @_metrics.Os.Description
+                                </div>
+                            </div>
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="12" Md="8">
                         <Card>
-                            <Statistic Title="CPU Usage" Value="@_metrics.Cpu.UsagePercent" Suffix="%"
-                                       ValueStyle="@GetCpuColor(_metrics.Cpu.UsagePercent)" />
+                            <Statistic Title="Загрузка CPU" Value="@_metrics.Cpu.UsagePercent" Suffix="%"
+                                       ValueStyle="@GetLoadColor(_metrics.Cpu.UsagePercent)" />
                             <AntDesign.Progress Percent="@Math.Min(_metrics.Cpu.UsagePercent, 100)"
                                                 Status="@GetProgressStatus(_metrics.Cpu.UsagePercent)" ShowInfo="false" />
+                            <div class="monitor-hint">Ядер: @_metrics.Cpu.ProcessorCount</div>
                         </Card>
                     </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
+                    <AntDesign.Col Xs="12" Md="8">
                         <Card>
-                            <Statistic Title="Memory (Working Set)"
-                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.WorkingSetBytes)" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="Uptime" Value="@FormatHelpers.FormatUptime(_metrics.Os.UptimeSeconds)" />
+                            <Statistic Title="Память" Value="@FormatHelpers.FormatBytes(_metrics.Memory.UsedBytes)"
+                                       Suffix="@($"/ {FormatHelpers.FormatBytes(_metrics.Memory.TotalBytes)}")"
+                                       ValueStyle="@GetLoadColor(_metrics.Memory.UsagePercent)" />
+                            <AntDesign.Progress Percent="@Math.Min(_metrics.Memory.UsagePercent, 100)"
+                                                Status="@GetProgressStatus(_metrics.Memory.UsagePercent)" ShowInfo="false" />
+                            <div class="monitor-hint">
+                                Занято @_metrics.Memory.UsagePercent% · свободно
+                                @FormatHelpers.FormatBytes(_metrics.Memory.AvailableBytes)
+                            </div>
                         </Card>
                     </AntDesign.Col>
                 </Row>
 
-                @* ── Блок ОС/Runtime ── *@
-                <Row Gutter="16" Style="margin-bottom: 24px;">
-                    <AntDesign.Col Xs="24">
-                        <Card Title="Runtime">
-                            <Descriptions Bordered Column="1" Size="@DescriptionsSize.Small">
-                                <DescriptionsItem Title="OS">
-                                    <Text Ellipsis>@_metrics.Os.Description</Text>
-                                </DescriptionsItem>
-                                <DescriptionsItem Title="Architecture">
-                                    <Tag>@_metrics.Os.Architecture</Tag>
-                                </DescriptionsItem>
-                                <DescriptionsItem Title="CPU Cores">
-                                    @_metrics.Cpu.ProcessorCount
-                                </DescriptionsItem>
-                                <DescriptionsItem Title="Total Allocated">
-                                    @FormatHelpers.FormatBytes(_metrics.Memory.GcAllocatedBytes)
-                                </DescriptionsItem>
-                            </Descriptions>
+                @* ══════════════════ ПРИЛОЖЕНИЕ ══════════════════ *@
+                <h2 class="monitor-section">Приложение</h2>
+
+                <Row Gutter="16" Style="margin-bottom: 16px;">
+                    <AntDesign.Col Xs="12" Md="6">
+                        <Card>
+                            <Statistic Title="Uptime" Value="@FormatHelpers.FormatUptime(_metrics.Process.UptimeSeconds)" />
+                            <div class="monitor-hint">
+                                Потоки: @_metrics.Process.ThreadCount · Хендлы: @_metrics.Process.HandleCount
+                            </div>
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="12" Md="6">
+                        <Card>
+                            <Statistic Title="CPU приложения" Value="@_metrics.Process.CpuUsagePercent" Suffix="%"
+                                       ValueStyle="@GetLoadColor(_metrics.Process.CpuUsagePercent)" />
+                            <AntDesign.Progress Percent="@Math.Min(_metrics.Process.CpuUsagePercent, 100)"
+                                                Status="@GetProgressStatus(_metrics.Process.CpuUsagePercent)" ShowInfo="false" />
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="12" Md="6">
+                        <Card>
+                            <Statistic Title="Память приложения"
+                                       Value="@FormatHelpers.FormatBytes(_metrics.Process.WorkingSetBytes)" />
+                            <div class="monitor-hint">
+                                Private: @FormatHelpers.FormatBytes(_metrics.Process.PrivateMemoryBytes)
+                            </div>
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="12" Md="6">
+                        <Card>
+                            <Statistic Title="GC Heap" Value="@FormatHelpers.FormatBytes(_metrics.Process.GcHeapBytes)" />
+                            <div class="monitor-hint">
+                                Managed: @FormatHelpers.FormatBytes(_metrics.Process.GcManagedBytes)
+                            </div>
                         </Card>
                     </AntDesign.Col>
                 </Row>
 
-                @* ── Блок памяти/GC ── *@
-                <Row Gutter="16" Style="margin-bottom: 24px;">
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="GC Heap Size"
-                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.GcHeapBytes)" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="GC Managed Memory"
-                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.GcManagedBytes)" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Sm="12" Md="8">
-                        <Card>
-                            <Statistic Title="Machine Memory"
-                                       Value="@FormatHelpers.FormatBytes(_metrics.Memory.MachineUsedBytes)"
-                                       Suffix="@($"/ {FormatHelpers.FormatBytes(_metrics.Memory.MachineTotalBytes)}")" />
-                        </Card>
-                    </AntDesign.Col>
-                </Row>
+                @* ══════════════════ СЕТЬ ══════════════════ *@
+                <h2 class="monitor-section">Сеть</h2>
 
-                @* ── Графики: CPU + Память ── *@
-                <Row Gutter="16" Style="margin-bottom: 24px;">
-                    <AntDesign.Col Xs="24" Md="12">
-                        <Card Title="CPU %">
-                            <Line @ref="_cpuChart" Config="_cpuConfig" />
-                        </Card>
-                    </AntDesign.Col>
-                    <AntDesign.Col Xs="24" Md="12">
-                        <Card Title="Memory (MB)">
-                            <Line @ref="_memoryChart" Config="_memoryConfig" />
-                        </Card>
-                    </AntDesign.Col>
-                </Row>
-
-                @* ── График сети + карточки сети ── *@
                 <Row Gutter="16" Style="margin-bottom: 24px;">
                     <AntDesign.Col Xs="24" Md="12">
-                        <Card Title="Network (Mbps)">
+                        <Card Title="Сеть (Mbps)">
                             <Line @ref="_netChart" Config="_netConfig" />
                         </Card>
                     </AntDesign.Col>
                     <AntDesign.Col Xs="24" Md="12">
                         @if (_metrics.Network.Count > 0)
                         {
-                            <Card Title="Network Devices">
+                            <Card Title="Сетевые устройства">
                                 <table class="data-table data-table--compact">
                                     <thead>
                                         <tr>
-                                            <th>Interface</th>
+                                            <th>Интерфейс</th>
                                             <th>Ip</th>
-                                            <th>Mask</th>
-                                            <th>Gateway</th>
+                                            <th>Маска</th>
+                                            <th>Шлюз</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -141,10 +146,107 @@
                         }
                     </AntDesign.Col>
                 </Row>
-            }
-        </Spin>
-    </ChildContent>
-</PageContainer>
+
+                @* ══════════════════ ВИДЕО (GPU) ══════════════════ *@
+                <h2 class="monitor-section">Видео</h2>
+
+                @if (_metrics.Gpu.Count == 0)
+                {
+                    <Card Style="margin-bottom: 24px;">
+                        <Empty Description="@("GPU не обнаружены")" />
+                    </Card>
+                }
+                else
+                {
+                    foreach (var gpu in _metrics.Gpu)
+                    {
+                        <Card Style="margin-bottom: 16px;">
+                            <div class="gpu-head">
+                                <span class="gpu-head__name">@gpu.Name</span>
+                                @if (gpu.UsesSharedMemory)
+                                {
+                                    <Tag Color="@("cyan")">Shared RAM</Tag>
+                                }
+                                <span class="gpu-head__id">@gpu.Id</span>
+                            </div>
+                            <div class="gpu-head__meta">
+                                <span>@gpu.Vendor</span>
+                                <span class="gpu-head__sep">/</span>
+                                @if (!string.IsNullOrEmpty(gpu.DriverVersion))
+                                {
+                                    <Tag Color="@("geekblue")">@gpu.DriverVersion</Tag>
+                                }
+                                else
+                                {
+                                    <Tag>driver n/a</Tag>
+                                }
+                                <Tag Color="@StatusColor(gpu.Status)">@(gpu.Status)</Tag>
+                            </div>
+
+                            <Row Gutter="16" Style="margin-top: 16px;">
+                                <AntDesign.Col Xs="24" Md="8">
+                                    <Statistic Title="Видеопамять" Value="@GpuMemory(gpu)" />
+                                    <AntDesign.Progress Percent="@GpuMemoryPercent(gpu)"
+                                                        Status="@GetProgressStatus(GpuMemoryPercent(gpu))" ShowInfo="false"
+                                                        StrokeColor="@GpuPalette.MemoryColor" />
+                                    <div class="gpu-mem">
+                                        @if (gpu.DedicatedMemoryBytes > 0 || gpu.DedicatedMemoryUsedBytes is not null)
+                                        {
+                                            <div class="gpu-mem__row">
+                                                <span class="gpu-mem__label gpu-mem__label--ded">dedicated</span>
+                                                <span>@FormatHelpers.FormatBytes(gpu.DedicatedMemoryUsedBytes ?? 0) /
+                                                    @FormatHelpers.FormatBytes(gpu.DedicatedMemoryBytes)</span>
+                                                </div>
+                                            }
+                                            @if (gpu.SharedMemoryBytes > 0 || gpu.SharedMemoryUsedBytes is not null)
+                                            {
+                                                <div class="gpu-mem__row">
+                                                    <span class="gpu-mem__label gpu-mem__label--shared">shared</span>
+                                                    <span>@FormatHelpers.FormatBytes(gpu.SharedMemoryUsedBytes ?? 0) /
+                                                        @FormatHelpers.FormatBytes(gpu.SharedMemoryBytes)</span>
+                                                    </div>
+                                                }
+                                                @if (gpu.MemoryBudgetBytes is { } budget)
+                                                {
+                                                    <div class="gpu-mem__row">
+                                                        <span class="gpu-mem__label gpu-mem__label--budget">budget</span>
+                                                        <span>@FormatHelpers.FormatBytes(budget)</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </AntDesign.Col>
+                                        <AntDesign.Col Xs="24" Md="16">
+                                            @if (gpu.Utilization.Count == 0)
+                                            {
+                                                <div class="monitor-hint">нет данных по движкам</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="gpu-engines">
+                                                    @foreach (var usage in GpuPalette.Sort(gpu.Utilization))
+                                                    {
+                                                        var pct = usage.Utilization * 100.0;
+                                                        <div class="gpu-engine" @key="usage.Engine">
+                                                            <span class="gpu-engine__name"
+                                                                  title="@GpuPalette.Description(usage.Engine.ToString())">@GpuPalette.DisplayName(usage.Engine.ToString())</span>
+                                                            <AntDesign.Progress Percent="@pct" ShowInfo="false"
+                                                                                StrokeColor="@GpuPalette.ColorOf(usage.Engine.ToString())" />
+                                                            <span class="gpu-engine__value">@pct.ToString("0")%</span>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                        </AntDesign.Col>
+                                    </Row>
+
+                                    <Line @ref="_gpuCharts[gpu.Id]" Config="_gpuConfig" />
+                                </Card>
+                            }
+                        }
+                    }
+                </Spin>
+            </ChildContent>
+        </PageContainer>
 
 @code {
     private bool _loading = true;
@@ -156,29 +258,24 @@
     private int _refreshIntervalMs = 2000;
 
     private SystemMetricsHistory _history = new();
-
-    private IChartComponent? _cpuChart;
-    private IChartComponent? _memoryChart;
     private IChartComponent? _netChart;
+    private readonly Dictionary<string, IChartComponent?> _gpuCharts = new(StringComparer.Ordinal);
 
-    private double TotalReceived => _metrics?.Network.Sum(n => n.ReceivedBytesPerSec) ?? 0;
-    private double TotalSent => _metrics?.Network.Sum(n => n.SentBytesPerSec) ?? 0;
 
-    private readonly LineConfig _cpuConfig = new()
+    private readonly LineConfig _processCpuConfig = new()
     {
         AutoFit = true,
         Height = 220,
-        // Числовая временная ось: X — epoch мс (точки двигаются, а не перерисовываются).
         XField = "ts",
         YField = "value",
         SeriesField = "series",
         Smooth = false,
         XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
-        ColorFunction = StagePalette.BuildColorFunction(new[] { ("cpu", "#1890ff") }),
+        ColorFunction = StagePalette.BuildColorFunction(new[] { ("cpu", "#722ed1") }),
         Legend = new Legend { Visible = false }
     };
 
-    private readonly LineConfig _memoryConfig = new()
+    private readonly LineConfig _processMemoryConfig = new()
     {
         AutoFit = true,
         Height = 220,
@@ -187,7 +284,7 @@
         SeriesField = "series",
         Smooth = false,
         XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
-        ColorFunction = StagePalette.BuildColorFunction(new[] { ("memory", "#52c41a") }),
+        ColorFunction = StagePalette.BuildColorFunction(new[] { ("memory", "#13c2c2") }),
         Legend = new Legend { Visible = false }
     };
 
@@ -201,6 +298,19 @@
         Smooth = false,
         XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
         ColorFunction = StagePalette.BuildColorFunction(NetworkPalette.Series),
+        Legend = new Legend { Visible = true, Position = "top" }
+    };
+
+    private readonly LineConfig _gpuConfig = new()
+    {
+        AutoFit = true,
+        Height = 220,
+        XField = "ts",
+        YField = "value",
+        SeriesField = "series",
+        Smooth = false,
+        XAxis = new ValueCatTimeAxis { Type = "time", Mask = "HH:mm:ss", Nice = false },
+        ColorFunction = GpuPalette.BuildColorFunction(),
         Legend = new Legend { Visible = true, Position = "top" }
     };
 
@@ -221,12 +331,17 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Обновляем данные графиков после каждого рендера (ref'ы уже доступны).
-        if (_cpuChart is not null)
-            await _cpuChart.ChangeData(_history.Cpu());
-        if (_memoryChart is not null)
-            await _memoryChart.ChangeData(_history.Memory());
         if (_netChart is not null)
             await _netChart.ChangeData(_history.Network());
+
+        if (_metrics is not null)
+        {
+            foreach (var gpu in _metrics.Gpu)
+            {
+                if (_gpuCharts.TryGetValue(gpu.Id, out var chart) && chart is not null)
+                    await chart.ChangeData(_history.GpuUtilization(gpu.Id));
+            }
+        }
     }
 
     private async Task RunTimerAsync(CancellationToken ct)
@@ -254,7 +369,13 @@
         {
             _metrics = await Client.GetSystemMetricsAsync();
             if (_metrics is not null)
+            {
                 _history.Append(_metrics);
+
+                // Подготовить ref-слоты графиков GPU до рендера (см. @ref="_gpuCharts[gpu.Id]").
+                foreach (var gpu in _metrics.Gpu)
+                    _gpuCharts.TryAdd(gpu.Id, null);
+            }
         }
         catch
         {
@@ -274,7 +395,16 @@
         await LoadMetricsAsync();
     }
 
-    private static string GetCpuColor(double percent)
+    private static string OsTypeName(OsType type) => type switch
+    {
+        OsType.windows => "Windows",
+        OsType.linux => "Linux",
+        OsType.macos => "macOS",
+        OsType.freebsd => "FreeBSD",
+        _ => "Unknown",
+    };
+
+    private static string GetLoadColor(double percent)
     {
         return percent switch
         {
@@ -292,6 +422,39 @@
             >= 70 => ProgressStatus.Active,
             _ => ProgressStatus.Success
         };
+    }
+
+    /// <summary>Цвет статуса карты: норма — зелёный, деградация — жёлтый, ошибка — красный.</summary>
+    private static string StatusColor(string? status) => status switch
+    {
+        "ok" => "#52c41a",
+        "degraded" => "#faad14",
+        "failed" => "#ff4d4f",
+        _ => "#8c8c8c",
+    };
+
+    /// <summary>Основная память карты: занято / всего (VRAM или shared — что является основной).</summary>
+    private static string GpuMemory(GpuMetricsResponse gpu)
+    {
+        var total = gpu.UsesSharedMemory ? gpu.SharedMemoryBytes : gpu.DedicatedMemoryBytes;
+        if (total <= 0)
+        {
+            return "n/a";
+        }
+
+        var used = gpu.MemoryUsedBytes ?? 0;
+        return $"{FormatHelpers.FormatBytes(used)} / {FormatHelpers.FormatBytes(total)}";
+    }
+
+    private static double GpuMemoryPercent(GpuMetricsResponse gpu)
+    {
+        var total = gpu.UsesSharedMemory ? gpu.SharedMemoryBytes : gpu.DedicatedMemoryBytes;
+        if (total <= 0 || gpu.MemoryUsedBytes is not { } used)
+        {
+            return 0;
+        }
+
+        return Math.Clamp(used * 100.0 / total, 0.0, 100.0);
     }
 
     public void Dispose()
