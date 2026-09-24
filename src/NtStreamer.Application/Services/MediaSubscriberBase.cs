@@ -75,7 +75,10 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     private void DroppedByQueue(PooledMediaPacket dropped)
     {
         Interlocked.Increment(ref _droppedPackets);
-        try { dropped.ReleaseReference(); }
+        try
+        {
+            dropped.ReleaseReference();
+        }
         catch { /* ignore */ }
     }
 
@@ -136,7 +139,12 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
         {
             foreach (var p in snapshot)
             {
-                try { p.ReleaseReference(); } catch { /* ignore */ }
+                try
+                {
+                    p.ReleaseReference();
+                }
+                catch
+                { /* ignore */ }
             }
             FlushHoldOnDispose();
             return;
@@ -200,10 +208,15 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
             _primeHold = null;
             _priming = 0;
         }
-        if (hold == null) return;
+        if (hold == null)
+            return;
         foreach (var p in hold)
         {
-            try { p.ReleaseReference(); } catch { /* ignore */ }
+            try
+            {
+                p.ReleaseReference();
+            }
+            catch { /* ignore */ }
         }
     }
 
@@ -245,7 +258,11 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
         finally
         {
             DrainQueue();
-            try { OnClosed(); } catch { /* ignore */ }
+            try
+            {
+                OnClosed();
+            }
+            catch { /* ignore */ }
             Channel.Unsubscribe(this);
         }
     }
@@ -254,7 +271,10 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     {
         while (_queue.Reader.TryRead(out var pkt))
         {
-            try { pkt.ReleaseReference(); }
+            try
+            {
+                pkt.ReleaseReference();
+            }
             catch { /* ignore */ }
         }
     }
@@ -265,13 +285,17 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
 
         FlushHoldOnDispose();
 
         _queue.Writer.TryComplete();
-        try { _cts.Cancel(); }
+        try
+        {
+            _cts.Cancel();
+        }
         catch (ObjectDisposedException) { }
 
         try
@@ -281,6 +305,10 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
         }
         catch { /* ignore */ }
 
-        try { _cts.Dispose(); } catch { /* ignore */ }
+        try
+        {
+            _cts.Dispose();
+        }
+        catch { /* ignore */ }
     }
 }

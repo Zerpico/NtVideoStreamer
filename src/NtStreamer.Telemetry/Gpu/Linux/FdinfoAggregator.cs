@@ -15,7 +15,7 @@ internal sealed record FdinfoSample(
 /// <remarks>
 /// Чужое /proc читается только с правами (root/CAP_SYS_PTRACE). Если доступа нет,
 /// собирается то, что видно: это штатная деградация, а не ошибка.
-/// Обход всех процессов машины — самая дорогая часть сбора, поэтому вызовы частые
+/// Обход всех процессов машины - самая дорогая часть сбора, поэтому вызовы частые
 /// не приветствуются и токен проверяется на каждой границе цикла.
 /// </remarks>
 internal sealed class FdinfoAggregator
@@ -47,7 +47,7 @@ internal sealed class FdinfoAggregator
             }
             catch
             {
-                // Процесс исчез, нет прав или файл закрылся: пропускаем.
+                // Процесс исчез, нет прав или файл закрылся: пропускаем
             }
         }
 
@@ -320,7 +320,7 @@ internal sealed class FdinfoAggregator
             : 0;
     }
 
-    /// <summary>Нормализация имён движков DRM к логическим.</summary>
+    /// <summary>Нормализация имён движков DRM к логическим</summary>
     private static IEnumerable<GpuEngine> MapEngines(string engineName)
     {
         switch (engineName.ToLowerInvariant())

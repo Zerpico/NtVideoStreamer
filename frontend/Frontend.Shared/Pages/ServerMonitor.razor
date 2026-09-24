@@ -424,7 +424,7 @@
         };
     }
 
-    /// <summary>Цвет статуса карты: норма — зелёный, деградация — жёлтый, ошибка — красный.</summary>
+    /// <summary>Цвет статуса карты: норма - зелёный, деградация - жёлтый, ошибка - красный.</summary>
     private static string StatusColor(string? status) => status switch
     {
         "ok" => "#52c41a",
@@ -433,7 +433,7 @@
         _ => "#8c8c8c",
     };
 
-    /// <summary>Основная память карты: занято / всего (VRAM или shared — что является основной).</summary>
+    /// <summary>Основная память карты: занято / всего (VRAM или shared - что является основной).</summary>
     private static string GpuMemory(GpuMetricsResponse gpu)
     {
         var total = gpu.UsesSharedMemory ? gpu.SharedMemoryBytes : gpu.DedicatedMemoryBytes;

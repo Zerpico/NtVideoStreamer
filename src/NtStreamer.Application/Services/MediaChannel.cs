@@ -52,8 +52,8 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             throw new ArgumentException("Producer must declare at least one track.", nameof(tracks));
         _tracks = tracks.ToArray();
 
-        // Карта streamIndex → позиция в _tracks нужна для парсинга конфигурации трека
-        // (TryUpdateFromAccessUnit) в горячем пути. Метрики её больше не используют —
+        // Карта streamIndex -> позиция в _tracks нужна для парсинга конфигурации трека
+        // (TryUpdateFromAccessUnit) в горячем пути. Метрики её больше не используют -
         // их накопитель ведёт собственный маппинг.
         var maxStreamIndex = _tracks.Max(t => t.Index) + 1;
         _streamIndexToTrackIndex = new int[maxStreamIndex];
@@ -264,7 +264,7 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             }
         _gopCache?.Dispose();
         _gopCache = null;
-        // Сигнал телеметрии очистить ячейки этого канала (TTL — подстраховка на случай дропа).
+        // Сигнал телеметрии очистить ячейки этого канала (TTL - подстраховка на случай дропа).
         if (_tracks.Length > 0)
             _metricsSink.Record(new ChannelClosedMetric { Channel = Path, TimestampTicks = Stopwatch.GetTimestamp() });
         Closed?.Invoke(this);

@@ -4,7 +4,7 @@ namespace NtStreamer.Telemetry.Gpu.Linux;
 
 /// <summary>
 /// Локальная память Intel (Arc и прочие дискретные): lmem_total_bytes в каталоге карты
-/// или physical_vram_size_bytes у tile-устройств. У встроенной графики вернёт 0.
+/// или physical_vram_size_bytes у tile-устройств. У встроенной графики вернёт 0
 /// </summary>
 internal static class IntelLocalMemory
 {

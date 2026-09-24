@@ -12,14 +12,12 @@ internal class CommandLineHost
         _runServerFunc = runServer;
         _commands = new Dictionary<string, Command>(StringComparer.OrdinalIgnoreCase);
 
-        // --- Регистрация команд ---
+        // Регистрация команд
         RegisterCommand(new RunCommand(runServer));
         RegisterCommand(new VersionCommand());
         RegisterCommand(new HelpCommand(_commands.Values.ToList()));
-        // Добавьте другие команды здесь
     }
 
-    // Метод для регистрации команд
     private void RegisterCommand(Command command)
     {
         if (!_commands.TryAdd(command.Name, command))
@@ -28,14 +26,12 @@ internal class CommandLineHost
         }
     }
 
-    // Метод для запуска парсинга и выполнения
     public async Task<int> RunAsync(string[] args)
     {
         string[] commandArgs = args;
         Command? commandToExecute = null;
 
-        // --- Определение команды для выполнения ---
-        if (args.Length > 0 && !args[0].StartsWith("-"))        
+        if (args.Length > 0 && !args[0].StartsWith("-"))
         {
             _commands.TryGetValue(args[0], out var cmd);
             commandToExecute = cmd;
@@ -52,7 +48,6 @@ internal class CommandLineHost
             return -1;
         }
 
-        // --- Выполнение команды ---
         try
         {
             WriteBanner();
@@ -62,7 +57,7 @@ internal class CommandLineHost
         catch (Exception ex)
         {
             await Console.Error.WriteLineAsync($"An unhandled error occurred: {ex}");
-            return -1; 
+            return -1;
         }
     }
 

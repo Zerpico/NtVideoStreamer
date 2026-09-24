@@ -129,7 +129,7 @@ internal static class StorageEndpoint
         }
     }
 
-    /// <summary>Оставляет только имя файла: без каталогов, без обхода пути, без недопустимых символов.</summary>
+    /// <summary>Оставляем только имя файла: без каталогов, обхода пути и недопустимых символов.</summary>
     private static string SanitizeFileName(string name)
     {
         name = Path.GetFileName(name.Replace('\\', '/').TrimEnd('/'));

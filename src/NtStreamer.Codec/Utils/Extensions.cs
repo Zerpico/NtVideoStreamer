@@ -8,11 +8,11 @@ namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 internal static class Extensions
 {
-    /// <summary> Checks if this object is equal to at least one of specified objects. </summary>
-    /// <typeparam name="T">Type of the objects.</typeparam>
-    /// <param name="value">This object.</param>
-    /// <param name="valueToCompare">Objects to check.</param>
-    /// <returns><see langword="true"/> is the object is equal to at least one of specified objects.</returns>
+    /// <summary>Проверяет, равен ли объект хотя бы одному из заданных.</summary>
+    /// <typeparam name="T">Тип объектов.</typeparam>
+    /// <param name="value">Проверяемый объект.</param>
+    /// <param name="valueToCompare">Объекты для сравнения.</param>
+    /// <returns>true, если объект равен хотя бы одному из заданных</returns>
     public static bool IsMatch<T>(this T value, params T[] valueToCompare)
         where T : struct, Enum
     {
@@ -53,12 +53,12 @@ internal static class Extensions
         return false;
     }
 
-    /// <summary> Normalizes this enumeration value to lowercase string with trim char </summary>
+    /// <summary>Нормализует значение enum: обрезает prefix и приводит к lowercase</summary>
     internal static string FormatEnum(this Enum value, int charsToTrim) => value.ToString().Substring(charsToTrim).ToLower();
 
-    /// <summary> Checks if specified integer is error code and throws an <see cref="FFmpegException"/>. </summary>
-    /// <param name="errorCode">The exit code returned by a method.</param>
-    /// <param name="exceptionMessage">The exception message.</param>
+    /// <summary>Проверяет, что код не ошибка, иначе бросает FFmpegException</summary>
+    /// <param name="errorCode">Код возврата метода</param>
+    /// <param name="exceptionMessage">Текст исключения</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void ThrowIfError(this int errorCode, string exceptionMessage)
     {
@@ -79,21 +79,17 @@ internal static class Extensions
     };
 
     /// <summary>
-    /// Maps a pipeline <see cref="CodecType"/> to an FFmpeg <see cref="AVCodecID"/>.
-    /// The numeric values of <see cref="CodecType"/> intentionally match <see cref="AVCodecID"/>.
+    /// Отображает CodecType пайплайна в FFmpeg AVCodecID. Числовые значения CodecType намеренно совпадают с AVCodecID
     /// </summary>
     public static AVCodecID ToAvCodecId(this CodecType codecType) => (AVCodecID)(int)codecType;
 
-    /// <summary>
-    /// Maps an FFmpeg <see cref="AVCodecID"/> to a pipeline <see cref="CodecType"/>.
-    /// </summary>
+    /// <summary>Отображает FFmpeg AVCodecID в CodecType пайплайна.</summary>
     public static CodecType ToCodecType(this AVCodecID codecId) => (CodecType)(int)codecId;
 
-
     /// <summary>
-    /// Logs the hardware frames pool bound to a codec context. Comparing the <c>ctx</c> pointer of the decoder and
-    /// the encoder tells whether the same pool is reused (no cross-device copy). Different pointers for a QSV encoder
-    /// usually cause "Error submitting the frame for encoding".
+    /// Логирует hw frames pool, привязанный к codec-контексту. Сравнение ctx-указателя
+    /// декодера и энкодера показывает, переиспользуется ли пул (без копии между устройствами).
+    /// Разные указатели у QSV обычно дают "Error submitting the frame for encoding"
     /// </summary>
     public unsafe static void LogHwFramesContext(ILogger logger, LogLevel logLevel, string role, AVBufferRef* framesRef)
     {

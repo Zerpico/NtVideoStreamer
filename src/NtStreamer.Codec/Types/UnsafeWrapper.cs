@@ -1,56 +1,42 @@
 namespace NtStreamer.Codec.Types;
 
 /// <summary>
-/// A base class for wrappers of unmanaged objects with <see cref="IDisposable"/> implementation.
+/// Базовая обёртка над unmanaged-объектом с реализацией IDisposable.
 /// </summary>
-/// <typeparam name="T">The type of the unmanaged object.</typeparam>
+/// <typeparam name="T">Тип unmanaged-объекта.</typeparam>
 internal abstract unsafe class UnsafeWrapper<T> : IDisposable
     where T : unmanaged
 {
     private IntPtr _pointer;
     private bool _isDispose;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="UnsafeWrapper{T}"/> class.
-    /// </summary>
-    /// <param name="pointer">A pointer to a unmanaged object.</param>
+    /// <summary>Создаёт обёртку вокруг unmanaged-объекта</summary>
+    /// <param name="pointer">Указатель на unmanaged-объект</param>
     protected UnsafeWrapper(T* pointer) => _pointer = new IntPtr(pointer);
 
-    /// <summary>
-    /// Finalizes an instance of the <see cref="UnsafeWrapper{T}"/> class.
-    /// </summary>
+    /// <summary>Финализатор</summary>
     ~UnsafeWrapper()
     {
         Disposing(false);
     }
 
-    /// <summary>
-    /// Gets a pointer to the underlying object.
-    /// </summary>
+    /// <summary> Указатель на объект; null после Dispose </summary>
     public T* Pointer => _isDispose ? null : (T*)_pointer;
 
-    /// <summary>
-    /// Gets a value indicating whether this instance has been disposed.
-    /// </summary>
+    /// <summary> true, если объект уже освобождён </summary>
     public bool IsDisposed => _isDispose;
 
-    /// <summary>
-    /// Gets a reference to the wrapped pointer field.
-    /// </summary>
+    /// <summary> Ссылка на поле указателя </summary>
     internal ref readonly IntPtr PointerRef => ref _pointer;
 
     /// <inheritdoc/>
     public void Dispose() => Disposing(true);
 
-    /// <summary>
-    /// Updates the pointer to the object.
-    /// </summary>
-    /// <param name="newPointer">The new pointer.</param>
+    /// <summary> Обновляет указатель на объект </summary>
+    /// <param name="newPointer">Обновить указатель</param>
     protected void UpdatePointer(T* newPointer) => _pointer = new IntPtr(newPointer);
 
-    /// <summary>
-    /// Free the unmanaged resources.
-    /// </summary>
+    /// <summary> Освобождает unmanaged-ресурсы </summary>
     protected abstract void OnDisposing();
 
     private void Disposing(bool dispose)

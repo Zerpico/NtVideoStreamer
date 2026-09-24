@@ -8,18 +8,15 @@ using NtStreamer.Codec.Types;
 namespace NtStreamer.Codec.Decoder;
 
 /// <summary>
-/// Opens a video decoder on the device chosen by the <see cref="HardwareAccelerationSelector"/>.
-/// Unlike a self-selecting factory, this one is told exactly which device to use so the whole chain
-/// (decode -> filter -> encode) stays on a single device; it only falls back to software if the requested
-/// hardware device fails to open.
+/// Открывает видео-декодер на заданном hw-устройстве. Устройство приходит снаружи -
+/// его выбрал HardwareAccelerationSelector - чтобы вся цепочка decode -> filter -> encode
+/// шла на одном девайсе. Если hw не открылся, откатываемся на software.
 /// </summary>
 internal static unsafe class DecoderFactory
 {
-    /// <param name="preallocateHwFrames">
-    /// Whether to allocate the frames pool up front. At stream start the geometry is known and owning the pool is
-    /// preferable; on a mid-stream re-init the new resolution is unknown, so we let the decoder allocate the pool
-    /// itself after parsing the bitstream.
-    /// </param>
+    /// <param name="preallocateHwFrames">Аллоцировать frames pool заранее. На старте потока геометрия
+    /// известна и владеть pool лучше; при re-init на ходу новое разрешение неизвестно - пусть декодер
+    /// сам аллоцирует pool после разбора битстрима.</param>
     public static AvCodecContextWrapper CreateVideoDecoderContext(
         ILoggerFactory loggerFactory,
         DecoderParameter parameters,

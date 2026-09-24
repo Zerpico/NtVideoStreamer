@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace NtStreamer.Telemetry.Gpu.Linux;
 
-/// <summary>Динамическое состояние AMD-карты из sysfs.</summary>
+/// <summary>Динамическое состояние AMD-карты из sysfs</summary>
 internal sealed record AmdGpuState(
     ulong? VramTotal,
     ulong? VramUsed,
@@ -12,7 +12,7 @@ internal sealed record AmdGpuState(
 
 /// <summary>
 /// AMD через sysfs amdgpu: память VRAM/GTT и общая загрузка gpu_busy_percent.
-/// Файлов может не быть (старое ядро/radeon), тогда соответствующие поля null.
+/// Файлов может не быть (старое ядро/radeon), тогда соответствующие поля null
 /// </summary>
 internal sealed class AmdSysfsBackend
 {

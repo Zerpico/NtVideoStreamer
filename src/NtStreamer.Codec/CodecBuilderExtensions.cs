@@ -15,7 +15,7 @@ public static class CodecBuilderExtensions
 {
     public static IHostApplicationBuilder UseCodecServices(this IHostApplicationBuilder builder)
     {
-        // Муксеры — это провайдеры доставки (IMseMuxerFactory : IStreamDeliveryProvider),
+        // Муксеры - это провайдеры доставки (IMseMuxerFactory : IStreamDeliveryProvider),
         // поэтому достаточно одной регистрации на каждый: каталог сам отберёт из общего
         // списка те, что умеют муксить. TryAddEnumerable защищает от дублей, если
         // UseCodecServices() вызовут повторно.

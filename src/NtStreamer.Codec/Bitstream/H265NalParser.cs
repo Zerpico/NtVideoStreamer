@@ -33,7 +33,7 @@ public static class H265NalParser
         if (buffer.Length < 3)
             return false;
 
-        // HEVC NAL header — 2 байта: forbidden_zero_bit(1) nal_unit_type(6) nuh_layer_id(6) nuh_temporal_id_plus1(3)
+        // HEVC NAL header - 2 байта: forbidden_zero_bit(1) nal_unit_type(6) nuh_layer_id(6) nuh_temporal_id_plus1(3)
         int nalType = (buffer[0] >> 1) & 0x3F;
         if (nalType != 33) // 33 = SPS_NUT
             return false;
@@ -89,7 +89,7 @@ public static class H265NalParser
                 height -= (int)(confWinTop + confWinBottom) * subHeightC;
             }
 
-            // Дальше — только для получения VUI timing (FPS). Если что-то пойдёт не так,
+            // Дальше - только для получения VUI timing (FPS). Если что-то пойдёт не так,
             // width/height уже установлены, а fps останется 0.
             uint bitDepthLumaMinus8 = NalBitReader.Ue(buf, len, ref pos);   // bit_depth_luma_minus8
             uint bitDepthChromaMinus8 = NalBitReader.Ue(buf, len, ref pos); // bit_depth_chroma_minus8
@@ -141,7 +141,7 @@ public static class H265NalParser
             {
                 uint numLongTermRefPics = NalBitReader.Ue(buf, len, ref pos); // num_long_term_ref_pics_sps
                 // log2_max_pic_order_cnt_lsb_minus4 читался выше; нам нужна его величина для
-                // lt_ref_pic_poc_lsb_sps u(v). Пересчитывать поле мы не сохранили —
+                // lt_ref_pic_poc_lsb_sps u(v). Пересчитывать поле мы не сохранили -
                 // поэтому используем сохранённую величину.
                 for (uint i = 0; i < numLongTermRefPics; i++)
                 {
@@ -182,7 +182,7 @@ public static class H265NalParser
         tierFlag = (int)NalBitReader.U(1, buf, len, ref pos);
         profileIdc = (int)NalBitReader.U(5, buf, len, ref pos);
 
-        // general_profile_compatibility_flag[32] — 32 бита (нужны для codec-строки RFC 6381).
+        // general_profile_compatibility_flag[32] - 32 бита (нужны для codec-строки RFC 6381).
         compatibilityFlags = NalBitReader.U(32, buf, len, ref pos);
 
         // general_progressive_source_flag, general_interlaced_source_flag,
@@ -365,7 +365,7 @@ public static class H265NalParser
         {
             uint numUnitsInTick = NalBitReader.U(32, buf, len, ref pos); // vui_num_units_in_tick
             uint timeScale = NalBitReader.U(32, buf, len, ref pos);      // vui_time_scale
-            // В HEVC (E.2.1) тик — длительность КАДРА, поэтому делителя 2 (как в H.264) нет.
+            // В HEVC (E.2.1) тик - длительность КАДРА, поэтому делителя 2 (как в H.264) нет.
             if (numUnitsInTick != 0)
                 fps = timeScale / (double)numUnitsInTick;
         }

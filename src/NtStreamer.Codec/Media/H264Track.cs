@@ -5,9 +5,8 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Media;
 
 /// <summary>
-/// H.264 (AVC).
-/// Хранит SPS / PPS (raw, без emulation-prevention зачисток), profile-level-id и
-/// packetization-mode. Поддерживает inband обновление SPS/PPS.
+/// H.264 (AVC). Хранит SPS/PPS (raw, без emulation-prevention зачисток), profile-level-id
+/// и packetization-mode. Умеет inband обновление SPS/PPS
 /// </summary>
 public sealed class H264Track : VideoTrack
 {
@@ -27,26 +26,24 @@ public sealed class H264Track : VideoTrack
         }
     }
 
-    // Хранение SPS/PPS под volatile-ссылками: писатель — продьюсер, читателей много (адаптеры).
+    // Хранение SPS/PPS под volatile-ссылками: писатель - продьюсер, читателей много (адаптеры).
     private byte[]? _sps;
     private byte[]? _pps;
 
     public int PacketizationMode { get; init; } = 1;
 
-    /// <summary> Последний известный SPS. </summary>
+    /// <summary> Последний известный SPS </summary>
     public byte[]? Sps => Volatile.Read(ref _sps);
 
-    /// <summary> Последний известный PPS. </summary>
+    /// <summary> Последний известный PPS </summary>
     public byte[]? Pps => Volatile.Read(ref _pps);
 
-    /// <summary> profile-level-id, для fmtp в SDP. </summary>
+    /// <summary> profile-level-id для fmtp в SDP </summary>
     public int? ProfileLevelId { get; private set; }
 
     public override bool IsConfigReady => Sps != null && Pps != null;
 
-    /// <summary>
-    /// Прямая установка SPS/PPS (если продьюсер уже распарсил avcC контейнера).
-    /// </summary>
+    /// <summary> Прямая установка SPS/PPS (если продьюсер уже распарсил avcC контейнера) </summary>
     public void SetParameterSets(byte[]? sps, byte[]? pps)
     {
         bool changed = false;
@@ -67,7 +64,7 @@ public sealed class H264Track : VideoTrack
 
     /// <summary>
     /// Inband обновление: вытащить SPS/PPS NALU из access unit (Annex-B или AVCC).
-    /// Разбор форматов делегируется <see cref="NalUnitReader"/>.
+    /// Разбор делегируется NalUnitReader
     /// </summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {

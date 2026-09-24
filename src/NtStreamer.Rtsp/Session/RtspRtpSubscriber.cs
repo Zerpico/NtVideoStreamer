@@ -15,32 +15,21 @@ namespace NtStreamer.Rtsp.Session;
 /// Подписчик одного RTSP-клиента: упаковывает <see cref="PooledMediaPacket"/> в RTP
 /// и отправляет через RTSP interleaved TCP (RFC 2326 §10.12).
 ///
-/// Что делает:
-///   * Для каждого трека вызывает его <see cref="RtpPacketizer"/> (создан в SETUP
-///     фабрикой <see cref="RtpPacketizer.Create"/> по кодеку трека) — сам подписчик
-///     НЕ знает деталей упаковки H.264/H.265/AAC.
-///   * Готовые RTP-пакеты оборачивает в interleaved-фрейм и пишет в TCP.
-///   * Считает SR-статистику (RtpStreamState), но RTCP пока не шлёт.
+/// Для каждого трека вызывает его <see cref="RtpPacketizer"/> (создан в SETUP фабрикой
+/// <see cref="RtpPacketizer.Create"/> по кодеку трека) - сам подписчик НЕ знает деталей
+/// упаковки H.264/H.265/AAC. Готовые RTP-пакеты оборачивает в interleaved-фрейм:
+/// <c>0x24 [channel:1] [length:2 BE] [RTP packet]</c>; на трек два канала - RTP и RTCP.
 ///
-/// Interleaved framing:
-///   <c>0x24 [channel:1] [length:2 BE] [RTP packet]</c>
-/// Каналу на трек назначаются 2 номера: <c>rtpChannel</c> (RTP) и <c>rtcpChannel</c> (RTCP).
-///
-/// Поточность:
-///   * <see cref="MediaSubscriberBase"/> гарантирует, что <see cref="SendPacketAsync"/>
-///     вызывается единственным воркером.
-///   * Делегат отправки в TCP-сокет должен быть thread-safe — мы пишем только из воркера,
-///     но защиту lockом снаружи может обеспечивать сам адаптер.
+/// Поточность: <see cref="MediaSubscriberBase"/> гарантирует, что SendPacketAsync
+/// вызывается единственным воркером; делегат отправки в TCP-сокет должен быть thread-safe.
 /// </summary>
 public sealed class RtspRtpSubscriber : MediaSubscriberBase
 {
     /// <summary>Отправка готового interleaved-фрейма ($... + RTP) клиенту.</summary>
-    /// <remarks>Должна быть синхронной по семантике — байты можно ОБРАБОТАТЬ только во время вызова.</remarks>
+    /// <remarks>Должна быть синхронной по семантике - байты можно обработать только во время вызова.</remarks>
     public delegate bool SendInterleavedDelegate(ReadOnlySpan<byte> frame);
 
-    /// <summary>
-    /// Привязка одного трека подписчика: RTP-каналы, состояние потока и пакетизатор.
-    /// </summary>
+    /// <summary>Привязка одного трека подписчика: RTP-каналы, состояние потока и пакетизатор.</summary>
     public sealed class TrackBinding
     {
         public required int TrackIndex { get; init; }
@@ -54,10 +43,9 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
     private readonly SendInterleavedDelegate _send;
     private readonly ConnectionMetricsReporter? _connection;
 
-    // ── RTCP Sender Report (A/V-синхронизация) ────────────────────────────────
     private const double SrIntervalSeconds = 5.0;
     // UTC, соответствующее PTS=0 продьюсера. Ставится по первому пакету ЛЮБОГО трека и
-    // общий для всех треков — поэтому SR разных треков ложатся на одни стенные часы.
+    // общий для всех треков - поэтому SR разных треков ложатся на одни стенные часы.
     private bool _epochSet;
     private DateTime _mediaEpochUtc;
     private readonly Dictionary<int, long> _lastSrTicks = new();
@@ -115,7 +103,7 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
                 _connection?.Sent(rtpPacket.Length);
             });
 
-        // Периодически шлём RTCP SR с парой NTP↔RTP — для синхронизации видео/аудио на клиенте.
+        // Периодически шлём RTCP SR с парой NTP <-> RTP - для синхронизации видео/аудио на клиенте.
         MaybeSendSenderReport(binding, packet.Timestamp);
 
         return ValueTask.CompletedTask;
@@ -123,14 +111,15 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
 
     /// <summary>
     /// Отправить RTCP Sender Report для трека, если истёк интервал. SR несёт пару
-    /// «NTP-время ↔ RTP-timestamp»: NTP вычисляется из общего media-эпохи (<see cref="_mediaEpochUtc"/>)
-    /// и PTS пакета, поэтому видео и аудио ложатся на одни стенные часы → A/V-синхронизация.
+    /// "NTP-время <-> RTP-timestamp": NTP вычисляется из общего media-эпохи
+    /// (<see cref="_mediaEpochUtc"/>) и PTS пакета, поэтому видео и аудио ложатся
+    /// на одни стенные часы -> A/V-синхронизация.
     /// </summary>
     private void MaybeSendSenderReport(TrackBinding binding, TimeSpan pts)
     {
         if (!_epochSet)
         {
-            // PTS=0 продьюсера соответствует «сейчас минус текущий PTS».
+            // PTS=0 продьюсера соответствует "сейчас минус текущий PTS".
             _mediaEpochUtc = DateTime.UtcNow - pts;
             _epochSet = true;
         }
@@ -154,8 +143,6 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         EmitInterleaved(binding.RtcpChannel, sr);
     }
 
-    // ───────────────── Interleaved framing ─────────────────
-
     private void EmitInterleaved(byte channel, ReadOnlySpan<byte> rtpPacket)
     {
         int total = 4 + rtpPacket.Length;
@@ -170,7 +157,7 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
 
             if (!_send(frame.AsSpan(0, total)))
             {
-                // Сокет умер — выбрасываем, чтобы worker base снял подписку.
+                // Сокет умер - выбрасываем, чтобы worker base снял подписку.
                 throw new System.IO.IOException("Interleaved send failed (socket closed?)");
             }
         }
@@ -180,5 +167,4 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         }
     }
 }
-
 

@@ -2,7 +2,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Mse.Tests.TestDoubles;
 
-/// <summary>Captures logged messages/exceptions for test diagnostics (worker-thread exceptions are swallowed by <see cref="NtStreamer.Application.MediaSubscriberBase"/>, only surfacing via the logger).</summary>
+/// <summary>Копит сообщения/исключения лога для диагностики тестов (исключения рабочих потоков
+/// глотает <see cref="NtStreamer.Application.MediaSubscriberBase"/>, они видны только через логгер).</summary>
 internal sealed class CapturingLogger : ILogger
 {
     public List<string> Messages { get; } = new();

@@ -6,15 +6,14 @@ namespace NtStreamer.Codec.Media;
 
 /// <summary>
 /// Linear 16-bit PCM (RFC 3551 "L16", static payload types 10 = stereo / 11 = mono).
-/// The RTP payload must be big-endian; files carry PCM_S16LE far more often than PCM_S16BE,
-/// so the packetizer byte-swaps when <see cref="LittleEndianSource"/> is set. Sample order is
-/// preserved otherwise, and splitting happens on 20 ms frame boundaries.
+/// RTP payload должен быть big-endian, а файлы чаще несут PCM_S16LE, поэтому пакетизатор
+/// делает byte-swap при LittleEndianSource. Порядок сэмплов иначе сохраняется, рез - по 20 мс.
 /// </summary>
 public sealed class L16Track : AudioTrack
 {
     private readonly bool _littleEndianSource;
 
-    /// <summary> True when the source is PCM_S16LE and must be byte-swapped for RTP (network order). </summary>
+    /// <summary> True, если источник PCM_S16LE и нужен byte-swap под RTP (network order) </summary>
     public bool LittleEndianSource => _littleEndianSource;
 
     public override CodecType CodecType => _littleEndianSource ? CodecType.PCM_S16LE : CodecType.PCM_S16BE;
@@ -23,10 +22,10 @@ public sealed class L16Track : AudioTrack
 
     public override int? StaticPayloadType => Channels >= 2 ? 10 : 11;
 
-    /// <summary> One sample frame = 2 bytes per channel (sample-aligned splitting; RTP carries many per packet). </summary>
+    /// <summary> Один sample frame = 2 байта на канал (рез по сэмплам; RTP несёт много за пакет) </summary>
     public int BytesPerFrame => 2 * Math.Max(1, Channels);
 
-    /// <summary> A frame is one sample per channel, so the RTP timestamp advances by 1 per frame. </summary>
+    /// <summary> Фрейм - один сэмпл на канал, так что RTP-таймстемп растёт на 1 за фрейм </summary>
     public const int SamplesPerFrame = 1;
 
     public L16Track(bool littleEndianSource)

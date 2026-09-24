@@ -22,10 +22,7 @@ public abstract class MediaTrack
     public virtual bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false) => false;
     public abstract string BuildSdpMediaSection(int rtpPayloadType);
 
-    /// <summary>
-    /// Статический RTP payload type согласно RFC 3551 (если определён).
-    /// null = использовать динамический payload type (96-127).
-    /// </summary>
+    /// <summary> Статический RTP payload type (RFC 3551). null - динамический (96-127) </summary>
     public virtual int? StaticPayloadType => null;
 
     public virtual IReadOnlyList<byte[]> ParameterSets => Array.Empty<byte[]>();
@@ -39,8 +36,8 @@ public abstract class VideoTrack : MediaTrack
     public double FrameRate { get; protected set; }
 
     /// <summary>
-    /// Sets the frame geometry explicitly. Intended for producers that know the dimensions up front
-    /// (e.g. a test-pattern generator) rather than deriving them from the bitstream. Values &lt;= 0 are ignored.
+    /// Задать геометрию явно: для источников, знающих размеры заранее (напр. генератор),
+    /// а не выводящих их из битстрима. Значения &lt;= 0 игнорируются
     /// </summary>
     public void SetDimensions(int width, int height, double frameRate = 0)
     {
@@ -78,7 +75,7 @@ public abstract class SubtitleTrack : MediaTrack
 {
     public sealed override MediaType MediaType => MediaType.Subtitle;
 
-    /// <summary> ISO 639-2/T, три буквы. "und" — язык не указан. </summary>
+    // ISO 639-2/T, три буквы. "und" - язык не указан
     public string Language { get; protected set; } = "und";
 
     public override bool RequiresKeyFrame => false;

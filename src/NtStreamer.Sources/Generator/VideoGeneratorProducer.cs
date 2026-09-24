@@ -12,16 +12,9 @@ using NtStreamer.Core.Models.Telemetry;
 namespace NtStreamer.Sources.Generator;
 
 /// <summary>
-/// Универсальный генератор тестового видео-потока с поддержкой различных кодеков.
-///
-/// Поддерживаемые кодеки: H.264, H.265, H.266 (VVC), VP8, VP9, MPEG-2, MPEG-4.
-/// Если VideoCodec не указан в конфигурации, используется H.264 для обратной совместимости.
-///
-/// Что делает:
-///   * декларирует один видео-трек с соответствующим кодеком;
-///   * на StartAsync поднимает фоновый поток, который в реальном времени
-///     генерирует кадры (генератор сам спит до нужного PTS) и публикует их
-///     в привязанный MediaChannel.
+/// Генератор тестового видео-потока. Поддерживает H.264, H.265, H.266 (VVC), VP8, VP9,
+/// MPEG-2, MPEG-4; без VideoCodec в конфиге берётся H.264
+/// поднимает фоновый поток, который рисует кадры в реальном времени и публикует их в канал
 /// </summary>
 public sealed class VideoGeneratorProducer : IMediaProducer
 {
@@ -127,7 +120,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 pkt.StreamIndex = VideoTrackIndex;
 
                 // Генератор = энкодер: GetNextPacket рисует и кодирует кадр. Эмитим EncodeMetric
-                // (байты результата + длительность). Source-стадии нет — генератор не читает извне.
+                // (байты результата + длительность). Source-стадии нет - генератор не читает извне.
                 _metricsSink?.Record(new EncodeMetric
                 {
                     Channel = Path,

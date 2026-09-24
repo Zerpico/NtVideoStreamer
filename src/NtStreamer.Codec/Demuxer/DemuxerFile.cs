@@ -20,11 +20,9 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     // private TimeSpan _duration;
     //  private TimeSpan _startTime;
 
-    // Времена пакетов из контейнера (сырой PTS) после перемотки на начало снова
-    // идут с ~0. Чтобы поток оставался непрерывным (и видео/аудио не рассинхронились),
-    // ко всем трекам прибавляем одно общее смещение _loopOffset.
-    // На каждом проходе оно увеличивается на длительность пройденного цикла, поэтому
-    // относительный сдвиг между треками сохраняется в точности.
+    // После перемотки в начало сырой PTS снова идёт с ~0. Чтобы поток был непрерывным
+    // (и A/V не разъехались), ко всем трекам прибавляем общий _loopOffset; на каждом
+    // проходе он растёт на длительность цикла, так что относительный сдвиг треков точен.
     private TimeSpan _loopOffset = TimeSpan.Zero;
     private TimeSpan _maxRawPtsThisLoop = TimeSpan.Zero;
     private readonly TimeSpan _loopGap;
@@ -306,9 +304,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     }
 
     /// <summary>
-    /// Returns the Annex-B parameter sets (SPS/PPS/VPS) for a stream that has a "mp4toannexb" bitstream filter.
-    /// After <c>av_bsf_init</c> the filter's <c>par_out.extradata</c> already holds the parameter sets in Annex-B form,
-    /// which a track can parse directly. Returns an empty span for streams without such a filter.
+    /// Annex-B parameter sets (SPS/PPS/VPS) для потока с "mp4toannexb" bsf: после av_bsf_init
+    /// par_out.extradata уже в Annex-B, трек парсит напрямую. Без фильтра - пустой массив.
     /// </summary>
     private byte[] GetAnnexBParameterSets(int streamIndex)
     {
@@ -323,9 +320,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
         return new ReadOnlySpan<byte>(parOut->extradata, parOut->extradata_size).ToArray();
     }
 
-    /// <summary> Получение от демуксера медиапакетов </summary>
-    /// <param name="token"></param>
-    /// <returns></returns>
+    /// <summary>Асинхронно отдаёт медиапакеты, прочитанные демуксером, по мере поступления.</summary>
     public async IAsyncEnumerable<PooledMediaPacket> ReadPacketsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
     {
         Queue<PooledMediaPacket> readPackets = new(2);
@@ -433,16 +428,15 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     }
 
     /// <summary>
-    /// Вычислить выходное время пакета: «сырой» PTS из контейнера + общее смещение цикла.
-    /// Смещение одинаково для всех треков, поэтому A/V-синхронизация сохраняется при
-    /// зацикливании файла. Попутно обновляем максимум «сырого» PTS текущего прохода —
-    /// он задаёт, на сколько сдвинуть смещение при следующей перемотке.
+    /// Выходное время пакета = сырой PTS + _loopOffset. Смещение общее для всех треков,
+    /// так что A/V-синхронизация не едет при зацикливании. Заодно копим максимум raw PTS
+    /// прохода - по нему на следующей перемотке двигаем offset.
     /// </summary>
     private TimeSpan NextTimestamp(int streamIndex, long rawPts)
     {
         TimeSpan raw;
         if (rawPts == ffmpeg.AV_NOPTS_VALUE)
-            raw = _maxRawPtsThisLoop; // нет PTS — переиспользуем последнее известное время
+            raw = _maxRawPtsThisLoop; // нет PTS - переиспользуем последнее известное время
         else
             raw = MathHelper.ToTimeSpan(rawPts, _streams[streamIndex].Timebase);
 
@@ -453,9 +447,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     }
 
     /// <summary>
-    /// DTS в той же шкале, что и <see cref="NextTimestamp"/>. Отдельным методом, потому что
-    /// «максимум PTS за проход» (база для зацикливания) обновляется ТОЛЬКО по PTS: DTS всегда
-    /// меньше или равен PTS и сдвинул бы точку склейки назад.
+    /// DTS в той же шкале, что и NextTimestamp. Отдельно, потому что максимум за проход
+    /// (база для зацикливания) обновляем только по PTS: DTS <= PTS и сдвинул бы склейку назад.
     /// </summary>
     private TimeSpan? DecodeTimestamp(int streamIndex, long rawDts)
     {
@@ -466,11 +459,10 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     }
 
     /// <summary>
-    /// Достоверное определение keyframe. Для VP8/VP9 контейнерный AV_PKT_FLAG_KEY бывает
-    /// неточным (ложные/пропущенные срабатывания у некоторых мультиплексоров), из-за чего
-    /// GOP-кеш/гейтинг могут стартовать не с реального keyframe → декодер выдаёт
-    /// «Not all references available». Поэтому для VP8/VP9 определяем keyframe строго
-    /// по битстриму; для MJPEG — по первому кадру (pts&lt;=0), для остальных — по флагу.
+    /// Достоверный keyframe. У VP8/VP9 контейнерный AV_PKT_FLAG_KEY врёт (пропуски/ложняки
+    /// у части мультиплексоров), GOP-кеш стартует не с keyframe -> "Not all references
+    /// available". Поэтому для VP8/VP9 смотрим битстрим, для MJPEG первый кадр (pts<=0),
+    /// остальным хватает флага.
     /// </summary>
     private static bool IsKeyframe(AVCodecID codec, ReadOnlySpan<byte> data, bool containerFlag, long pts)
     {
@@ -484,8 +476,8 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     }
 
     /// <summary>
-    /// Bits per coded sample for G.726 (2/3/4/5 → G726-16/24/32/40). Demuxers may report it via
-    /// bits_per_coded_sample; when absent, derive it from the bit rate (8 kHz telephony sample rate).
+    /// bits_per_coded_sample для G.726 (2/3/4/5 -> G726-16/24/32/40). Если демуксер не отдал -
+    /// считаем из битрейта при 8 kHz.
     /// </summary>
     private static int G726Bits(AudioStream stream)
     {

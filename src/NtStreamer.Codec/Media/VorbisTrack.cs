@@ -5,9 +5,9 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Media;
 
 /// <summary>
-/// Vorbis-аудио. Хранит codec extradata (xiph-laced конкатенацию трёх setup-заголовков:
-/// identification / comment / setup) — она нужна как CodecPrivate для A_VORBIS в WebM.
-/// Extradata синтезировать нельзя, поэтому она обязана прийти из демуксера/энкодера.
+/// Vorbis-аудио. Хранит codec extradata - xiph-laced конкатенацию трёх setup-заголовков
+/// (identification / comment / setup), нужна как CodecPrivate для A_VORBIS в WebM.
+/// Синтезировать её нельзя, обязана прийти из демуксера/энкодера
 /// </summary>
 public sealed class VorbisTrack : AudioTrack
 {
@@ -16,14 +16,14 @@ public sealed class VorbisTrack : AudioTrack
 
     private byte[]? _codecPrivate;
 
-    /// <summary>Xiph-laced blob из трёх заголовков (как в codecpar-&gt;extradata FFmpeg).</summary>
+    /// <summary> Xiph-laced blob из трёх заголовков (как codecpar->extradata у FFmpeg) </summary>
     public byte[]? CodecPrivate => Volatile.Read(ref _codecPrivate);
 
     public override bool IsConfigReady => CodecPrivate != null;
 
     /// <summary>
-    /// CodecPrivate переносится через ParameterSets — так его забирают муксеры
-    /// (WebM-движок читает первый набор как CodecPrivate).
+    /// CodecPrivate переносится через ParameterSets - так его забирают муксеры
+    /// (WebM-движок читает первый набор как CodecPrivate)
     /// </summary>
     public override IReadOnlyList<byte[]> ParameterSets
     {

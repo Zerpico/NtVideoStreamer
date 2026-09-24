@@ -4,8 +4,7 @@ using NtStreamer.Codec.Types;
 namespace NtStreamer.Codec.Filter;
 
 /// <summary>
-/// The default no-op filter: decoded frames go straight to the encoder. Used when no filter is configured, so the
-/// transcoder does not need a special "no filter" code path.
+/// No-op фильтр по умолчанию: декодированные кадры идут прямо в энкодер - транскодеру не нужна отдельная ветка "без фильтра"
 /// </summary>
 internal sealed class PassthroughFilter : IVideoFilter
 {

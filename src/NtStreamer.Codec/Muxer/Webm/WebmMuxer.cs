@@ -6,8 +6,7 @@ namespace NtStreamer.Codec.Muxer.Webm;
 
 /// <summary>
 /// WebM (Matroska) live-муксер: превращает пакеты VP8/VP9/Opus/Vorbis в поток
-/// EBML init-сегмент + Cluster'ы, отдаваемый через <see cref="Action{T}"/>.
-/// Один пакет = один SimpleBlock; без split на NAL.
+/// EBML init-сегмент + Cluster'ы, отдаваемый через Action. Один пакет = один SimpleBlock, без split на NAL
 /// </summary>
 public sealed class WebmMuxer : IMseMuxer
 {
@@ -23,7 +22,7 @@ public sealed class WebmMuxer : IMseMuxer
     // RFC 6381 codec-строки треков (в порядке добавления) для mime клиенту.
     private readonly List<string> _codecStrings = new(2);
 
-    // Общее начало отсчёта — первый PTS (в мс), чтобы таймкоды начинались около нуля.
+    // Общее начало отсчёта - первый PTS (в мс), чтобы таймкоды начинались около нуля
     private TimeSpan? _epoch;
 
     // Matroska-треки нумеруются с 1 (0 недопустим).
@@ -50,7 +49,7 @@ public sealed class WebmMuxer : IMseMuxer
                 return;
 
             // Размеры читаем лениво: у VP8/VP9 они парсятся из первого keyframe, а init-сегмент
-            // формируется как раз на первом keyframe — к этому моменту размеры уже известны.
+            // формируется как раз на первом keyframe - к этому моменту размеры уже известны
             _builder.AddVideoTrack(trackNumber, codecId, () => (video.Width, video.Height), codecPrivate: null);
             _tracks[track.Index] = new TrackCtx { TrackNumber = trackNumber, IsVideo = true };
             _codecStrings.Add(CodecString(video.CodecType));
@@ -96,7 +95,7 @@ public sealed class WebmMuxer : IMseMuxer
         if (!_tracks.TryGetValue(packet.StreamIndex, out var ctx))
             return;
 
-        // Matroska — PTS-based; для VP8/VP9/Opus/Vorbis DTS==PTS.
+        // Matroska - PTS-based; для VP8/VP9/Opus/Vorbis DTS==PTS
         var pts = packet.Timestamp;
         _epoch ??= pts;
 
@@ -110,8 +109,8 @@ public sealed class WebmMuxer : IMseMuxer
     public void Flush() => _builder.Flush();
 
     /// <summary>
-    /// WebM codec-строки простые и известны сразу после InitializeTrack
-    /// (например "vp9,opus") — парсить init-сегмент не нужно.
+    /// WebM codec-строки простые и известны сразу после InitializeTrack (например "vp9,opus"),
+    /// парсить init-сегмент не нужно
     /// </summary>
     public string? TryGetCodecString() =>
         _codecStrings.Count > 0 ? string.Join(",", _codecStrings) : null;

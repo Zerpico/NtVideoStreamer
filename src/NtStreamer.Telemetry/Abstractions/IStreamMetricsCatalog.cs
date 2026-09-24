@@ -11,16 +11,16 @@ public interface IChannelMetricsSnapshot
 {
     string Channel { get; }
 
-    /// <summary>Полный многостадийный вид: по одной записи на (трек, стадия). Источник для OTel и REST.</summary>
+    /// <summary> По одной записи на (трек, стадия). Источник для OTel и REST </summary>
     IReadOnlyList<StageTrackMetrics> Stages { get; }
 
-    /// <summary>Метаданные треков (кодек/геометрия) — для info-метрики в OTel.</summary>
+    /// <summary> Метаданные треков (кодек/геометрия) - для info-метрики в OTel </summary>
     IReadOnlyList<TrackInfoSnapshot> TrackInfos { get; }
 
-    /// <summary>Счётчик переподключений источника (реалтайм). 0 для файловых источников.</summary>
+    /// <summary> Переподключения источника (реалтайм). 0 для файловых источников </summary>
     long SourceReconnects { get; }
 
-    /// <summary>Подписчики канала (группы раскрыты), зафиксированные в снимок вместе с DroppedPackets.</summary>
+    /// <summary> Подписчики канала, группы раскрыты. DroppedPackets зафиксирован в снимке </summary>
     IReadOnlyList<SubscriberSnapshot> Subscribers { get; }
 }
 
@@ -40,9 +40,9 @@ public interface IConnectionMetricsSnapshot
 }
 
 /// <summary>
-/// Каталог посчитанных метрик: каналы и соединения — две оси одного иммутабельного снимка,
+/// Каталог посчитанных метрик: каналы и соединения - две оси одного иммутабельного снимка,
 /// публикуемого агрегатором раз в период. Чтение не требует блокировок и всегда консистентно.
-/// Склейка подписчик↔соединение выполняется потребителем по <c>ConnectionId</c>.
+/// Склейка подписчик-соединение выполняется потребителем по <c>ConnectionId</c>.
 /// </summary>
 public interface IStreamMetricsCatalog
 {

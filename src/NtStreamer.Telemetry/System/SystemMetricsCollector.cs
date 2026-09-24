@@ -14,25 +14,24 @@ namespace NtStreamer.Telemetry.System;
 /// в отдельное <c>volatile</c>-поле, а <see cref="GetCurrentSnapshot"/> собирает из них
 /// снимок на чтении (без локов и без lost update):
 /// <list type="bullet">
-///   <item>host (2 с) — ОС, загрузка машины, ресурсы процесса, память машины;</item>
-///   <item>network (2 с) — сетевые интерфейсы (скорости считаются по дельте);</item>
-///   <item>GPU (5 с) — адаптеры, обнаруженные один раз и переоткрываемые раз в час/по ошибке.</item>
+///   <item>host (2 с) - ОС, загрузка машины, ресурсы процесса, память машины;</item>
+///   <item>network (2 с) - сетевые интерфейсы (скорости считаются по дельте);</item>
+///   <item>GPU (5 с) - адаптеры, обнаруженные один раз и переоткрываемые раз в час/по ошибке.</item>
 /// </list>
 /// <see cref="PeriodicTimer"/> не накладывает тики, поэтому блокирующий сбор GPU (PDH ждёт
 /// зазор до 250 мс) не мешает остальным блокам.
 /// </summary>
 public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
 {
-    // ── Частота циклов. Разные метрики имеют разную стоимость, поэтому и разные такты. ──
 
     private static readonly TimeSpan HostInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan NetworkInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan GpuInterval = TimeSpan.FromSeconds(5);
 
-    /// <summary>Переоткрытие адаптеров GPU (протухшие хэндлы после обновления драйвера/hot-plug).</summary>
+    /// <summary> Периодичность переоткрытия адаптеров GPU: хэндлы протухают после обновления драйвера/hot-plug </summary>
     private static readonly TimeSpan GpuRediscoverInterval = TimeSpan.FromHours(1);
 
-    /// <summary>Пауза перед повторной попыткой после неудачного переоткрытия, чтобы не долбить источник.</summary>
+    /// <summary> Пауза после неудачного переоткрытия, чтобы не долбить источник </summary>
     private static readonly TimeSpan GpuRediscoverBackoff = TimeSpan.FromMinutes(1);
 
     private readonly ILogger<SystemMetricsCollector> _logger;
@@ -40,18 +39,14 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
     private readonly MachineCpuSampler _machineCpu = new();
     private readonly DateTime _startTime;
 
-    // ── Состояние host-цикла (загрузка CPU процесса) ──
     private TimeSpan _lastCpuTime;
     private DateTime _lastCpuCheckTime;
 
-    // ── Состояние network-цикла: прошлые счётчики байт по интерфейсам ──
     private readonly Dictionary<string, (long Received, long Sent)> _lastNetCounters = new(StringComparer.Ordinal);
     private DateTime _lastNetCheckTime;
 
-    // ── GPU ──
     private GpuMonitor? _gpuMonitor;
 
-    // ── Публикуемые блоки: каждый цикл пишет только свой, читаются без блокировок ──
     private volatile OsMetrics _os = EmptyOs();
     private volatile CpuMetrics _cpu = EmptyCpu();
     private volatile ProcessMetrics _processMetrics = EmptyProcess();
@@ -104,8 +99,6 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
 
         _logger.LogInformation("SystemMetricsCollector stopped");
     }
-
-    // ── Циклы ──────────────────────────────────────────────────────
 
     private async Task HostLoopAsync(CancellationToken cancellationToken)
     {
@@ -168,7 +161,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
                 }
                 catch (Exception ex)
                 {
-                    // Хэндлы могли протухнуть — пробуем переоткрыть адаптеры.
+                    // Хэндлы могли протухнуть - пробуем переоткрыть адаптеры.
                     _logger.LogWarning(ex, "GPU sampling failed; re-discovering adapters");
                     if (await TryRediscoverGpuAsync(cancellationToken).ConfigureAwait(false))
                     {
@@ -188,8 +181,6 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
             // нормальная остановка
         }
     }
-
-    // ── Сбор блоков ────────────────────────────────────────────────
 
     private void CollectHostMetrics()
     {
@@ -315,7 +306,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
         }
     }
 
-    /// <summary>Переоткрыть адаптеры. true — успешно.</summary>
+    /// <summary> Переоткрыть адаптеры. true - успешно </summary>
     private async Task<bool> TryRediscoverGpuAsync(CancellationToken cancellationToken)
     {
         if (_gpuMonitor is null)
@@ -340,12 +331,9 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
         }
     }
 
-    // ── Сеть (без изменений по логике) ─────────────────────────────
-
     /// <summary>
-    /// Посчитать сетевую нагрузку по каждому «живому» интерфейсу (без loopback/tunnel): дельта байт
-    /// между опросами, приведённая к байт/с. Кросс-платформенно (Linux + Windows), без P/Invoke.
-    /// Первый замер по интерфейсу — база (скорость 0). Проблемные интерфейсы пропускаются.
+    /// Собрать сетевую нагрузку по каждому live интерфейсу (без loopback/tunnel)
+    /// дельта байт между опросами, приведённая к байт/с    
     /// </summary>
     private IReadOnlyList<NetworkMetrics> CollectNetwork(DateTime now)
     {
@@ -389,7 +377,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
                 }
                 catch
                 {
-                    // На части интерфейсов/в контейнерах статистика может быть недоступна — пропускаем.
+                    // На части интерфейсов/в контейнерах статистика может быть недоступна - пропускаем
                     continue;
                 }
 
@@ -400,7 +388,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
                 double rxPerSec = 0, txPerSec = 0;
                 if (!isFirstSample && elapsed > 0 && _lastNetCounters.TryGetValue(ni.Name, out var prev))
                 {
-                    // Дельта может быть отрицательной при сбросе счётчиков/перезапуске интерфейса — не показываем мусор.
+                    // Дельта может быть отрицательной при сбросе счётчиков/перезапуске интерфейса - не показываем мусор
                     var dRx = received - prev.Received;
                     var dTx = sent - prev.Sent;
                     rxPerSec = dRx >= 0 ? dRx / elapsed : 0;
@@ -419,7 +407,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
                 });
             }
 
-            // Вычистить интерфейсы, исчезнувшие из системы, чтобы словарь не накапливал мусор.
+            // Вычистить интерфейсы, исчезнувшие из системы, чтобы словарь не накапливал мусор
             if (_lastNetCounters.Count != seen.Count)
             {
                 var dead = _lastNetCounters.Keys.Where(k => !seen.Contains(k)).ToList();
@@ -439,7 +427,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
 
     /// <summary>
     /// Выбрать основной сетевой адрес интерфейса (предпочтительно IPv4) и его маску.
-    /// Для IPv4 маска точечная, для IPv6 — длина префикса.
+    /// Для IPv4 маска точечная, для IPv6 - длина префикса
     /// </summary>
     private static (IPAddress? Ip, string? Mask) ReadPrimaryAddress(IPInterfaceProperties properties)
     {
@@ -472,7 +460,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
         }
         catch
         {
-            // На части платформ свойства адреса могут кидать — маска не критична.
+            // На части платформ свойства адреса могут кидать - маска не критична
         }
 
         return (primary.Address, mask);
@@ -497,8 +485,6 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
         _process.Dispose();
         base.Dispose();
     }
-
-    // ── Пустые блоки для старта — до первого сбора метрик ──────────
 
     private static OsMetrics EmptyOs() => new()
     {

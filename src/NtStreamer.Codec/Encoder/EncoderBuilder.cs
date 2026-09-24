@@ -9,9 +9,8 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
-/// The single public encoder factory (DI: <see cref="IEncoderBuilder"/>). It just wires the shared
-/// <see cref="VideoEncoder"/> / <see cref="AudioEncoder"/> (both implement <see cref="IMediaEncoder"/> and open their
-/// contexts through <see cref="EncoderFactory"/>) — no per-codec logic is duplicated here.
+/// Публичная фабрика энкодеров (DI: IEncoderBuilder). Просто собирает общие VideoEncoder /
+/// AudioEncoder (оба IMediaEncoder, контексты открывает EncoderFactory), без per-codec логики.
 /// </summary>
 internal sealed class EncoderBuilder : IEncoderBuilder
 {
@@ -21,7 +20,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
     public EncoderBuilder(ILoggerFactory loggerFactory)
     {
         _loggerFactory = loggerFactory;
-        // Общий на процесс кеш возможностей — как у транскодера (одна проба на машину).
+        // Общий на процесс кеш возможностей - как у транскодера (одна проба на машину).
         _selector = new HardwareAccelerationSelector(HardwareCapabilityCache.Shared, loggerFactory);
     }
 
@@ -61,7 +60,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         var encoder = new AudioEncoder(_loggerFactory);
         try
         {
-            // Use NONE for format — let the factory pick a supported one (FLTP preferred).
+            // Use NONE for format - let the factory pick a supported one (FLTP preferred).
             var audioParam = new AudioParameter(sampleRate, channels, AVSampleFormat.AV_SAMPLE_FMT_NONE);
             encoder.Initialize(new AudioEncoderParameter(codecType.ToAvCodecId(), audioParam, bitrate));
             return encoder;

@@ -7,15 +7,15 @@ namespace NtStreamer.Telemetry.Gpu;
 /// </summary>
 public interface IGpuMetricsProvider : IDisposable
 {
-    /// <summary>Имя провайдера, например "windows-dxgi-pdh".</summary>
+    /// <summary> Имя провайдера, например "windows-dxgi-pdh" </summary>
     string Name { get; }
 
-    /// <summary>Движки, по которым провайдер умеет отдавать нагрузку.</summary>
+    /// <summary> Движки, по которым провайдер умеет отдавать нагрузку </summary>
     IReadOnlySet<GpuEngine> SupportedEngines { get; }
 
     /// <summary>
     /// Собрать (или пересобрать) статический снапшот железа: обнаружение адаптеров и их
-    /// источников. Первый вызов обязателен; повторный — для переоткрытия протухших хэндлов
+    /// источников. Первый вызов обязателен; повторный - для переоткрытия протухших хэндлов
     /// (обновление драйвера, hot-plug). Должен корректно переинициализировать бэкенды.
     /// </summary>
     ValueTask DiscoverAsync(CancellationToken cancellationToken);

@@ -5,7 +5,7 @@ namespace NtStreamer.Telemetry.Gpu.Windows.Interop;
 
 /// <summary>
 /// Минимальный P/Invoke к pdh.dll. Используем английские имена счётчиков
-/// (PdhAddEnglishCounterW), чтобы работать на локализованной Windows.
+/// (PdhAddEnglishCounterW), чтобы работать на локализованной Windows
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class PdhInterop
@@ -18,7 +18,7 @@ internal static class PdhInterop
     internal const uint PDH_CSTATUS_VALID_DATA = 0x00000000;
     internal const uint PDH_CSTATUS_NEW_DATA = 0x00000001;
 
-    /// <summary>PDH_FMT_COUNTERVALUE: статус + union (нам нужен double).</summary>
+    /// <summary>PDH_FMT_COUNTERVALUE: статус + union (нам нужен double)</summary>
     [StructLayout(LayoutKind.Explicit)]
     internal struct PdhFmtCounterValue
     {
@@ -26,7 +26,7 @@ internal static class PdhInterop
         [FieldOffset(8)] public double DoubleValue;
     }
 
-    /// <summary>PDH_FMT_COUNTERVALUE_ITEM_W: имя инстанса + значение.</summary>
+    /// <summary>PDH_FMT_COUNTERVALUE_ITEM_W: имя инстанса + значение</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct PdhFmtCounterValueItem
     {

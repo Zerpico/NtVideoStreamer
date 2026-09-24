@@ -5,41 +5,37 @@ namespace NtStreamer.Rtsp.Messages;
 
 public class PortCouple
 {
-    /// <summary> Gets or sets the first port number.</summary>
-    /// <value>The first port.</value>
+    /// <summary> Первый порт </summary>
     public int First { get; set; }
-    /// <summary> Gets or sets the second port number.</summary>
-    /// <remarks>If not present the value is 0</remarks>
-    /// <value>The second port.</value>
+    /// <summary> Если порт не задан - 0 </summary>
     public int Second { get; set; }
 
-    /// <summary> Initializes a new instance of the <see cref="PortCouple"/> class. </summary>
+    /// <summary>Создаёт экземпляр <see cref="PortCouple"/>.</summary>
     public PortCouple()
     { }
-    /// <summary> Initializes a new instance of the <see cref="PortCouple"/> class. </summary>
-    /// <param name="first">The first port.</param>
+    /// <summary>Создаёт экземпляр <see cref="PortCouple"/>.</summary>
+    /// <param name="first">Первый порт.</param>
     public PortCouple(int first)
     {
         First = first;
         Second = 0;
     }
-    /// <summary> Initializes a new instance of the <see cref="PortCouple"/> class. </summary>
-    /// <param name="first">The first port.</param>
-    /// <param name="second">The second port.</param>
+    /// <summary>Создаёт экземпляр <see cref="PortCouple"/>.</summary>
+    /// <param name="first">Первый порт.</param>
+    /// <param name="second">Второй порт.</param>
     public PortCouple(int first, int second)
     {
         First = first;
         Second = second;
     }
 
-    /// <summary> Gets a value indicating whether this instance has second port. </summary>
-    /// <value><see langword="keyword" >true</see> if this instance has second port; otherwise, <see langword="keyword" >false</see>. </value>
+    /// <summary> Есть ли второй порт (Second != 0) </summary>
     public bool IsSecondPortPresent => Second != 0;
 
-    /// <summary> Parses the int values of port.</summary>
-    /// <param name="stringValue">A string value.</param>
-    /// <returns>The port couple</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="stringValue"/> is <see langword="keyword" >null</see>.</exception>
+    /// <summary>Разобрать значения портов из строки "port" или "port-port".</summary>
+    /// <param name="stringValue">Строка с портом или парой портов.</param>
+    /// <returns>Пара портов.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stringValue"/> равен null.</exception>
     public static PortCouple Parse(string stringValue)
     {
         if (stringValue == null)
@@ -58,7 +54,8 @@ public class PortCouple
 
             // this check is needed because some Hanwha's nvr returns a 1-1 as interleaved string, resulting in a 1-1 port couple
             // will set up ports as 1-0
-            if (tempValue == result.First) { tempValue = 0; }
+            if (tempValue == result.First)
+            { tempValue = 0; }
         }
 
         result.Second = tempValue;
@@ -66,8 +63,7 @@ public class PortCouple
         return result;
     }
 
-    /// <summary> Returns a <see cref="string"/> that represents this instance. </summary>
-    /// <returns> A <see cref="string"/> that represents this instance. </returns>
+    /// <summary>Строковое представление: "first-second" или "first".</summary>
     public override string ToString()
     {
         return IsSecondPortPresent ? FormattableString.Invariant($"{First}-{Second}") : First.ToString(CultureInfo.InvariantCulture);

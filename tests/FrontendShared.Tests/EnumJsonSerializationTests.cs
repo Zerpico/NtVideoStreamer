@@ -8,7 +8,7 @@ namespace FrontendShared.Tests;
 
 /// <summary>
 /// Правила сериализации контрактов: enum'ы уходят строками (camelCase) и читаются
-/// без учёта регистра — так старые/новые клиенты понимают друг друга.
+/// без учёта регистра - так старые/новые клиенты понимают друг друга.
 /// </summary>
 public class EnumJsonSerializationTests
 {

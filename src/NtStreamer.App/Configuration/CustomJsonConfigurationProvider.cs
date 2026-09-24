@@ -50,7 +50,6 @@ public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource 
     }
 }
 
-
 internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProvider where TConfigModel : class, new()
 {
     private CustomJsonConfigurationSource<TConfigModel> Source { get; }
@@ -128,8 +127,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
         OnReload();
     }
 
-
-    /// <summary> Loads this provider's data from a stream. </summary>
+    /// <summary>Загружает данные провайдера из потока.</summary>
     private void Load(Stream stream)
     {
         try

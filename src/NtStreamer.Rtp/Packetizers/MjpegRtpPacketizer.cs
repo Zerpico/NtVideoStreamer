@@ -4,8 +4,7 @@ using NtStreamer.Codec.Media;
 namespace NtStreamer.Rtp.Packetizers;
 
 /// <summary>
-/// RTP-пакетизатор MJPEG по RFC 2435.
-/// Аналог JPEGRtpEncoder::rtpSendJpeg.
+/// RTP-пакетизатор MJPEG по RFC 2435 (аналог JPEGRtpEncoder::rtpSendJpeg).
 /// </summary>
 public sealed class MjpegRtpPacketizer : RtpPacketizer
 {

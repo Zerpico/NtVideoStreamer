@@ -5,25 +5,22 @@ using System.Net.Sockets;
 namespace NtStreamer.Http.Services;
 
 /// <summary>
-/// Определяет публичный host сервера для абсолютных ссылок на потоки (RTSP и т.п.).
-/// Берётся физический IPv4 машины, а не localhost и не Host из запроса: ссылку копируют,
-/// чтобы открыть поток в VLC — в том числе с соседнего компьютера, где localhost
-/// указывал бы сам на себя.
+/// Определяем публичный host сервера для абсолютных ссылок на потоки (RTSP и т.п.).
+/// Берём физический IPv4 машины, а не localhost и не Host из запроса: ссылку копируют,
+/// чтобы открыть поток в VLC, в том числе с соседней машины, где localhost указывал бы на себя.
 /// </summary>
 internal sealed class PublicHostResolver
 {
-    /// <summary>
-    /// Перечисление сетевых интерфейсов стоит несколько миллисекунд, а host нужен на
-    /// каждый канал в списке. Кешируем адрес, но с истечением — чтобы смена сети
-    /// (Wi-Fi ↔ Ethernet) подхватилась без перезапуска сервера.
-    /// </summary>
+    // Перебор сетевых интерфейсов стоит несколько миллисекунд, а host нужен на каждый
+    // канал в списке. Кешируем адрес с истечением: смена сети (Wi-Fi/Ethernet)
+    // подхватится без перезапуска сервера.
     private static readonly TimeSpan HostCacheTtl = TimeSpan.FromSeconds(30);
 
     private readonly Lock _sync = new();
     private string? _host;
     private long _hostExpiresAtMs;
 
-    /// <summary>Публичный host для построения абсолютных URL способов доставки.</summary>
+    /// <summary>Публичный host для абсолютных URL способов доставки.</summary>
     public string ResolvePublicHost() => ResolveHost();
 
     private string ResolveHost()
@@ -41,8 +38,8 @@ internal sealed class PublicHostResolver
     }
 
     /// <summary>
-    /// Физический IPv4: поднятый интерфейс с назначенным шлюзом, не loopback и не туннель.
-    /// Возвращает null, если такого нет (машина без сети) — тогда ссылка соберётся на localhost.
+    /// Физический IPv4: поднятый интерфейс со шлюзом, не loopback и не туннель.
+    /// null - сети нет, тогда ссылка соберётся на localhost.
     /// </summary>
     private static IPAddress? FindPhysicalIpv4()
     {

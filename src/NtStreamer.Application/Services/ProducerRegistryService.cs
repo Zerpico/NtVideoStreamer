@@ -7,10 +7,9 @@ using NtStreamer.Core.Abstractions;
 namespace NtStreamer.Application.Services;
 
 /// <summary>
-/// Реестр продьюсеров + владелец жизненного цикла привязки. Как <see cref="IHostedService"/>:
-/// на старте открывает «ворота» привязки (<see cref="_isRunning"/>), на остановке гарантированно
-/// останавливает ВСЕ оставшиеся продьюсеры и очищает каналы — safety-net независимо от того,
-/// кто их привязал (SourceManager обычно снимает свои раньше, здесь подчищаются остатки).
+/// Реестр продьюсеров + владелец жизненного цикла привязки. Как IHostedService: на старте
+/// открывает "ворота" привязки (_isRunning), на остановке гарантированно гасит ВСЕ оставшиеся
+/// продьюсеры и чистит каналы - safety-net независимо от того, кто их привязал.
 /// </summary>
 internal sealed class ProducerRegistryService : IProducerRegistry, IHostedService
 {
@@ -38,7 +37,7 @@ internal sealed class ProducerRegistryService : IProducerRegistry, IHostedServic
             return;
         _isRunning = false;
 
-        _logger.LogWarning("ProducerRegistry stopping — draining producers and channels...");
+        _logger.LogWarning("ProducerRegistry stopping - draining producers and channels...");
         await StopAllAsync(ct).ConfigureAwait(false);
         _channels.Clear();
         _logger.LogInformation("ProducerRegistry stopped");
@@ -65,8 +64,8 @@ internal sealed class ProducerRegistryService : IProducerRegistry, IHostedServic
         catch
         {
             _producers.TryRemove(producer.Path, out _);
-            // Треки могли уже проинициализироваться (упал StartAsync) — такой канал одноразовый
-            // и без продьюсера бесполезен. Оставить его = получить «already has tracks initialized»
+            // Треки могли уже проинициализироваться (упал StartAsync) - такой канал одноразовый
+            // и без продьюсера бесполезен. Оставить его = получить "already has tracks initialized"
             // на следующей попытке включения того же пути.
             _channels.RemoveChannel(producer.Path);
             throw;
@@ -92,16 +91,16 @@ internal sealed class ProducerRegistryService : IProducerRegistry, IHostedServic
         _producers.TryRemove(producer.Path, out _);
 
         // Канал убираем ВСЕГДА, даже если на нём висят зрители. Причины:
-        //   * MediaChannel.InitializeTracks одноразовый — переживший detach канал
+        //   * MediaChannel.InitializeTracks одноразовый - переживший detach канал
         //     с уже заполненными треками ломает повторный attach того же пути;
         //   * без продьюсера канал всё равно мёртв, и подписчики (RTSP-сессии,
-        //     MSE-мьюксер) должны узнать об этом сразу — RemoveChannel диспозит их
+        //     MSE-мьюксер) должны узнать об этом сразу - RemoveChannel диспозит их
         //     и поднимает ChannelRemoved, по которому рвутся соединения;
         //   * выключенный путь после этого не резолвится через TryGetChannel.
         _channels.RemoveChannel(producer.Path);
     }
 
-    /// <summary> Внутренняя остановка всех продьюсеров </summary>
+    /// <summary>Внутренняя остановка всех продьюсеров.</summary>
     private async Task StopAllAsync(CancellationToken ct)
     {
         var snapshot = _producers.ToArray();

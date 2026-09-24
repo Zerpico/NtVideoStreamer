@@ -4,10 +4,9 @@ using System.Runtime.CompilerServices;
 namespace NtStreamer.Codec.Bitstream;
 
 /// <summary>
-/// Minimal most-significant-bit-first bit reader for elementary-stream headers
-/// (VP9 frame header, MPEG-4 VOL). Bit-exact counterpart of libav's <c>mpeg4_bits</c>
-/// used by ZLMediaKit's <c>webm-vpx.c</c>. Sets <see cref="HasError"/> and returns 0
-/// past the end so callers can bail instead of reading garbage.
+/// MSB-first битовый ридер для elementary-stream заголовков (VP9 frame header, MPEG-4 VOL).
+/// Бит-в-бит как libav mpeg4_bits (используется в webm-vpx.c ZLMediaKit). За границей данных
+/// ставит HasError и возвращает 0, чтобы вызывающий мог прервать разбор, а не читать мусор.
 /// </summary>
 internal ref struct MsbBitReader
 {
@@ -24,7 +23,7 @@ internal ref struct MsbBitReader
 
     public readonly int BitsLeft => (_data.Length << 3) - _bitPos;
 
-    /// <summary>Read <paramref name="count"/> (1..32) bits as an unsigned int, MSB first.</summary>
+    /// <summary>Читает count (1..32) бит как unsigned int, MSB first.</summary>
     public int Read(int count)
     {
         if (count is < 1 or > 32 || _bitPos + count > _data.Length * 8)
@@ -48,7 +47,7 @@ internal ref struct MsbBitReader
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadBit() => Read(1);
 
-    /// <summary>Skip <paramref name="count"/> bits (any positive amount).</summary>
+    /// <summary>Пропускает count бит (любое положительное число).</summary>
     public void Skip(int count)
     {
         if (count <= 0)

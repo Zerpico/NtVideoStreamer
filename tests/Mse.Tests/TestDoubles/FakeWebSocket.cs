@@ -4,12 +4,12 @@ using System.Threading.Channels;
 namespace Mse.Tests.TestDoubles;
 
 /// <summary>
-/// Minimal <see cref="WebSocket"/> double that captures every sent frame into
-/// <see cref="Sent"/>. <see cref="MseWebSocketClient"/> only ever calls the modern
-/// <c>SendAsync(ReadOnlyMemory&lt;byte&gt;, ...)</c> overload, which the base
-/// <see cref="WebSocket"/> class implements by forwarding to the abstract
+/// Минимальный double <see cref="WebSocket"/>, пишет каждый отправленный кадр в
+/// <see cref="Sent"/>. <see cref="MseWebSocketClient"/> использует только современную
+/// overload <c>SendAsync(ReadOnlyMemory&lt;byte&gt;, ...)</c>, которую базовый
+/// <see cref="WebSocket"/> реализует через абстрактный
 /// <see cref="SendAsync(ArraySegment{byte}, WebSocketMessageType, bool, CancellationToken)"/>
-/// overload below — so that's the only send path that needs a real implementation.
+/// ниже - только его и нужно реализовать по-настоящему.
 /// </summary>
 internal sealed class FakeWebSocket : WebSocket
 {
@@ -31,7 +31,7 @@ internal sealed class FakeWebSocket : WebSocket
     public override void Dispose() { }
 
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
-        => throw new NotSupportedException("Not exercised by these tests — MseWebSocketClient never receives.");
+        => throw new NotSupportedException("Not exercised by these tests - MseWebSocketClient never receives.");
 
     public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
     {

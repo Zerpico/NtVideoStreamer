@@ -19,7 +19,7 @@ internal static class Fmp4FragmentReader
 {
     /// <summary>
     /// Наш мьюксер пишет по одному moof+mdat на трек, поэтому каждый фрагмент разбирается
-    /// независимо. Сегменты, где нет moof (init-сегмент), пропускаются.
+    /// независимо. Сегменты без moof (init-сегмент) пропускаются.
     /// </summary>
     public static List<Fmp4Fragment> Read(IEnumerable<byte[]> segments)
     {
@@ -86,8 +86,10 @@ internal static class Fmp4FragmentReader
         var sampleCount = Mp4BoxReader.ReadUInt32(data, trun.BodyStart + 4);
 
         var offset = trun.BodyStart + 8;
-        if ((flags & 0x000001) != 0) offset += 4; // data-offset
-        if ((flags & 0x000004) != 0) offset += 4; // first-sample-flags
+        if ((flags & 0x000001) != 0)
+            offset += 4; // data-offset
+        if ((flags & 0x000004) != 0)
+            offset += 4; // first-sample-flags
 
         bool hasDuration = (flags & 0x000100) != 0;
         bool hasSize = (flags & 0x000200) != 0;
@@ -99,16 +101,20 @@ internal static class Fmp4FragmentReader
 
         for (uint i = 0; i < sampleCount; i++)
         {
-            if (hasDuration) { durations.Add(Mp4BoxReader.ReadUInt32(data, offset)); offset += 4; }
-            if (hasSize) { sizes.Add(Mp4BoxReader.ReadUInt32(data, offset)); offset += 4; }
-            if (hasFlags) offset += 4;
-            if (hasCto) offset += 4;
+            if (hasDuration)
+            { durations.Add(Mp4BoxReader.ReadUInt32(data, offset)); offset += 4; }
+            if (hasSize)
+            { sizes.Add(Mp4BoxReader.ReadUInt32(data, offset)); offset += 4; }
+            if (hasFlags)
+                offset += 4;
+            if (hasCto)
+                offset += 4;
         }
 
         return (durations, sizes);
     }
 
-    /// <summary>track_ID дорожки, у которой в moov прописан заданный handler_type.</summary>
+    /// <summary>track_ID дорожки, у которой в moov прописан заданный handler_type</summary>
     public static uint? FindTrackIdByHandler(byte[] initSegment, string handlerType)
     {
         var moov = Mp4BoxReader.FindPath(initSegment, "moov");
@@ -122,12 +128,12 @@ internal static class Fmp4FragmentReader
             if (hdlr == null || tkhd == null)
                 continue;
 
-            // hdlr: version+flags (4), pre_defined (4), handler_type (4).
+            // hdlr: version+flags (4), pre_defined (4), handler_type (4)
             var type = System.Text.Encoding.ASCII.GetString(initSegment, hdlr.BodyStart + 8, 4);
             if (type != handlerType)
                 continue;
 
-            // tkhd version 0: version+flags (4), creation (4), modification (4), track_ID (4).
+            // tkhd version 0: version+flags (4), creation (4), modification (4), track_ID (4)
             var version = initSegment[tkhd.BodyStart];
             var trackIdOffset = version == 1 ? tkhd.BodyStart + 4 + 8 + 8 : tkhd.BodyStart + 4 + 4 + 4;
             return Mp4BoxReader.ReadUInt32(initSegment, trackIdOffset);
@@ -136,7 +142,7 @@ internal static class Fmp4FragmentReader
         return null;
     }
 
-    /// <summary>Бокс trak, у которого в mdia/hdlr прописан заданный handler_type.</summary>
+    /// <summary>Бокс trak, у которого в mdia/hdlr прописан заданный handler_type</summary>
     public static Mp4Box? FindTrakByHandler(byte[] initSegment, string handlerType)
     {
         var moov = Mp4BoxReader.FindPath(initSegment, "moov");

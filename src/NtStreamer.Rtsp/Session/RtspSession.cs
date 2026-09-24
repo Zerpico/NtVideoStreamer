@@ -13,9 +13,7 @@ using System.Text;
 
 namespace NtStreamer.Rtsp.Session;
 
-/// <summary>
-/// RTSP-сессия одного TCP-клиента (RFC 2326).
-/// </summary>
+/// <summary>RTSP-сессия одного TCP-клиента (RFC 2326).</summary>
 internal class RtspSession : TcpSession
 {
     private readonly ILogger _logger;
@@ -35,14 +33,11 @@ internal class RtspSession : TcpSession
     private int _nextDynamicPayloadType = 96;
     private readonly Dictionary<string, byte> _trackPayloadTypes = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Последний абсолютный REQUEST-URI сессии — якорь для относительных ссылок и <c>*</c>
-    /// (RFC 2326 §1.3: первый запрос всегда абсолютный, дальнейшие могут быть относительными
-    /// к Content-Base).
-    /// </summary>
+    // Последний абсолютный REQUEST-URI - якорь для относительных ссылок и "*"
+    // (RFC 2326 §1.3: первый запрос абсолютный, дальнейшие могут быть относительными).
     private Uri? _contentBase;
 
-    /// <summary>Абсолютный адрес запроса: звёздчик и относительные ссылки раскрываются через Content-Base.</summary>
+    /// <summary>Абсолютный адрес запроса: "*" и относительные ссылки раскрываются через Content-Base.</summary>
     private Uri ResolveRequestUri(RtspRequestMessage message)
     {
         lock (_stateLock)
@@ -193,9 +188,7 @@ internal class RtspSession : TcpSession
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // OPTIONS
-    // ─────────────────────────────────────────────────────────────────────
 
     private Task HandleOptions(RtspRequestMessage message)
     {
@@ -205,9 +198,7 @@ internal class RtspSession : TcpSession
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // DESCRIBE
-    // ─────────────────────────────────────────────────────────────────────
 
     private Task HandleDescribe(RtspRequestMessage message)
     {
@@ -295,9 +286,7 @@ internal class RtspSession : TcpSession
         return current - 1;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // SETUP
-    // ─────────────────────────────────────────────────────────────────────
 
     private Task HandleSetup(RtspRequestMessage message)
     {
@@ -397,9 +386,7 @@ internal class RtspSession : TcpSession
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // PLAY
-    // ─────────────────────────────────────────────────────────────────────
 
     private Task HandlePlay(RtspRequestMessage message)
     {
@@ -459,8 +446,8 @@ internal class RtspSession : TcpSession
         _subscriber = subscriber;
 
         var rtpInfoParts = new List<string>(bindings.Count);
-        // RTP-Info строится от абсолютного адреса сессии: PLAY может прийти как «*» или
-        // относительной ссылкой — берём якорь из SETUP/DESCRIBE.
+        // RTP-Info строится от абсолютного адреса сессии: PLAY может прийти как "*" или
+        // относительной ссылкой - берём якорь из SETUP/DESCRIBE.
         var baseUri = ResolveRequestUri(message).ToString().TrimEnd('/');
         foreach (var b in bindings)
         {
@@ -476,9 +463,7 @@ internal class RtspSession : TcpSession
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // PAUSE / TEARDOWN
-    // ─────────────────────────────────────────────────────────────────────
 
     private Task HandlePause(RtspRequestMessage message)
     {
@@ -495,9 +480,7 @@ internal class RtspSession : TcpSession
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     private void TryUnsubscribe()
     {
@@ -531,8 +514,8 @@ internal class RtspSession : TcpSession
     }
 
     /// <summary>
-    /// Сериализует RTSP-ответ без лишних символов. Содержит CSeq (берётся из request
-    /// в <see cref="RtspRequestMessage.CreateResponse"/>) и Content-Length, если есть body.
+    /// Сериализует RTSP-ответ. Содержит CSeq (берётся из request в
+    /// <see cref="RtspRequestMessage.CreateResponse"/>) и Content-Length, если есть body.
     /// </summary>
     private bool SendRtsp(RtspResponseMessage response, byte[]? body = null)
     {
@@ -571,7 +554,7 @@ internal class RtspSession : TcpSession
     }
 
     /// <summary>
-    /// Делегат для <see cref="RtspRtpSubscriber"/>. NetCoreServer SendAsync — thread-safe
+    /// Делегат для <see cref="RtspRtpSubscriber"/>. NetCoreServer SendAsync - thread-safe
     /// (внутри кладёт в очередь под локом), поэтому ОК вызывать из воркера подписчика.
     /// </summary>
     private bool SendInterleaved(ReadOnlySpan<byte> frame)
@@ -622,9 +605,7 @@ internal class RtspSession : TcpSession
         return last;
     }
 
-    /// <summary>
-    /// Промежуточное состояние трека между SETUP и PLAY.
-    /// </summary>
+    /// <summary>Промежуточное состояние трека между SETUP и PLAY.</summary>
     private sealed class PendingTrackBinding
     {
         public required MediaTrack Track { get; init; }
@@ -634,5 +615,4 @@ internal class RtspSession : TcpSession
         public required RtpPacketizer Packetizer { get; init; }
     }
 }
-
 

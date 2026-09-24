@@ -4,9 +4,7 @@ using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
 
-/// <summary>
-/// AAC (mpeg4-generic). Хранит AudioSpecificConfig (2 байта обычно).
-/// </summary>
+/// <summary>AAC (mpeg4-generic). Хранит AudioSpecificConfig (обычно 2 байта)</summary>
 public sealed class AACTrack : AudioTrack
 {
     public override CodecType CodecType => CodecType.AAC;
@@ -17,18 +15,14 @@ public sealed class AACTrack : AudioTrack
 
     public override bool IsConfigReady => AudioSpecificConfig != null;
 
-    /// <summary>
-    /// Таблица частот дискретизации по sampling_frequency_index (ISO/IEC 14496-3).
-    /// </summary>
+    // Частоты дискретизации по sampling_frequency_index (ISO/IEC 14496-3).
     private static readonly int[] SamplingFrequencies =
     {
         96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050,
         16000, 12000, 11025, 8000, 7350, 0, 0, 0
     };
 
-    /// <summary>
-    /// Установить параметры (обычно вызывается продьюсером один раз после парсинга adts/контейнера).
-    /// </summary>
+    /// <summary>Обычно вызывается продьюсером один раз после парсинга adts/контейнера</summary>
     public void Configure(int sampleRate, int channels, byte[] audioSpecificConfig)
     {
         SampleRate = sampleRate;
@@ -43,16 +37,14 @@ public sealed class AACTrack : AudioTrack
     }
 
     /// <summary>
-    /// Inband-обновление для источников, отдающих AAC в ADTS-обёртке (RTSP/RTMP/live):
-    /// из ADTS-заголовка восстанавливаем AudioSpecificConfig, частоту и число каналов.
-    ///
-    /// В mp4 access-unit'ы — «сырой» AAC без ADTS, поэтому здесь обычно ничего не
-    /// происходит (конфиг приходит из контейнера через <see cref="Configure"/>).
+    /// Inband-обновление для источников с AAC в ADTS-обёртке (RTSP/RTMP/live): из ADTS-заголовка
+    /// восстанавливаем AudioSpecificConfig, частоту и число каналов. В mp4 access-unit'ы - сырой
+    /// AAC без ADTS, так что здесь обычно ничего не происходит (конфиг приходит из контейнера)
     /// </summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
         var span = accessUnit.Span;
-        // Заголовок ADTS — минимум 7 байт. Syncword: 0xFFF (12 бит), layer == 00.
+        // Заголовок ADTS - минимум 7 байт. Syncword: 0xFFF (12 бит), layer == 00.
         if (span.Length < 7)
             return false;
         if (span[0] != 0xFF || (span[1] & 0xF6) != 0xF0)

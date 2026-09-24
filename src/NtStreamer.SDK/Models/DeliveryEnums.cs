@@ -11,7 +11,7 @@ public enum StreamTransport
     Webrtc,
 }
 
-/// <summary>Контейнер доставки; отсутствие — «сырой» транспорт без контейнера (RTSP).</summary>
+/// <summary>Контейнер доставки; отсутствие - "сырой" транспорт без контейнера (RTSP).</summary>
 public enum StreamContainer
 {
     Fmp4,

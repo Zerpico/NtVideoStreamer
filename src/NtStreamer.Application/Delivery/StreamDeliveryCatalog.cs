@@ -11,9 +11,8 @@ internal sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
     private readonly IReadOnlyList<IStreamDeliveryProvider> _providers;
 
     /// <summary>
-    /// Все провайдеры доставки одной коллекцией. MSE-муксеры — их подмножество
-    /// (<see cref="IMseMuxerFactory"/> наследует <see cref="IStreamDeliveryProvider"/>),
-    /// поэтому отдельная регистрация/зависимость для них не нужна.
+    /// Все провайдеры доставки одной коллекцией. MSE-муксеры - их подмножество
+    /// (IMseMuxerFactory наследует IStreamDeliveryProvider), отдельная регистрация не нужна.
     /// </summary>
     public StreamDeliveryCatalog(IEnumerable<IStreamDeliveryProvider> providers)
         => _providers = providers.ToArray();
@@ -31,7 +30,7 @@ internal sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
                 .ToList();
 
             if (deliverable.Count == 0)
-                continue; // способ не покрывает ни один трек канала — не предлагаем его
+                continue; // способ не покрывает ни один трек канала - не предлагаем его
 
             var tracks = deliverable
                 .Select(t => new DeliveryTrack(t.Index, t.MediaType, t.CodecType))
@@ -64,7 +63,7 @@ internal sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
             if (track.MediaType is not (MediaType.Video or MediaType.Audio))
                 continue;
 
-            // Явно выбранный набор сужает кандидатов; без выбора — все медиа-треки.
+            // Явно выбранный набор сужает кандидатов; без выбора - все медиа-треки.
             if (selection is not null && !selection.Contains(track.Index))
                 continue;
 

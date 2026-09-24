@@ -1,9 +1,8 @@
 namespace NtStreamer.Core.Models;
 
 /// <summary>
-/// Единый источник правды о том, что умеет каждый контейнер: какие кодеки доставляет,
-/// базовый MIME и RFC 6381-строки. Используется муксерами, провайдерами доставки и
-/// (для подсказок браузеру) HTTP-слоем — вместо разрозненных switch'ей по коду.
+/// Что умеет каждый контейнер: кодеки, базовый MIME, RFC 6381-строки. Единый источник
+/// правды для муксеров, провайдеров доставки и HTTP-слоя
 /// </summary>
 public static class StreamCodecCatalog
 {
@@ -26,9 +25,8 @@ public static class StreamCodecCatalog
     };
 
     /// <summary>
-    /// Репрезентативная RFC 6381-строка для предварительной пробы
-    /// <c>MediaSource.isTypeSupported</c> на клиенте. Для H.264 профиль до первого SPS
-    /// неизвестен — берём baseline.
+    /// RFC 6381-строка для предварительной пробы MediaSource.isTypeSupported на клиенте.
+    /// Для H.264 профиль до первого SPS неизвестен - берём baseline
     /// </summary>
     public static string? TryGetCodecHint(StreamContainer container, CodecType codec)
     {
@@ -50,8 +48,8 @@ public static class StreamCodecCatalog
     }
 
     /// <summary>
-    /// Точная RFC 6381-строка для трека, известная без разбора битстрима (аудио и
-    /// VP8/VP9 в WebM). Для видео в fMP4 (профиль/SPS) — null: строку строит муксер.
+    /// Точная RFC 6381-строка, известная без разбора битстрима (аудио и VP8/VP9 в WebM).
+    /// Для видео в fMP4 (профиль/SPS) - null, строку строит муксер
     /// </summary>
     public static string? TryGetStaticCodecString(StreamContainer container, CodecType codec)
     {

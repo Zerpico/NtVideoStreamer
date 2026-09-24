@@ -1,25 +1,25 @@
 ﻿namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
-/// <summary> Represents an exception thrown when FFMpeg method call returns an error code. </summary>
+/// <summary>Исключение, когда вызов FFmpeg вернул код ошибки (отрицательный).</summary>
 [Serializable]
 public class FFmpegException : Exception
 {
-    /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class. </summary>
+    /// <summary>Создаёт исключение по коду ошибки</summary>
     public FFmpegException(int errorCode)
     {
         ErrorCode = errorCode;
         ErrorMessage = CreateMessage(errorCode);
     }
 
-    /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class using a message and a error code. </summary>
-    /// <param name="message">The exception message.</param>
+    /// <summary>Создаёт исключение с сообщением</summary>
+    /// <param name="message">Текст исключения</param>
     public FFmpegException(string message)
         : base(message)
         => ErrorMessage = message;
 
-    /// <summary> Initializes a new instance of the <see cref="FFmpegException"/> class using a message and a error code. </summary>
-    /// <param name="message">The exception message.</param>
-    /// <param name="errorCode">The error code returned by the FFmpeg method.</param>
+    /// <summary>Создаёт исключение с сообщением и кодом ошибки</summary>
+    /// <param name="message">Текст исключения</param>
+    /// <param name="errorCode">Код ошибки FFmpeg</param>
     public FFmpegException(string message, int errorCode)
         : base(CreateMessage(message, errorCode))
     {
@@ -27,10 +27,10 @@ public class FFmpegException : Exception
         ErrorMessage = StringConverter.DecodeMessage(errorCode);
     }
 
-    /// <summary> Gets the error code returned by the FFmpeg method. </summary>
+    /// <summary> Код ошибки, возвращённый методом FFmpeg </summary>
     public int? ErrorCode { get; }
 
-    /// <summary> Gets the message text decoded from error code. </summary>
+    /// <summary> Текст, декодированный из кода ошибки </summary>
     public string ErrorMessage { get; }
 
     private static string CreateMessage(string msg, int errCode)

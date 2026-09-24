@@ -1,8 +1,7 @@
 namespace NtStreamer.SDK.Models;
 
 /// <summary>
-/// Тип медиа-трека (клиентский контракт). Зеркалит серверный <c>NtStreamer.Core.Models.MediaType</c>;
-/// слой HTTP маппит один в другой.
+/// Тип медиа-трека (клиентский контракт); зеркалит серверный NtStreamer.Core.Models.MediaType.
 /// </summary>
 public enum MediaType
 {
@@ -13,9 +12,7 @@ public enum MediaType
 }
 
 /// <summary>
-/// Кодеки, которые сервер реально может отдать клиенту (клиентский контракт). Полный
-/// серверный <c>CodecType</c> — зеркало FFmpeg; сюда попадает поддерживаемый набор,
-/// остальное маппится в <see cref="Unknown"/>. На проводе — camelCase-строкой.
+/// Кодеки, которые сервер может отдать клиенту; остальное маппится в Unknown
 /// </summary>
 public enum CodecType
 {

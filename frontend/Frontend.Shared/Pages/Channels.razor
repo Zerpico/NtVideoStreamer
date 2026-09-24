@@ -3,7 +3,7 @@
 @inject NavigationManager Navigation
 @inject INotificationService NotificationService
 
-<PageTitle>Каналы — NtStreamer</PageTitle>
+<PageTitle>Каналы - NtStreamer</PageTitle>
 
 <Spin Spinning="@_loading">
     <div class="channels-layout">
@@ -27,8 +27,8 @@
 
     private ChannelInfoResponse? _selectedChannel;
     private IReadOnlyList<ChannelInfoResponse>? _channels;
-    private string _channelBitrate = "—";
-    private string _channelSubscriberCount = "—";
+    private string _channelBitrate = "-";
+    private string _channelSubscriberCount = "-";
     private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
     private ChannelFormModel _formModel = new FileChannelFormModel();
@@ -73,7 +73,7 @@
         _selectedChannel = channel;
         await RefreshChannelMetricsAsync(channel.Path);
         // Список мог быть снят до первого ключава (у транскода ширина/высота/fps появляются
-        // только когда транскодер выдаст SPS/PPS) — подтягиваем актуальный профиль канала.
+        // только когда транскодер выдаст SPS/PPS) - подтягиваем актуальный профиль канала.
         await RefreshSelectedChannelAsync(channel.Path);
     }
 
@@ -97,7 +97,7 @@
         }
         catch
         {
-            // канал могли удалить между кликом и запросом — оставляем что есть из списка
+            // канал могли удалить между кликом и запросом - оставляем что есть из списка
         }
     }
 
@@ -128,15 +128,15 @@
             }
             else
             {
-                _channelBitrate = "—";
-                _channelSubscriberCount = "—";
+                _channelBitrate = "-";
+                _channelSubscriberCount = "-";
                 _channelSubscribers = null;
             }
         }
         catch
         {
-            _channelBitrate = "—";
-            _channelSubscriberCount = "—";
+            _channelBitrate = "-";
+            _channelSubscriberCount = "-";
             _channelSubscribers = null;
         }
     }
@@ -169,8 +169,8 @@
         {
             await Client.RemoveSourceAsync(_selectedChannel.Path);
             _selectedChannel = null;
-            _channelBitrate = "—";
-            _channelSubscriberCount = "—";
+            _channelBitrate = "-";
+            _channelSubscriberCount = "-";
             _channelSubscribers = null;
             await LoadChannelsAsync();
         }
@@ -285,7 +285,7 @@
             _modalVisible = false;
             await LoadChannelsAsync();
 
-            // Сразу после (пере)запуска канала транскодер ещё не выдал ключев кадр —
+            // Сразу после (пере)запуска канала транскодер ещё не выдал ключев кадр -
             // размеры/fps треков нулевые. Перевыбираем канал и через момент добиваем
             // актуальный профиль одним GET.
             var saved = _channels?.FirstOrDefault(c => c.Path == model.Path);

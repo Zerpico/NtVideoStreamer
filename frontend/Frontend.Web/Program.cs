@@ -12,12 +12,12 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-// По умолчанию — origin, с которого браузер забрал саму страницу: фронт публикуется
-// внутрь NtStreamer, значит API лежит там же. Так адрес автоматически совпадает с тем,
-// что набрали в адресной строке (localhost:8080 или 192.168.4.1:8080), запросы остаются
-// одноисточниковыми и CORS не задействуется.
-// ApiBaseUrl из wwwroot/appsettings*.json переопределяет это — нужно, когда фронт
-// поднят отдельным dev-сервером на своём порту (см. wwwroot/appsettings.Development.json).
+// По умолчанию - origin, с которого браузер забрал саму страницу: фронт публикуется внутрь
+// NtStreamer, значит API лежит там же. Адрес автоматически совпадает с тем, что набрали
+// в адресной строке (localhost:8080 или 192.168.4.1:8080), запросы одноисточниковые и
+// CORS не задействуется. ApiBaseUrl из wwwroot/appsettings*.json переопределяет это -
+// нужно, когда фронт поднят отдельным dev-сервером на своём порту
+// (см. wwwroot/appsettings.Development.json).
 var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl");
 if (string.IsNullOrWhiteSpace(apiBaseUrl))
     apiBaseUrl = builder.HostEnvironment.BaseAddress;

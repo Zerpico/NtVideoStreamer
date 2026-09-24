@@ -5,7 +5,7 @@
     min-height: 500px;
 }
 
-/* Обе панели — это <Card> из AntDesign, то есть КОМПОНЕНТЫ. Атрибут CSS-изоляции
+/* Обе панели - это <Card> из AntDesign, то есть КОМПОНЕНТЫ. Атрибут CSS-изоляции
    Blazor вешает только на обычные html-элементы разметки, поэтому правила вида
    .channel-detail-card в ChannelDetailPanel.razor.css до корня карточки не доходят
    и молча не применяются. Здесь они работают через ::deep от .channels-layout. */
@@ -28,7 +28,7 @@
     overflow: hidden;
 }
 
-/* Прокручивается тело карточки — заголовок остаётся на месте.
+/* Прокручивается тело карточки - заголовок остаётся на месте.
    min-height: 0 обязателен: flex-элемент по умолчанию не сжимается меньше контента. */
 .channels-layout ::deep .channel-list-card > .ant-card-body,
 .channels-layout ::deep .channel-detail-card > .ant-card-body {
@@ -41,7 +41,7 @@
 }
 
 /* У списка каналов скроллится только сам список (.channel-list-body),
-   кнопка «Добавить канал» в футере остаётся прижатой к низу. */
+   кнопка "Добавить канал" в футере остаётся прижатой к низу. */
 .channels-layout ::deep .channel-list-card > .ant-card-body {
     display: flex;
     flex-direction: column;

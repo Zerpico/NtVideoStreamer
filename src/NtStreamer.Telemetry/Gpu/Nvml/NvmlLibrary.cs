@@ -28,7 +28,7 @@ internal static class NvmlLibrary
     private static IntPtr _handle;
     private static bool _resolved;
 
-    /// <summary>Путь/имя, по которому удалось загрузить библиотеку; null, если не нашли.</summary>
+    /// <summary> Путь/имя, по которому удалось загрузить библиотеку; null, если не нашли< /summary>
     public static string? LoadedPath { get; private set; }
 
     public static bool TryResolve()

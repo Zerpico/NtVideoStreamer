@@ -6,9 +6,7 @@ public class RtspResponseMessage : RtspMessage
 {
     public const int DefaultTimeout = 60;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RtspResponse"/> class.
-    /// </summary>
+    /// <summary>Создаёт экземпляр <see cref="RtspResponseMessage"/> с кодом 200 OK по умолчанию.</summary>
     public RtspResponseMessage()
     {
         // Initialise with a default result code.
@@ -17,11 +15,7 @@ public class RtspResponseMessage : RtspMessage
 
     private int _returnCode;
 
-    /// <summary>
-    /// Gets or sets the return code of the response.
-    /// </summary>
-    /// <value>The return code.</value>
-    /// <remarks>On change the error message is set to the default one associate with the code</remarks>
+    /// <summary> При смене кода текстовая причина ставится дефолтной для этого кода </summary>
     public int ReturnCode
     {
         get
@@ -50,10 +44,7 @@ public class RtspResponseMessage : RtspMessage
         }
     }
 
-    /// <summary>
-    /// Gets or sets the error/return message.
-    /// </summary>
-    /// <value>The return message.</value>
+    /// <summary> Текстовая причина ответа (Reason-Phrase) </summary>
     public string ReturnMessage
     {
         get => commandArray.Length < 3 ? string.Empty : commandArray[2];
@@ -69,17 +60,10 @@ public class RtspResponseMessage : RtspMessage
         }
     }
 
-    /// <summary>
-    /// Gets a value indicating whether this instance correspond to an OK response.
-    /// </summary>
-    /// <value><see langword="true"/> if this instance is OK; otherwise, <see langword="false"/>.</value>
+    // true, если код в диапазоне 1..399
     public bool IsOk => ReturnCode is > 0 and < 400;
 
-    /// <summary>
-    /// Gets the timeout in second.
-    /// <remarks>The default timeout is 60.</remarks>
-    /// </summary>
-    /// <value>The timeout.</value>
+    // Берётся из Session;timeout=..., по умолчанию 60 секунд
     public int Timeout
     {
         get
@@ -88,7 +72,8 @@ public class RtspResponseMessage : RtspMessage
                 return DefaultTimeout;
 
             var parts = sessionString.Split(';');
-            if (parts.Length < 2) return DefaultTimeout;
+            if (parts.Length < 2)
+                return DefaultTimeout;
 
             var subParts = parts[1].Split('=');
             if (subParts.Length < 2 || !string.Equals(subParts[0], "TIMEOUT", StringComparison.InvariantCultureIgnoreCase))
@@ -121,10 +106,6 @@ public class RtspResponseMessage : RtspMessage
         }
     }
 
-    /// <summary>
-    /// Gets the session ID.
-    /// </summary>
-    /// <value>The session ID.</value>
     public override string? Session
     {
         get
@@ -147,9 +128,6 @@ public class RtspResponseMessage : RtspMessage
         }
     }
 
-    /// <summary>
-    /// Gets or sets the original request associate with the response.
-    /// </summary>
-    /// <value>The original request.</value>
+    // Исходный запрос, с которым связан ответ
     public RtspRequestMessage? OriginalRequest { get; set; }
 }

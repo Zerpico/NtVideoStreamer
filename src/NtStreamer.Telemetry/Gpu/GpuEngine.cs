@@ -6,21 +6,21 @@ namespace NtStreamer.Telemetry.Gpu;
 /// </summary>
 public enum GpuEngine
 {
-    /// <summary>3D / графика общего назначения.</summary>
+    // 3D / графика общего назначения.
     General,
 
-    /// <summary>Аппаратный энкодер (NVENC / VCE / QSV).</summary>
+    // Аппаратный энкодер (NVENC / VCE / QSV).
     Encode,
 
-    /// <summary>Аппаратный декодер (NVDEC / UVD / QSV).</summary>
+    // Аппаратный декодер (NVDEC / UVD / QSV).
     Decode,
 
-    /// <summary>Копирование/перенос (DMA).</summary>
+    // Копирование/перенос (DMA).
     Copy,
 
-    /// <summary>Вычисления общего назначения (DirectCompute).</summary>
+    // Вычисления общего назначения (DirectCompute).
     Compute,
 
-    /// <summary>Видео-обработка (scaling, deinterlacing).</summary>
+    // Видео-обработка (scaling, deinterlacing).
     VideoProcessing,
 }

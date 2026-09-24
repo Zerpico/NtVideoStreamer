@@ -5,11 +5,10 @@ using NtStreamer.Codec.Muxer.Webm.Ebml;
 namespace NtStreamer.Codec.Muxer.Webm;
 
 /// <summary>
-/// Однопроходный WebM live-муксер (аналог CustomFragmentedMp4Builder, но для Matroska/WebM).
-/// Пишет init-сегмент (EBML Header + Segment[unknown] + Info + Tracks) один раз, затем
-/// поток Cluster'ов. Используется «unknown-size» для Segment и Cluster — без seek/backpatch.
-/// Cluster режется на видео-keyframe (при span ≥ целевой длины) → каждый Cluster начинается
-/// с ключевого кадра, что требуется MSE.
+/// Однопроходный WebM live-муксер (аналог CustomFragmentedMp4Builder, но для Matroska). Пишет
+/// init-сегмент (EBML Header + Segment[unknown] + Info + Tracks) один раз, дальше - поток Cluster'ов.
+/// Segment и Cluster идут с unknown-size, без seek/backpatch. Cluster режется на видео-keyframe
+/// (при span >= целевой длины), чтобы каждый Cluster начинался с keyframe - это требует MSE
 /// </summary>
 internal sealed class WebMStreamBuilder
 {
@@ -107,9 +106,7 @@ internal sealed class WebMStreamBuilder
         });
     }
 
-    /// <summary>
-    /// Записать один кадр. <paramref name="timestampMs"/> — абсолютный PTS в мс.
-    /// </summary>
+    /// <summary>Записать один кадр. timestampMs - абсолютный PTS в мс</summary>
     public void WriteFrame(int trackNumber, ReadOnlySpan<byte> frame, long timestampMs, bool isKeyFrame, bool isVideo)
     {
         // Если у канала есть видео, поток должен стартовать с видео-keyframe: первый
@@ -138,7 +135,7 @@ internal sealed class WebMStreamBuilder
             _maxSeenMs = timestampMs;
 
         // Переупорядочивание нужно только при нескольких треках: одиночный трек приходит
-        // монотонно. Первый кадр (видео-keyframe) отдаём сразу — он минимальный по времени,
+        // монотонно. Первый кадр (видео-keyframe) отдаём сразу - он минимальный по времени,
         // а дальше держим окно, чтобы переставить соседние audio/video.
         var threshold = _tracks.Count <= 1
             ? long.MaxValue
@@ -150,9 +147,9 @@ internal sealed class WebMStreamBuilder
     public void Flush() => Drain(long.MaxValue, forceEmit: true);
 
     /// <summary>
-    /// Записать в кластер все буферизованные блоки с временем &lt;= <paramref name="threshold"/>
-    /// в порядке возрастания PTS. Функция держит общий таймлайн кластеров монотонным.
-    /// Отдача в сокет идёт не на каждый кадр, а по интервалу (или при срезе кластера).
+    /// Записать в кластер все буферизованные блоки с временем &lt;= threshold по возрастанию PTS.
+    /// Держит общий таймлайн кластеров монотонным. Отдача в сокет - не на каждый кадр,
+    /// а по интервалу (или при срезе кластера).
     /// </summary>
     private void Drain(long threshold, bool forceEmit = false)
     {
@@ -192,7 +189,7 @@ internal sealed class WebMStreamBuilder
 
     private void WriteSingle(PendingFrame p)
     {
-        // Safety net: при экстремальном запаздывании блок всё равно не должен «уехать назад».
+        // Safety net: при экстремальном запаздывании блок всё равно не должен "уехать назад"
         var ts = Math.Max(p.TimestampMs, _lastWrittenMs);
 
         bool cut = !_clusterOpen
@@ -204,8 +201,10 @@ internal sealed class WebMStreamBuilder
             StartCluster(ts);
 
         long rel = ts - _clusterBaseMs;
-        if (rel > short.MaxValue) rel = short.MaxValue;
-        if (rel < short.MinValue) rel = short.MinValue;
+        if (rel > short.MaxValue)
+            rel = short.MaxValue;
+        if (rel < short.MinValue)
+            rel = short.MinValue;
 
         byte flags = 0;
         if (p.IsKeyFrame)
@@ -222,7 +221,7 @@ internal sealed class WebMStreamBuilder
 
         var w = new EbmlWriter();
         WriteEbmlHeader(w);
-        // Segment открывается с unknown-size и НЕ закрывается — длится всю трансляцию.
+        // Segment открывается с unknown-size и НЕ закрывается - длится всю трансляцию
         w.WriteMasterUnknownSize(MatroskaIds.Segment);
         WriteInfo(w);
         WriteTracks(w);
@@ -245,7 +244,7 @@ internal sealed class WebMStreamBuilder
 
     /// <summary>
     /// Отдать накопленные байты открытого Cluster'а (заголовок + блоки с прошлой отдачи).
-    /// Cluster остаётся открытым: следующие блоки допишутся в тот же (unknown-size).
+    /// Cluster остаётся открытым: следующие блоки допишутся туда же (unknown-size)
     /// </summary>
     private void EmitPending()
     {

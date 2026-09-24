@@ -5,18 +5,16 @@ using Xunit;
 namespace NtStreamer.Codec.Tests;
 
 /// <summary>
-/// Тесты inband-конфигурации треков:
-///   * AAC — восстановление AudioSpecificConfig из ADTS-заголовка;
-///   * H.265 — извлечение VPS/SPS/PPS из Annex-B access unit.
+/// Тесты inband-конфигурации треков: AAC - восстановление AudioSpecificConfig из
+/// ADTS-заголовка; H.265 - извлечение VPS/SPS/PPS из Annex-B access unit.
 /// </summary>
 public class TrackConfigTests
 {
-    // ─────────────────────────────── AAC / ADTS ───────────────────────────────
 
     [Fact]
     public void Aac_TryUpdateFromAccessUnit_ParsesAdtsHeader()
     {
-        // AAC-LC (profile=1 → AOT=2), 44100 Гц (freqIndex=4), стерео (channelConfig=2).
+        // AAC-LC (profile=1 -> AOT=2), 44100 Гц (freqIndex=4), стерео (channelConfig=2).
         byte profile = 1, freqIndex = 4, channelConfig = 2;
         byte b2 = (byte)((profile << 6) | (freqIndex << 2) | ((channelConfig >> 2) & 0x01));
         byte b3 = (byte)((channelConfig & 0x03) << 6);
@@ -29,14 +27,14 @@ public class TrackConfigTests
         Assert.True(track.IsConfigReady);
         Assert.Equal(44100, track.SampleRate);
         Assert.Equal(2, track.Channels);
-        // ASC: AOT(5)=2, freqIdx(4)=4, chanCfg(4)=2 → 0x12, 0x10.
+        // ASC: AOT(5)=2, freqIdx(4)=4, chanCfg(4)=2 -> 0x12, 0x10.
         Assert.Equal(new byte[] { 0x12, 0x10 }, track.AudioSpecificConfig);
     }
 
     [Fact]
     public void Aac_TryUpdateFromAccessUnit_IgnoresRawAac()
     {
-        // «Сырой» AAC AU (как в mp4) без ADTS-синквода — обновления не происходит.
+        // "Сырой" AAC AU (как в mp4) без ADTS-синквода - обновления не происходит.
         var raw = new byte[] { 0x21, 0x1A, 0x05, 0x00 };
         var track = new AACTrack { Index = 1, TrackId = "trackID=1" };
 
@@ -56,8 +54,6 @@ public class TrackConfigTests
         var sdp = track.BuildSdpMediaSection(97);
         Assert.Contains("config=1190", sdp);
     }
-
-    // ─────────────────────────────── H.265 NALU ───────────────────────────────
 
     [Fact]
     public void H265_TryUpdateFromAccessUnit_ExtractsVpsSpsPps()
@@ -81,7 +77,7 @@ public class TrackConfigTests
     [Fact]
     public void H265_TryUpdateFromAccessUnit_NoParameterSets_NoChange()
     {
-        // NAL-юнит типа 1 (TRAIL_R, не параметрический) — конфиг не меняется.
+        // NAL-юнит типа 1 (TRAIL_R, не параметрический) - конфиг не меняется.
         var slice = HevcNalu(1, 0x01, 0x02, 0x03);
         var au = Concat(StartCode, slice);
 
@@ -89,8 +85,6 @@ public class TrackConfigTests
         Assert.False(track.TryUpdateFromAccessUnit(au));
         Assert.False(track.IsConfigReady);
     }
-
-    // ─────────────────────────────── helpers ───────────────────────────────
 
     private static readonly byte[] StartCode = { 0x00, 0x00, 0x00, 0x01 };
 

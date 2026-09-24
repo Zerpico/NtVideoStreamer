@@ -9,10 +9,9 @@ namespace NtStreamer.Application.Delivery;
 public sealed record DeliveryTrack(int Index, MediaType MediaType, CodecType CodecType);
 
 /// <summary>
-/// Один способ воспроизведения канала. <paramref name="Path"/> — относительный путь
-/// эндпоинта; схему/host/порт клиент берёт из <c>GET /api/v1/server/endpoints</c>.
-/// <paramref name="Tracks"/> — какие треки канала этот способ может отдать; клиент сам
-/// выбирает поднабор (REST-путь остаётся базовым, выбор — параметр <c>?tracks=</c>).
+/// Один способ воспроизведения канала. Path - относительный путь эндпоинта; схему/host/порт
+/// клиент берёт из GET /api/v1/server/endpoints. Tracks - какие треки способ может отдать;
+/// клиент сам выбирает поднабор (REST-путь базовый, выбор - параметр ?tracks=).
 /// </summary>
 public sealed record DeliveryOption(
     string Id,
@@ -22,9 +21,9 @@ public sealed record DeliveryOption(
     IReadOnlyList<DeliveryTrack> Tracks);
 
 /// <summary>
-/// Итог проверки канала для конкретного контейнера с учётом выбранного клиентом набора треков.
-/// <paramref name="TrackIndices"/> — фактический (уже пересечённый с возможностями контейнера)
-/// набор для муксера; клиенты с одинаковым набором делят один экземпляр.
+/// Итог проверки канала для конкретного контейнера с учётом набора треков клиента. TrackIndices -
+/// фактический (пересечённый с возможностями контейнера) набор для муксера; одинаковые наборы
+/// делят один экземпляр.
 /// </summary>
 public sealed record DeliveryClassification(
     IMseMuxerFactory? Factory,
@@ -33,21 +32,20 @@ public sealed record DeliveryClassification(
     IReadOnlyList<int> TrackIndices);
 
 /// <summary>
-/// Каталог способов доставки. Единственное место, где сопоставляются треки канала и
-/// возможности сервера — HTTP-слой и подписчики не знают ни одного кодека.
+/// Каталог способов доставки. Единственное место, где сопоставляются треки канала и возможности
+/// сервера - HTTP-слой и подписчики не знают ни одного кодека.
 /// </summary>
 public interface IStreamDeliveryCatalog
 {
-    /// <summary>Все способы, которыми можно смотреть этот канал (для REST /playback).</summary>
+    /// <summary>Все способы, которыми можно смотреть канал (для REST /playback).</summary>
     IReadOnlyList<DeliveryOption> GetOptionsFor(IMediaChannel channel);
 
     /// <summary>MSE-муксер по контейнеру либо null.</summary>
     IMseMuxerFactory? ResolveMuxer(StreamContainer container);
 
     /// <summary>
-    /// Может ли сервер отдать выбранные треки канала в указанном контейнере и какие кодеки
-    /// не поддержаны (для понятного сообщения клиенту). <paramref name="selection"/> = null
-    /// означает «все доставляемые треки» (обратная совместимость).
+    /// Может ли сервер отдать выбранные треки в указанном контейнере и какие кодеки не поддержаны
+    /// (для понятного сообщения клиенту). selection = null означает "все доставляемые треки".
     /// </summary>
     DeliveryClassification Classify(IMediaChannel channel, StreamContainer container, TrackSelection? selection = null);
 }

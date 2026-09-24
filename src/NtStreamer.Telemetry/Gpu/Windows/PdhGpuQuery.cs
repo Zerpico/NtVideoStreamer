@@ -8,13 +8,13 @@ namespace NtStreamer.Telemetry.Gpu.Windows;
 /// <summary>Результат одного сбора PDH.</summary>
 internal sealed class PdhGpuSample
 {
-    /// <summary>LUID -> (движок -> доля 0..1).</summary>
+    /// <summary> LUID -> (движок -> доля 0..1) </summary>
     public Dictionary<ulong, Dictionary<GpuEngine, double>> EngineUtilization { get; } = new();
 
-    /// <summary>LUID -> использованная выделенная память, байт (по всему адаптеру).</summary>
+    /// <summary> LUID -> использованная выделенная память, байт (по всему адаптеру) </summary>
     public Dictionary<ulong, ulong> DedicatedUsage { get; } = new();
 
-    /// <summary>LUID -> использованная разделяемая память, байт.</summary>
+    /// <summary> LUID -> использованная разделяемая память, байт </summary>
     public Dictionary<ulong, ulong> SharedUsage { get; } = new();
 }
 
@@ -37,7 +37,7 @@ internal sealed class PdhGpuQuery : IDisposable
     private bool _initialized;
     private long _lastCollectTimestamp;
 
-    /// <summary>Минимальная дельта между сборами, иначе PDH отдаёт мусор для процентных счётчиков.</summary>
+    /// <summary> Минимальная дельта между сборами, иначе PDH отдаёт мусор для процентных счётчиков </summary>
     private static readonly TimeSpan MinimumGap = TimeSpan.FromMilliseconds(250);
 
     public bool IsAvailable => _initialized;
@@ -93,7 +93,7 @@ internal sealed class PdhGpuQuery : IDisposable
 
         foreach (var (name, value) in ReadCounterArray(_engineCounter))
         {
-            if (!LuidUtil.TryParseEngineInstance(name, out var luid, out var engineIndex, out var engineType))
+            if (!Luid.TryParseEngineInstance(name, out var luid, out var engineIndex, out var engineType))
             {
                 continue;
             }
@@ -165,7 +165,7 @@ internal sealed class PdhGpuQuery : IDisposable
     {
         foreach (var (name, value) in ReadCounterArray(counter))
         {
-            if (!LuidUtil.TryParseMemoryInstance(name, out var luid))
+            if (!Luid.TryParseMemoryInstance(name, out var luid))
             {
                 continue;
             }
@@ -225,7 +225,7 @@ internal sealed class PdhGpuQuery : IDisposable
         return items;
     }
 
-    /// <summary>Нормализация engtype_* к логическому движку.</summary>
+    /// <summary>Нормализация engtype_* к логическому движку</summary>
     private static bool TryMapEngine(string engineType, out GpuEngine engine)
     {
         var baseName = engineType;

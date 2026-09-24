@@ -13,10 +13,8 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
 {
     public const string ProviderName = "windows-dxgi-pdh";
 
-    /// <summary>
-    /// Порог выделенной памяти: ниже него считаем, что адаптер использует ОЗУ
-    /// как основную память (встроенная графика с куском, зарезервированным BIOS).
-    /// </summary>
+    // Порог выделенной памяти: ниже него адаптер считаем использующим ОЗУ как основную память
+    // (встроенная графика с куском, зарезервированным BIOS)
     private const ulong SharedMemoryThreshold = 1UL << 30;
 
     private const uint NvidiaVendorId = 0x10DE;
@@ -38,7 +36,7 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
         GpuEngine.Decode,
     };
 
-    // Бэкенды пересоздаются при повторном Discover (хэндлы протухают после обновления драйвера).
+    // Бэкенды пересоздаются при повторном Discover (хэндлы протухают после обновления драйвера)
     private DxgiDiscovery _dxgi = new();
     private PdhGpuQuery _pdh = new();
     private NvmlGpuBackend _nvml = new();
@@ -75,7 +73,7 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
 
         _devices.Clear();
 
-        // Переоткрываем бэкенды: прежние DXGI/NVML/PDH хэндлы могли стать невалидными.
+        // Переоткрываем бэкенды: прежние DXGI/NVML/PDH хэндлы могли стать невалидными
         _dxgi.Dispose();
         _dxgi = new DxgiDiscovery();
         _pdh.Dispose();
@@ -88,7 +86,7 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
 
         var usedWmi = new HashSet<WmiVideoController>(ReferenceEqualityComparer.Instance);
 
-        // PDH нужен для нагрузки по движкам; без него карты всё равно покажем.
+        // PDH нужен для нагрузки по движкам; без него карты всё равно покажем
         _pdh.TryInitialize(out _);
 
         var nvmlDevices = _nvml.TryOpen() ? _nvml.QueryAll(cancellationToken) : Array.Empty<NvmlDevice>();
@@ -98,7 +96,7 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Программные адаптеры (WARP, Basic Render, mirror) реальным GPU не являются.
+            // Программные адаптеры (WARP, Basic Render, mirror) реальным GPU не являются
             if (adapter.IsSoftware)
             {
                 continue;
@@ -322,6 +320,6 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
         return match;
     }
 
-    /// <summary>Убираем хвостовые пробелы и нулевые символы из имени DXGI.</summary>
+    /// <summary>Убираем хвостовые пробелы и нулевые символы из имени DXGI</summary>
     private static string NormalizeName(string name) => name.Trim().Trim('\0').Trim();
 }

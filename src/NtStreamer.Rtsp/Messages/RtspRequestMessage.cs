@@ -4,7 +4,7 @@ namespace NtStreamer.Rtsp.Messages;
 
 public class RtspRequestMessage : RtspMessage
 {
-    /// <summary> Request type </summary>
+    /// <summary>Тип RTSP-запроса.</summary>
     public enum RequestType
     {
         UNKNOWN,
@@ -21,22 +21,16 @@ public class RtspRequestMessage : RtspMessage
         TEARDOWN,
     }
 
-    /// <summary> Initializes a new instance of the <see cref="RtspRequestMessage"/> class. </summary>
+    /// <summary>Создаёт экземпляр <see cref="RtspRequestMessage"/></summary>
     public RtspRequestMessage()
     {
         Command = "OPTIONS * RTSP/1.0";
     }
 
-    /// <summary> Gets the request. </summary>
-    /// <value>The request in string format.</value>
+    /// <summary> Запрос в строковом виде (первое слово command line) </summary>
     public string Request => commandArray[0];
 
-    /// <summary>
-    /// Gets the request.
-    /// <remarks>The return value is typed with <see cref="RtspRequestMessage.RequestType"/> if the value is not
-    /// recognise the value is sent. The string value can be got by <see cref="Request"/></remarks>
-    /// </summary>
-    /// <value>The request.</value>
+    /// <summary> Типизированный метод; нераспознанное = UNKNOWN </summary>
     public RequestType RequestTyped
     {
         get => ParseRequest(commandArray[0]);
@@ -51,20 +45,12 @@ public class RtspRequestMessage : RtspMessage
 
     private Uri? _rtspUri;
 
-    /// <summary>
-    /// Wildcard REQUEST-URI (<c>OPTIONS * RTSP/1.0</c> — keep-alive/ping, RFC 2326 §6).
-    /// </summary>
+    // Wildcard REQUEST-URI: "OPTIONS * RTSP/1.0" (keep-alive/ping, RFC 2326 §6)
     public bool RequestUriIsWildcard =>
         commandArray.Length < 2 || string.Equals(commandArray[1], "*", StringComparison.InvariantCulture);
 
-    /// <summary> Gets the Rtsp asked URI. </summary>
-    /// <value>The Rtsp asked URI.</value>
-    /// <remarks>
-    /// Never throws: RTSP allows <c>*</c> and relative REQUEST-URIs (resolved against the last
-    /// Content-Base by the session). A wildcard or unparsable URI yields an absolute sentinel
-    /// (<c>rtsp://0.0.0.0/</c>) so callers can log/print it; a relative reference is returned as a
-    /// relative <see cref="Uri"/>.
-    /// </remarks>
+    // Не бросает: RTSP допускает "*" и относительные URI (резолвятся сессией по Content-Base).
+    // Wildcard/неразбираемый URI даёт sentinel rtsp://0.0.0.0/, относительный возвращается как есть.
     public Uri RtspUri
     {
         get
@@ -139,9 +125,9 @@ public class RtspRequestMessage : RtspMessage
         return request;
     }
 
-    /// <summary> Parses the request command </summary>
-    /// <param name="aStringRequest">A string request command.</param>
-    /// <returns>The typed request.</returns>
+    /// <summary>Разбирает метод запроса в <see cref="RequestType"/></summary>
+    /// <param name="stringRequest">Строка метода.</param>
+    /// <returns>Типизированный метод; нераспознанное -> UNKNOWN</returns>
     internal static RequestType ParseRequest(string stringRequest)
     {
         if (!Enum.TryParse(stringRequest, ignoreCase: true, out RequestType returnValue))
@@ -170,8 +156,8 @@ public class RtspRequestMessage : RtspMessage
         };
     }
 
-    /// <summary> Gets the associate OK response with the request </summary>
-    /// <returns>an Rtsp response corresponding to request.</returns>
+    /// <summary>Создаёт парный OK-ответ с тем же CSeq и Session</summary>
+    /// <returns>Rtsp-ответ, соответствующий запросу</returns>
     public virtual RtspResponseMessage CreateResponse()
     {
         var returnValue = new RtspResponseMessage

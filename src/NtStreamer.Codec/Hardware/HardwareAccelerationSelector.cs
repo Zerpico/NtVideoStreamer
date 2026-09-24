@@ -4,14 +4,11 @@ using Microsoft.Extensions.Logging;
 namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
-/// Automatically chooses a hardware device for a decode -> filter -> encode chain.
-/// <para>
-/// There are no manual "use NVIDIA / use Intel" switches: the best available device is picked automatically.
-/// The overriding goal is to keep the whole chain on a single device so a decoded (and filtered) frame never has
-/// to travel GPU -> system memory -> another GPU. When no single device can do both decode and encode, the
-/// selection degrades gracefully to a hybrid (hardware decode + software encode) rather than dropping straight to
-/// a full software pipeline.
-/// </para>
+/// Автовыбор hw-устройства для цепочки decode -> filter -> encode. Ручных переключателей
+/// "NVIDIA/Intel" нет - лучшее доступное устройство выбирается само. Главная цель - держать
+/// всю цепочку на одном устройстве, чтобы декодированный (и отфильтрованный) кадр не ездил
+/// GPU -> system memory -> GPU. Если одно устройство не умеет и decode, и encode, деградируем
+/// до hybrid (hw decode + software encode), а не до полного software.
 /// </summary>
 internal sealed class HardwareAccelerationSelector
 {
@@ -31,7 +28,7 @@ internal sealed class HardwareAccelerationSelector
         _logger = loggerFactory.CreateLogger<HardwareAccelerationSelector>();
     }
 
-    /// <summary> Selects a device for transcoding <paramref name="sourceCodec"/> into <paramref name="targetCodec"/>. </summary>
+    /// <summary>Выбирает устройство для транскодинга sourceCodec -> targetCodec</summary>
     public DeviceSelection Select(AVCodecID sourceCodec, AVCodecID targetCodec)
     {
         foreach (var device in Priority)
@@ -71,9 +68,9 @@ internal sealed class HardwareAccelerationSelector
     }
 
     /// <summary>
-    /// Выбирает устройство для сценария «только кодирование» (кадры уже в системной памяти,
-    /// декодировать нечего — например, генератор тест-паттерна). Возвращает первое устройство
-    /// из приоритетного списка, умеющее кодировать <paramref name="targetCodec"/>, иначе NONE.
+    /// Выбирает устройство для сценария "только кодирование" (кадры уже в системной памяти,
+    /// декодировать нечего - например, генератор тест-паттерна). Возвращает первое устройство
+    /// из приоритетного списка, умеющее кодировать targetCodec, иначе NONE
     /// </summary>
     public AVHWDeviceType SelectForEncode(AVCodecID targetCodec)
     {

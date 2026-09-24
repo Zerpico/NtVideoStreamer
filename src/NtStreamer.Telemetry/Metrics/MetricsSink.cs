@@ -9,8 +9,8 @@ namespace NtStreamer.Telemetry.Metrics;
 
 /// <summary>
 /// Приёмник событий телеметрии: складывает их в ограниченную очередь и сразу возвращается.
-/// При переполнении событие отбрасывается (режим DropWrite) с инкрементом счётчика дропов —
-/// горячий путь публикации никогда не блокируется. Чтение очереди — за агрегатором.
+/// При переполнении событие отбрасывается (режим DropWrite) с инкрементом счётчика дропов -
+/// горячий путь публикации никогда не блокируется. Чтение очереди - за агрегатором.
 /// </summary>
 public sealed class MetricsSink : IMetricsSink
 {
@@ -33,7 +33,7 @@ public sealed class MetricsSink : IMetricsSink
             });
     }
 
-    /// <summary>Число событий, отброшенных из-за переполнения очереди (само по себе — метрика перегрузки).</summary>
+    /// <summary> События, отброшенные из-за переполнения очереди (само по себе - метрика перегрузки) </summary>
     public long DroppedEventCount => Interlocked.Read(ref _dropped);
 
     public void Record(IMetricEvent evt)
@@ -41,17 +41,17 @@ public sealed class MetricsSink : IMetricsSink
         if (evt is null)
             return;
 
-        // Общий выключатель телеметрии (горячий): при Enabled=false события не принимаются вовсе —
+        // Общий выключатель телеметрии (горячий): при Enabled=false события не принимаются вовсе -
         // накопление, расчёт и снимок останавливаются целиком, а не только битрейт.
         if (!_config.CurrentValue.Enabled)
             return;
 
         // TryWrite на bounded+DropWrite не блокирует: при заполнении отбрасывает входящее
-        // событие и возвращает false — считаем это перегрузкой (потерей метрики).
+        // событие и возвращает false - считаем это перегрузкой (потерей метрики).
         if (!_channel.Writer.TryWrite(evt))
             Interlocked.Increment(ref _dropped);
     }
 
-    /// <summary>Читатель очереди — используется агрегатором. Не для внешних потребителей.</summary>
+    /// <summary> Читатель очереди - для агрегатора, не для внешних потребителей </summary>
     internal ChannelReader<IMetricEvent> Reader => _channel.Reader;
 }

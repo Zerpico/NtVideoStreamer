@@ -9,8 +9,8 @@ public interface INtStreamerClient
     Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Сетевые точки входа сервера (host + протоколы/порты). Нужны клиенту, чтобы собрать
-    /// абсолютный адрес потока из относительного пути способа воспроизведения.
+    /// Сетевые точки входа сервера (host + протоколы/порты); нужны, чтобы собрать абсолютный
+    /// адрес потока из относительного пути способа воспроизведения.
     /// </summary>
     Task<ServerEndpointsResponse> GetServerEndpointsAsync(CancellationToken ct = default);
     Task<ServerEndpointsResponse> ChangeServerEndpointsAsync(ServerEndpointsRequest request, CancellationToken ct = default);
@@ -19,7 +19,7 @@ public interface INtStreamerClient
     Task<ChannelInfoResponse?> GetChannelAsync(string path, CancellationToken ct = default);
 
     /// <summary>
-    /// Способы воспроизведения канала (транспорт/контейнер/URL/кодеки). Клиент выбирает
+    /// Способы воспроизведения канала (транспорт/контейнер/URL/кодеки); клиент выбирает
     /// подходящий по своим возможностям.
     /// </summary>
     Task<PlaybackOptionsResponse?> GetPlaybackOptionsAsync(string path, CancellationToken ct = default);

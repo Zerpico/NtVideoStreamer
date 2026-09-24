@@ -26,19 +26,19 @@ internal sealed class ChannelAccumulator
         _config = config;
     }
 
-    /// <summary>Момент последнего события по каналу — база для TTL-выселения молчащих каналов.</summary>
+    /// <summary> Момент последнего события по каналу - база для TTL-выселения молчащих каналов </summary>
     public DateTime LastSeenUtc { get; private set; } = DateTime.UtcNow;
 
     public void Touch() => LastSeenUtc = DateTime.UtcNow;
 
-    /// <summary>Обновить метаданные треков (кодек/геометрия) из разового объявления канала.</summary>
+    /// <summary>Обновить метаданные треков (кодек/геометрия) из разового объявления канала</summary>
     public void DeclareTracks(in ChannelTracksMetric t)
     {
         foreach (var info in t.Tracks)
             _trackMeta[info.TrackIndex] = info;
     }
 
-    /// <summary>Получить (или создать) ячейку накопителя для указанного трека и стадии.</summary>
+    /// <summary>Получить (или создать) ячейку накопителя для указанного трека и стадии</summary>
     public StageAccumulator Stage(int trackIndex, MetricsStage stage)
     {
         var key = (trackIndex, stage);
@@ -53,9 +53,9 @@ internal sealed class ChannelAccumulator
     public void AddReconnect() => _reconnects++;
 
     /// <summary>
-    /// Выселить «мёртвые» стадии — те, по которым не было событий дольше TTL. Нужно, когда набор
-    /// стадий трека меняется на лету (напр. выключили транскодирование → decode/encode замолкают):
-    /// иначе они висели бы в снимке с замороженными значениями. Возвращает true, если что-то удалили.
+    /// Выселить "мёртвые" стадии - те, по которым не было событий дольше TTL. Нужно, когда набор
+    /// стадий трека меняется на лету (напр. выключили транскодирование -> decode/encode замолкают):
+    /// иначе они висели бы в снимке с замороженными значениями. Возвращает true, если что-то удалили
     /// </summary>
     public bool EvictStaleStages(DateTime cutoff)
     {
@@ -87,7 +87,7 @@ internal sealed class ChannelAccumulator
         }
     }
 
-    /// <summary>Снять иммутабельный снимок канала: стадии, метаданные треков, подписчики, reconnects.</summary>
+    /// <summary>Снять иммутабельный снимок канала: стадии, метаданные треков, подписчики, reconnects</summary>
     public IChannelMetricsSnapshot Snapshot()
     {
         // Полный многостадийный вид: по одной записи на (трек, стадия).
@@ -118,7 +118,7 @@ internal sealed class ChannelAccumulator
 
     /// <summary>
     /// Зафиксировать подписчиков в иммутабельный вид: раскрыть группы-мьюксеры в конечных
-    /// участников и прочитать <c>DroppedPackets</c> здесь, в цикле агрегатора — чтобы снимок был
+    /// участников и прочитать <c>DroppedPackets</c> здесь, в цикле агрегатора - чтобы снимок был
     /// полностью самодостаточным и не держал живых ссылок.
     /// </summary>
     private IReadOnlyList<SubscriberSnapshot> SnapshotSubscribers()
@@ -140,7 +140,7 @@ internal sealed class ChannelAccumulator
 
     /// <summary>
     /// Подписчик-группа (общий мьюксер) в метриках заменяется своими конечными клиентами:
-    /// для канала он один получатель пакетов, а для отчёта — N зрителей.
+    /// для канала он один получатель пакетов, а для отчёта - N зрителей
     /// </summary>
     private static IEnumerable<ISubscriberIdentity> Expand(ISubscriberIdentity subscriber) =>
         subscriber is ISubscriberGroup group ? group.GetMembers() : [subscriber];

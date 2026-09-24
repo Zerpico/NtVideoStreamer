@@ -11,7 +11,7 @@ public enum StreamTransport
     Webrtc,
 }
 
-/// <summary>Контейнер, в который муксится поток. Null/отсутствие — «сырой» транспорт без контейнера (RTSP).</summary>
+/// <summary>Контейнер, в который муксится поток</summary>
 public enum StreamContainer
 {
     Fmp4,

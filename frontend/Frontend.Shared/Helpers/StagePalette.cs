@@ -4,12 +4,12 @@ namespace NtStreamer.Frontend.Shared.Helpers;
 
 /// <summary>
 /// Единый источник цветов стадий конвейера (source/decode/encode/channel). Используется и графиками
-/// (мульти-серия по стадиям), и текстовыми подписями (заголовок пайплайна) — чтобы цвет стадии был
+/// (мульти-серия по стадиям), и текстовыми подписями (заголовок пайплайна) - чтобы цвет стадии был
 /// закреплён за её именем в одном месте, а не дублировался.
 /// </summary>
 public static class StagePalette
 {
-    /// <summary>Серия графика ↔ цвет. Ключ совпадает с именем серии (SeriesField) и порядком пайплайна.</summary>
+    // Серия графика = цвет. Ключ совпадает с именем серии (SeriesField) и порядком пайплайна.
     public static readonly IReadOnlyList<(string Series, string Color)> Stages = new[]
     {
         ("source", "#faad14"),
@@ -52,7 +52,7 @@ public static class StagePalette
                $"return ({{ {map} }})[k] || '{Fallback}'; }}";
     }
 
-    /// <summary>Построить JS-функцию цвета из произвольного списка (серия → цвет).</summary>
+    /// <summary>Построить JS-функцию цвета из произвольного списка (серия = цвет).</summary>
     public static string BuildColorFunction(IEnumerable<(string Series, string Color)> stages)
     {
         var list = stages.ToList();

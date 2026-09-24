@@ -3,15 +3,16 @@ using System.Buffers;
 namespace NtStreamer.Rtp.Packetizers;
 
 /// <summary>
-/// MPEG-2 Video RTP packetizer according to RFC 2250 Section 3.4.
-/// 
-/// MPEG Video-specific header (4 bytes):
+/// MPEG-2 Video RTP-пакетизатор по RFC 2250 Section 3.4.
+///
+/// MPEG Video-specific header (4 байта): MBZ, T, TR, AN, N, S, B, E, P, FBV, BFC, FFV, FFC:
 ///  0                   1                   2                   3
 ///  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
 /// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 /// |    MBZ  |T|         TR        |AN|N|S|B|E|  P  | | BFC | | FFC |
 /// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 ///                                                    FBV     FFV
+/// Из ES вытаскиваем picture info (sequence header, temporal ref, тип кадра).
 /// </summary>
 public sealed class Mpeg2RtpPacketizer : RtpPacketizer
 {

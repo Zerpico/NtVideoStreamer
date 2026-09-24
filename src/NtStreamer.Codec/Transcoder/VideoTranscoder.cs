@@ -12,9 +12,9 @@ using NtStreamer.Codec.Demuxer.Helpers;
 namespace NtStreamer.Codec.Transcoder;
 
 /// <summary>
-/// Coordinates the video transcoding chain: decode -> (scale, inside the encoder) -> encode.
-/// Hardware acceleration is selected automatically and, whenever possible, the whole chain stays on one device.
-/// Resizing is handled by the encoder's built-in <see cref="Scaler.VideoScale"/>.
+/// Гоняет видео-цепочку: decode -> (scale внутри энкодера) -> encode. Hardware acceleration
+/// выбирается автоматически, и по возможности вся цепочка остаётся на одном устройстве.
+/// Ресайз делает встроенный Scaler.VideoScale у энкодера
 /// </summary>
 internal sealed class VideoTranscoder : ITranscoder
 {

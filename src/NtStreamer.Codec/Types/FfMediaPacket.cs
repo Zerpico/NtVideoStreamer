@@ -6,8 +6,8 @@ using System.Runtime.InteropServices;
 namespace NtStreamer.Codec.Types;
 
 /// <summary>
-/// Managed wrapper around an <see cref="AVPacket"/> used inside the transcoding pipeline.
-/// This is distinct from <see cref="Core.Models.PooledMediaPacket"/> which is the pipeline contract type.
+/// Managed-обёртка над AVPacket внутри транскод-пайплайна. Не путать с
+/// Core.Models.PooledMediaPacket - тот является контрактным типом пайплайна
 /// </summary>
 internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
 {
@@ -21,7 +21,7 @@ internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
         _controlDataPtr = controlDataPtr;
     }
 
-    /// <summary> Time base in which pts/dts/duration are expressed (encoder/stream time base). </summary>
+    /// <summary> Time base для pts/dts/duration </summary>
     public AVRational? CodecTimeBase { get; set; }
 
     public AVMediaType MediaType { get; set; }
@@ -74,20 +74,22 @@ internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
         set => Pointer->duration = value;
     }
 
-    /// <summary> Presentation timestamp expressed as a <see cref="TimeSpan"/>. </summary>
+    /// <summary> Presentation timestamp как TimeSpan </summary>
     public TimeSpan TimestampTs =>
         CodecTimeBase != null ? Timestamp.ToTimeSpanExact(CodecTimeBase.Value) : TimeSpan.FromTicks(Timestamp);
 
     public TimeSpan DurationTs =>
         CodecTimeBase != null ? Duration.ToTimeSpanExact(CodecTimeBase.Value) : TimeSpan.FromTicks(Duration);
 
-    /// <summary> Read-only view over the packet payload. </summary>
+    /// <summary> Read-only view на payload пакета </summary>
     public ReadOnlySpan<byte> Data =>
         IsDisposed || Pointer->data == null ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(Pointer->data, Pointer->size);
 
     public static implicit operator AVPacket*(FfMediaPacket packet) => packet.Pointer;
 
-    /// <summary> Creates a packet with a padded copy of <paramref name="data"/>. Returns null when there is nothing to copy. </summary>
+    /// <summary>
+    /// Создаёт пакет с padded-копией data. Возвращает null, когда копировать нечего
+    /// </summary>
     public static FfMediaPacket? Create(ReadOnlySpan<byte> data, TimeSpan timestamp)
     {
         if (data.Length <= 0)
@@ -102,9 +104,9 @@ internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
     }
 
     /// <summary>
-    /// Allocates a buffer for the compressed data plus an <c>AV_INPUT_BUFFER_PADDING_SIZE</c> zeroed tail.
-    /// The tail is mandatory: FFmpeg decoders read the bitstream in machine words and legitimately read past the
-    /// declared size. Without it, that read is an out-of-bounds access.
+    /// Выделяет буфер под сжатые данные плюс обнулённый хвост AV_INPUT_BUFFER_PADDING_SIZE.
+    /// Хвост обязателен: декодеры FFmpeg читают битстрим машинными словами и могут залезть
+    /// за объявленный размер. Без хвоста это OOB read
     /// </summary>
     private static AVPacket* AllocatePadded(int size, TimeSpan timestamp, out IntPtr dataPtr)
     {
@@ -120,10 +122,10 @@ internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
         return packet;
     }
 
-    /// <summary> Allocates a new empty packet (used to receive encoder output). </summary>
+    /// <summary>Новый пустой пакет (для приёма вывода энкодера)</summary>
     public static FfMediaPacket AllocateEmpty() => new(ffmpeg.av_packet_alloc());
 
-    /// <summary> Creates a flush (drain) packet. </summary>
+    /// <summary>Создаёт flush (drain) пакет</summary>
     public static FfMediaPacket CreateFlushPacket(int streamIndex)
     {
         var packet = ffmpeg.av_packet_alloc();
@@ -133,11 +135,11 @@ internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
         return new FfMediaPacket(packet);
     }
 
-    /// <summary> Rescales pts/dts/duration from the encoder time base to the stream time base. </summary>
+    /// <summary>Пересчитывает pts/dts/duration из encoder time base в stream time base</summary>
     public void RescaleTimestamp(AVRational codecTimeBase, AVRational streamTimeBase) =>
         ffmpeg.av_packet_rescale_ts(Pointer, codecTimeBase, streamTimeBase);
 
-    /// <summary> Unreferences the packet payload. </summary>
+    /// <summary>Снимает ссылку на payload пакета</summary>
     public void Wipe() => ffmpeg.av_packet_unref(Pointer);
 
     protected override void OnDisposing()

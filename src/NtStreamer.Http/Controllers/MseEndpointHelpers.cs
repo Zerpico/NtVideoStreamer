@@ -9,19 +9,19 @@ using NtStreamer.SDK.Serialization;
 namespace NtStreamer.Http.Controllers;
 
 /// <summary>
-/// Общие помощники для MSE-эндпоинтов (fMP4 и WebM): управляющее сообщение о
-/// неподдерживаемом кодеке, аккуратное закрытие WebSocket и приём до закрытия.
+/// Общие помощники MSE-эндпоинтов (fMP4 и WebM): сообщение о неподдерживаемом
+/// кодеке, закрытие WebSocket и приём до закрытия.
 /// </summary>
-internal static class MseEndpointShared
+internal static class MseEndpointHelpers
 {
     private static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
 
-    // Единые правила сериализации (camelCase + enum-строки) — тот же набор, что и у REST-слоя.
+    // Единые правила сериализации (camelCase + enum-строки) - тот же набор, что и у REST-слоя.
     private static readonly JsonSerializerOptions JsonOptions = NtStreamerJsonOptions.Create();
 
     /// <summary>
-    /// Сервер готов отдавать поток: сообщаем контейнер и точный MIME (с RFC 6381
-    /// codec-строкой), чтобы клиент не разбирал init-сегмент самостоятельно.
+    /// Сервер готов отдавать поток: шлём контейнер и точный MIME (с RFC 6381
+    /// codec-строкой), чтобы клиент не разбирал init-сегмент сам.
     /// </summary>
     public static async Task SendReadyAsync(
         WebSocket socket, StreamContainer container, string mime, string? selection, CancellationToken ct)
@@ -31,7 +31,7 @@ internal static class MseEndpointShared
 
         var dto = new MsePlaybackStatusResponse
         {
-            Type = "ready",
+            Type = SupportType.ready,
             Container = DtoMapper.ToSdkStreamContainer(container),
             Mime = mime,
             Selection = selection
@@ -43,12 +43,12 @@ internal static class MseEndpointShared
         {
             await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
         }
-        catch { /* соединение могло оборваться — не критично */ }
+        catch { /* соединение могло оборваться - не критично */ }
     }
 
     /// <summary>
-    /// Единственное достоверное для сервера сообщение об отказе: он не умеет муксить
-    /// кодек(и) канала в данный контейнер. Далее сокет закрывается.
+    /// Отказ, достоверный для сервера: кодек(и) канала не муксятся в этот контейнер.
+    /// Дальше сокет закрывается.
     /// </summary>
     public static async Task SendUnsupportedAsync(
         WebSocket socket, IReadOnlyList<CodecType> codecs, StreamContainer container, CancellationToken ct)
@@ -59,7 +59,7 @@ internal static class MseEndpointShared
         var containerName = container.ToString().ToLowerInvariant();
         var dto = new MsePlaybackStatusResponse
         {
-            Type = "unsupported",
+            Type = SupportType.unsupported,
             Container = DtoMapper.ToSdkStreamContainer(container),
             Reason = codecs.Count > 0
                 ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {containerName}"
@@ -73,7 +73,7 @@ internal static class MseEndpointShared
         {
             await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
         }
-        catch { /* соединение могло оборваться — не критично */ }
+        catch { /* соединение могло оборваться - не критично */ }
     }
 
     public static async Task CloseSocketAsync(WebSocket socket)
@@ -90,9 +90,8 @@ internal static class MseEndpointShared
     }
 
     /// <summary>
-    /// Качает приёмную сторону только чтобы поймать закрытие клиентом / смерть сокета —
-    /// плеер ничего осмысленного не шлёт назад. Принятые байты учитываются как входящий
-    /// (управляющий) трафик соединения.
+    /// Читаем приёмную сторону только чтобы поймать закрытие клиентом или смерть сокета -
+    /// плеер ничего осмысленного назад не шлёт. Принятые байты идут в входящий трафик.
     /// </summary>
     public static async Task ReceiveUntilClosedAsync(
         WebSocket socket, ConnectionMetricsReporter? connection, CancellationToken stopToken)

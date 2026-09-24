@@ -5,11 +5,9 @@ namespace NtStreamer.Frontend.Shared.Models;
 
 /// <summary>
 /// Клиентский буфер истории системных метрик за скользящее окно (по умолчанию ~60с при поллинге).
-/// Сервер отдаёт только текущий снимок; историю для графиков копим здесь на каждый тик поллинга.
-/// Кольцевое поведение — старые точки за пределами окна отбрасываются.
-///
+/// Сервер отдаёт только текущий снимок, историю для графиков копим здесь на каждый тик.
 /// Ряды разделены по смыслу: ресурсы машины (CPU/память), ресурсы процесса и загрузка каждого GPU
-/// по движкам (серия = движок). Исчезнувшие GPU вычищаются, чтобы буфер не рос бесконечно.
+/// по движкам (серия = движок). Исчезнувшие GPU вычищаются, чтобы буфер не рос.
 /// </summary>
 public sealed class SystemMetricsHistory
 {
@@ -21,7 +19,7 @@ public sealed class SystemMetricsHistory
     private readonly RingSeries _netReceived;
     private readonly RingSeries _netSent;
 
-    // "gpuId::engine" → ряд загрузки (0..100%).
+    // "gpuId::engine" -> ряд загрузки (0..100%).
     private readonly Dictionary<string, RingSeries> _gpu = new(StringComparer.Ordinal);
 
     public SystemMetricsHistory(int capacity = 30)
@@ -38,7 +36,7 @@ public sealed class SystemMetricsHistory
     /// <summary>Добавить точку по серверному снимку. Вызывается на каждый тик поллинга.</summary>
     public void Append(SystemMetricsResponse metrics)
     {
-        // Числовой X (epoch мс) — стабильный идентификатор точки во времени.
+        // Числовой X (epoch мс) - стабильный идентификатор точки во времени.
         var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
         // Машина.
@@ -49,7 +47,7 @@ public sealed class SystemMetricsHistory
         _processCpu.Add(ts, Math.Round(metrics.Process.CpuUsagePercent, 1));
         _processMemory.Add(ts, Math.Round(metrics.Process.WorkingSetBytes / 1_000_000.0, 1));
 
-        // Сеть — сумма по всем устройствам, в мегабитах/с (как принято для полосы пропускания).
+        // Сеть - сумма по всем устройствам, в мегабитах/с (как принято для полосы пропускания).
         double received = 0, sent = 0;
         foreach (var iface in metrics.Network)
         {
@@ -85,16 +83,16 @@ public sealed class SystemMetricsHistory
         }
     }
 
-    /// <summary>Загрузка CPU машины, % — одна серия.</summary>
+    /// <summary>Загрузка CPU машины, % - одна серия.</summary>
     public IReadOnlyList<ChartPoint> MachineCpu() => _machineCpu.ToPoints("cpu");
 
-    /// <summary>Память машины, МБ — одна серия.</summary>
+    /// <summary>Память машины, МБ - одна серия.</summary>
     public IReadOnlyList<ChartPoint> MachineMemory() => _machineMemory.ToPoints("memory");
 
-    /// <summary>Загрузка CPU процесса, % — одна серия.</summary>
+    /// <summary>Загрузка CPU процесса, % - одна серия.</summary>
     public IReadOnlyList<ChartPoint> ProcessCpu() => _processCpu.ToPoints("cpu");
 
-    /// <summary>Память процесса (working set), МБ — одна серия.</summary>
+    /// <summary>Память процесса (working set), МБ - одна серия.</summary>
     public IReadOnlyList<ChartPoint> ProcessMemory() => _processMemory.ToPoints("memory");
 
     public IReadOnlyList<ChartPoint> Network() =>

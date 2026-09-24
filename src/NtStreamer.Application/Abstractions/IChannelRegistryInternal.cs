@@ -1,10 +1,10 @@
 namespace NtStreamer.Application.Abstractions;
 
 /// <summary>
-/// Внутренняя (producer-facing) грань реестра каналов — то, чем пользуется механика ядра
-/// (<c>ProducerRegistryService</c>), но что НЕ входит в узкий
-/// <see cref="NtStreamer.Core.Abstractions.IChannelRegistry"/> для протокол-адаптеров.
-/// Позволяет этим сервисам зависеть от абстракции, а не от конкретного класса реестра.
+/// Внутренняя (producer-facing) грань реестра каналов - то, чем пользуется механика ядра
+/// (ProducerRegistryService), но что НЕ входит в узкий
+/// NtStreamer.Core.Abstractions.IChannelRegistry для протокол-адаптеров. Позволяет зависеть
+/// от абстракции, а не от конкретного класса реестра.
 /// </summary>
 public interface IChannelRegistryInternal
 {

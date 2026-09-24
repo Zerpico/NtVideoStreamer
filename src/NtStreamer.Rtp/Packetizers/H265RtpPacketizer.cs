@@ -8,16 +8,14 @@ namespace NtStreamer.Rtp;
 /// Пакетизация H.265 (HEVC) access-unit'а в RTP согласно RFC 7798.
 ///
 /// Режимы упаковки:
-///   * Single NAL Unit  — 2-байтовый NAL-заголовок HEVC отправляется как есть.
-///   * FU (тип 49)      — фрагментация больших NALU.
+///   * Single NAL Unit - 2-байтовый NAL-заголовок HEVC отправляется как есть.
+///   * FU (тип 49)     - фрагментация больших NALU.
 ///
 /// Отличия от H.264:
-///   * NAL-заголовок HEVC — 2 байта: byte0 = F(1)|Type(6)|LayerId_hi(1);
-///     тип NALU = (byte0 >> 1) &amp; 0x3F.
+///   * NAL-заголовок HEVC 2 байта: byte0 = F(1)|Type(6)|LayerId_hi(1); тип = (byte0 >> 1) & 0x3F.
 ///   * FU-пакет начинается с 3-байтового заголовка: PayloadHdr(2, Type=49) + FU header(1: S|E|Type6).
 ///
 /// Перед первым keyframe инжектит VPS/SPS/PPS из <see cref="H265Track"/>, если их нет inband.
-/// Реализация повторяет логику simple-media-server (RtpEncodeH265.cpp).
 /// </summary>
 public sealed class H265RtpPacketizer : RtpPacketizer
 {
@@ -74,7 +72,7 @@ public sealed class H265RtpPacketizer : RtpPacketizer
         if (nalus.Count == 0)
             return;
 
-        // Индекс последнего годного NALU — для marker-бита.
+        // Индекс последнего годного NALU - для marker-бита.
         int lastIdx = -1;
         for (int i = nalus.Count - 1; i >= 0; i--)
         {

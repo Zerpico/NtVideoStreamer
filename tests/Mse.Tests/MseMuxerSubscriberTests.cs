@@ -20,22 +20,18 @@ public class MseMuxerSubscriberTests
     // idr_pic_id=0, pic_order_cnt_lsb=0, dec_ref_pic_marking=00, slice_qp_delta=0.
     private static readonly byte[] IdrSlice = { 0x65, 0x88, 0x84, 0x08 };
 
-    // Same slice_header as IdrSlice but frame_num=1 (only bit changed, byte2 0x84->0x8C).
-    // H264Track's access-unit boundary detector (SharpMP4/Tracks/H264Track.cs:295-316) only
-    // flushes the buffered NAL to a fragment sample when a slice-header field like frame_num
-    // changes between consecutive VCL NALs — two byte-identical IDR slices never trigger a
-    // flush, so a real stream (and this test) needs frame_num to advance between samples.
+    // Тот же slice_header, что в IdrSlice, но frame_num=1 (изменён только бит, byte2 0x84->0x8C).
+    // H264Track (SharpMP4) флашит буферизованный NAL в сэмпл фрагмента только когда
+    // между соседними VCL NAL меняется поле slice header (например frame_num). Две
+    // байт-идентичные IDR-слайса не дают flush, поэтому frame_num должен расти.
     private static readonly byte[] IdrSliceFrame1 = { 0x65, 0x88, 0x8C, 0x08 };
 
-    // Same slice_header as IdrSlice (frame_num back to 0) — H264Track.ProcessSample only ever
-    // *emits* the previous access unit's buffered NAL when the CURRENT nal's fields cross a
-    // boundary (see IdrSliceFrame1 comment). So sample N's bytes only become a builder sample
-    // on sample N+1's call, and FragmentedMp4Builder.ProcessRawSample only closes a fragment
-    // once SampleSizes.Count > 0 on entry — i.e. only on its *second* call for a track. Netting
-    // out: it takes 3 delivered packets to observe 1 finalized fragment (packet1's bytes) —
-    // packet2 crosses the AU boundary to turn packet1 into a builder sample (1st ProcessRawSample
-    // call, buffers it), packet3 crosses the boundary again to turn packet2 into a sample (2nd
-    // ProcessRawSample call, which finalizes packet1's buffered sample into a real fragment).
+    // Тот же slice_header, что в IdrSlice, но frame_num снова 0. H264Track эмитит
+    // буферизованный NAL прошлого AU только на текущем NAL, пересекающем границу, а
+    // FragmentedMp4Builder закрывает фрагмент лишь когда SampleSizes.Count > 0 на входе -
+    // то есть на втором вызове ProcessRawSample для трека. Итого нужно 3 доставленных
+    // пакета, чтобы получить 1 финальный фрагмент (байты packet1): packet2 пересекает
+    // границу AU и делает packet1 сэмплом, packet3 - packet2.
     private static readonly byte[] IdrSliceFrame0Again = { 0x65, 0x88, 0x84, 0x08 };
 
     private static readonly byte[] AnnexBStartCode = { 0x00, 0x00, 0x00, 0x01 };
@@ -57,7 +53,7 @@ public class MseMuxerSubscriberTests
         var channel = new FakeMediaChannel("test-channel", track);
 
         logger = new CapturingLogger();
-        // Нулевая длина фрагмента: каждый сэмпл сразу закрывает фрагмент — тесту не нужно
+        // Нулевая длина фрагмента: каждый сэмпл сразу закрывает фрагмент - тесту не нужно
         // ждать накопления по времени.
         var engineFactory = new Fmp4MuxerFactory(Options.Create(new MuxerConfig { Fmp4FragmentMs = 0 }));
         var subscriber = new MseMuxerSubscriber(channel, engineFactory, new[] { track.Index }, logger: logger);
@@ -83,9 +79,9 @@ public class MseMuxerSubscriberTests
         var packet2 = PooledMediaPacket.Create(WrapAnnexB(IdrSliceFrame1), CodecType.H264, streamIndex: 0, TimeSpan.FromMilliseconds(40), isKeyPacket: true);
         var packet3 = PooledMediaPacket.Create(WrapAnnexB(IdrSliceFrame0Again), CodecType.H264, streamIndex: 0, TimeSpan.FromMilliseconds(80), isKeyPacket: true);
 
-        // DeliverSnapshot exits priming mode (required before any packet reaches SendPacketAsync)
-        // and opens the video keyframe gate. It takes 3 packets with alternating frame_num to
-        // observe 1 finalized fragment — see the IdrSliceFrame0Again comment for why.
+        // DeliverSnapshot выводит из priming-режима и открывает keyframe-гейт видео.
+        // Нужно 3 пакета с чередующимся frame_num, чтобы получить 1 финальный фрагмент -
+        // см. комментарий у IdrSliceFrame0Again.
         subscriber.DeliverSnapshot(new[] { packet1 });
         subscriber.Deliver(packet2);
         subscriber.Deliver(packet3);
@@ -114,14 +110,14 @@ public class MseMuxerSubscriberTests
     [Fact]
     public async Task Muxer_WritesCompositionOffsets_WhenPtsDiffersFromDts()
     {
-        // B-frame content arrives in DECODE order with PTS ahead of DTS. Without a ctts the
-        // browser treats composition time as decode time and shows frames out of order, so the
-        // fragment must carry per-sample composition offsets (trun flag 0x800).
+        // B-frame контент приходит в DECODE-порядке, PTS впереди DTS. Без ctts браузер
+        // считает composition time = decode time и показывает кадры не по порядку, поэтому
+        // фрагмент должен нести per-sample composition offsets (trun flag 0x800).
         using var subscriber = CreateSubscriber(Sps, Pps, out var socket, out var logger);
 
-        // Constant PTS-DTS skew of 40 ms; the track's timescale is 90000, so the expected
-        // offset on the wire is 0.040 * 90000 = 3600 ticks. Same 40 ms step between DTS values
-        // means the sample duration must come out to 3600 as well.
+        // Постоянный сдвиг PTS-DTS = 40 мс; timescale трека 90000, значит ожидаемый
+        // offset на проводе 0.040 * 90000 = 3600 тиков. Шаг 40 мс между DTS даёт такую
+        // же длительность сэмпла.
         var packet1 = CreatePacket(IdrSlice, dtsMs: 0, ptsMs: 40);
         var packet2 = CreatePacket(IdrSliceFrame1, dtsMs: 40, ptsMs: 80);
         var packet3 = CreatePacket(IdrSliceFrame0Again, dtsMs: 80, ptsMs: 120);
@@ -161,14 +157,10 @@ public class MseMuxerSubscriberTests
     [Fact]
     public async Task Muxer_WithoutInjectedParameterSets_NeverProducesAFragment()
     {
-        // Baseline: FakeH264VideoTrack's ParameterSets is the ONLY source of SPS/PPS here —
-        // the packet stream below never carries inband SPS/PPS NALs (this is the file-source /
-        // non-inband scenario). With no sps/pps at all, MseMuxerSubscriber's constructor-time
-        // injection (CreateSharpTrack) has nothing to feed the H264Track/H264Context, so the
-        // slice header parse's `PicParameterSets[0]` lookup has no entry and throws — the
-        // background worker catches it, logs, and stops, so the client never receives anything.
-        // This is the control for Muxer_SendsValidInitSegmentThenFragment_ToAttachedBrowserClient,
-        // which uses the same track/packets but WITH parameter sets and succeeds.
+        // ParameterSets у FakeH264VideoTrack - единственный источник SPS/PPS: поток ниже
+        // не несёт inband SPS/PPS (файловый источник). Без них slice header parser не
+        // находит PicParameterSets[0] и бросает - воркер ловит и останавливается, клиент
+        // не получает ничего. Контроль к Muxer_SendsValidInitSegmentThenFragment....
         using var subscriber = CreateSubscriber(sps: null, pps: null, out var socket, out _);
 
         var packet1 = PooledMediaPacket.Create(WrapAnnexB(IdrSlice), CodecType.H264, streamIndex: 0, TimeSpan.Zero, isKeyPacket: true);

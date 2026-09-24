@@ -5,10 +5,9 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 namespace NtStreamer.Http.Swagger;
 
 /// <summary>
-/// Represents the OpenAPI/Swashbuckle operation filter used to document information provided, but not used.
+/// Operation filter OpenAPI/Swashbuckle: документирует то, что пришло, но не используется.
+/// Нужен из-за багов SwaggerGenerator - когда починят и выпустят, класс можно удалить.
 /// </summary>
-/// <remarks>This <see cref="IOperationFilter"/> is only required due to bugs in the <see cref="SwaggerGenerator"/>.
-/// Once they are fixed and published, this class can be removed.</remarks>
 public class SwaggerDefaultValues : IOperationFilter
 {
     /// <inheritdoc />

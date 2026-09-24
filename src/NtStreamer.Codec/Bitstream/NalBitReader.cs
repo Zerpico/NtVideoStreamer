@@ -8,9 +8,7 @@ namespace NtStreamer.Codec.Bitstream;
 /// </summary>
 internal static class NalBitReader
 {
-    /// <summary>
-    /// Декодирование Exponential Golomb без знака (ue(v)).
-    /// </summary>
+    /// <summary>Декодирование Exponential Golomb без знака (ue(v)) </summary>
     public static uint Ue(ReadOnlySpan<byte> buffer, uint nLen, ref uint nStartBit)
     {
         if (nStartBit == nLen * 8)
@@ -40,9 +38,7 @@ internal static class NalBitReader
         return (uint)(((1UL << (int)nZeroNum) - 1UL) + dwRet);
     }
 
-    /// <summary>
-    /// Декодирование Exponential Golomb со знаком (se(v)).
-    /// </summary>
+    /// <summary>Декодирование Exponential Golomb со знаком (se(v)) </summary>
     public static int Se(ReadOnlySpan<byte> buffer, uint nLen, ref uint nStartBit)
     {
         uint ueVal = Ue(buffer, nLen, ref nStartBit);
@@ -52,9 +48,7 @@ internal static class NalBitReader
         return nValue;
     }
 
-    /// <summary>
-    /// Чтение фиксированного количества бит (u(n)).
-    /// </summary>
+    /// <summary>Чтение фиксированного количества бит (u(n)) </summary>
     public static uint U(uint bitCount, ReadOnlySpan<byte> buffer, uint nLen, ref uint nStartBit)
     {
         uint dwRet = 0;
@@ -71,9 +65,7 @@ internal static class NalBitReader
         return dwRet;
     }
 
-    /// <summary>
-    /// Удаление emulation-prevention байтов (0x03) из последовательности 0x000003 -> 0x0000.
-    /// </summary>
+    /// <summary>Удаление emulation-prevention байтов (0x03) из последовательности 0x000003 -> 0x0000 </summary>
     public static void DeEmulationPrevention(ref Span<byte> buffer, ref uint bufferSize)
     {
         int i;

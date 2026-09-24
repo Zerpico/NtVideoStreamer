@@ -5,9 +5,9 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
-/// Owns and caches hardware device contexts (CUDA / QSV / ...). A single device context is shared by every decoder,
-/// filter and encoder that runs on that device, which is what allows the hardware frames pool to be reused and
-/// cross-device copies to be avoided.
+/// Владеет и кеширует hw device-контексты (CUDA/QSV/...). Один контекст на устройство шарят
+/// все декодеры, фильтры и энкодеры, работающие на нём, - за счёт этого пул hw-кадров
+/// переиспользуется, а копии между устройствами не нужны
 /// </summary>
 internal static unsafe class HardwareDeviceManager
 {
@@ -15,8 +15,8 @@ internal static unsafe class HardwareDeviceManager
     private static readonly object SyncRoot = new();
 
     /// <summary>
-    /// Returns the cached device context for <paramref name="deviceType"/>, creating it on first use.
-    /// The returned wrapper is owned by the manager and must not be disposed by callers.
+    /// Возвращает кешированный device-контекст для deviceType, создавая его при первом
+    /// использовании. Wrapper принадлежит менеджеру - вызывающий его не освобождает его
     /// </summary>
     public static BufferRefWrapper GetOrCreateDeviceContext(AVHWDeviceType deviceType)
     {
@@ -37,7 +37,7 @@ internal static unsafe class HardwareDeviceManager
         }
     }
 
-    /// <summary> Returns true when a device context for <paramref name="deviceType"/> can be created. </summary>
+    /// <summary>true, если device-контекст для deviceType можно создать</summary>
     public static bool IsDeviceAvailable(AVHWDeviceType deviceType)
     {
         lock (SyncRoot)
@@ -55,7 +55,7 @@ internal static unsafe class HardwareDeviceManager
         }
     }
 
-    /// <summary> Releases every cached device context. Call on application shutdown. </summary>
+    /// <summary>Освобождает все кешированные device-контексты. Вызывать при завершении приложения</summary>
     public static void Cleanup()
     {
         lock (SyncRoot)

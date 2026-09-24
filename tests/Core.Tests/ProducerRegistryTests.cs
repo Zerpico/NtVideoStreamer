@@ -15,11 +15,11 @@ using Xunit;
 namespace NtStreamer.Core.Tests;
 
 /// <summary>
-/// Жизненный цикл канала вокруг attach/detach продьюсера. Главный сценарий —
-/// включить → выключить → снова включить: канал одноразовый по трекам
-/// (<c>InitializeTracks</c> кидает на повторный вызов), поэтому detach ОБЯЗАН убрать
-/// его из реестра, иначе повторный enable падает. Подписчики (RTSP/MSE) при этом
-/// не должны удерживать канал живым — их соединения рвутся вместе с каналом.
+/// Жизненный цикл канала вокруг attach/detach продьюсера. Главный сценарий -
+/// включить -> выключить -> снова включить: канал одноразовый по трекам
+/// (<c>InitializeTracks</c> кидает на повторный вызов), поэтому detach ОБЯЗАН убрать его
+/// из реестра, иначе повторный enable падает. Подписчики (RTSP/MSE) при этом не
+/// должны удерживать канал живым - их соединения рвутся вместе с каналом.
 /// </summary>
 public class ProducerRegistryTests
 {
@@ -50,7 +50,7 @@ public class ProducerRegistryTests
     /// <summary>
     /// Регрессия: канал с живым подписчиком переживал detach вместе с уже
     /// инициализированными треками, и следующий attach падал с
-    /// «Channel 'chX' already has tracks initialized».
+    /// "Channel 'chX' already has tracks initialized".
     /// </summary>
     [Fact]
     public async Task Reattach_AfterDetachWithSubscriber_Succeeds()
@@ -64,7 +64,7 @@ public class ProducerRegistryTests
 
         await producers.DetachProducerAsync(first, CancellationToken.None);
 
-        // Канал выключен — его не должно быть видно ни через реестр, ни у подписчика.
+        // Канал выключен - его не должно быть видно ни через реестр, ни у подписчика.
         Assert.Null(channels.TryGetChannel("ch3"));
         Assert.True(subscriber.Disposed, "Подписчик выключенного канала должен быть отключён");
 
@@ -94,7 +94,7 @@ public class ProducerRegistryTests
 
     /// <summary>
     /// Упавший StartAsync оставлял канал с уже проинициализированными треками, и следующая
-    /// попытка включить тот же путь падала не по своей причине, а по остаткам предыдущей.
+    /// попытка включить тот же путь падала по остаткам предыдущей.
     /// </summary>
     [Fact]
     public async Task Attach_AfterFailedStart_LeavesNoChannelBehind()
@@ -112,7 +112,7 @@ public class ProducerRegistryTests
 
     /// <summary>
     /// Ожидание продьюсера на выключенном пути не должно материализовать канал в реестре:
-    /// иначе <c>TryGetChannel</c> начнёт отдавать пустой «фантом» выключенного канала.
+    /// иначе <c>TryGetChannel</c> начнёт отдавать пустой "фантом" выключенного канала.
     /// </summary>
     [Fact]
     public async Task WaitForProducer_OnUnknownPath_DoesNotCreateChannel()
@@ -139,8 +139,6 @@ public class ProducerRegistryTests
         Assert.Equal("ch6", channel.Path);
         Assert.Single(channel.Tracks);
     }
-
-    // ── Fakes ─────────────────────────────────────────────────────
 
     private sealed class FakeProducer : IMediaProducer
     {
@@ -185,7 +183,7 @@ public class ProducerRegistryTests
         public void Dispose() => Disposed = true;
     }
 
-    /// <summary>Минимальный IOptionsMonitor с фиксированным значением — для тестов без конфиг-инфраструктуры.</summary>
+    /// <summary>Минимальный IOptionsMonitor с фиксированным значением - для тестов без конфиг-инфраструктуры.</summary>
     private sealed class StaticOptionsMonitor<T> : IOptionsMonitor<T>
     {
         public StaticOptionsMonitor(T value) => CurrentValue = value;

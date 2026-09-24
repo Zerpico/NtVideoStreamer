@@ -5,26 +5,9 @@ namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
 /// Sample entry 3GPP Timed Text (tx3g), 3GPP TS 26.245 / ISO/IEC 14496-12.
-///
-/// <code>
-/// class TextSampleEntry() extends SampleEntry('tx3g') {
-///     unsigned int(32) displayFlags;
-///     signed   int(8)  horizontal-justification;
-///     signed   int(8)  vertical-justification;
-///     unsigned int(8)  background-color-rgba[4];
-///     BoxRecord        default-text-box;
-///     StyleRecord      default-style;
-///     FontTableBox     font-table;
-/// }
-/// </code>
-///
-/// Почему свой класс, а не <c>SharpISOBMFF.TextSampleEntrytx3gDup</c>: тот наследуется от
-/// <c>FullBox</c> (version + flags = 4 байта), тогда как по спеке tx3g — это <c>SampleEntry</c>
-/// (reserved[6] + data_reference_index = 8 байт). Бокс из SharpMP4 получается на два байта
-/// короче и плеерами не читается.
-///
-/// <c>RectRecord</c>, <c>StyleRecord</c> и <c>FontTableBox</c> из SharpISOBMFF раскладку
-/// соблюдают, поэтому переиспользуются как есть.
+/// Свой класс, а не SharpISOBMFF.TextSampleEntrytx3gDup: тот наследуется от FullBox
+/// (version+flags = 4 байта), а по спеке tx3g - SampleEntry (reserved[6] +
+/// data_reference_index = 8 байт). Бокс из SharpMP4 выходит на два байта короче и не читается
 /// </summary>
 internal sealed class Tx3gSampleEntry : SampleEntry
 {
@@ -38,16 +21,16 @@ internal sealed class Tx3gSampleEntry : SampleEntry
 
     public uint DisplayFlags { get; set; }
 
-    /// <summary> 0 — по левому краю, 1 — по центру, -1 — по правому. </summary>
+    /// <summary> 0 - по левому краю, 1 - по центру, -1 - по правому </summary>
     public sbyte HorizontalJustification { get; set; }
 
-    /// <summary> 0 — по верхнему краю, 1 — по центру, -1 — по нижнему. </summary>
+    /// <summary> 0 - по верхнему краю, 1 - по центру, -1 - по нижнему </summary>
     public sbyte VerticalJustification { get; set; }
 
-    /// <summary> RGBA фона надписи. По умолчанию полностью прозрачный. </summary>
+    /// <summary> RGBA фона надписи. По умолчанию полностью прозрачный </summary>
     public byte[] BackgroundColorRgba { get; set; } = new byte[4];
 
-    /// <summary> Прямоугольник, в котором рисуется текст: top, left, bottom, right. </summary>
+    /// <summary> Прямоугольник, в котором рисуется текст: top, left, bottom, right </summary>
     public RectRecord DefaultTextBox { get; set; }
 
     public StyleRecord DefaultStyle { get; set; }
@@ -59,7 +42,7 @@ internal sealed class Tx3gSampleEntry : SampleEntry
         ReservedSampleEntry = new byte[6];
         DataReferenceIndex = 1;
 
-        // Текст внизу кадра — привычное для субтитров положение.
+        // Текст внизу кадра - привычное для субтитров положение.
         VerticalJustification = -1;
 
         DefaultTextBox = new RectRecord
@@ -141,7 +124,7 @@ internal sealed class Tx3gSampleEntry : SampleEntry
         return boxSize;
     }
 
-    /// <summary> Размер в БИТАХ — как во всей SharpISOBMFF. </summary>
+    /// <summary>Размер в БИТАХ - как во всей SharpISOBMFF</summary>
     public override ulong CalculateSize()
     {
         ulong boxSize = 0;

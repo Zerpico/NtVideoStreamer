@@ -21,7 +21,7 @@ public sealed class Vp8Track : VideoTrack
         if (IsConfigReady)
             return false;
 
-        // Достоверность keyframe и разбор размеров — по битстриму (не по внешнему флагу).
+        // Достоверность keyframe и разбор размеров - по битстриму (не по внешнему флагу).
         if (!Vp8FrameParser.TryParseKeyFrameDimensions(accessUnit.Span, out int width, out int height))
             return false;
 

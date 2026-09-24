@@ -18,7 +18,7 @@ public class Tx3gMuxerTests
     private const double Fps = 25.0;
     private const ulong FragmentMs = 300;
 
-    // Кадры видео для тестов — произвольные байты: MjpegTrack с явно заданными размерами
+    // Кадры видео для тестов - произвольные байты: MjpegTrack с явно заданными размерами
     // JPEG не разбирает, а мьюксеру содержимое кадра безразлично.
     private static byte[] FakeFrame(int index) => Enumerable.Range(0, 64).Select(i => (byte)(index + i)).ToArray();
 
@@ -26,7 +26,7 @@ public class Tx3gMuxerTests
 
     /// <summary>
     /// Прогнать через мьюксер <paramref name="frameCount"/> видеокадров и заданные реплики.
-    /// Реплики подаются в тот момент, когда видео до них дошло, — как это делает реальный
+    /// Реплики подаются в тот момент, когда видео до них дошло, - как это делает реальный
     /// источник.
     /// </summary>
     private static List<byte[]> Mux(int frameCount, IReadOnlyList<Cue> cues, bool withSubtitleTrack = true)
@@ -96,7 +96,7 @@ public class Tx3gMuxerTests
         var tx3g = entries.FirstOrDefault(e => e.Type == "tx3g");
         tx3g.Should().NotBeNull("sample entry субтитров должен иметь тип tx3g");
 
-        // tx3g наследует SampleEntry, а не FullBox: первые 6 байт тела — нулевой reserved,
+        // tx3g наследует SampleEntry, а не FullBox: первые 6 байт тела - нулевой reserved,
         // затем data_reference_index. Именно здесь ошибается TextSampleEntrytx3gDup из SharpMP4,
         // поэтому проверка побайтовая.
         var reserved = init[tx3g!.BodyStart..(tx3g.BodyStart + 6)];
@@ -110,7 +110,7 @@ public class Tx3gMuxerTests
         const int fixedFieldsLength = 6 + 2 + 4 + 2 + 4 + 8 + 12;
         var trailing = Mp4BoxReader.ReadBoxes(init, tx3g.BodyStart + fixedFieldsLength, tx3g.End);
         trailing.Should().ContainSingle(b => b.Type == "ftab",
-            "после фиксированных полей tx3g должен идти ровно один бокс ftab — если смещение не сходится, раскладка нарушена");
+            "после фиксированных полей tx3g должен идти ровно один бокс ftab - если смещение не сходится, раскладка нарушена");
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class Tx3gMuxerTests
         var minf = Mp4BoxReader.FindPath(init, trak!, "mdia", "minf");
         minf.Should().NotBeNull();
         Mp4BoxReader.ReadBoxes(init, minf!).Should().Contain(b => b.Type == "nmhd",
-            "у текстовой дорожки media header — nmhd");
+            "у текстовой дорожки media header - nmhd");
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class Tx3gMuxerTests
         var videoFragmentsWithout = Fmp4FragmentReader.Read(withoutSubtitles)
             .Count(f => f.TrackId == Fmp4FragmentReader.FindTrackIdByHandler(withoutSubtitles[0], "vide")!.Value);
 
-        videoFragmentsWithout.Should().BeGreaterThan(10, "пять секунд по 300 мс — это больше десяти фрагментов");
+        videoFragmentsWithout.Should().BeGreaterThan(10, "пять секунд по 300 мс - это больше десяти фрагментов");
         videoFragmentsWith.Should().BeCloseTo(videoFragmentsWithout, 2,
             "добавление разрежённой текстовой дорожки не должно задерживать выдачу видео");
     }
@@ -164,7 +164,7 @@ public class Tx3gMuxerTests
 
         fragments.Should().NotBeEmpty("текстовая дорожка должна получить свои фрагменты");
 
-        // Дорожка обязана быть непрерывной: начало каждого фрагмента — ровно сумма
+        // Дорожка обязана быть непрерывной: начало каждого фрагмента - ровно сумма
         // длительностей всех предыдущих.
         ulong expectedStart = 0;
         foreach (var fragment in fragments)
@@ -181,7 +181,7 @@ public class Tx3gMuxerTests
         foreach (var cue in cues)
         {
             var expected = Tx3gTrack.Frame(cue.Text);
-            samples.Should().Contain(s => s.SequenceEqual(expected), $"реплика «{cue.Text}» должна попасть в mdat");
+            samples.Should().Contain(s => s.SequenceEqual(expected), $"реплика '{cue.Text}' должна попасть в mdat");
         }
 
         // Ни один сэмпл не должен быть короче двухбайтового поля длины.
@@ -202,7 +202,7 @@ public class Tx3gMuxerTests
         var segments = new List<byte[]>();
         using var engine = new Fmp4Muxer(FragmentMs, data => segments.Add(data));
 
-        // Ширину и высоту не задаём — MjpegTrack возьмёт их из первого настоящего JPEG.
+        // Ширину и высоту не задаём - MjpegTrack возьмёт их из первого настоящего JPEG.
         engine.InitializeTrack(new FakeVideoTrack(0, 0, Fps)
         {
             Index = VideoIndex,
@@ -250,8 +250,7 @@ public class Tx3gMuxerTests
 
     /// <summary>
     /// Видеотрек для тестов. Размеры выставляются через protected-сеттеры базового класса,
-    /// иначе мьюксер прочитает нули (как это происходит в MjpegMuxerTests, где свойства
-    /// перекрыты через new).
+    /// иначе мьюксер прочитает нули (как в MjpegMuxerTests, где свойства перекрыты через new).
     /// </summary>
     private sealed class FakeVideoTrack : VideoTrack
     {

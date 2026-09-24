@@ -9,10 +9,9 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 namespace NtStreamer.Codec.Transcoder;
 
 /// <summary>
-/// Coordinates the audio transcoding chain: decode -> encode. The encoder resamples internally when the decoded
-/// frame's format differs from what it needs (mirroring how <see cref="Encoder.VideoEncoder"/> scales video), so this
-/// coordinator just wires the decoder to the encoder. A/V stays in sync because output timestamps are derived from a
-/// monotonic sample counter.
+/// Гоняет аудио-цепочку: decode -> encode. Энкодер сам ресемплит, если формат декодированного
+/// кадра не подходит (как VideoEncoder скейлит видео), так что координатор просто связывает
+/// декодер с энкодером. A/V не разъезжаются: PTS выходных пакетов идут от монотонного счётчика сэмплов
 /// </summary>
 internal sealed class AudioTranscoder : ITranscoder
 {
@@ -60,7 +59,7 @@ internal sealed class AudioTranscoder : ITranscoder
 
     public CodecType TargetCodec { get; }
 
-    /// <summary> The exact codec config (AAC AudioSpecificConfig, etc.) produced by the encoder, for the output track. </summary>
+    /// <summary> Точный конфиг кодека (AAC AudioSpecificConfig и т.п.) от энкодера - для выходного трека </summary>
     public byte[] TargetExtradata => _encoder.GetExtradata();
 
     public IReadOnlyList<PooledMediaPacket> Process(PooledMediaPacket packet, CancellationToken cancellationToken)

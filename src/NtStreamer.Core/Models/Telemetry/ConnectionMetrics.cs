@@ -3,8 +3,7 @@ using NtStreamer.Core.Abstractions.Telemetry;
 namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
-/// Соединение подписчика открыто (RTSP-сессия / MSE-клиент). Разово несёт метаданные соединения
-/// (протокол, адрес) — аналог <c>ChannelTracksMetric</c> для канала.
+/// Соединение подписчика открыто (RTSP-сессия / MSE-клиент), разово несёт протокол и адрес
 /// </summary>
 public readonly struct ConnectionOpenedMetric : IConnectionMetricEvent
 {
@@ -15,8 +14,7 @@ public readonly struct ConnectionOpenedMetric : IConnectionMetricEvent
 }
 
 /// <summary>
-/// Отправка данных клиенту по соединению. Эмитится в горячем пути записи в сокет; агрегатор
-/// копит суммарные отправленные байты.
+/// Отправка данных клиенту по соединению (горячий путь записи в сокет)
 /// </summary>
 public readonly struct ConnectionSendMetric : IConnectionMetricEvent
 {
@@ -25,7 +23,9 @@ public readonly struct ConnectionSendMetric : IConnectionMetricEvent
     public required int Bytes { get; init; }
 }
 
-/// <summary>Приём данных от клиента по соединению (управляющий трафик).</summary>
+/// <summary>
+/// Приём данных от клиента по соединению (управляющий трафик)
+/// </summary>
 public readonly struct ConnectionReceiveMetric : IConnectionMetricEvent
 {
     public required string ConnectionId { get; init; }
@@ -33,7 +33,9 @@ public readonly struct ConnectionReceiveMetric : IConnectionMetricEvent
     public required int Bytes { get; init; }
 }
 
-/// <summary>Соединение закрыто — сигнал агрегатору очистить его ячейку.</summary>
+/// <summary>
+/// Соединение закрыто - агрегатор чистит его ячейку
+/// </summary>
 public readonly struct ConnectionClosedMetric : IConnectionMetricEvent
 {
     public required string ConnectionId { get; init; }

@@ -4,15 +4,13 @@ using System.Threading;
 namespace NtStreamer.Rtp;
 
 /// <summary>
-/// Состояние одного RTP-потока (одного трека одного подписчика):
-///   * SSRC — стабильный для всей сессии;
-///   * сквозной 16-битный sequence number (с авто-wrap'ом);
-///   * базовый timestamp (стартовое значение, к которому добавляется относительный PTS пакета);
-///   * счётчики пакетов/байт для RTCP SR (на будущее).
+/// Состояние одного RTP-потока (один трек одного подписчика):
+/// SSRC на всю сессию, сквозной 16-битный sequence number с авто-wrap,
+/// база RTP timestamp и счётчики пакетов/байт для RTCP SR.
 ///
-/// Всё, что меняется в рантайме (seq/счётчики), читается одним потоком —
-/// воркером подписчика, — поэтому достаточно обычных полей.
-/// SSRC/clock-rate задаются один раз в конструкторе.
+/// Всё, что меняется в рантайме (seq/счётчики), читает один поток - воркер подписчика,
+/// поэтому достаточно обычных полей (для счётчиков - Interlocked). SSRC и clock-rate
+/// задаются один раз в конструкторе.
 /// </summary>
 public sealed class RtpStreamState
 {
@@ -21,26 +19,26 @@ public sealed class RtpStreamState
     private long _bytes;
 
     // PTS первого УВИДЕННОГО пакета (для нормализации относительно нуля).
-    // Храним в TimeSpan.Ticks (1 тик = 100 нс) — единая единица для всего streaming-ядра.
+    // Храним в TimeSpan.Ticks (1 тик = 100 нс) - единая единица для всего streaming-ядра.
     // long.MinValue = "ещё не инициализирован".
     private long _firstPtsTicks = long.MinValue;
 
-    /// <summary>Случайный SSRC, фиксированный на время сессии.</summary>
+    /// <summary> Случайный SSRC, фиксированный на время сессии </summary>
     public uint Ssrc { get; }
 
-    /// <summary>Clock rate (для видео RTP — 90000, для аудио — sample rate).</summary>
+    /// <summary> Clock rate: 90000 для видео, sample rate для аудио </summary>
     public uint ClockRate { get; }
 
-    /// <summary>Базовое значение RTP timestamp, чтобы клиент не видел "0" в первом пакете.</summary>
+    /// <summary> База RTP timestamp, чтобы клиент не видел 0 в первом пакете </summary>
     public uint BaseTimestamp { get; }
 
-    /// <summary>Кол-во отправленных RTP-пакетов.</summary>
+    /// <summary> Кол-во отправленных RTP-пакетов </summary>
     public long PacketsSent => Interlocked.Read(ref _packets);
 
-    /// <summary>Кол-во отправленных RTP-байт (только payload + header).</summary>
+    /// <summary> Кол-во отправленных RTP-байт (заголовок + payload) </summary>
     public long BytesSent => Interlocked.Read(ref _bytes);
 
-    /// <summary>Последний выданный sequence number (для RTP-Info в ответе на PLAY).</summary>
+    /// <summary> Последний выданный seq (для RTP-Info в ответе на PLAY) </summary>
     public ushort LastSequence => _sequence;
 
     public RtpStreamState(uint clockRate)
@@ -55,7 +53,7 @@ public sealed class RtpStreamState
 
         ClockRate = clockRate;
         Ssrc = ssrc;
-        // Храним «следующий-минус-1», чтобы NextSequence сразу вернул initialSequence.
+        // Храним "следующий-минус-1", чтобы NextSequence сразу вернул initialSequence.
         _sequence = unchecked((ushort)(initialSequence - 1));
         BaseTimestamp = baseTimestamp;
     }
@@ -68,7 +66,7 @@ public sealed class RtpStreamState
         return _sequence;
     }
 
-    /// <summary>Зафиксировать отправку пакета — для статистики/RTCP.</summary>
+    /// <summary>Зафиксировать отправку пакета - для статистики/RTCP</summary>
     public void OnPacketSent(int bytes)
     {
         Interlocked.Increment(ref _packets);
@@ -76,16 +74,11 @@ public sealed class RtpStreamState
     }
 
     /// <summary>
-    /// Преобразовать «исходный» PTS (в универсальной единице — <see cref="TimeSpan"/>) в RTP timestamp.
-    ///
-    /// Алгоритм:
-    ///   1. На первом пакете запомним PTS₀ — это «нулевая точка» потока.
-    ///   2. Для каждого последующего: relative = (pts − PTS₀) в секундах.
-    ///   3. RTP-TS = BaseTimestamp + relative * ClockRate  (mod 2³²).
-    ///
-    /// Это даёт корректные monotonic increments в clock-domain нужного клиенту:
-    ///   * для видео H.264 с ClockRate=90000 один кадр @ 25 fps = 3600 тиков;
-    ///   * для аудио AAC@48000 один сэмпл = 1 тик, кадр 1024 сэмплов = 1024 тика.
+    /// Преобразовать исходный PTS (в универсальной единице - <see cref="TimeSpan"/>) в RTP timestamp.
+    /// На первом пакете запоминаем PTS0 - нулевую точку потока; дальше
+    /// RTP-TS = BaseTimestamp + (pts - PTS0) * ClockRate (mod 2^32).
+    /// Даёт корректные monotonic increments: H.264 с ClockRate=90000 при 25 fps = 3600 тиков,
+    /// AAC@48000 - один сэмпл = 1 тик, кадр 1024 сэмпла = 1024 тика.
     /// </summary>
     public uint ToRtpTimestamp(TimeSpan pts)
     {
@@ -100,11 +93,12 @@ public sealed class RtpStreamState
         }
 
         long relativeTicks = ptsTicks - first;
-        if (relativeTicks < 0) relativeTicks = 0; // защита от случайного отката PTS
+        if (relativeTicks < 0)
+            relativeTicks = 0; // защита от случайного отката PTS
 
-        // ticks → RTP units. Чтобы не переполнить long, делим/умножаем покомпонентно:
+        // ticks -> RTP units. Чтобы не переполнить long, делим/умножаем покомпонентно:
         //   whole_seconds * ClockRate + (remainder * ClockRate) / TicksPerSecond
-        // remainder < TicksPerSecond (10^7), ClockRate <= 192000 → remainder*ClockRate < 2*10^12 (helo long).
+        // remainder < TicksPerSecond (10^7), ClockRate <= 192000 -> remainder*ClockRate < 2*10^12 (helo long).
         long wholeSeconds = relativeTicks / TimeSpan.TicksPerSecond;
         long remainder = relativeTicks % TimeSpan.TicksPerSecond;
         long rtpDelta = wholeSeconds * ClockRate
@@ -113,9 +107,7 @@ public sealed class RtpStreamState
         return unchecked((uint)(BaseTimestamp + (uint)rtpDelta));
     }
 
-    /// <summary>
-    /// Сбросить накопленную "нулевую точку" PTS (например, после SEEK).
-    /// </summary>
+    /// <summary>Сбросить накопленную нулевую точку PTS (например, после SEEK)</summary>
     public void ResetPtsOrigin()
     {
         Interlocked.Exchange(ref _firstPtsTicks, long.MinValue);

@@ -3,41 +3,16 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Application.Services;
 
 /// <summary>
-/// Кеш последних пакетов канала ("GOP cache" в терминологии SRS/ZLMediaKit) для
-/// быстрого старта новых подписчиков.
+/// Кеш последних пакетов канала (GOP-cache, как в SRS/ZLMediaKit): подписчик, пришедший
+/// в середине трансляции, сразу получает картинку с последнего keyframe, а не ждёт следующий.
 ///
-/// Назначение:
-///   1. Новый подписчик, подключившийся в середине трансляции, получает «снимок»
-///      последних пакетов начиная с последнего keyframe → может сразу декодировать,
-///      не дожидаясь следующего I-frame (иначе RTSP-клиент ждал бы до длительности
-///      GOP — типично 2–5 секунд).
-///   2. Естественный ограниченный буфер «последние N GOP'ов / N секунд».
-///
-/// Устройство (отличие от первой версии — буфер ПО ТРЕКАМ):
-///   * Каждый трек имеет собственный список пакетов.
-///   * Один видео-трек назначается «якорем» (anchor) — он держит границы GOP'ов.
-///     Именно по нему принимается решение об удалении (видео — единственный трек
-///     с ключевыми кадрами, к которым все остальные привязываются по времени).
-///   * Когда удаляется самый старый видео-GOP, для ВСЕХ остальных треков удаляются
-///     пакеты с <c>PTS &lt; начала удержанного видео-окна</c>. Так аудио/субтитры
-///     синхронно «обрезаются» по тому же временному диапазону, что и видео.
-///   * <see cref="Snapshot"/> собирает видео от первого удержанного keyframe + пакеты
-///     остальных треков из того же PTS-окна и сливает их k-way merge по
-///     <see cref="PooledMediaPacket.Timestamp"/> — на выходе корректный A/V interleaving.
-///
-/// Если видео-трека нет (только аудио) — деградирует до time-window буфера: храним
-/// пакеты в пределах <see cref="_maxDuration"/> / <see cref="_maxPackets"/>.
-///
-/// Потокобезопасность:
-///   * Все мутации/чтения под одним <c>_lock</c> (Publish обычно один поток, contention низкий).
-///   * Кеш сам управляет refcount: <see cref="PooledMediaPacket.AddReference"/> при добавлении,
-///     <see cref="PooledMediaPacket.ReleaseReference"/> при выкидывании.
-///   * <see cref="Snapshot"/> возвращает массив, где каждый пакет имеет +1 ссылку —
-///     потребитель ОБЯЗАН вызвать ReleaseReference.
+/// Один видео-трек - "якорь", он держит границы GOP и по нему решается вытеснение; остальные
+/// треки подрезаются по тому же PTS. Без видео - обычный time-window буфер. Refcount кеш ведёт
+/// сам (AddReference на входе, ReleaseReference при вытеснении), Snapshot отдаёт +1 ссылку.
 /// </summary>
 internal sealed class GopCache : IDisposable
 {
-    /// <summary>Один GOP якорного (видео) трека: группа пакетов от keyframe до следующего keyframe.</summary>
+    /// <summary>Один GOP якорного трека: от keyframe до следующего keyframe.</summary>
     private sealed class Gop
     {
         public readonly TimeSpan StartPts;
@@ -45,7 +20,7 @@ internal sealed class GopCache : IDisposable
         public Gop(TimeSpan startPts) => StartPts = startPts;
     }
 
-    /// <summary>Буфер одного НЕ-якорного трека (аудио/субтитры): простой FIFO-список.</summary>
+    /// <summary>Буфер не-якорного трека (аудио/субтитры) - простой FIFO.</summary>
     private sealed class TrackBuffer
     {
         public readonly int Index;
@@ -55,14 +30,14 @@ internal sealed class GopCache : IDisposable
 
     private readonly object _lock = new();
 
-    // Якорный трек: список GOP'ов (самый старый — первый). null, если видео нет.
+    // Якорный трек: список GOP'ов (самый старый - первый). null, если видео нет.
     private readonly int _anchorIndex = -1;
     private readonly List<Gop> _gops = new(4);
 
     // Остальные треки (аудио/субтитры), кроме якоря.
     private readonly Dictionary<int, TrackBuffer> _others;
 
-    // Если видео нет — все треки лежат здесь (time-window режим). Иначе пусто.
+    // Если видео нет - все треки лежат здесь (time-window режим). Иначе пусто.
     private readonly bool _hasVideoTrack;
 
     // Конфигурация.
@@ -72,10 +47,11 @@ internal sealed class GopCache : IDisposable
 
     private bool _disposed;
 
-    /// <param name="tracks">Описание треков канала (нужны индексы и типы).</param>
-    /// <param name="maxGops">Максимум GOP'ов в кеше. 1 = только последний полный GOP (минимальная latency).</param>
-    /// <param name="maxPackets">Жёсткий лимит общего количества пакетов (защита от утечек).</param>
-    /// <param name="maxDurationMs">Жёсткий лимит длительности (мс) — в основном для аудио-only.</param>
+    /// <summary>Создаёт кеш по описанию треков канала.</summary>
+    /// <param name="tracks">Индексы и типы треков канала.</param>
+    /// <param name="maxGops">Сколько GOP держим; 1 = только последний (минимальная latency).</param>
+    /// <param name="maxPackets">Жёсткий лимит пакетов, защита от утечек.</param>
+    /// <param name="maxDurationMs">Лимит по длительности, в основном для audio-only.</param>
     public GopCache(
         IEnumerable<(int Index, MediaType Type)> tracks,
         int maxGops = 1,
@@ -105,13 +81,13 @@ internal sealed class GopCache : IDisposable
         }
     }
 
-    /// <summary> Текущее общее количество пакетов в кеше. </summary>
+    // Текущее число пакетов.
     public int Count
     {
         get { lock (_lock) return TotalCountLocked(); }
     }
 
-    /// <summary> Есть ли в кеше хотя бы один полный GOP (для видео) либо данные (для аудио-only). </summary>
+    // Есть ли уже хотя бы один полный GOP (видео) либо данные (audio-only).
     public bool HasKeyFrame
     {
         get
@@ -121,13 +97,11 @@ internal sealed class GopCache : IDisposable
         }
     }
 
-    /// <summary>
-    /// Положить пакет в кеш. Делает <see cref="PooledMediaPacket.AddReference"/>
-    /// (и соответствующий Release при последующем выкидывании).
-    /// </summary>
+    /// <summary>Кладёт пакет в кеш и берёт на него +1 ссылку (Release - при вытеснении).</summary>
     public void Add(PooledMediaPacket packet)
     {
-        if (packet == null) throw new ArgumentNullException(nameof(packet));
+        if (packet == null)
+            throw new ArgumentNullException(nameof(packet));
 
         lock (_lock)
         {
@@ -149,8 +123,8 @@ internal sealed class GopCache : IDisposable
             else
             {
                 // Аудио/субтитры/прочее приклеиваются к текущему окну.
-                // Если ещё не было ни одного keyframe — складывать некуда (нет окна),
-                // эти пакеты бесполезны новому подписчику → пропускаем.
+                // Если ещё не было ни одного keyframe - складывать некуда (нет окна),
+                // эти пакеты бесполезны новому подписчику -> пропускаем.
                 if (_gops.Count == 0)
                     return;
                 AddOtherLocked(packet);
@@ -164,7 +138,7 @@ internal sealed class GopCache : IDisposable
     {
         if (packet.IsKeyPacket)
         {
-            // Новый keyframe — начало нового GOP.
+            // Новый keyframe - начало нового GOP.
             packet.AddReference();
             var gop = new Gop(packet.Timestamp);
             gop.Packets.Add(packet);
@@ -176,7 +150,7 @@ internal sealed class GopCache : IDisposable
         }
         else
         {
-            // P/B-кадр до первого keyframe — бесполезен (нельзя декодировать).
+            // P/B-кадр до первого keyframe - бесполезен (нельзя декодировать).
             if (_gops.Count == 0)
                 return;
             packet.AddReference();
@@ -188,7 +162,7 @@ internal sealed class GopCache : IDisposable
     {
         if (!_others.TryGetValue(packet.StreamIndex, out var tb))
         {
-            // Неизвестный трек (не объявлен продьюсером) — на всякий случай заведём буфер.
+            // Неизвестный трек (не объявлен продьюсером) - на всякий случай заведём буфер.
             tb = new TrackBuffer(packet.StreamIndex);
             _others[packet.StreamIndex] = tb;
         }
@@ -196,10 +170,7 @@ internal sealed class GopCache : IDisposable
         tb.Packets.Add(packet);
     }
 
-    /// <summary>
-    /// Удалить самый старый видео-GOP и синхронно обрезать остальные треки
-    /// по новому началу удержанного видео-окна (тот же временной диапазон).
-    /// </summary>
+    /// <summary>Убирает самый старый видео-GOP и подрезает остальные треки по новому началу окна.</summary>
     private void EvictOldestGopLocked()
     {
         if (_gops.Count == 0)
@@ -209,11 +180,13 @@ internal sealed class GopCache : IDisposable
         _gops.RemoveAt(0);
         foreach (var p in oldest.Packets)
         {
-            try { p.ReleaseReference(); } catch { /* ignore */ }
+            try
+            { p.ReleaseReference(); }
+            catch { /* ignore */ }
         }
 
         // Начало удержанного окна = старт нового самого старого GOP'а.
-        // Если GOP'ов не осталось (теоретически не должно при maxGops>=1) — чистим всё.
+        // Если GOP'ов не осталось (теоретически не должно при maxGops>=1) - чистим всё.
         if (_gops.Count == 0)
         {
             ClearOthersLocked();
@@ -223,7 +196,7 @@ internal sealed class GopCache : IDisposable
         TrimOthersBeforeLocked(_gops[0].StartPts);
     }
 
-    /// <summary> Обрезать у всех НЕ-якорных треков пакеты с PTS &lt; windowStart. </summary>
+    /// <summary>У не-якорных треков выкидываем пакеты с PTS раньше windowStart.</summary>
     private void TrimOthersBeforeLocked(TimeSpan windowStart)
     {
         foreach (var tb in _others.Values)
@@ -238,16 +211,17 @@ internal sealed class GopCache : IDisposable
 
             for (int i = 0; i < drop; i++)
             {
-                try { list[i].ReleaseReference(); } catch { /* ignore */ }
+                try
+                { list[i].ReleaseReference(); }
+                catch { /* ignore */ }
             }
             list.RemoveRange(0, drop);
         }
     }
 
     /// <summary>
-    /// Жёсткий лимит по общему числу пакетов (backstop от аномалий — например очень
-    /// длинный GOP без новых keyframe или бешеный аудио-поток).
-    /// Сначала выкидываем целые старые GOP'ы, в крайнем случае чистим всё (ждём IDR).
+    /// Backstop от аномалий: длинный GOP без новых keyframe или бешеный аудио-поток.
+    /// Сначала режем целые старые GOP, в крайнем случае чистим всё и ждём IDR.
     /// </summary>
     private void EnforceHardCountLocked()
     {
@@ -260,7 +234,7 @@ internal sealed class GopCache : IDisposable
             while (_gops.Count > 1 && TotalCountLocked() > _maxPackets)
                 EvictOldestGopLocked();
 
-            // Всё ещё переполнено (один гигантский GOP) → сброс. Новый подписчик
+            // Всё ещё переполнено (один гигантский GOP) -> сброс. Новый подписчик
             // дождётся следующего keyframe из live, целостность не нарушаем.
             if (TotalCountLocked() > _maxPackets)
                 ClearLocked();
@@ -271,11 +245,14 @@ internal sealed class GopCache : IDisposable
             int over = TotalCountLocked() - _maxPackets;
             foreach (var tb in _others.Values)
             {
-                if (over <= 0) break;
+                if (over <= 0)
+                    break;
                 int drop = Math.Min(over, tb.Packets.Count);
                 for (int i = 0; i < drop; i++)
                 {
-                    try { tb.Packets[i].ReleaseReference(); } catch { /* ignore */ }
+                    try
+                    { tb.Packets[i].ReleaseReference(); }
+                    catch { /* ignore */ }
                 }
                 tb.Packets.RemoveRange(0, drop);
                 over -= drop;
@@ -283,7 +260,7 @@ internal sealed class GopCache : IDisposable
         }
     }
 
-    /// <summary> Лимит по длительности (аудио-only режим). </summary>
+    /// <summary>Лимит по длительности (режим audio-only).</summary>
     private void EnforceTimeWindowLocked()
     {
         // Находим самый поздний timestamp среди всех треков.
@@ -302,10 +279,13 @@ internal sealed class GopCache : IDisposable
             int drop = 0;
             while (drop < list.Count && list[drop].Timestamp < cutoff)
                 drop++;
-            if (drop == 0) continue;
+            if (drop == 0)
+                continue;
             for (int i = 0; i < drop; i++)
             {
-                try { list[i].ReleaseReference(); } catch { /* ignore */ }
+                try
+                { list[i].ReleaseReference(); }
+                catch { /* ignore */ }
             }
             list.RemoveRange(0, drop);
         }
@@ -314,22 +294,17 @@ internal sealed class GopCache : IDisposable
     private int TotalCountLocked()
     {
         int n = 0;
-        foreach (var g in _gops) n += g.Packets.Count;
-        foreach (var tb in _others.Values) n += tb.Packets.Count;
+        foreach (var g in _gops)
+            n += g.Packets.Count;
+        foreach (var tb in _others.Values)
+            n += tb.Packets.Count;
         return n;
     }
 
     /// <summary>
-    /// Снимок кеша для нового подписчика. Каждый пакет имеет +1 к refcount —
-    /// потребитель ОБЯЗАН вызвать <see cref="PooledMediaPacket.ReleaseReference"/>.
-    ///
-    /// Поведение:
-    ///   * Есть видео-якорь с keyframe → видео от первого удержанного keyframe +
-    ///     пакеты остальных треков из того же PTS-окна, слитые по Timestamp.
-    ///   * Видео-якорь есть, но keyframe ещё не было → пустой массив
-    ///     (P-кадры новому клиенту бесполезны, ждёт live-keyframe).
-    ///   * Видео нет (аудио-only) → весь буфер, слитый по Timestamp.
-    ///   * Пусто → пустой массив.
+    /// Снимок для нового подписчика: видео от первого удержанного keyframe плюс остальные треки
+    /// из того же PTS-окна, слитые по Timestamp. Пакетам даётся +1 ссылка - освобождает потребитель.
+    /// Нет keyframe (или вообще видео) - пустой массив: P-кадры клиенту бесполезны.
     /// </summary>
     public PooledMediaPacket[] Snapshot()
     {
@@ -354,14 +329,16 @@ internal sealed class GopCache : IDisposable
                     anchorList.AddRange(g.Packets);
                 sources.Add(anchorList);
 
-                // Остальные треки — только из удержанного окна.
+                // Остальные треки - только из удержанного окна.
                 foreach (var tb in _others.Values)
                 {
-                    if (tb.Packets.Count == 0) continue;
+                    if (tb.Packets.Count == 0)
+                        continue;
                     int start = 0;
                     while (start < tb.Packets.Count && tb.Packets[start].Timestamp < windowStart)
                         start++;
-                    if (start >= tb.Packets.Count) continue;
+                    if (start >= tb.Packets.Count)
+                        continue;
                     sources.Add(tb.Packets.GetRange(start, tb.Packets.Count - start));
                 }
 
@@ -382,15 +359,16 @@ internal sealed class GopCache : IDisposable
     }
 
     /// <summary>
-    /// k-way merge нескольких уже-упорядоченных списков по <see cref="PooledMediaPacket.Timestamp"/>.
-    /// Порядок ВНУТРИ каждого списка сохраняется (важно для B-кадров видео).
-    /// Каждому пакету результата делается AddReference.
+    /// k-way merge уже упорядоченных списков по Timestamp. Порядок внутри каждого
+    /// списка сохраняем (важно для B-кадров). Каждому пакету результата - +1 ссылка.
     /// </summary>
     private static PooledMediaPacket[] MergeByTimestamp(List<List<PooledMediaPacket>> sources)
     {
         int total = 0;
-        foreach (var s in sources) total += s.Count;
-        if (total == 0) return Array.Empty<PooledMediaPacket>();
+        foreach (var s in sources)
+            total += s.Count;
+        if (total == 0)
+            return Array.Empty<PooledMediaPacket>();
 
         var result = new PooledMediaPacket[total];
         var cursors = new int[sources.Count];
@@ -402,7 +380,8 @@ internal sealed class GopCache : IDisposable
             TimeSpan bestTs = TimeSpan.MaxValue;
             for (int i = 0; i < sources.Count; i++)
             {
-                if (cursors[i] >= sources[i].Count) continue;
+                if (cursors[i] >= sources[i].Count)
+                    continue;
                 var ts = sources[i][cursors[i]].Timestamp;
                 if (best < 0 || ts < bestTs)
                 {
@@ -420,7 +399,7 @@ internal sealed class GopCache : IDisposable
         return result;
     }
 
-    /// <summary> Очистить кеш и освободить все ссылки. </summary>
+    /// <summary>Очистить кеш и освободить все ссылки.</summary>
     public void Clear()
     {
         lock (_lock)
@@ -432,7 +411,9 @@ internal sealed class GopCache : IDisposable
         foreach (var g in _gops)
             foreach (var p in g.Packets)
             {
-                try { p.ReleaseReference(); } catch { /* ignore */ }
+                try
+                { p.ReleaseReference(); }
+                catch { /* ignore */ }
             }
         _gops.Clear();
         ClearOthersLocked();
@@ -444,7 +425,9 @@ internal sealed class GopCache : IDisposable
         {
             foreach (var p in tb.Packets)
             {
-                try { p.ReleaseReference(); } catch { /* ignore */ }
+                try
+                { p.ReleaseReference(); }
+                catch { /* ignore */ }
             }
             tb.Packets.Clear();
         }
@@ -454,7 +437,8 @@ internal sealed class GopCache : IDisposable
     {
         lock (_lock)
         {
-            if (_disposed) return;
+            if (_disposed)
+                return;
             _disposed = true;
             ClearLocked();
         }

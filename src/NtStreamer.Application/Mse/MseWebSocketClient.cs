@@ -8,9 +8,9 @@ using NtStreamer.Core.Abstractions.Telemetry;
 namespace NtStreamer.Application.Mse;
 
 /// <summary>
-/// One instance per browser WebSocket connection. Owns a bounded, single-writer-task
-/// send queue so <see cref="MseMuxerSubscriber"/> can hand it already-serialized
-/// init-segment/fragment bytes without ever blocking on a slow client's socket.
+/// Один экземпляр на WebSocket-соединение браузера. Держит bounded-очередь с единственным
+/// потоком-писателем, чтобы MseMuxerSubscriber отдавал готовые init-сегменты/фрагменты,
+/// не блокируясь на медленном клиенте.
 /// </summary>
 public sealed class MseWebSocketClient : ISubscriberIdentity
 {
@@ -42,7 +42,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         RemoteEndPoint = remoteEndPoint;
         _connection = connection;
         _logger = logger ?? NullLogger.Instance;
-        // variantLabel = "mse-{container}:{trackSet}" — различает варианты одного канала в метриках.
+        // variantLabel = "mse-{container}:{trackSet}" - различает варианты одного канала в метриках.
         SubscriberId = string.IsNullOrEmpty(variantLabel)
             ? $"mse:{remoteEndPoint}"
             : $"{variantLabel}:{remoteEndPoint}";
@@ -60,7 +60,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         _writerTask = Task.Run(() => WriterLoopAsync(_cts.Token));
     }
 
-    /// <summary>Queue a ready-made init segment or fragment for delivery. Non-blocking.</summary>
+    /// <summary>Кладёт готовый init-сегмент или фрагмент; не блокирует.</summary>
     public void Enqueue(byte[] data)
     {
         if (_stopped)
@@ -101,7 +101,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         }
     }
 
-    /// <summary>Called by <see cref="MseMuxerSubscriber"/> when the channel/muxer itself closed.</summary>
+    /// <summary>Вызывается MseMuxerSubscriber, когда сам канал/муксер закрылся.</summary>
     public void CloseDueToChannelClosed() => Stop();
 
     public void Stop()

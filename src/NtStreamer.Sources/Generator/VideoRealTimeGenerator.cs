@@ -6,13 +6,9 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Sources.Generator;
 
 /// <summary>
-/// Real-time генератор закодированного видео-потока.
-///
-/// Сам не работает с FFmpeg: контекст кодера, кадр и пакет живут в
-/// MediaEncoder (проект NtStreamer.Codec), а сырые YUV-кадры
-/// рисует FrameGenerator. Здесь остаётся только pacing по FPS:
-/// генератор спит до нужного PTS (Stopwatch + Thread.Sleep + SpinWait),
-/// имитируя live-источник.
+/// Real-time генератор закодированного видео, имитируя live-источник
+/// Генерирует сырые YUV-кадры через FrameGenerator, паузы по fps (Stopwatch + Thread.Sleep + SpinWait)
+/// 
 /// </summary>
 public sealed class VideoRealTimeGenerator : IDisposable
 {
@@ -40,9 +36,8 @@ public sealed class VideoRealTimeGenerator : IDisposable
     }
 
     /// <summary>
-    /// Получает следующий закодированный пакет с соблюдением real-time задержки.
-    /// Генерация кадра и его кодирование происходят мгновенно, после чего
-    /// поток ждёт до момента презентации следующего кадра.
+    /// Отдаёт следующий закодированный пакет с real-time задержкой: кадр рисуется и
+    /// кодируется сразу, потом поток ждёт до момента презентации следующего кадра
     /// </summary>
     public PooledMediaPacket? GetNextPacket()
     {
@@ -55,7 +50,7 @@ public sealed class VideoRealTimeGenerator : IDisposable
             }
 
             GenerateFrame();
-            // EncodeFrame now expects a TimeSpan-tick timestamp, not a frame index.
+            // EncodeFrame ждёт timestamp в тиках TimeSpan, а не номер кадра.
             long ptsTicks = (long)(_frameIndex * TimeSpan.TicksPerSecond / _videoEncoderConfig.Fps);
             PooledMediaPacket? encodedData = _encoder.EncodeFrame(_yuvBuffer, ptsTicks);
 
@@ -88,7 +83,7 @@ public sealed class VideoRealTimeGenerator : IDisposable
         }
     }
 
-    /// <summary> Рисует текущий YUV-кадр выбранным паттерном. </summary>
+    /// <summary>Рисует текущий YUV-кадр выбранным паттерном</summary>
     private void GenerateFrame()
     {
         switch (_pattern)
@@ -111,7 +106,7 @@ public sealed class VideoRealTimeGenerator : IDisposable
         }
     }
 
-    /// <summary> Сбрасывает генератор (начинает с нулевого времени) </summary>
+    /// <summary>Сбрасывает генератор (начинает с нулевого времени)</summary>
     public void Reset()
     {
         lock (_lock)

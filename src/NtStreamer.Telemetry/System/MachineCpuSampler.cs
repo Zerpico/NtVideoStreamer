@@ -4,9 +4,8 @@ using System.Runtime.InteropServices;
 namespace NtStreamer.Telemetry.System;
 
 /// <summary>
-/// Загрузка CPU всей машины (все процессы), 0..100. Кросс-платформенно и без внешних пакетов:
-/// Windows — GetSystemTimes, Linux — /proc/stat. Считается по дельте между замерами, поэтому
-/// первый вызов лишь снимает базу и возвращает null.
+/// Загрузка CPU всей машины (все процессы), 0..100. Windows - GetSystemTimes, Linux - /proc/stat
+/// Считается по дельте между замерами, поэтому первый вызов только снимает базу и возвращает null
 /// </summary>
 internal sealed class MachineCpuSampler
 {
@@ -20,7 +19,7 @@ internal sealed class MachineCpuSampler
         _available = OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
     }
 
-    /// <summary>Снять очередной замер. null — база ещё не набрана либо источник недоступен.</summary>
+    /// <summary>Снять очередной замер. null - база ещё не набрана либо источник недоступен</summary>
     public double? Sample()
     {
         if (!_available || !TryReadCounters(out var idle, out var total))
@@ -46,7 +45,7 @@ internal sealed class MachineCpuSampler
             return null;
         }
 
-        // Защита от переполнения/перезапуска счётчиков.
+        // Защита от переполнения/перезапуска счётчиков
         if (idleDelta > totalDelta)
         {
             return null;
@@ -74,7 +73,7 @@ internal sealed class MachineCpuSampler
     }
 
     /// <summary>
-    /// Windows: kernel time включает idle, поэтому total = kernel + user, idle берётся из kernel.
+    /// Windows: kernel time включает idle, поэтому total = kernel + user, idle берётся из kernel
     /// </summary>
     private static bool TryReadWindows(out ulong idle, out ulong total)
     {
@@ -115,7 +114,7 @@ internal sealed class MachineCpuSampler
         }
         catch
         {
-            // Нет /proc/stat — считаем источник недоступным.
+            // Нет /proc/stat - считаем источник недоступным
         }
 
         return false;
@@ -123,7 +122,7 @@ internal sealed class MachineCpuSampler
 
     /// <summary>
     /// Разобрать строку "cpu user nice system idle iowait irq softirq steal ...".
-    /// idle = idle + iowait, total = сумма всех полей. Чистая функция — покрывается тестом.
+    /// idle = idle + iowait, total = сумма всех полей. Чистая функция - покрывается тестом
     /// </summary>
     internal static bool TryParseProcStatCpu(string line, out ulong idle, out ulong total)
     {
@@ -140,13 +139,13 @@ internal sealed class MachineCpuSampler
         var totalValue = 0UL;
 
         // Поля 1..8: user, nice, system, idle, iowait, irq, softirq, steal.
-        // guest/guest_nice (9,10) уже входят в user/nice — их не прибавляем, чтобы не задваивать.
+        // guest/guest_nice (9,10) уже входят в user/nice - их не прибавляем, чтобы не задваивать
         var lastField = Math.Min(parts.Length - 1, 8);
         for (var i = 1; i <= lastField; i++)
         {
             if (!ulong.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
             {
-                // Нечисловое поле — пропускаем.
+                // Нечисловое поле - пропускаем
                 continue;
             }
 

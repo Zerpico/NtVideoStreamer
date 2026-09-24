@@ -11,7 +11,7 @@ namespace NtStreamer.Telemetry.Metrics;
 /// </summary>
 public static class MetricsAggregation
 {
-    /// <summary>«Общий битрейт канала» = битрейт стадии публикации (что реально уходит зрителям), бит/с.</summary>
+    /// <summary>"Общий битрейт канала" = битрейт стадии публикации (что реально уходит зрителям), бит/с</summary>
     public static double ChannelPublishBitrate(IChannelMetricsSnapshot channel)
     {
         double bitrate = 0;
@@ -21,7 +21,7 @@ public static class MetricsAggregation
         return bitrate;
     }
 
-    /// <summary>Число подписчиков в разрезе протокола по всему серверу (склейка с соединением по ConnectionId).</summary>
+    /// <summary>Число подписчиков в разрезе протокола по всему серверу (склейка с соединением по ConnectionId)</summary>
     public static IReadOnlyDictionary<StreamTransport, int> CountSubscribersByProtocol(IStreamMetricsCatalog catalog)
     {
         var counts = new Dictionary<StreamTransport, int>();
@@ -30,7 +30,7 @@ public static class MetricsAggregation
         return counts;
     }
 
-    /// <summary>Число подписчиков в разрезе протокола для одного канала.</summary>
+    /// <summary>Число подписчиков в разрезе протокола для одного канала</summary>
     public static IReadOnlyDictionary<StreamTransport, int> CountSubscribersByProtocol(
         IChannelMetricsSnapshot channel, IStreamMetricsCatalog catalog)
     {

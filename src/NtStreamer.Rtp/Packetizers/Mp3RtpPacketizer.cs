@@ -3,9 +3,9 @@ using System.Buffers;
 namespace NtStreamer.Rtp.Packetizers;
 
 /// <summary>
-/// MP3 (MPEG Audio) RTP packetizer according to RFC 5219.
-/// 
-/// MPEG Audio-specific header (4 bytes):
+/// MP3 (MPEG Audio) RTP-пакетизатор по RFC 5219.
+///
+/// MPEG Audio-specific header (4 байта): MBZ(16) | Frag_offset(16):
 ///  0                   1                   2                   3
 ///  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
 /// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+

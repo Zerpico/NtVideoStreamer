@@ -7,14 +7,13 @@ using Xunit;
 namespace NtStreamer.Core.Tests;
 
 /// <summary>
-/// Тесты GOP-кеша: ключевая проверка — синхронная обрезка треков по видео-окну
-/// и корректное A/V interleaving в Snapshot.
+/// Тесты GOP-кеша: главное - синхронная обрезка треков по видео-окну и корректный
+/// A/V interleaving в Snapshot.
 ///
-/// Трюк с refcount: каждый созданный пакет имеет ref=1 («продьюсерская» ссылка).
-/// После <c>Add</c> кеш делает +1. Если сразу освободить продьюсерскую ссылку,
-/// то единственным владельцем остаётся кеш: пакет жив (IsDisposed=false), пока он
-/// в кеше, и становится IsDisposed=true в момент выкидывания. Это позволяет точно
-/// проверять, что именно выкинуто, а что удержано.
+/// Refcount-трюк: каждый созданный пакет имеет ref=1 (продьюсерская ссылка). После Add
+/// кеш делает +1; если сразу отпустить продьюсерскую ссылку, единственным владельцем
+/// остаётся кеш - пакет IsDisposed=false, пока он в кеше, и true в момент выкидывания.
+/// Так точно видно, что выкинуто, а что удержано.
 /// </summary>
 public class GopCacheTests
 {
@@ -41,7 +40,7 @@ public class GopCacheTests
     private static PooledMediaPacket Audio(double tsMs, long seq = 0)
         => Pkt(Aud, CodecType.AAC, tsMs, key: true, seq); // аудио по конвенции IsKeyPacket=true
 
-    /// <summary>Add + сразу отпустить продьюсерскую ссылку — владельцем остаётся только кеш.</summary>
+    /// <summary>Add + сразу отпустить продьюсерскую ссылку - владельцем остаётся только кеш.</summary>
     private static void Publish(GopCache cache, PooledMediaPacket p)
     {
         cache.Add(p);
@@ -65,7 +64,7 @@ public class GopCacheTests
         // Один полный GOP: V0, A0, V0p, A1.
         Assert.Equal(4, cache.Count);
 
-        // Новый keyframe → старый GOP выкидывается, окно сдвигается к ts=100.
+        // Новый keyframe -> старый GOP выкидывается, окно сдвигается к ts=100.
         var v1 = Video(100, key: true);
         Publish(cache, v1);
 
@@ -86,7 +85,7 @@ public class GopCacheTests
         using var cache = new GopCache(AvTracks, maxGops: 1);
 
         Publish(cache, Video(0, key: true));
-        Publish(cache, Audio(50));          // окно 0 — будет выкинуто
+        Publish(cache, Audio(50));          // окно 0 - будет выкинуто
         Publish(cache, Video(100, key: true)); // окно сдвигается к 100
         var aKept = Audio(150);
         Publish(cache, aKept);              // внутри удержанного окна
@@ -153,7 +152,7 @@ public class GopCacheTests
         Publish(cache, Audio(0));
         Publish(cache, Audio(20));
 
-        Assert.True(cache.HasKeyFrame); // для аудио-only = «есть данные»
+        Assert.True(cache.HasKeyFrame); // для аудио-only = "есть данные"
         Assert.Equal(2, cache.Count);
 
         var snap = cache.Snapshot();
@@ -178,7 +177,7 @@ public class GopCacheTests
 
         var snap = cache.Snapshot();
         Assert.Single(snap);
-        // Освобождаем ссылки snapshot — кеш всё ещё держит свою.
+        // Освобождаем ссылки snapshot - кеш всё ещё держит свою.
         foreach (var p in snap) p.ReleaseReference();
 
         Assert.False(v.IsDisposed);

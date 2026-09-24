@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace NtStreamer.Codec.Types;
 
-/// <summary> Managed wrapper around <see cref="AVCodecParameters"/> (used to carry encoder extradata). </summary>
+/// <summary>Managed-обёртка над AVCodecParameters (несёт extradata энкодера).</summary>
 internal sealed unsafe class AvCodecParametersWrapper : UnsafeWrapper<AVCodecParameters>
 {
     public AvCodecParametersWrapper(AVCodecParameters* pointer)
@@ -16,7 +16,7 @@ internal sealed unsafe class AvCodecParametersWrapper : UnsafeWrapper<AVCodecPar
 
     public AVRational FrameRate => IsDisposed ? default : Pointer->framerate;
 
-    /// <summary> Returns a managed copy of the codec extradata (SPS/PPS/etc), or empty when there is none. </summary>
+    /// <summary>Managed-копия extradata (SPS/PPS и т.п.); пустой массив, если её нет.</summary>
     public byte[] GetExtradata()
     {
         if (IsDisposed || Pointer->extradata == null || Pointer->extradata_size <= 0)

@@ -36,7 +36,6 @@ public class HelpCommand : Command
         return Task.CompletedTask;
     }
 
-
     public override void PrintUsage(TextWriter output)
     {
         output.WriteLine($"Usage: {ProgramInfo.Name} <command> [<args>]");

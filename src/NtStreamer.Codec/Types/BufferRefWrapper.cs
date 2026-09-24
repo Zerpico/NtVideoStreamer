@@ -4,9 +4,8 @@ using NtStreamer.Codec.Types;
 namespace NtStreamer.Codec.Types;
 
 /// <summary>
-/// Managed wrapper around an <see cref="AVBufferRef"/> (typically a hardware device context or a
-/// hardware frames context). Owns a single reference which is released on dispose unless
-/// <see cref="SetNonDispose"/> was called.
+/// Managed-обёртка над AVBufferRef (обычно device- или hw_frames-контекст). Держит одну
+/// ссылку, которая релизится на Dispose, если не был вызван SetNonDispose
 /// </summary>
 internal sealed unsafe class BufferRefWrapper : UnsafeWrapper<AVBufferRef>
 {
@@ -19,7 +18,7 @@ internal sealed unsafe class BufferRefWrapper : UnsafeWrapper<AVBufferRef>
 
     public static implicit operator AVBufferRef*(BufferRefWrapper wrapper) => wrapper.Pointer;
 
-    /// <summary> Marks the reference as externally owned so it will not be released on dispose. </summary>
+    /// <summary>Помечает ссылку как внешнюю - не релизить на Dispose</summary>
     public void SetNonDispose() => _needDispose = false;
 
     protected override void OnDisposing()

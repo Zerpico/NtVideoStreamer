@@ -7,9 +7,9 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Muxer.Webm;
 
 /// <summary>
-/// Провайдер доставки «WebM через WebSocket/MSE». Единственный источник правды о том,
+/// Провайдер доставки "WebM через WebSocket/MSE". Единственный источник правды о том,
 /// какие кодеки сервер отдаёт в WebM: VP8/VP9 (видео) и Opus/Vorbis (аудио).
-/// VP8 в браузере воспроизводится только через WebM (не через fMP4).
+/// VP8 в браузере играет только через WebM (не через fMP4)
 /// </summary>
 public sealed class WebmMuxerFactory : IMseMuxerFactory
 {

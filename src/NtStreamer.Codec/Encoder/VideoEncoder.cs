@@ -11,14 +11,11 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
-/// The single video encoder used across the whole codebase. Driven directly by <see cref="VideoTranscoder"/> (which
-/// feeds it decoded <see cref="VideoFrame"/>s) and, via the byte-array <see cref="IMediaEncoder"/> contract, by
-/// producers that hand it raw YUV420P buffers (e.g. the test-pattern generator). Handles moving frames between CPU
-/// and GPU and rescaling as required (this is what makes the hybrid "hardware decode + software encode" path work).
+/// Видео-энкодер используемый в VideoTranscoder
 /// </summary>
 internal sealed unsafe class VideoEncoder : IMediaEncoder
 {
-    /// <summary> Time base of the incoming frame PTS: TimeSpan ticks (1 tick = 100 ns => 10,000,000 per second). </summary>
+    // Time base входящих PTS: тики TimeSpan (1 тик = 100 ns, т.е. 10 000 000 в секунду).
     private static readonly AVRational TickTimeBase = new() { num = 1, den = (int)TimeSpan.TicksPerSecond };
 
     private readonly ILoggerFactory _loggerFactory;
@@ -55,10 +52,9 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
     public int Height => _context?.Height ?? 0;
 
-    /// <summary> The encoder time base, needed to convert output packet timestamps back to real time. </summary>
+    /// <summary> Time base энкодера - для перевода выходных таймстампов обратно в реальное время </summary>
     public AVRational TimeBase => _context?.TimeBase ?? new AVRational { num = 1, den = 1 };
 
-    // ── IMediaEncoder ────────────────────────────────────────────────────────
     public EncoderConfig EncoderConfig { get; private set; } = new VideoEncoderConfig(0, 0, 0);
 
     public CodecType CodecType { get; private set; } = CodecType.NONE;
@@ -90,13 +86,13 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         }
     }
 
-    /// <summary> The codec extradata (e.g. SPS/PPS) produced by the encoder, or empty when there is none. </summary>
+    /// <summary>Extradata кодека (SPS/PPS) от энкодера, либо пусто.</summary>
     public byte[] GetExtradata() => _codecParameters?.GetExtradata() ?? [];
 
     /// <summary>
-    /// <see cref="IMediaEncoder"/> entry point for byte-array producers (e.g. the generator). <paramref name="ptsTicks"/>
-    /// is the presentation timestamp in TimeSpan ticks. Encodes one raw, tightly-packed planar YUV420P frame and
-    /// returns a single packet; any extra packets are buffered and returned on subsequent calls.
+    /// Точка входа IMediaEncoder для byte-array продюсеров (генератор). ptsTicks - PTS в тиках
+    /// TimeSpan. Кодирует один плотный planar YUV420P кадр и отдаёт один пакет; лишние пакеты
+    /// буферизуются и вернутся на следующих вызовах.
     /// </summary>
     PooledMediaPacket? IMediaEncoder.EncodeFrame(ReadOnlySpan<byte> rawFrame, long ptsTicks)
     {
@@ -141,7 +137,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
             _pending.Dequeue().Dispose();
     }
 
-    /// <summary> Converts an encoder output packet to a pipeline <see cref="PooledMediaPacket"/> (stream index 0). </summary>
+    /// <summary>Выходной пакет энкодера -> PooledMediaPacket (stream index 0)</summary>
     private PooledMediaPacket? ToPooled(FfMediaPacket encoded)
     {
         var data = encoded.Data;
@@ -155,7 +151,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return PooledMediaPacket.Create(data, CodecType, 0, timestamp, encoded.IsKeyPacket);
     }
 
-    /// <summary> Encodes a frame. The frame stays with the caller; the returned packets transfer to it. </summary>
+    /// <summary>Кодирует кадр; возвращённые пакеты принадлежат вызывающему</summary>
     public List<FfMediaPacket> Encode(VideoFrame frame, CancellationToken cancellationToken, out bool failed)
     {
         var packets = new List<FfMediaPacket>();
@@ -193,8 +189,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Scales the frame to the encoder resolution when it differs, using the hardware scaler when the frame lives on
-    /// the GPU (no CPU round-trip). Returns null when no scaling is needed. This replaces the old sws_scale resize.
+    /// Скейлит кадр до разрешения энкодера, если отличается: на GPU через hw-скалер, или CPU scale фильтр
     /// </summary>
     private VideoFrame? ScaleIfNeeded(VideoFrame frame)
     {
@@ -226,14 +221,14 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return scaled;
     }
 
-    /// <summary> Discards the encoder's buffered state (e.g. after a seek / restart). </summary>
+    /// <summary>Сбрасывает буфер состояния энкодера (после seek/restart)</summary>
     public void Reset()
     {
         if (_context is { IsDisposed: false })
             ffmpeg.avcodec_flush_buffers(_context);
     }
 
-    /// <summary> Drains everything left in the encoder buffer. </summary>
+    /// <summary>Дочитывает всё, что осталось в буфере энкодера</summary>
     public List<FfMediaPacket> Flush(CancellationToken cancellationToken)
     {
         var packets = new List<FfMediaPacket>();
@@ -271,8 +266,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Brings the frame into the form the encoder expects: moves it between CPU/GPU and converts the pixel format.
-    /// Resolution is already handled by <see cref="ScaleIfNeeded"/>, so no resizing happens here.
+    /// Приводит кадр к виду, который ждёт энкодер: гоняет между CPU/GPU и меняет pixel format
     /// </summary>
     private AVFrame* PrepareFrame(VideoFrame frame)
     {
@@ -372,7 +366,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return frame.Pointer;
     }
 
-    /// <summary> The CPU pixel format the frame's hardware pool downloads to (NV12 in practice for every hwaccel). </summary>
+    /// <summary>CPU pixel format, в который скачивается hw-pool кадра (на практике почти всегда NV12)</summary>
     private static AVPixelFormat FrameSwFormat(VideoFrame frame)
     {
         if (frame.HwFramesCtx != null)
@@ -385,7 +379,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return AVPixelFormat.AV_PIX_FMT_NV12;
     }
 
-    /// <summary> Reallocates the frame only when it is absent or has the wrong geometry/format. </summary>
+    /// <summary>Перевыделяет кадр, только если он отсутствует или не совпадает геометрия/формат</summary>
     private static VideoFrame EnsureFrame(VideoFrame? frame, int width, int height, AVPixelFormat format)
     {
         if (frame != null && !frame.IsDisposed &&
@@ -396,7 +390,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return VideoFrame.CreateFrame(width, height, format);
     }
 
-    /// <summary> GPU -> CPU. <paramref name="dst"/> must be laid out in the source pool's sw_format. </summary>
+    /// <summary>GPU -> CPU. dst должен быть разложен в sw_format исходного пула</summary>
     private void TransferToSw(VideoFrame dst, AVFrame* src)
     {
         var ret = ffmpeg.av_hwframe_transfer_data(dst, src, 0);
@@ -404,7 +398,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
             _logger.LogError("Hardware frame download failed: {Error}", StringConverter.DecodeMessage(ret));
     }
 
-    /// <summary> CPU -> GPU. <paramref name="src"/> must be laid out in the destination pool's sw_format. </summary>
+    /// <summary>CPU -> GPU. src должен быть разложен в sw_format целевого пула</summary>
     private void TransferToHw(AVFrame* dst, AVFrame* src)
     {
         var ret = ffmpeg.av_hwframe_transfer_data(dst, src, 0);
@@ -457,17 +451,14 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
             _pending.Dequeue().Dispose();
     }
 
-    /// <summary>
-    /// Copies a tightly-packed planar YUV420P buffer (Y plane w*h, then U and V at (w/2)*(h/2), no padding) into the
-    /// frame's planes honoring each plane's linesize.
-    /// </summary>
-    /// <summary>
-    /// 3-плоскостной planar YUV 4:2:0 (Y + Cb + Cr), в который можно писать сырые байты
-    /// генератора без конвертации. NV12/P010 сюда не входят (у них 2 плоскости).
-    /// </summary>
+    /// <summary>3-плоскостной planar YUV 4:2:0 (Y+Cb+Cr). NV12/P010 сюда не входят - у них 2 плоскости</summary>
     private static bool IsPlanarYuv420(AVPixelFormat format) =>
         format is AVPixelFormat.AV_PIX_FMT_YUV420P or AVPixelFormat.AV_PIX_FMT_YUVJ420P;
 
+    /// <summary>
+    /// Копирует плотный planar YUV420P (Y = w*h, затем U и V по (w/2)*(h/2), без паддинга)
+    /// в плоскости кадра, соблюдая linesize.
+    /// </summary>
     private static void WriteYuv420Planes(VideoFrame frame, ReadOnlySpan<byte> yuv420, int width, int height)
     {
         var ptr = frame.Pointer;

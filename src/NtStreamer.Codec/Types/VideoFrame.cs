@@ -3,7 +3,7 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 namespace NtStreamer.Codec.Types;
 
-/// <summary> A <see cref="MediaFrame"/> carrying decoded/raw video, with type-safe geometry and pixel-format access. </summary>
+/// <summary>MediaFrame с декодированным/сырым видео: типобезопасные геометрия и pixel format.</summary>
 internal sealed unsafe class VideoFrame : MediaFrame
 {
     public VideoFrame(AVFrame* pointer)
@@ -25,20 +25,20 @@ internal sealed unsafe class VideoFrame : MediaFrame
         }
     }
 
-    /// <summary> The hardware frames pool the frame belongs to, or null for a software frame. </summary>
+    /// <summary> Пул hw-кадров, которому принадлежит кадр; null для software-кадра</summary>
     public AVBufferRef* HwFramesCtx => IsDisposed ? null : Pointer->hw_frames_ctx;
 
-    /// <summary> True when the frame lives in device (GPU) memory. </summary>
+    /// <summary> true, если кадр лежит в памяти устройства (GPU)</summary>
     public bool IsHardware => !IsDisposed && Pointer->hw_frames_ctx != null;
 
     public AVColorSpace ColorSpace => IsDisposed ? AVColorSpace.AVCOL_SPC_UNSPECIFIED : Pointer->colorspace;
 
     public AVColorRange ColorRange => IsDisposed ? AVColorRange.AVCOL_RANGE_UNSPECIFIED : Pointer->color_range;
 
-    /// <summary> Allocates an empty video frame used to receive decoder/scaler output. </summary>
+    /// <summary>Пустой видео-кадр для приёма вывода декодера/скейлера</summary>
     public static VideoFrame CreateEmpty() => new(ffmpeg.av_frame_alloc());
 
-    /// <summary> Allocates a video frame with a backing buffer of the given geometry. </summary>
+    /// <summary>Видео-кадр с backing-буфером заданной геометрии</summary>
     public static VideoFrame CreateFrame(int width, int height, AVPixelFormat format)
     {
         var frame = ffmpeg.av_frame_alloc();

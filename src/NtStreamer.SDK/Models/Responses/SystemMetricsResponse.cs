@@ -1,27 +1,27 @@
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
-/// Системные метрики, разбитые на логические блоки: ОС, загрузка машины, ресурсы процесса,
-/// память машины, сетевые устройства и GPU. Данные машины и текущего процесса разделены.
+/// Системные метрики по блокам: ОС, загрузка машины, ресурсы процесса, память, сеть, GPU.
+/// Данные машины и текущего процесса разделены.
 /// </summary>
 public class SystemMetricsResponse
 {
     public required OsMetricsResponse Os { get; set; }
 
-    /// <summary>Общая загрузка машины (все процессы).</summary>
+    /// <summary> Общая загрузка машины (все процессы) </summary>
     public required CpuMetricsResponse Cpu { get; set; }
 
-    /// <summary>Ресурсы текущего процесса: CPU, память, GC, потоки, хендлы.</summary>
+    /// <summary> Ресурсы текущего процесса: CPU, память, GC, потоки, хендлы </summary>
     public required ProcessMetricsResponse Process { get; set; }
 
-    /// <summary>Память машины целиком.</summary>
+    /// <summary> Память машины целиком </summary>
     public required MemoryMetricsResponse Memory { get; set; }
 
-    /// <summary>Сетевые устройства (интерфейсы).</summary>
-    public IReadOnlyList<NetworkMetricsResponse> Network { get; set; } = Array.Empty<NetworkMetricsResponse>();
+    /// <summary> Сетевые устройства (интерфейсы) </summary>
+    public IReadOnlyList<NetworkMetricsResponse> Network { get; set; } = [];
 
-    /// <summary>GPU (их может быть несколько).</summary>
-    public IReadOnlyList<GpuMetricsResponse> Gpu { get; set; } = Array.Empty<GpuMetricsResponse>();
+    /// <summary> GPU (их может быть несколько) </summary>
+    public IReadOnlyList<GpuMetricsResponse> Gpu { get; set; } = [];
 }
 
 public enum OsType
@@ -37,7 +37,7 @@ public class OsMetricsResponse
 {
     public required string Description { get; set; }
 
-    /// <summary>Версия ОС (например "10.0.22631.0" на Windows, версия ядра на Linux).</summary>
+    /// <summary> Версия ОС; на Windows - "10.0.XXXXX.0", на Linux - версия ядра </summary>
     public string? Version { get; set; }
 
     public required OsType Type { get; set; }
@@ -54,7 +54,7 @@ public class CpuMetricsResponse
 /// <summary>Ресурсы текущего процесса.</summary>
 public class ProcessMetricsResponse
 {
-    /// <summary>Загрузка процесса, 0..100 (доля от всех логических ядер).</summary>
+    /// <summary> Загрузка процесса, 0..100 (доля от всех логических ядер) </summary>
     public double CpuUsagePercent { get; set; }
 
     public long WorkingSetBytes { get; set; }
@@ -65,7 +65,7 @@ public class ProcessMetricsResponse
     public int ThreadCount { get; set; }
     public int HandleCount { get; set; }
 
-    /// <summary>Время работы процесса, с.</summary>
+    /// <summary> Время работы процесса </summary>
     public double UptimeSeconds { get; set; }
 }
 
@@ -76,7 +76,7 @@ public class MemoryMetricsResponse
     public long UsedBytes { get; set; }
     public long AvailableBytes { get; set; }
 
-    /// <summary>Доля использованной памяти, 0..100.</summary>
+    /// <summary> Доля использованной памяти, 0..100 </summary>
     public double UsagePercent { get; set; }
 }
 
@@ -86,13 +86,13 @@ public class NetworkMetricsResponse
     public double ReceivedBytesPerSec { get; set; }
     public double SentBytesPerSec { get; set; }
 
-    /// <summary>Основной сетевой адрес интерфейса (не отображается в UI, доступен через API).</summary>
+    /// <summary> Основной сетевой адрес интерфейса </summary>
     public string? Ip { get; set; }
 
-    /// <summary>Маска подсети основного адреса.</summary>
+    /// <summary> Маска подсети основного адреса </summary>
     public string? Mask { get; set; }
 
-    /// <summary>Шлюз по умолчанию интерфейса.</summary>
+    /// <summary> Шлюз по умолчанию интерфейса </summary>
     public string? Gateway { get; set; }
 }
 
@@ -114,7 +114,7 @@ public class GpuEngineUsageResponse
     public double Utilization { get; set; }
 }
 
-/// <summary>Один GPU. Статические поля (имя, объём памяти) и динамика (нагрузка, потребление).</summary>
+/// <summary>Один GPU: статика (имя, объём памяти) и динамика (нагрузка, потребление)</summary>
 public class GpuMetricsResponse
 {
     public required string Id { get; set; }
@@ -134,12 +134,12 @@ public class GpuMetricsResponse
     public long? MemoryBudgetBytes { get; set; }
     public long? MemoryReservedBytes { get; set; }
 
-    /// <summary>Доля использованной памяти, 0..1.</summary>
+    /// <summary Доля использованной памяти, 0..1 </summary>
     public double? MemoryUtilization { get; set; }
 
-    /// <summary>Нагрузка по движкам, доля 0..1 на каждый доступный движок.</summary>
-    public IReadOnlyList<GpuEngineUsageResponse> Utilization { get; set; } = Array.Empty<GpuEngineUsageResponse>();
+    /// <summary Нагрузка по движкам, доля 0..1 на каждый доступный движок </summary>
+    public IReadOnlyList<GpuEngineUsageResponse> Utilization { get; set; } = [];
 
-    /// <summary>Состояние карты: "ok" / "degraded" / "failed".</summary>
+    /// <summary Состояние карты: "ok" / "degraded" / "failed" </summary>
     public string? Status { get; set; }
 }

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace NtStreamer.Telemetry.Gpu.Nvml;
 
-/// <summary>Подмножество кодов возврата NVML, которое нас реально интересует.</summary>
+/// <summary>Подмножество кодов возврата NVML, которое нас реально интересует</summary>
 internal enum NvmlReturn
 {
     Success = 0,

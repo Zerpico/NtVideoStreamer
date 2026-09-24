@@ -25,7 +25,7 @@ public class FileSource : IMediaProducer
     // Состояние realtime-пейсинга. База устанавливается по первому пакету якорного трека.
     private long _paceBaseTicks = -1;
     private TimeSpan _paceBasePts;
-    // Защита от аномальных скачков PTS (разрывы/перемотка) — не спим дольше, чем нужно.
+    // Защита от аномальных скачков PTS (разрывы/перемотка) - не спим дольше, чем нужно.
     private static readonly TimeSpan MaxPaceSleep = TimeSpan.FromSeconds(5);
 
     private readonly IDemuxerFile _demuxer;
@@ -60,7 +60,7 @@ public class FileSource : IMediaProducer
 
         Tracks = BuildTracks(sourceTracks, transcoding, loggerFactory);
 
-        // Индексы объявленных треков — публикуем только их пакеты.
+        // Индексы объявленных треков - публикуем только их пакеты.
         _trackIndices = [.. Tracks.Select(t => t.Index)];
 
         // Якорь пейсинга: видео-трек, если он есть; иначе первый трек (аудио-only).
@@ -69,9 +69,9 @@ public class FileSource : IMediaProducer
     }
 
     /// <summary>
-    /// Builds the published track list. In passthrough mode this is exactly the demuxer's tracks; when transcoding is
-    /// enabled, tracks that get transcoded are replaced with their target-codec descriptor while their stream index is
-    /// preserved, so packet routing and A/V pacing are unaffected.
+    /// Формирует публикуемый список треков. В passthrough это треки демуксера; при
+    /// транскодировании трек заменяется на дескриптор целевого кодека, а stream index
+    /// сохраняется - чтобы не разъехались routing пакетов и A/V-пейсинг.
     /// </summary>
     private IReadOnlyList<MediaTrack> BuildTracks(
         IReadOnlyList<MediaTrack> sourceTracks,
@@ -125,7 +125,6 @@ public class FileSource : IMediaProducer
         _isDisposed = true;
     }
 
-
     async Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
         _channel = channel;
@@ -160,8 +159,8 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        // Ручное перечисление, чтобы замерить длительность чтения каждого пакета (время
-        // MoveNextAsync демуксера) и эмитить SourceReadMetric — без работы по подсчёту в источнике.
+        // Ручное перечисление, чтобы замерить длительность чтения каждого пакета (время MoveNextAsync демуксера) 
+        //  и эмитить SourceReadMetric - без работы по подсчёту в источнике.
         await using var enumerator = _demuxer.ReadPacketsAsync(ct).GetAsyncEnumerator(ct);
 
         while (true)
@@ -238,7 +237,7 @@ public class FileSource : IMediaProducer
         FlushTranscoders(ct);
     }
 
-    /// <summary> Drains any packets buffered inside the transcoders at end-of-stream. </summary>
+    /// <summary>Докачать буферы транскодеров в конце потока</summary>
     private void FlushTranscoders(CancellationToken ct)
     {
         if (_transcoders.Count == 0 || _channel == null)
@@ -259,10 +258,8 @@ public class FileSource : IMediaProducer
     }
 
     /// <summary>
-    /// Публикует пакет в канал, выдерживая realtime-темп по якорному треку. Пейсинг выполняется
-    /// НЕПОСРЕДСТВЕННО перед публикацией (после демукса и, при транскодировании, после кодирования),
-    /// поэтому потраченное на транскод wall-clock время автоматически учитывается: <see cref="PaceAsync"/>
-    /// сравнивает целевой PTS с реально прошедшим временем (Stopwatch), а не «сколько ещё спать».
+    /// Публикует пакет, выдерживая realtime-темп по якорному треку
+    /// Пейсинг делаем прямо перед публикацией (после демукса и транскода), поэтому время на транскод учитывает сам
     /// </summary>
     private async Task PublishPacedAsync(PooledMediaPacket packet, CancellationToken ct)
     {
@@ -273,9 +270,8 @@ public class FileSource : IMediaProducer
     }
 
     /// <summary>
-    /// Выждать до момента презентации <paramref name="pts"/> относительно стартовой
-    /// точки (первый пакет якорного трека = wall-clock 0). Так пакеты якоря уходят в
-    /// канал в реальном времени, имитируя live-трансляцию.
+    /// Ждём до момента презентации pts относительно старта (первый пакет якоря = wall-clock 0).
+    /// Так пакеты якоря уходят в канал в реальном времени, имитируя live-трансляцию.
     /// </summary>
     private async Task PaceAsync(TimeSpan pts, CancellationToken ct)
     {
@@ -292,7 +288,7 @@ public class FileSource : IMediaProducer
         var wait = target - elapsed;
 
         if (wait <= TimeSpan.Zero)
-            return; // мы уже отстаём — публикуем без задержки (догоняем)
+            return; // мы уже отстаём - публикуем без задержки (догоняем)
 
         if (wait > MaxPaceSleep)
             wait = MaxPaceSleep; // защита от аномальных скачков PTS (разрыв/перемотка)

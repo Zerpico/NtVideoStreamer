@@ -12,8 +12,8 @@ public static class H264NalParser
     };
 
     /// <summary>
-    /// Декодирование SPS для получения ширины, высоты и FPS. <paramref name="fps"/> = 0, если
-    /// в SPS нет VUI timing info (тогда fps берётся из контейнера).
+    /// Декодирует SPS: ширина, высота, profileIdc и FPS. fps = 0, если в SPS нет VUI timing
+    /// (тогда частота берётся из контейнера).
     /// </summary>
     public static bool H264DecodeSps(ReadOnlySpan<byte> buffer, out int profileIdc, out int width, out int height, out double fps)
     {
@@ -71,7 +71,7 @@ public static class H264NalParser
             {
                 // scaling-списков 8 или 12 (при chroma 4:4:4); при наличии флага нужно
                 // пропустить сами данные scaling_list, иначе сместятся все последующие поля
-                // (в т.ч. VUI timing → fps).
+                // (в т.ч. VUI timing -> fps).
                 var listCount = chromaFormatIdc == 3 ? 12 : 8;
                 for (var i = 0; i < listCount; i++)
                 {
@@ -131,7 +131,7 @@ public static class H264NalParser
         var cropUnitY = 2 - (int)frameMbsOnlyFlag;
         if (chromaFormatIdc != 0 && separateColourPlaneFlag == 0)
         {
-            // 4:2:0 → SubWidthC=2, SubHeightC=2; 4:2:2 → 2/1; 4:4:4 → 1/1.
+            // 4:2:0 -> SubWidthC=2, SubHeightC=2; 4:2:2 -> 2/1; 4:4:4 -> 1/1.
             cropUnitX = chromaFormatIdc == 3 ? 1 : 2;
             cropUnitY *= chromaFormatIdc == 1 ? 2 : 1;
         }
@@ -188,7 +188,7 @@ public static class H264NalParser
             {
                 uint numUnitsInTick = NalBitReader.U(32, mutableBuffer, nLen, ref startBit);
                 uint timeScale = NalBitReader.U(32, mutableBuffer, nLen, ref startBit);
-                // H.264 E.2.1: тик — это длительность ПОЛЯ, поэтому делитель 2 безусловный,
+                // H.264 E.2.1: тик - это длительность ПОЛЯ, поэтому делитель 2 безусловный,
                 // а не зависит от fixed_frame_rate_flag (так же считает и FFmpeg).
                 // Считаем в double: 59.94 fps кодируется как 120000/1001, и целочисленное
                 // деление давало бы 59 вместо 119.88.

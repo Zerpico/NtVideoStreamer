@@ -4,14 +4,12 @@ using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
-/// <summary>
-/// Contains string conversion methods.
-/// </summary>
+/// <summary>Методы конвертации строк.</summary>
 internal static class StringConverter
 {
-    /// <summary> Creates a new <see cref="string"/> from a pointer to the unmanaged UTF-8 string. </summary>
-    /// <param name="pointer">A pointer to the unmanaged string.</param>
-    /// <returns>The converted string.</returns>
+    /// <summary>Создаёт string из указателя на unmanaged UTF-8 строку.</summary>
+    /// <param name="pointer">Указатель на unmanaged-строку.</param>
+    /// <returns>Сконвертированная строка.</returns>
     public static string Utf8ToString(this IntPtr pointer)
     {
         var length = 0;
@@ -27,9 +25,9 @@ internal static class StringConverter
         return Encoding.UTF8.GetString(buffer);
     }
 
-    /// <summary> Gets the FFmpeg error message based on the error code. </summary>
-    /// <param name="errorCode">The error code.</param>
-    /// <returns>The decoded error message.</returns>
+    /// <summary>Возвращает сообщение FFmpeg по коду ошибки.</summary>
+    /// <param name="errorCode">Код ошибки.</param>
+    /// <returns>Декодированное сообщение.</returns>
     public static unsafe string DecodeMessage(int errorCode)
     {
         const int bufferSize = 1024;

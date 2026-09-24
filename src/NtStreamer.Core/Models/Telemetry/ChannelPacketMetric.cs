@@ -3,8 +3,7 @@ using NtStreamer.Core.Abstractions.Telemetry;
 namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
-/// Факт доставки пакета подписчикам канала. Самое частое событие телеметрии —
-/// эмитится в горячем пути публикации, поэтому это value-тип без собственного состояния.
+/// Доставка пакета подписчикам канала (горячий путь, поэтому value-тип).
 /// </summary>
 public readonly struct ChannelPacketMetric : IChannelMetricEvent
 {
@@ -14,9 +13,6 @@ public readonly struct ChannelPacketMetric : IChannelMetricEvent
     public required int Bytes { get; init; }
     public required bool IsKeyPacket { get; init; }
 
-    /// <summary>
-    /// Длительность fan-out'а пакета подписчикам в тиках Stopwatch (время раздачи в очереди
-    /// подписчиков). 0, если у канала нет подписчиков или замер не выполнялся.
-    /// </summary>
+    // Время fan-out'а по подписчикам в тиках Stopwatch. 0, если подписчиков нет.
     public long FanoutDurationTicks { get; init; }
 }

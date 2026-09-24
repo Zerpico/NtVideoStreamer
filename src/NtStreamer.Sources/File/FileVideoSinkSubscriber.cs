@@ -4,23 +4,22 @@
 // using NtStreamer.Core.Abstractions;
 // using NtStreamer.Core.Models;
 
-
 // namespace NtStreamer.Sources.FileSink;
 
 // /// <summary>
-// /// Простейшая реализация <see cref="MediaSubscriberBase"/> — пишет ВИДЕО-трек
+// /// Простейшая реализация <see cref="MediaSubscriberBase"/> - пишет ВИДЕО-трек
 // /// "как есть" в файл. Аудио и прочие треки игнорируются.
 // ///
 // /// Поведение:
 // ///   * Подписывается только на ОДИН трек (видео), переданный в конструкторе.
 // ///   * Если кодек H.264 / H.265, файл сохраняется в формате Annex-B (.h264 / .h265):
-// ///       — если пакет уже в Annex-B (начинается со start-code 00 00 00 01) —
+// ///       - если пакет уже в Annex-B (начинается со start-code 00 00 00 01) -
 // ///         пишется как есть;
-// ///       — если AVCC (4-байтные length-префиксы) — длины заменяются на start-code;
-// ///       — перед первым ключевым кадром в файл сбрасываются SPS/PPS (и VPS для H.265),
+// ///       - если AVCC (4-байтные length-префиксы) - длины заменяются на start-code;
+// ///       - перед первым ключевым кадром в файл сбрасываются SPS/PPS (и VPS для H.265),
 // ///         взятые из <see cref="H264Track"/>/<see cref="H265Track"/>. Это нужно,
 // ///         чтобы получившийся файл можно было открыть VLC/ffplay без внешнего SDP.
-// ///   * Для прочих кодеков пакеты пишутся «as-is» (сырыми байтами).
+// ///   * Для прочих кодеков пакеты пишутся "as-is" (сырыми байтами).
 // ///
 // /// Использование:
 // /// <code>
@@ -31,7 +30,7 @@
 // /// </code>
 // ///
 // /// Это пример демонстрации API <see cref="MediaSubscriberBase"/>:
-// /// никаких пересжатий, никакого RTP/контейнера — просто запись.
+// /// никаких пересжатий, никакого RTP/контейнера - просто запись.
 // /// </summary>
 // public sealed class FileVideoSinkSubscriber : MediaSubscriberBase
 // {
@@ -91,11 +90,11 @@
 //     /// <inheritdoc/>
 //     protected override ValueTask SendPacketAsync(PooledMediaPacket packet, CancellationToken cancellationToken)
 //     {
-//         // Доставка в один писатель → синхронная запись допустима, к тому же
-//         // воркер MediaSubscriberBase обещает single-reader → lock на всякий случай.
+//         // Доставка в один писатель -> синхронная запись допустима, к тому же
+//         // воркер MediaSubscriberBase обещает single-reader -> lock на всякий случай.
 //         lock (_writeLock)
 //         {
-//             // Перед самым первым keyframe — записать parameter sets, если они есть.
+//             // Перед самым первым keyframe - записать parameter sets, если они есть.
 //             if (!_parameterSetsWritten && packet.IsKeyPacket)
 //             {
 //                 WriteParameterSets();
@@ -131,8 +130,8 @@
 
 //     /// <summary>
 //     /// Универсальная запись пакета в файл.
-//     /// Для H264/H265 умеем превращать AVCC → Annex-B (если требуется),
-//     /// для остальных кодеков — просто дамп байт.
+//     /// Для H264/H265 умеем превращать AVCC -> Annex-B (если требуется),
+//     /// для остальных кодеков - просто дамп байт.
 //     /// </summary>
 //     private void WritePacket(PooledMediaPacket packet)
 //     {
@@ -205,5 +204,4 @@
 //         }
 //     }
 // }
-
 
