@@ -65,8 +65,8 @@ internal static class DtoMapper
     }
 
     /// <summary>
-    /// Описание самого канала. Способы подключения (ссылки/контейнеры) сюда НЕ входят —
-    /// это отдельный саб-ресурс <c>/channels/{path}/playback</c>.
+    /// Описание самого канала. Способы подключения (ссылки/контейнеры) сюда не входят -
+    /// это отдельный саб-ресурс /channels/{path}/playback
     /// </summary>
     public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel)
     {
@@ -127,7 +127,7 @@ internal static class DtoMapper
         };
     }
 
-    /// <summary>Core MediaType → SDK MediaType (клиентский контракт).</summary>
+    /// <summary>Core MediaType -> SDK MediaType (клиентский контракт).</summary>
     public static SDK.Models.MediaType ToSdkMediaType(MediaType mediaType) => mediaType switch
     {
         MediaType.Video => SDK.Models.MediaType.Video,
@@ -137,7 +137,7 @@ internal static class DtoMapper
     };
 
     /// <summary>
-    /// Core MetricsStage → SDK MetricsStage. Неизвестная (будущая) стадия → <see cref="SDK.Models.MetricsStage.Unknown"/>,
+    /// Core MetricsStage -> SDK MetricsStage. Неизвестная (будущая) стадия -> Unknown,
     /// чтобы старый клиент не ломался на десериализации.
     /// </summary>
     public static SDK.Models.MetricsStage ToSdkMetricsStage(Core.Abstractions.Telemetry.MetricsStage stage) => stage switch
@@ -150,8 +150,8 @@ internal static class DtoMapper
     };
 
     /// <summary>
-    /// Core CodecType (зеркало FFmpeg) → SDK CodecType (поддерживаемый клиентский набор).
-    /// Незнакомый кодек → <see cref="SDK.Models.CodecType.Unknown"/>.
+    /// Core CodecType (зеркало FFmpeg) -> SDK CodecType (клиентский набор).
+    /// Незнакомый кодек -> Unknown.
     /// </summary>
     public static SDK.Models.CodecType ToSdkCodecType(CodecType codec) => codec switch
     {
@@ -189,7 +189,7 @@ internal static class DtoMapper
         _ => SDK.Models.CodecType.Unknown,
     };
 
-    /// <summary>Core StreamContainer → SDK StreamContainer.</summary>
+    /// <summary>Core StreamContainer -> SDK StreamContainer.</summary>
     public static SDK.Models.StreamContainer? ToSdkStreamContainer(StreamContainer? container) => container switch
     {
         StreamContainer.Fmp4 => SDK.Models.StreamContainer.Fmp4,
@@ -197,7 +197,7 @@ internal static class DtoMapper
         _ => null,
     };
 
-    /// <summary>Core StreamTransport → SDK StreamTransport.</summary>
+    /// <summary>Core StreamTransport -> SDK StreamTransport.</summary>
     public static SDK.Models.StreamTransport ToSdkStreamTransport(StreamTransport transport) => transport switch
     {
         StreamTransport.Ws => SDK.Models.StreamTransport.Ws,
@@ -327,10 +327,7 @@ internal static class DtoMapper
         };
     }
 
-    /// <summary>
-    /// SDK CodecType (клиентский набор) → Core CodecType. <see cref="SDK.Models.CodecType.None"/>
-    /// и <see cref="SDK.Models.CodecType.Unknown"/> → null (кодек не выбран).
-    /// </summary>
+    /// <summary>SDK CodecType (клиентский набор) -> Core CodecType. None и Unknown -> null (кодек не выбран).</summary>
     private static CodecType? ToCoreCodecType(SDK.Models.CodecType? codec) => codec switch
     {
         SDK.Models.CodecType.H264 => CodecType.H264,
@@ -366,9 +363,7 @@ internal static class DtoMapper
         _ => null,
     };
 
-    /// <summary>
-    /// Core GpuEngine → SDK GpuEngine (клиентский контракт). Незнакомый движок → general.
-    /// </summary>
+    /// <summary>Core GpuEngine -> SDK GpuEngine (клиентский контракт). Незнакомый движок -> general.</summary>
     public static SDK.Models.Responses.GpuEngine ToSdkGpuEngine(TelemetryGpuEngine engine) => engine switch
     {
         TelemetryGpuEngine.General => SDK.Models.Responses.GpuEngine.general,

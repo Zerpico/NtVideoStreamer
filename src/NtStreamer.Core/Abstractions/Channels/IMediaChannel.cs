@@ -3,8 +3,7 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Core.Abstractions;
 
 /// <summary>
-/// A single media channel visible to protocol adapters.
-/// Exposes tracks, subscription, and channel metadata — but NOT <c>Publish</c>.
+/// Медиаканал, видимый протокольным адаптерам: треки, подписка, метаданные
 /// </summary>
 public interface IMediaChannel
 {

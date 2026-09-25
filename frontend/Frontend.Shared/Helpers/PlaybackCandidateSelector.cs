@@ -15,7 +15,7 @@ public sealed record PlaybackCandidate(
 {
     public string SelectionKey => string.Join(",", TrackIndices);
 
-    /// <summary>Треки, реально входящие в этот вариант (а не все треки способа доставки).</summary>
+    // Треки, входящие именно в этот вариант (а не все треки способа доставки).
     private IEnumerable<PlaybackTrackResponse> SelectedTracks =>
         TrackIndices.Count == 0
             ? Option.Tracks
@@ -28,8 +28,8 @@ public sealed record PlaybackCandidate(
 
 /// <summary>
 /// Строит упорядоченный список кандидатов из ответа <c>/playback</c>. Порядок отражает
-/// клиентские предпочтения: сначала способы с видео, затем по контейнеру (WebM → fMP4);
-/// внутри способа — полный набор, затем видео-только, затем аудио-только. Браузер берёт
+/// клиентские предпочтения: сначала способы с видео, затем по контейнеру (WebM -> fMP4);
+/// внутри способа - полный набор, затем видео-только, затем аудио-только. Браузер берёт
 /// первый кандидат, чей MIME он умеет играть, поэтому неподдерживаемое аудио отбрасывается
 /// без потери видео.
 /// </summary>
@@ -54,9 +54,9 @@ public static class PlaybackCandidateSelector
         foreach (var option in mse)
             candidates.AddRange(Variants(option));
 
-        // Приоритет — по покрытию (видео+аудио > только видео > только аудио), а между
-        // вариантами с одинаковым покрытием — по предпочтению контейнера (WebM → fMP4).
-        // Иначе video-only из «любимого» контейнера перебил бы видео+аудио из другого.
+        // Приоритет - по покрытию (видео+аудио > только видео > только аудио), а между
+        // вариантами с одинаковым покрытием - по предпочтению контейнера (WebM -> fMP4).
+        // Иначе video-only из "любимого" контейнера перебил бы видео+аудио из другого.
         return candidates
             .OrderByDescending(CoverageScore)
             .ThenBy(c => ContainerRank(c.Option.Container))
@@ -72,7 +72,7 @@ public static class PlaybackCandidateSelector
         if (tracks.Count == 0)
         {
             // Сервер без per-track метаданных: набор не задаём (сервер сам решит, что
-            // доставлять), MIME неизвестен — кандидат используется как запасной.
+            // доставлять), MIME неизвестен - кандидат используется как запасной.
             yield return new PlaybackCandidate(option, Array.Empty<int>(), MimeHint: null);
             yield break;
         }

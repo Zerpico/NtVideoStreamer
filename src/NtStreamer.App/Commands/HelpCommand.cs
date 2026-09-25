@@ -4,12 +4,13 @@ namespace NtStreamer.App.Commands;
 
 public class HelpCommand : Command
 {
-    private readonly IReadOnlyList<Command> _availableCommands;
+    private readonly Func<IReadOnlyList<Command>> _availableCommands;
 
     internal override string Name => "help";
     internal override string Description => "Show help for commands";
+    internal override IReadOnlyList<string> Aliases => ["--help"];
 
-    public HelpCommand(IReadOnlyList<Command> availableCommands)
+    public HelpCommand(Func<IReadOnlyList<Command>> availableCommands)
     {
         _availableCommands = availableCommands;
     }
@@ -20,32 +21,37 @@ public class HelpCommand : Command
         {
             var topLevelCommandName = argumentsCommand[0].ToLowerInvariant();
             var topLevelCommand =
-                _availableCommands.FirstOrDefault(c => c.Name == topLevelCommandName);
+                _availableCommands().FirstOrDefault(c => c.Name == topLevelCommandName);
 
             if (topLevelCommand != null)
             {
                 topLevelCommand.PrintUsage(cout);
-                return Task.FromResult(0);
+                return Task.CompletedTask;
             }
 
-            error.WriteLine($"Command {topLevelCommandName} not found");
-            return Task.FromException(new ArgumentException(topLevelCommandName));
+            throw new CommandUsageException(
+                $"Command '{argumentsCommand[0]}' not found. " +
+                $"Type `{ProgramInfo.Name} help` for available commands");
         }
 
         PrintUsage(Console.Out);
         return Task.CompletedTask;
     }
 
-
     public override void PrintUsage(TextWriter output)
     {
         output.WriteLine($"Usage: {ProgramInfo.Name} <command> [<args>]");
         output.WriteLine();
         output.WriteLine("Available commands are:");
-        HashSet<string> hashSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in _availableCommands)
+
+        var commands = _availableCommands();
+        int termColumnWidth = commands.Count == 0
+            ? 13
+            : commands.Max(c => ("  " + c.DisplayName).Length) + 1;
+
+        foreach (var item in commands)
         {
-            Printing.Define("  " + item.Name, item.Description, 13, output);
+            Printing.Define("  " + item.DisplayName, item.Description, termColumnWidth, output);
         }
 
         output.WriteLine();

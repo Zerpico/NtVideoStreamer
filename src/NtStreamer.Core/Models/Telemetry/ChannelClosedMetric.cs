@@ -3,8 +3,7 @@ using NtStreamer.Core.Abstractions.Telemetry;
 namespace NtStreamer.Core.Models.Telemetry;
 
 /// <summary>
-/// Сигнал закрытия канала: агрегатор по нему сразу вычищает все ячейки метрик этого потока,
-/// не дожидаясь TTL. TTL остаётся подстраховкой на случай потери этого события (drop очереди).
+/// Закрытие канала: агрегатор сразу чистит его ячейки, не ждя TTL (TTL - страховка на случай потери события)
 /// </summary>
 public readonly struct ChannelClosedMetric : IChannelMetricEvent
 {

@@ -4,21 +4,18 @@ using System.Buffers;
 namespace NtStreamer.Rtp;
 
 /// <summary>
-/// Пакетизация AAC access-unit'а в RTP согласно RFC 3640, режим <c>AAC-hbr</c>.
+/// Пакетизация AAC access-unit'а в RTP согласно RFC 3640, режим AAC-hbr.
 ///
-/// Формат payload'а (SDP: <c>mode=AAC-hbr;sizelength=13;indexlength=3;indexdeltalength=3</c>):
-/// <code>
-/// | RTP header (12) | AU-headers-length (2) | AU-header (2) | AAC access-unit (N) |
-/// </code>
-/// AU-headers-length = 16 бит (один AU-header). AU-header = AU-size(13 бит, размер
-/// полного AU в октетах) | AU-Index(3 бита = 0). Агрегацию нескольких AU не делаем.
+/// Формат payload'а (SDP: mode=AAC-hbr;sizelength=13;indexlength=3;indexdeltalength=3):
+/// RTP header(12) | AU-headers-length(2) | AU-header(2) | AAC access-unit(N).
+/// AU-headers-length = 16 бит (один AU-header); AU-header = AU-size(13 бит, размер полного AU в октетах) | AU-Index(3 бита = 0)
+/// Агрегацию нескольких AU не делаем.
 ///
-/// Фрагментация поддержана (marker — только на последнем фрагменте AU).
-/// Реализация повторяет логику simple-media-server (RtpEncodeAac.cpp).
+/// Фрагментация поддержана (marker - только на последнем фрагменте AU)
 /// </summary>
 public sealed class AacRtpPacketizer : RtpPacketizer
 {
-    /// <summary>2 байта AU-headers-length + 2 байта одного AU-header.</summary>
+    // 2 байта AU-headers-length + 2 байта одного AU-header
     private const int AuHeaderSectionSize = 4;
 
     public AacRtpPacketizer(byte payloadType, int maxPayloadSize = 1400)
@@ -33,7 +30,7 @@ public sealed class AacRtpPacketizer : RtpPacketizer
         RtpStreamState state,
         EmitDelegate emit)
     {
-        // AU-size в AU-header'е — размер ПОЛНОГО access-unit'а в октетах (13 бит).
+        // AU-size в AU-header'е - размер ПОЛНОГО access-unit'а в октетах (13 бит).
         int auSize = accessUnit.Length;
         int maxChunk = MaxPayloadSize - RtpHeader.HeaderSize - AuHeaderSectionSize;
 

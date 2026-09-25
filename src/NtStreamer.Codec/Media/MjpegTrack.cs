@@ -4,10 +4,7 @@ using NtStreamer.Core.Models;
 
 namespace NtStreamer.Codec.Media;
 
-/// <summary>
-/// MJPEG video track.
-/// Парсит JPEG access unit и хранит текущий кадр для RTP-пакетизатора.
-/// </summary>
+/// <summary>MJPEG video track. Парсит JPEG access unit и хранит текущий кадр для RTP-пакетизатора.</summary>
 public sealed class MjpegTrack : VideoTrack
 {
     private MjpegFrameInfo? _currentFrame;
@@ -37,10 +34,7 @@ public sealed class MjpegTrack : VideoTrack
 
     public MjpegFrameInfo? CurrentFrame => Volatile.Read(ref _currentFrame);
 
-    /// <summary>
-    /// Оптимизированное обновление: парсит только пока конфигурация не стабилизируется,
-    /// затем пропускает парсинг и проверяет периодически.
-    /// </summary>
+    /// <summary>Парсим, пока конфигурация не стабилизируется, дальше - пропуск с периодической проверкой.</summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
         if (accessUnit.IsEmpty)
@@ -66,21 +60,21 @@ public sealed class MjpegTrack : VideoTrack
     }
 
     /// <summary>
-    /// Для пакетизатора: всегда возвращает актуальный кадр.
-    /// Если кэш пуст (первый кадр ещё не распарсен), форсирует парсинг.
+    /// Для пакетизатора: всегда актуальный кадр. Если кэш пуст (первый кадр ещё не распарсен),
+    /// форсирует парсинг.
     /// </summary>
     public bool TryGetFrameInfo(ReadOnlyMemory<byte> accessUnit, out MjpegFrameInfo? frameInfo)
     {
         frameInfo = Volatile.Read(ref _currentFrame);
 
-        // Если кэш есть и мы не в режиме обязательной проверки — возвращаем сразу
+        // Если кэш есть и мы не в режиме обязательной проверки - возвращаем сразу
         if (frameInfo != null && _stableConfigCount >= StableThreshold)
             return true;
 
         // Иначе парсим (первый кадр или периодическая проверка)
         if (!MjpegFrameParser.TryParse(accessUnit.Span, out var parsed) || parsed is null)
         {
-            // Если парсинг не удался, но кэш есть — используем кэш
+            // Если парсинг не удался, но кэш есть - используем кэш
             // (может быть битый кадр, но лучше отправить что-то чем ничего)
             return frameInfo != null;
         }
@@ -99,7 +93,7 @@ public sealed class MjpegTrack : VideoTrack
 
         if (configChanged)
         {
-            // Конфигурация изменилась — сбрасываем счётчик стабильности
+            // Конфигурация изменилась - сбрасываем счётчик стабильности
             _stableConfigCount = 0;
             Width = info.PixelWidth;
             Height = info.PixelHeight;
@@ -107,7 +101,7 @@ public sealed class MjpegTrack : VideoTrack
         }
         else
         {
-            // Конфигурация та же — увеличиваем счётчик стабильности
+            // Конфигурация та же - увеличиваем счётчик стабильности
             _stableConfigCount++;
         }
 

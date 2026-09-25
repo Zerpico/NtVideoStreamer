@@ -1,13 +1,13 @@
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// MPEG-2 video track (mp4v-es, ISO/IEC 14496-2 registration: objectTypeIndication 0x61,
-/// Main Profile). The sequence/sequence-extension headers of the first access unit become
-/// the esds DecSpecificInfo and stay in-band; GOP headers mark random access points.
+/// MPEG-2 video track (mp4v-es, objectTypeIndication 0x61, Main Profile). sequence/sequence-
+/// extension headers первого access unit уходят в esds DecSpecificInfo и остаются in-band;
+/// GOP header отмечает random access
 /// </summary>
 public sealed class Mpeg2Track : MpegVideoTrackBase
 {
-    /// <summary> MPEG-2 Main Profile @ Main Level (same value FFmpeg's movenc writes). </summary>
+    // MPEG-2 Main Profile @ Main Level (то же значение, что пишет movenc FFmpeg)
     private const byte Mp2vMainOti = 0x61;
 
     private const byte PictureStartCode = 0x00;
@@ -47,7 +47,7 @@ public sealed class Mpeg2Track : MpegVideoTrackBase
             return false;
 
         // picture_coding_type: 3 bits after the 10-bit temporal_reference
-        // (8 bits in byte+4, 2 bits in byte+5) — 1 = intra.
+        // (8 bits in byte+4, 2 bits in byte+5) - 1 = intra
         var codingType = (accessUnit[pictureAt + 5] >> 3) & 0x07;
         return codingType == 1;
     }

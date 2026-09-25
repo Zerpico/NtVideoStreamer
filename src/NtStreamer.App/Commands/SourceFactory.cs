@@ -52,7 +52,7 @@ public sealed class SourceFactory : ISourceFactory
             }
         }
 
-        // Прямой путь на диске — обратная совместимость с прежним способом указания файла.
+        // Прямой путь на диске - обратная совместимость с прежним способом указания файла.
         var fileDemuxer = demuxerFactory.Create(config.FilePath);
         return new FileSource(config.Path, fileDemuxer, logger, stream: null, config.Transcoding, loggerFactory, metricsSink);
     }

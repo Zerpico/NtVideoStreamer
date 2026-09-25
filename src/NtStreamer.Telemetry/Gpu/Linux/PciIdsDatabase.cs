@@ -3,8 +3,7 @@ using System.Globalization;
 namespace NtStreamer.Telemetry.Gpu.Linux;
 
 /// <summary>
-/// Человекочитаемые имена устройств из базы pci.ids (если она есть в системе).
-/// Никаких CLI, только чтение файла.
+/// Человекочитаемые имена устройств из базы pci.ids (если она есть в системе)
 /// </summary>
 internal static class PciIdsDatabase
 {

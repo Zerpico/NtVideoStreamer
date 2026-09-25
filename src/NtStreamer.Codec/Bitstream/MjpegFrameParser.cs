@@ -71,10 +71,8 @@ public static class MjpegFrameParser
                 return false;
             int segLen = ReadBe16(data.Slice(pos + 2));
 
-            // === БЕЗОПАСНАЯ ПРОВЕРКА ДЛИНЫ ===
-            // Максимальная разумная длина для любого заголовочного сегмента JPEG — 64KB.
-            // Для DHT максимум ~600 байт, для DQT ~300, для APPn ~64KB.
-            // Если длина больше оставшихся данных — это битый маркер.
+            // Максимальная разумная длина заголовочного сегмента JPEG - 64KB (DHT ~600 байт,
+            // DQT ~300, APPn ~64KB). Если длина больше оставшихся данных - битый маркер.
             if (segLen < 2 || pos + 2 + segLen > data.Length)
             {
                 // Попытка восстановления: ищем следующий маркер 0xFF XX
@@ -120,9 +118,8 @@ public static class MjpegFrameParser
                     break;
 
                 case DHT:
-                    // Безопасный пропуск DHT.
-                    // Мы уже проверили segLen выше, так что просто прыгаем дальше.
-                    // Если хотите строгую валидацию — добавьте проверку стандартных таблиц здесь.
+                    // Безопасный пропуск DHT: segLen уже проверен выше, просто прыгаем дальше.
+                    // Строгая валидация стандартных таблиц здесь не делается.
                     break;
             }
 
@@ -157,7 +154,6 @@ public static class MjpegFrameParser
         return true;
     }
 
-
     private static bool ParseDqt(ReadOnlySpan<byte> data, int payloadStart, int payloadLength, List<byte[]> qtables)
     {
         int tableCount = payloadLength / 65;
@@ -182,26 +178,8 @@ public static class MjpegFrameParser
         ref byte heightInBlocks,
         ref byte rtpType)
     {
-        // Минимально безопасный доступ к полям:
-        // markerPos + 0  : 0xFF
-        // markerPos + 1  : SOF0
-        // markerPos + 2  : length hi
-        // markerPos + 3  : length lo
-        // markerPos + 4  : precision
-        // markerPos + 5  : height hi
-        // markerPos + 6  : height lo
-        // markerPos + 7  : width hi
-        // markerPos + 8  : width lo
-        // markerPos + 9  : components count
-        // markerPos + 10 : component 1 id
-        // markerPos + 11 : component 1 sampling
-        // markerPos + 12 : component 1 qtable
-        // markerPos + 13 : component 2 id
-        // markerPos + 14 : component 2 sampling
-        // markerPos + 15 : component 2 qtable
-        // markerPos + 16 : component 3 id
-        // markerPos + 17 : component 3 sampling
-        // markerPos + 18 : component 3 qtable
+        // SOF0 payload: +4 precision, +5..6 height, +7..8 width, +9 component count, далее
+        // по 3 байта на компонент (id, sampling, qtable). Нужно минимум 19 байт от маркера.
         if (markerPos + 19 > data.Length)
             return false;
 
@@ -224,9 +202,7 @@ public static class MjpegFrameParser
         byte comp2Sampling = data[markerPos + 14];
         byte comp3Sampling = data[markerPos + 17];
 
-        // Как в исходнике:
-        // if (buf[i + 14] != 17 || buf[i + 17] != 17)
-        // 17 == 0x11, то есть 1x1 chroma blocks.
+        // 0x11 = 1x1 chroma blocks (как в оригинале ZLMediaKit).
         if (comp2Sampling != 0x11 || comp3Sampling != 0x11)
             return false;
 
@@ -242,11 +218,8 @@ public static class MjpegFrameParser
         widthInBlocks = (byte)widthBlocks;
         heightInBlocks = (byte)heightBlocks;
 
-        // Определяем тип по вертикальному субсэмплингу Y-компонента.
-        //
-        // В оригинале ZLMediaKit type приходит из frame->pixType(),
-        // но если у нас этих данных нет, разумно выводить из SOF0:
-        // vSample == 2 -> типично 4:2:0 -> RTP/JPEG type 1.
+        // В ZLMediaKit type приходит из frame->pixType(); выводим из вертикального
+        // субсэмплинга Y-компонента: vSample == 2 -> типично 4:2:0 -> RTP/JPEG type 1;
         // vSample == 1 -> типично 4:2:2 -> RTP/JPEG type 0.
         byte yVSample = (byte)(ySampling & 0x0F);
         rtpType = yVSample == 2 ? (byte)1 : (byte)0;

@@ -10,10 +10,9 @@ using System.Threading.Channels;
 namespace NtStreamer.Telemetry.Metrics;
 
 /// <summary>
-/// Фоновый агрегатор push-метрик. Единственный читатель очереди событий: раскладывает их по
-/// ячейкам <c>(канал, трек, стадия)</c>, копит счётчики, длительности и битрейт, а затем раз
-/// в период публикует иммутабельный снимок. Вся «тяжесть» телеметрии (накопление, усреднение,
-/// битрейт, «в секунду») заперта здесь и вне горячего пути; репортёры лишь эмитят факты.
+/// Фоновый агрегатор push-метрик. Единственный читатель очереди событий: раскладывает их по ячейкам <c>(канал, трек, стадия)</c>,
+/// копит счётчики, длительности и битрейт, а затем с периодичностью публикует иммутабельный снимок.
+/// Вся агрегация просчитывается здесь (накопление, усреднение и т.д.), репортёры лишь эмитят факты
 /// </summary>
 internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatalog
 {
@@ -21,17 +20,17 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
     private readonly IOptionsMonitor<TelemetryConfig> _configMonitor;
     private readonly ILogger<MetricsAggregator> _logger;
 
-    // Актуальный конфиг на каждый доступ — чтобы CellTtlSeconds/Enabled и др. реагировали без
+    // Актуальный конфиг на каждый доступ - чтобы CellTtlSeconds/Enabled и др. реагировали без
     // перезагрузки. Структурные параметры битрейта (окно/alpha) фиксируются при создании ячейки.
     private TelemetryConfig Config => _configMonitor.CurrentValue;
 
-    // Изменяемое состояние — трогает только цикл агрегатора (single reader), локи не нужны.
+    // Изменяемое состояние - трогает только цикл агрегатора (single reader), локи не нужны.
     private readonly Dictionary<string, ChannelAccumulator> _channels =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ConnectionAccumulator> _connections =
         new(StringComparer.Ordinal);
 
-    // Публикуемые снимки — читаются потребителями без блокировок.
+    // Публикуемые снимки - читаются потребителями без блокировок.
     private volatile IReadOnlyDictionary<string, IChannelMetricsSnapshot> _snapshot =
         new Dictionary<string, IChannelMetricsSnapshot>(StringComparer.OrdinalIgnoreCase);
     private volatile IReadOnlyDictionary<string, IConnectionMetricsSnapshot> _connectionSnapshot =
@@ -44,8 +43,6 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
         _logger = logger;
     }
 
-    // ── IStreamMetricsCatalog (чтение снимка) ─────────────────────
-
     public IEnumerable<IChannelMetricsSnapshot> GetChannels() => _snapshot.Values;
 
     public IChannelMetricsSnapshot? TryGetChannel(string channel) =>
@@ -54,8 +51,7 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
     public IConnectionMetricsSnapshot? TryGetConnection(string connectionId) =>
         _connectionSnapshot.TryGetValue(connectionId, out var snap) ? snap : null;
 
-    // ── Фоновый цикл ──────────────────────────────────────────────
-
+    // Фоновый цикл 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Период пересборки читаем один раз при старте: PeriodicTimer не меняет интервал на лету.
@@ -81,7 +77,7 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
 
     private void DrainQueue(ChannelReader<IMetricEvent> reader)
     {
-        // Снимок конфига на весь дренаж — консистентно и без обращения к монитору на каждое событие.
+        // Снимок конфига на весь дренаж - консистентно и без обращения к монитору на каждое событие.
         var config = Config;
         while (reader.TryRead(out var evt))
             Apply(evt, config);
@@ -91,7 +87,6 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
     {
         switch (evt)
         {
-            // ── Метаданные и жизненный цикл канала ────────────────
             case ChannelTracksMetric t:
                 GetOrAdd(t.Channel, config).DeclareTracks(t);
                 break;
@@ -102,25 +97,22 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
                 GetOrAdd(s.Channel, config).RecordSubscriber(s);
                 break;
 
-            // ── Стадия Channel (публикация подписчикам) ───────────
             case ChannelPacketMetric p:
             {
                 var cell = GetOrAdd(p.Channel, config).Stage(p.TrackIndex, MetricsStage.Channel);
                 cell.Throughput(p.Bytes);
-                // Латентность fan-out учитываем только когда были подписчики (иначе 0 —
-                // раздавать некому, и это не «мгновенная операция», а отсутствие меры).
+                // Латентность fan-out учитываем только когда были подписчики (иначе 0 -
+                // раздавать некому, и это не "мгновенная операция", а отсутствие меры).
                 if (p.FanoutDurationTicks > 0)
                     cell.AddLatencyOnly(p.FanoutDurationTicks);
             }
             break;
 
-            // ── Стадия Source (чтение с файла / passthrough) ──────
             case SourceReadMetric r:
                 GetOrAdd(r.Channel, config).Stage(r.TrackIndex, MetricsStage.Source)
                     .ThroughputWithLatency(r.Bytes, r.ReadDurationTicks);
                 break;
 
-            // ── Стадия Decode ─────────────────────────────────────
             case DecodeMetric d:
                 GetOrAdd(d.Channel, config).Stage(d.TrackIndex, MetricsStage.Decode)
                     .Latency(d.DurationTicks);
@@ -130,7 +122,6 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
                     .Error(1);
                 break;
 
-            // ── Стадия Encode ─────────────────────────────────────
             case EncodeMetric e:
                 GetOrAdd(e.Channel, config).Stage(e.TrackIndex, MetricsStage.Encode)
                     .ThroughputWithLatency(e.Bytes, e.DurationTicks);
@@ -140,7 +131,6 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
                     .Error(1);
                 break;
 
-            // ── Реалтайм-источник (заготовки) ─────────────────────
             case SourceReceiveMetric rc:
                 GetOrAdd(rc.Channel, config).Stage(rc.TrackIndex, MetricsStage.Source)
                     .ThroughputWithLatency(rc.Bytes, rc.ReceiveDurationTicks);
@@ -154,7 +144,6 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
                     GetOrAdd(link.Channel, config).AddReconnect();
                 break;
 
-            // ── Соединения подписчиков (RTSP/MSE) ─────────────────
             case ConnectionOpenedMetric co:
                 _connections[co.ConnectionId] =
                     new ConnectionAccumulator(co.ConnectionId, co.Protocol, co.RemoteEndPoint);
@@ -198,7 +187,7 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
         var config = Config;
         var now = DateTime.UtcNow;
 
-        // Выселение «мёртвых» стадий внутри живых каналов (короткий TTL): набор стадий трека
+        // Выселение "мёртвых" стадий внутри живых каналов (короткий TTL): набор стадий трека
         // может меняться на лету (вкл/выкл транскодирования), молчащие стадии не должны висеть.
         var stageTtl = config.StageTtlSeconds;
         if (stageTtl > 0)

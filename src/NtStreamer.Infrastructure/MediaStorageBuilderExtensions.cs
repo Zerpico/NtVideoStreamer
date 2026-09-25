@@ -32,7 +32,6 @@ public static class MediaStorageBuilderExtensions
                 .UseSQLite(con.ToString(), SQLiteProvider.Microsoft);
         });
 
-
         builder.Services.Configure<StorageConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Storage)));
         builder.Services.AddScoped<IFileStorageRepository, MediaFileStorageRepository>();
         return builder;

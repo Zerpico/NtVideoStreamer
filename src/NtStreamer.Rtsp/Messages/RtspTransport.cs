@@ -11,162 +11,71 @@ namespace NtStreamer.Rtsp.Messages;
 public class RtspTransport
 {
 
-
-    /*
-RFC
-Transport           =    "Transport" ":"
-                    1\#transport-spec
-transport-spec      =    transport-protocol/profile[/lower-transport]
-                    *parameter
-transport-protocol  =    "RTP"
-profile             =    "AVP"
-lower-transport     =    "TCP" | "UDP"
-parameter           =    ( "unicast" | "multicast" )
-               |    ";" "destination" [ "=" address ]
-               |    ";" "interleaved" "=" channel [ "-" channel ]
-               |    ";" "append"
-               |    ";" "ttl" "=" ttl
-               |    ";" "layers" "=" 1*DIGIT
-               |    ";" "port" "=" port [ "-" port ]
-               |    ";" "client_port" "=" port [ "-" port ]
-               |    ";" "server_port" "=" port [ "-" port ]
-               |    ";" "ssrc" "=" ssrc
-               |    ";" "mode" = <"> 1\#mode <">
-ttl                 =    1*3(DIGIT)
-port                =    1*5(DIGIT)
-ssrc                =    8*8(HEX)
-channel             =    1*3(DIGIT)
-address             =    host
-mode                =    <"> *Method <"> | Method
-
-*/
-    /// <summary>
-    /// List of transport
-    /// </summary>
+    // RFC 2326 Transport grammar:
+    //   Transport      = "Transport" ":" 1#transport-spec
+    //   transport-spec = transport-protocol/profile[/lower-transport] *parameter
+    //   transport-protocol = "RTP"; profile = "AVP"; lower-transport = "TCP" | "UDP"
+    //   parameters: unicast|multicast, destination, interleaved, append, ttl,
+    //               layers, port, client_port, server_port, ssrc, mode
+    /// <summary>Транспортный протокол (пока только RTP).</summary>
     [Serializable]
     public enum TransportType
     {
-        /// <summary>
-        /// RTP for now
-        /// </summary>
         RTP,
     }
 
-    /// <summary>
-    /// Profile type
-    /// </summary>
+    /// <summary>Профиль транспорта (RTP/AVP)</summary>
     [Serializable]
     public enum ProfileType
     {
-        /// <summary>
-        /// RTP/AVP of now
-        /// </summary>
         AVP,
     }
 
-    /// <summary>
-    /// Transport type.
-    /// </summary>
+    /// <summary>Нижний транспорт: UDP или TCP</summary>
     [Serializable]
     public enum LowerTransportType
     {
-        /// <summary>
-        /// UDP transport.
-        /// </summary>
         UDP,
-        /// <summary>
-        /// TCP transport.
-        /// </summary>
         TCP,
     }
 
-    /// <summary>
-    /// Gets or sets the transport.
-    /// </summary>
-    /// <value>The transport.</value>
+    /// <summary>Транспортный протокол</summary>
     public TransportType Transport { get; set; }
-    /// <summary>
-    /// Gets or sets the profile.
-    /// </summary>
-    /// <value>The profile.</value>
+    /// <summary>Профиль (AVP)</summary>
     public ProfileType Profile { get; set; }
-    /// <summary>
-    /// Gets or sets the lower transport.
-    /// </summary>
-    /// <value>The lower transport.</value>
+    /// <summary>Нижний транспорт; по умолчанию UDP</summary>
     public LowerTransportType LowerTransport { get; set; } = LowerTransportType.UDP;
 
-    /// <summary>
-    /// Gets or sets a value indicating whether this instance is multicast.
-    /// </summary>
-    /// <value>
-    /// 	<see langword="true"/> if this instance is multicast; otherwise, <see langword="false"/>.
-    /// </value>
-    /// <remarks>Default value is true in RFC</remarks>
+    /// <summary>В RFC по умолчанию multicast = true</summary>
     public bool IsMulticast { get; set; } = true;
 
-    /// <summary>
-    /// Gets or sets the destination.
-    /// </summary>
-    /// <value>The destination.</value>
+    /// <summary> Адрес назначения (destination)</summary>
     public string? Destination { get; set; }
-    /// <summary>
-    /// Gets or sets the source.
-    /// </summary>
-    /// <value>The source.</value>
+    /// <summary> Адрес источника (source)</summary>
     public string? Source { get; set; }
-    /// <summary>
-    /// Gets or sets the interleaved.
-    /// </summary>
-    /// <value>The interleaved.</value>
+    /// <summary> Пара interleaved-каналов для RTP/RTCP по TCP (channel-channel)</summary>
     public PortCouple? Interleaved { get; set; }
-    /// <summary>
-    /// Gets or sets a value indicating whether this instance is append.
-    /// </summary>
-    /// <value><see langword="true"/> if this instance is append; otherwise, <see langword="false"/>.</value>
+    /// <summary> Признак append </summary>
     public bool IsAppend { get; set; }
-    /// <summary>
-    /// Gets or sets the TTL.
-    /// </summary>
-    /// <value>The TTL.</value>
+    /// <summary> TTL для multicast </summary>
     public int TTL { get; set; }
-    /// <summary>
-    /// Gets or sets the layers.
-    /// </summary>
-    /// <value>The layers.</value>
+    /// <summary> Число слоёв multicast </summary>
     public int Layers { get; set; }
-    /// <summary>
-    /// Gets or sets the port.
-    /// </summary>
-    /// <value>The port.</value>
+    /// <summary> Порт (port) </summary>
     public PortCouple? Port { get; set; }
-    /// <summary>
-    /// Gets or sets the client port.
-    /// </summary>
-    /// <value>The client port.</value>
+    /// <summary> Клиентские порты (client_port) </summary>
     public PortCouple? ClientPort { get; set; }
-    /// <summary>
-    /// Gets or sets the server port.
-    /// </summary>
-    /// <value>The server port.</value>
+    /// <summary> Серверные порты (server_port) </summary>
     public PortCouple? ServerPort { get; set; }
-    /// <summary>
-    /// Gets or sets the S SRC.
-    /// </summary>
-    /// <value>The S SRC.</value>
+    /// <summary> SSRC потока </summary>
     public string? SSrc { get; set; }
-    /// <summary>
-    /// Gets or sets the mode.
-    /// </summary>
-    /// <value>The mode.</value>
+    /// <summary> Режим (по умолчанию PLAY)
     public string? Mode { get; set; } = "PLAY";
 
-    /// <summary>
-    /// Parses the specified transport string.
-    /// </summary>
-    /// <param name="aTransportString">A transport string.</param>
-    /// <returns>The transport class.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="aTransportString"/> is null.</exception>
+    /// <summary>Разбирает строку Transport: protocol/profile[/lower-transport];param=value...</summary>
+    /// <param name="aTransportString">Строка заголовка Transport.</param>
+    /// <returns>Разобранный транспорт.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="aTransportString"/> равен null.</exception>
     public static RtspTransport Parse(string aTransportString)
     {
         if (aTransportString is null)
@@ -253,7 +162,8 @@ mode                =    <"> *Method <"> | Method
 
     private static void ReadLowerTransport(RtspTransport returnValue, string[] transportProtocolPart)
     {
-        if (transportProtocolPart.Length != 3) return;
+        if (transportProtocolPart.Length != 3)
+            return;
 
         if (!Enum.TryParse(transportProtocolPart[2], out LowerTransportType lowerTransport))
             throw new ArgumentException("Lower transport type invalid", nameof(transportProtocolPart));
@@ -274,12 +184,7 @@ mode                =    <"> *Method <"> | Method
         returnValue.Transport = transport;
     }
 
-    /// <summary>
-    /// Returns a <see cref="System.String"/> that represents this instance.
-    /// </summary>
-    /// <returns>
-    /// A <see cref="System.String"/> that represents this instance.
-    /// </returns>
+    /// <summary>Сериализует транспорт обратно в строку заголовка Transport.</summary>
     public override string ToString()
     {
         var transportString = new StringBuilder();

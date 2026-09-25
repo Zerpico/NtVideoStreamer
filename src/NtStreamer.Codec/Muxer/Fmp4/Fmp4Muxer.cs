@@ -14,7 +14,7 @@ public sealed class Fmp4Muxer : IMseMuxer
 {
     private const double FallbackFps = 25.0;
 
-    /// <summary> Сколько показывать реплику, если источник не сообщил длительность. </summary>
+    // Сколько показывать реплику, если источник не сообщил длительность
     private static readonly TimeSpan DefaultCueDuration = TimeSpan.FromSeconds(2);
 
     private sealed class TrackCtx
@@ -27,13 +27,11 @@ public sealed class Fmp4Muxer : IMseMuxer
         public required ITrack Track { get; init; }
         public Queue<(TimeSpan Dts, TimeSpan Pts)> PendingTimings { get; } = new();
 
-        /// <summary> Только для субтитров: реплики, ещё не выданные в билдер. </summary>
+        // Только для субтитров: реплики, ещё не выданные в билдер
         public Queue<(long StartTicks, long DurationTicks, byte[] Payload)> PendingCues { get; } = new();
 
-        /// <summary>
-        /// Только для субтитров: до какой отметки на шкале трека уже выданы сэмплы.
-        /// Текстовая дорожка обязана быть непрерывной, поэтому это и позиция следующего сэмпла.
-        /// </summary>
+        // Только для субтитров: до какой отметки на шкале трека уже выданы сэмплы
+        // Текстовая дорожка обязана быть непрерывной, поэтому это и позиция следующего сэмпла
         public long EmittedEnd { get; set; }
     }
 
@@ -43,20 +41,15 @@ public sealed class Fmp4Muxer : IMseMuxer
     private readonly Action<byte[]> _onFragmentReady;
     private readonly ulong _maxFragmentLengthInMs;
 
-    /// <summary>
-    /// Исходные треки в порядке добавления — из них лениво строится codec-строка для MSE
-    /// (у live-источников SPS/профиль появляются позже момента InitializeTrack).
-    /// </summary>
+    // Исходные треки в порядке добавления - из них лениво строится codec-строка для MSE
+    // (у live SPS/профиль появляются позже InitializeTrack)
     private readonly List<MediaTrack> _mediaTracks = new(2);
 
-    /// <summary>
-    /// Общее начало отсчёта — DTS самого первого пакета. Билдер копит время каждого трека
-    /// с нуля, поэтому позиции субтитровых сэмплов надо считать от той же точки, иначе
-    /// текст разъедется с видео.
-    /// </summary>
+    // Общее начало отсчёта - DTS самого первого пакета. Билдер копит время каждого трека с нуля,
+    // поэтому позиции субтитровых сэмплов надо считать от той же точки, иначе текст разъедется с видео
     private TimeSpan? _epoch;
 
-    /// <summary> Последний известный DTS не-субтитровых треков — часы для подкачки текста. </summary>
+    // Последний известный DTS не-субтитровых треков - часы для подкачки текста
     private TimeSpan _mediaClock;
 
     public Fmp4Muxer(ulong maxFragmentLengthInMs, Action<byte[]> onFragmentReady)
@@ -154,9 +147,8 @@ public sealed class Fmp4Muxer : IMseMuxer
     }
 
     /// <summary>
-    /// RFC 6381 codec-строка для mime (например "avc1.42c01e,mp4a.40.2"). Строится лениво:
-    /// у live-источников профиль/SPS появляются позже подписки. Возвращает null, пока не
-    /// удалось определить ни один кодек.
+    /// RFC 6381 codec-строка для mime (например "avc1.42c01e,mp4a.40.2").
+    /// Строится лениво у live профиль/SPS появляются позже подписки. null, пока не определён ни один кодек
     /// </summary>
     public string? TryGetCodecString()
     {
@@ -213,7 +205,7 @@ public sealed class Fmp4Muxer : IMseMuxer
             ctx.PendingTimings.Enqueue((dts, pts));
 
             // Only NAL-container codecs are split into per-NAL samples. MPEG-2/4 elementary
-            // streams must keep their start codes — each access unit goes out as one sample.
+            // streams must keep their start codes - each access unit goes out as one sample
             if (ctx.CodecType == CodecType.H264 || ctx.CodecType == CodecType.HEVC || ctx.CodecType == CodecType.VVC)
             {
                 foreach (var nal in NalUnitReader.ExtractNalus(packet.DataMemory))
@@ -236,7 +228,7 @@ public sealed class Fmp4Muxer : IMseMuxer
                 }
                 else if (ctx.PendingTimings.Count > 0)
                 {
-                    // Track dropped the access unit (pure configuration packet) — drain its
+                    // Track dropped the access unit (pure configuration packet) - drain its
                     // timing entry so the queue stays aligned with produced samples.
                     ctx.PendingTimings.Dequeue();
                 }
@@ -261,8 +253,6 @@ public sealed class Fmp4Muxer : IMseMuxer
         _builder.FinalizeMedia();
     }
 
-    // ─────────────────────────── субтитры ───────────────────────────
-
     private void EnqueueCue(TrackCtx ctx, PooledMediaPacket packet)
     {
         if (packet.DataLength == 0)
@@ -285,9 +275,9 @@ public sealed class Fmp4Muxer : IMseMuxer
     }
 
     /// <summary>
-    /// До какой отметки безопасно достраивать текстовую дорожку. Отстаём от медиачасов на
-    /// длину фрагмента: реплика может прийти чуть позже видеокадра, на который она попадает,
-    /// и должна успеть в ещё не записанный фрагмент.
+    /// До какой отметки безопасно достраивать текстовую дорожку. Отстаём от медиачасов на длину
+    /// фрагмента: реплика может прийти чуть позже видеокадра и должна успеть в ещё не записанный
+    /// фрагмент
     /// </summary>
     private TimeSpan SafeSubtitleClock()
     {
@@ -299,10 +289,9 @@ public sealed class Fmp4Muxer : IMseMuxer
     }
 
     /// <summary>
-    /// Достроить текстовые дорожки до отметки <paramref name="target"/>: выдать в билдер
-    /// созревшие реплики, а промежутки между ними закрыть пустыми сэмплами. Разрывов в
-    /// текстовой дорожке быть не должно — именно эта плотность и не даёт разрежённому треку
-    /// затормозить выдачу фрагментов видео и звука.
+    /// Достроить текстовые дорожки до отметки target: выдать созревшие реплики, промежутки
+    /// закрыть пустыми сэмплами. Разрывов в текстовой дорожке быть не должно - именно эта
+    /// плотность не даёт разрежённому треку затормозить выдачу фрагментов видео и звука
     /// </summary>
     private void PumpSubtitles(TimeSpan target)
     {
@@ -319,7 +308,7 @@ public sealed class Fmp4Muxer : IMseMuxer
             {
                 var cue = ctx.PendingCues.Dequeue();
 
-                // Опоздавшая реплика: её начало уже проехали — показываем с текущей отметки.
+                // Опоздавшая реплика: её начало уже проехали - показываем с текущей отметки.
                 var start = Math.Max(cue.StartTicks, ctx.EmittedEnd);
                 if (start > ctx.EmittedEnd)
                     EmitSubtitleSample(ctx, Tx3gTrack.EmptySample, start - ctx.EmittedEnd);
@@ -359,7 +348,7 @@ public sealed class Fmp4Muxer : IMseMuxer
         if (durationTicks <= 0)
             return;
 
-        // Длительность сэмпла в trun — 32-битная, поэтому длинную паузу режем на куски.
+        // Длительность сэмпла в trun - 32-битная, поэтому длинную паузу режем на куски
         while (durationTicks > 0)
         {
             var chunk = (int)Math.Min(durationTicks, int.MaxValue);
@@ -368,8 +357,6 @@ public sealed class Fmp4Muxer : IMseMuxer
             durationTicks -= chunk;
         }
     }
-
-    // ─────────────────────────── общее ───────────────────────────
 
     private static (int Duration, int CompositionOffset) DequeueSampleTiming(TrackCtx ctx)
     {

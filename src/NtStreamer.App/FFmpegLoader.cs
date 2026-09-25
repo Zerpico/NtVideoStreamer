@@ -29,7 +29,6 @@ public class FFmpegEngine
         ffmpeg.RootPath = rootDir;
         DynamicallyLoadedBindings.Initialize();
 
-
         //set logger for ffmpeg
         Logger.SetExternalLogger(logger);
         SetLoggerFFmpeg(Logger.GetLogLevel());
@@ -50,10 +49,10 @@ public class FFmpegEngine
         Initialize(logger);
     }
 
-    /// <summary> Метод ищем библиотеки ffmpeg нужных версий </summary>
-    /// <param name="logger"></param>
-    /// <param name="rootDir">искомая папка</param>
-    /// <returns>true - если путь до библиотек найден</returns>
+    /// <summary>Ищет библиотеки ffmpeg нужных версий.</summary>
+    /// <param name="logger">Логгер.</param>
+    /// <param name="rootDir">Найденная папка с библиотеками.</param>
+    /// <returns>true, если путь до библиотек найден.</returns>
     private static bool FindFFmpegDir(ILogger logger, out string rootDir)
     {
         rootDir = string.Empty;
@@ -76,7 +75,6 @@ public class FFmpegEngine
         // следует прочитать файл /etc/ld.so.conf и файлЫ в папке /etc/ld.so.conf.d/ прочитать там пути и искать в них библиотеки ffmpeg
         const string globLdConfFile = "/etc/ld.so.conf";
         const string additionalLdConfDir = "/etc/ld.so.conf.d/";
-
 
         //читаем все файлы
         List<string> paths = [];
@@ -187,11 +185,10 @@ public class FFmpegEngine
         return foundLibraries.All(k => k.Value);
     }
 
-    /// <summary> Переопределение метода вывода логов от ffmpeg вызовов </summary>
-    /// <param name="level"></param>
+    /// <summary>Переопределяет callback логов ffmpeg и выставляет уровень.</summary>
+    /// <param name="level">Уровень логов.</param>
     public static void SetLoggerFFmpeg(LogLevel level)
     {
-        //устанавливаем callback логов и выставляем уровень логов
         ffmpeg.av_log_set_level(level.Convert());
         ffmpeg.av_log_set_callback(LogFFmpeg);
     }

@@ -5,11 +5,9 @@ using NtStreamer.Core.Models.Telemetry;
 namespace NtStreamer.Codec.Transcoder;
 
 /// <summary>
-/// Тонкий репортёр телеметрии для одного трека транскодера: захватывает контекст
-/// <c>(sink, channel, trackIndex)</c> и превращает факты «декодировал/закодировал/ошибка» в
-/// события <see cref="IMetricsSink"/>. Не хранит счётчиков и ничего не считает — только эмитит.
-/// Замер длительности — снаружи через <see cref="Stopwatch.GetTimestamp"/>; сюда передаётся
-/// готовая дельта тиков.
+/// Тонкий репортёр телеметрии на один трек транскодера: держит (sink, channel, trackIndex) и
+/// превращает факты "декодировал/закодировал/ошибка" в события IMetricsSink. Счётчиков не ведёт,
+/// только эмитит. Длительность меряется снаружи, сюда приходит готовая дельта тиков
 /// </summary>
 public sealed class TranscodeMetricsReporter
 {
@@ -24,7 +22,7 @@ public sealed class TranscodeMetricsReporter
         _trackIndex = trackIndex;
     }
 
-    /// <summary>Отметка монотонного таймера для замера длительности.</summary>
+    /// <summary> Отметка монотонного таймера для замера длительности </summary>
     public static long Now => Stopwatch.GetTimestamp();
 
     public void Decoded(long startTicks) => _sink?.Record(new DecodeMetric

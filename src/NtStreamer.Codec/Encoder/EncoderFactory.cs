@@ -10,17 +10,12 @@ using System.Runtime.InteropServices;
 namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
-/// Single place that opens FFmpeg encoder contexts for the pipeline — both video and audio.
-/// <para>
-/// For video the encoder is opened on the device chosen by the <see cref="HardwareAccelerationSelector"/>. The
-/// critical optimization: when the encoder ends up on the same device as the decoder, the decoder's hardware frames
-/// pool is reused (<c>av_buffer_ref</c>) instead of allocating a second one, keeping decoded frames on the GPU with
-/// zero copies; when the requested device cannot encode the target codec it falls back to software (the hybrid path).
-/// </para>
+/// Открывает энкодер-контексты ffmpeg (видео и аудио). Видео открывается на устройстве из
+/// HardwareAccelerationSelector; если оно совпадает с декодером, переиспользуем его hw-frames
+/// pool (av_buffer_ref) - кадры остаются на GPU без копий. Иначе fallback на software.
 /// </summary>
 internal static unsafe class EncoderFactory
 {
-    // ── Video ────────────────────────────────────────────────────────────────
     public static AvCodecContextWrapper CreateVideoEncoderContext(
         ILoggerFactory loggerFactory,
         EncoderParameter encoderParameters,
@@ -117,12 +112,7 @@ internal static unsafe class EncoderFactory
         throw new FFmpegException("Failed to open video encoder");
     }
 
-    // ── Audio ────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Opens an audio encoder context. Returns the encoder's chosen input sample format via <paramref name="sampleFormat"/>
-    /// and its frame size (samples per encoded frame) via <paramref name="frameSize"/>.
-    /// </summary>
+    /// <summary>Открывает аудио-энкодер. Возвращает выбранный входной sample format и frame size (сэмплов на кадр).</summary>
     public static AvCodecContextWrapper CreateAudioEncoderContext(
         ILoggerFactory loggerFactory,
         AudioEncoderParameter parameters,
@@ -181,7 +171,7 @@ internal static unsafe class EncoderFactory
             ret.ThrowIfError("Failed to open audio encoder");
         }
 
-        // Some codecs (e.g. PCM) report frame_size 0/1 and accept any number of samples per frame —
+        // Some codecs (e.g. PCM) report frame_size 0/1 and accept any number of samples per frame -
         // frame_size == 1 means "arbitrary", so batch fixed-size 1024-sample packets regardless.
         frameSize = codecContext->frame_size > 1 ? codecContext->frame_size : 1024;
 
@@ -190,8 +180,6 @@ internal static unsafe class EncoderFactory
 
         return new AvCodecContextWrapper(codecContext);
     }
-
-    // ── Shared helpers ───────────────────────────────────────────────────────
 
     private static AvCodecContextWrapper? CreateVideoEncoder(
         ILogger logger,
@@ -313,9 +301,9 @@ internal static unsafe class EncoderFactory
     }
 
     /// <summary>
-    /// The CPU pixel format the decoder's hardware pool downloads to (what av_hwframe_transfer_data produces),
-    /// or null for a software decoder. Mid-stream decoder re-inits allocate their own pool and keep this null;
-    /// the encoder then still self-corrects via the per-frame sw_format handling in <see cref="VideoEncoder"/>.
+    /// CPU pixel format, в который скачивается hw-pool декодера (что даёт av_hwframe_transfer_data),
+    /// или null для software-декодера. Декодеры, переинициализированные на ходу, имеют свой pool и
+    /// дают null - энкодер потом поправляется через per-frame sw_format в VideoEncoder.
     /// </summary>
     private static AVPixelFormat? GetDecoderSwFormat(BufferRefWrapper? hwFramesCtx)
     {
@@ -326,7 +314,7 @@ internal static unsafe class EncoderFactory
         return framesCtx->sw_format != AVPixelFormat.AV_PIX_FMT_NONE ? framesCtx->sw_format : null;
     }
 
-    /// <summary> True when the codec advertises <paramref name="format"/> in its supported pixel-format list. </summary>
+    /// <summary>true, если кодек заявляет формат в списке поддерживаемых pixel format'ов.</summary>
     private static bool ListSupportsFormat(AVCodec* codec, AVPixelFormat format)
     {
         if (codec->pix_fmts == null)
@@ -403,14 +391,14 @@ internal static unsafe class EncoderFactory
         return null;
     }
 
-    /// <summary> G.726 bits-per-sample from a target bitrate: 16/24/32/40 kbit/s → 2/3/4/5, default G726-32. </summary>
+    /// <summary>G.726 bits-per-sample из битрейта: 16/24/32/40 kbit/s -> 2/3/4/5, иначе G726-32.</summary>
     private static int G726BitsPerSample(int? bitrate)
     {
         var bits = bitrate is { } bps ? bps / 8000 : 4;
         return bits is >= 2 and <= 5 ? bits : 4;
     }
 
-    /// <summary> Chooses a sample format the audio encoder supports, preferring planar float. </summary>
+    /// <summary>Выбирает поддерживаемый аудио sample format, предпочитая planar float.</summary>
     private static AVSampleFormat PickSampleFormat(AVCodec* codec)
     {
         // sample_fmts is a -1 terminated array (AV_SAMPLE_FMT_NONE == -1).
@@ -424,7 +412,7 @@ internal static unsafe class EncoderFactory
         return codec->sample_fmts[0];
     }
 
-    /// <summary> Checks whether the codec supports the given sample format. </summary>
+    /// <summary>Поддерживает ли кодек данный sample format.</summary>
     private static bool IsFormatSupported(AVCodec* codec, AVSampleFormat format)
     {
         if (codec->sample_fmts == null)

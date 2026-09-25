@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace NtStreamer.Telemetry.Gpu.Linux;
 
-/// <summary>Утилиты для PCI-устройств Linux: нормализация BDF, фильтр виртуальных GPU, версия драйвера.</summary>
+/// <summary>Утилиты для PCI-устройств Linux: нормализация BDF, фильтр виртуальных GPU, версия драйвера</summary>
 internal static class LinuxPci
 {
     private static readonly HashSet<uint> VirtualVendors =
@@ -30,7 +30,7 @@ internal static class LinuxPci
     public static bool IsVirtual(uint vendorId, string driver) =>
         VirtualVendors.Contains(vendorId) || (driver.Length != 0 && VirtualDrivers.Contains(driver));
 
-    /// <summary>Привести BDF к виду "dddd:bb:dd.f" (4-значный domain, нижний регистр).</summary>
+    /// <summary>Привести BDF к виду "dddd:bb:dd.f" (4-значный domain, нижний регистр)</summary>
     public static string NormalizeBusId(string busId)
     {
         var text = busId.Trim().ToLowerInvariant();
@@ -50,7 +50,7 @@ internal static class LinuxPci
             : text;
     }
 
-    /// <summary>Версия модуля ядра драйвера, иначе версия ядра.</summary>
+    /// <summary>Версия модуля ядра драйвера, иначе версия ядра</summary>
     public static string? DescribeDriver(string driver)
     {
         if (driver.Length == 0)

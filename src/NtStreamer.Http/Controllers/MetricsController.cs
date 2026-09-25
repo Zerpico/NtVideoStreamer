@@ -97,8 +97,8 @@ internal static class MetricsEndpoint
     }
 
     /// <summary>
-    /// Собирает треки: метаданные из <c>TrackInfos</c> + разрез по стадиям из <c>Stages</c>,
-    /// сгруппированный по индексу трека. Трек может существовать в стадиях без метаданных и наоборот.
+    /// Собирает треки: метаданные из TrackInfos плюс разрез по стадиям из Stages,
+    /// сгруппированный по индексу трека. Трек может быть в стадиях без метаданных и наоборот.
     /// </summary>
     private static List<TrackMetricsResponse> MapTracks(IChannelMetricsSnapshot channel)
     {

@@ -4,8 +4,7 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Telemetry.Metrics;
 
 /// <summary>
-/// Метаданные трека (кодек, тип, геометрия/параметры). Не метрика во времени, а описание —
-/// в OTel экспонируется как info-gauge со значением 1 и тегами.
+/// Метаданные трека (кодек, тип, геометрия/параметры)
 /// </summary>
 public sealed class TrackInfoSnapshot
 {
@@ -20,9 +19,7 @@ public sealed class TrackInfoSnapshot
 }
 
 /// <summary>
-/// Посчитанные метрики одного трека на одной стадии конвейера (source/decode/encode/channel).
-/// Заполняются только релевантные поля: у чтения — throughput, у декода — латентность и ошибки,
-/// и т.д. Пустые (нулевые) поля означают «на этой стадии такая мера не собиралась».
+/// Посчитанные метрики одного трека на одной стадии конвейера (source/decode/encode/channel)
 /// </summary>
 public sealed class StageTrackMetrics
 {
@@ -34,7 +31,7 @@ public sealed class StageTrackMetrics
     public long TotalBytes { get; init; }
     public double Bitrate { get; init; }          // бит/с (там, где есть байты)
 
-    // Latency (read/decode/encode) — усреднённые в агрегаторе
+    // Latency (read/decode/encode) - усреднённые в агрегаторе
     public TimeSpan AvgDuration { get; init; }
     public TimeSpan MinDuration { get; init; }
     public TimeSpan MaxDuration { get; init; }

@@ -6,12 +6,9 @@ using System.Linq;
 namespace NtStreamer.Core.Models;
 
 /// <summary>
-/// Нормализованный набор индексов треков, который клиент хочет получать в потоке доставки.
-///
-/// Набор неизменяемый, отсортированный и без дублей, поэтому «1,0» и «0,1» дают один и тот же
-/// <see cref="Key"/> и делят один муксер в <c>MseMuxerRegistry</c>. Индексы треков стабильны
-/// в течение жизни канала (<c>MediaChannel.InitializeTracks</c>), поэтому их можно безопасно
-/// использовать как идентификатор набора.
+/// Набор индексов треков для доставки. Неизменяемый, отсортированный, без дублей, поэтому
+/// "1,0" и "0,1" дают один Key и делят один муксер в MseMuxerRegistry. Индексы стабильны
+/// в течение жизни канала, так что набор можно использовать как идентификатор
 /// </summary>
 public sealed class TrackSelection : IEquatable<TrackSelection>
 {
@@ -23,17 +20,17 @@ public sealed class TrackSelection : IEquatable<TrackSelection>
         Key = string.Join(',', sortedDistinct);
     }
 
-    /// <summary>Индексы треков по возрастанию, без дублей.</summary>
+    /// <summary> Индексы треков по возрастанию, без дублей </summary>
     public IReadOnlyList<int> Indices => _indices;
 
-    /// <summary>Стабильный строковый ключ набора, например <c>"0,1"</c>.</summary>
+    /// <summary> Стабильный ключ набора, например "0,1" </summary>
     public string Key { get; }
 
     public int Count => _indices.Length;
 
     public bool Contains(int index) => Array.IndexOf(_indices, index) >= 0;
 
-    /// <summary>Строит нормализованный набор из произвольной последовательности индексов.</summary>
+    /// <summary> Построить нормализованный набор из индексов </summary>
     public static TrackSelection FromIndices(IEnumerable<int> indices)
     {
         ArgumentNullException.ThrowIfNull(indices);
@@ -49,9 +46,8 @@ public sealed class TrackSelection : IEquatable<TrackSelection>
     }
 
     /// <summary>
-    /// Разбирает список токенов через запятую в нормализованный набор. Токен — это:
-    /// индекс трека (<c>"0"</c>), тип медиа (<c>video</c>/<c>audio</c>/<c>subtitle</c>) — раскрывается
-    /// во ВСЕ треки этого типа, либо <c>all</c> — все треки канала.
+    /// Разобрать список токенов через запятую: индекс трека ("0"), тип медиа
+    /// (video/audio/subtitle) - все треки типа, либо "all" - все треки канала.
     /// </summary>
     /// <param name="tracks">Треки канала, по которым проверяются индексы и типы.</param>
     public static bool TryParse(
@@ -125,10 +121,18 @@ public sealed class TrackSelection : IEquatable<TrackSelection>
     {
         switch (token.ToLowerInvariant())
         {
-            case "video": type = MediaType.Video; return true;
-            case "audio": type = MediaType.Audio; return true;
-            case "subtitle": type = MediaType.Subtitle; return true;
-            default: type = MediaType.None; return false;
+            case "video":
+                type = MediaType.Video;
+                return true;
+            case "audio":
+                type = MediaType.Audio;
+                return true;
+            case "subtitle":
+                type = MediaType.Subtitle;
+                return true;
+            default:
+                type = MediaType.None;
+                return false;
         }
     }
 

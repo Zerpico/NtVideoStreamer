@@ -4,9 +4,9 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 namespace NtStreamer.Codec.Types;
 
 /// <summary>
-/// Managed wrapper around an <see cref="AVFrame"/>. Concrete base type carrying data common to every media kind;
-/// <see cref="VideoFrame"/> and <see cref="AudioFrame"/> add media-specific, type-safe accessors. Kept concrete so
-/// future frame kinds (subtitles, data) can be represented without a dedicated subclass.
+/// Managed-обёртка над AVFrame: общие поля для любого медиа. VideoFrame и AudioFrame
+/// добавляют медиаспецифичные типобезопасные аксессоры. Оставлен конкретным, чтобы будущие
+/// виды кадров (субтитры, data) не требовали отдельного подкласса
 /// </summary>
 internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
 {
@@ -15,12 +15,12 @@ internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
     {
     }
 
-    /// <summary> True when the frame carries no data (used as a signalling / drain frame). </summary>
+    /// <summary> True, если кадр без данных (используется как сигнальный / drain) </summary>
     public bool IsFlush => IsDisposed
         || Pointer->data.Length == 0
         || (Pointer->data[0] == null && Pointer->data[1] == null && Pointer->data[2] == null && Pointer->data[3] == null);
 
-    /// <summary> Presentation timestamp in the frame's own units. </summary>
+    /// <summary> Presentation timestamp в собственных единицах кадра </summary>
     public long Pts
     {
         get => IsDisposed ? ffmpeg.AV_NOPTS_VALUE : Pointer->pts;
@@ -31,10 +31,10 @@ internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
         }
     }
 
-    /// <summary> Best-effort presentation timestamp computed by the decoder. </summary>
+    /// <summary> Best-effort PTS, посчитанный декодером </summary>
     public long BestEffortTimestamp => IsDisposed ? ffmpeg.AV_NOPTS_VALUE : Pointer->best_effort_timestamp;
 
-    /// <summary> Frame duration in the frame's own units (0 when unknown). </summary>
+    /// <summary> Длительность кадра в его собственных единицах (0 = неизвестно) </summary>
     public long Duration
     {
         get => IsDisposed ? 0 : Pointer->duration;
@@ -47,13 +47,13 @@ internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
 
     public static implicit operator AVFrame*(MediaFrame frame) => frame.Pointer;
 
-    /// <summary> Allocates an empty frame used to receive decoder/filter output. </summary>
+    /// <summary>Пустой кадр для приёма вывода декодера/фильтра</summary>
     public static MediaFrame CreateFlushFrame() => new(ffmpeg.av_frame_alloc());
 
-    /// <summary> Copies frame metadata (timestamps, colorimetry, etc.) from <paramref name="source"/>. </summary>
+    /// <summary>Копирует метаданные кадра (timestamps, colorimetry и т.п.) из source</summary>
     public void CopyPropsFrom(MediaFrame source) => ffmpeg.av_frame_copy_props(Pointer, source.Pointer);
 
-    /// <summary> Unreferences the underlying buffers without freeing the frame struct. </summary>
+    /// <summary>Снимает ссылки на буферы, не освобождая структуру кадра</summary>
     public void Wipe() => ffmpeg.av_frame_unref(Pointer);
 
     protected override void OnDisposing()

@@ -4,11 +4,10 @@ using SharpMP4.Tracks;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// Opus sample entry for fragmented MP4 ("Encapsulation of Opus in ISOBMFF" v0.6.8):
-/// standard "Opus"/AudioSampleEntry (v0) + mandatory "dOps" (OpusSpecificBox).
-/// A stand-in for SharpMP4's OpusTrack whose CreateSampleEntryBox forgets to initialize
-/// AudioSampleEntry.Children and throws NRE when serialized.
-/// Timescale is fixed at 48 kHz; a default frame is 960 samples (20 ms).
+/// Opus sample entry для fMP4 ("Encapsulation of Opus in ISOBMFF" v0.6.8): стандартный
+/// "Opus"/AudioSampleEntry (v0) + обязательный "dOps" (OpusSpecificBox). Замена OpusTrack
+/// из SharpMP4, у которого CreateSampleEntryBox не инициализирует AudioSampleEntry.Children
+/// и падает с NRE при сериализации. Timescale фиксирован 48 kHz, фрейм по умолчанию 960 сэмплов (20 мс)
 /// </summary>
 public sealed class OpusMuxTrack : TrackBase
 {
@@ -39,7 +38,7 @@ public sealed class OpusMuxTrack : TrackBase
 
     public override Box CreateSampleEntryBox()
     {
-        // OpusSampleEntry extends AudioSampleEntry (v0) — NOT the QuickTime v1 layout.
+        // OpusSampleEntry extends AudioSampleEntry (v0) - NOT the QuickTime v1 layout
         // §4.3.1: samplerate field shall be 48000<<16 (we previously wrote 8000<<16, which
         // browsers reject, detaching the SourceBuffer on append).
         var audioSampleEntry = new OpusSampleEntry

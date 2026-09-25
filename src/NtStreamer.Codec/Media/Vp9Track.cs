@@ -10,7 +10,7 @@ public sealed class Vp9Track : VideoTrack
     public override string SdpCodecName => "VP9";
     public override bool IsConfigReady => Width > 0 && Height > 0 && FrameRate > 0;
 
-    /// <summary>VP9 profile (0..3), извлекается из keyframe. Идёт в fmtp profile-id.</summary>
+    // VP9 profile (0..3), берётся из keyframe. Идёт в fmtp profile-id.
     public int Profile { get; private set; }
 
     public Vp9Track()

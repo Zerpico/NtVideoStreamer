@@ -6,7 +6,7 @@ using NtStreamer.SDK.Models.Responses;
 namespace FrontendShared.Tests;
 
 /// <summary>
-/// Выбор варианта для браузера: container-aware codec-хинты (в WebM VP9 — это "vp9",
+/// Выбор варианта для браузера: container-aware codec-хинты (в WebM VP9 - это "vp9",
 /// а не "vp09.*") и порядок по покрытию треков (видео+аудио важнее видео-only).
 /// </summary>
 public class PlaybackCandidateSelectorTests
@@ -77,8 +77,8 @@ public class PlaybackCandidateSelectorTests
     [Fact]
     public void CoverageOrdering_PrefersVideoPlusAudio_AcrossContainers()
     {
-        // WebM can only carry the VP9 video; fMP4 (Chrome) can carry VP9 + AAC together.
-        // The full fMP4 candidate must be tried before the WebM video-only one.
+        // WebM несёт только VP9-видео; fMP4 (Chrome) умеет VP9 + AAC вместе.
+        // Полный fMP4-кандидат должен пробоваться раньше WebM video-only.
         var candidates = PlaybackCandidateSelector.Build(new[]
         {
             Webm(Video(0, CodecType.VP9)),

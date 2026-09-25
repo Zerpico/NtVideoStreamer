@@ -17,7 +17,7 @@ public static class FormatHelpers
 
     public static string FormatBitrate(double bps)
     {
-        return bps <= 0 ? "—" : bps switch
+        return bps <= 0 ? "-" : bps switch
         {
             >= 1_000_000 => $"{bps / 1_000_000:F1} Mbps",
             >= 1_000 => $"{bps / 1_000:F1} Kbps",
@@ -25,18 +25,20 @@ public static class FormatHelpers
         };
     }
 
-    /// <summary>
-    /// Битрейт в мегабитах/с как число — для оси Y и тултипов графиков (где нужен double, а не строка).
-    /// </summary>
+    /// <summary>Битрейт в мегабитах/с как число - для оси Y и тултипов графиков (нужен double, а не строка).</summary>
     public static double ToMbps(double bps) => Math.Round(bps / 1_000_000.0, 3);
 
     /// <summary>Форматирование значения оси битрейта графика (число мегабит/с уже на входе).</summary>
     public static string FormatMbpsAxis(double mbps) => $"{mbps:0.##} Mbps";
 
+    /// <summary>Частота в МГц -> "3.6 ГГц"; "-", если данных нет.</summary>
+    public static string FormatMhz(double? mhz) =>
+        mhz is > 0 ? $"{mhz.Value / 1000.0:0.0} ГГц" : "-";
+
     public static string FormatDuration(long ms)
     {
         if (ms <= 0)
-            return "—";
+            return "-";
 
         var t = TimeSpan.FromMilliseconds(ms);
         return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
@@ -45,7 +47,7 @@ public static class FormatHelpers
     public static string FormatDuration(TimeSpan? duration)
     {
         if (duration == null)
-            return "—";
+            return "-";
 
         var d = duration.Value;
         return d.TotalHours >= 1 ? $"{(int)d.TotalHours}ч {d.Minutes}м" :

@@ -11,9 +11,7 @@ using System.Net.Sockets;
 namespace NtStreamer.Rtsp;
 
 /// <summary>
-/// Hosted-сервис RTSP-сервера. Жизненный цикл (LongRunning-поток, задержка старта,
-/// корректная остановка) вынесен в <see cref="TcpProtocolServerService"/>; здесь —
-/// только RTSP-специфика: чтение порта из конфига и создание <see cref="RtspServer"/>.
+/// Hosted-сервис RTSP-сервера. Жизненный цикл вынесен в базовый <see cref="TcpProtocolServerService"/>
 /// </summary>
 public sealed class RtspServerService : TcpProtocolServerService
 {

@@ -11,10 +11,9 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 namespace NtStreamer.Codec.Transcoder;
 
 /// <summary>
-/// Builds per-track transcoders and their matching output tracks from a <see cref="TranscodingConfig"/>.
-/// A track is transcoded only when the config carries the corresponding block (<see cref="TranscodingConfig.Video"/>
-/// / <see cref="TranscodingConfig.Audio"/>); otherwise it is passed through. Hardware acceleration is selected
-/// automatically per track.
+/// Строит транскодеры на треки и соответствующие выходные треки из TranscodingConfig. Трек
+/// транскодится, только если в конфиге есть нужный блок (Video/Audio), иначе passthrough.
+/// Hardware acceleration выбирается автоматически по треку
 /// </summary>
 public sealed class TranscoderFactory
 {
@@ -30,13 +29,10 @@ public sealed class TranscoderFactory
     }
 
     /// <summary>
-    /// Builds a transcoder for <paramref name="sourceTrack"/>, or returns null when the track should be passed through.
-    /// The matching output track is returned via <paramref name="outputTrack"/>.
+    /// Строит транскодер для sourceTrack, либо null, если трек должен идти passthrough.
+    /// Выходной трек возвращается через outputTrack.
     /// </summary>
-    /// <param name="metricsSink">
-    /// Приёмник телеметрии (опционально): если задан, транскодер эмитит метрики декода/энкода
-    /// по треку канала <paramref name="channel"/>. null отключает телеметрию транскодирования.
-    /// </param>
+    /// <param name="metricsSink">Приёмник телеметрии (опционально); null отключает её</param>
     public ITranscoder? TryCreate(
         MediaTrack sourceTrack, TranscodingConfig config, out MediaTrack outputTrack,
         IMetricsSink? metricsSink = null, string channel = "")
@@ -145,8 +141,8 @@ public sealed class TranscoderFactory
     }
 
     /// <summary>
-    /// Telephony codecs only exist at their fixed clock: G.722 is 16 kHz mono (its RTP clock is 8 kHz,
-    /// handled by the track), G.711/G.726 are 8 kHz mono; others keep the configured/requested values.
+    /// Telephony-кодеки живут только на своей фиксированной частоте: G.722 - 16 kHz mono (RTP clock 8 kHz обрабатывается треком),
+    /// G.711/G.726 - 8 kHz mono, остальные берут заданные значения
     /// </summary>
     private static (int SampleRate, int Channels) NormalizeTelephonyTarget(
         CodecType codec, int configuredRate, int configuredChannels, int sourceRate, int sourceChannels)
@@ -163,7 +159,7 @@ public sealed class TranscoderFactory
         };
     }
 
-    /// <summary> G.726 carries its rate in bits-per-sample (16/24/32/40 kbit/s); other codecs → 0. </summary>
+    /// <summary>G.726 несёт свой rate в bits-per-sample (16/24/32/40 kbit/s); остальные кодеки -> 0</summary>
     private static int G726BitsForTarget(AudioTranscodeConfig config)
     {
         if (config.Codec is not (CodecType.ADPCM_G726 or CodecType.ADPCM_G726LE))
@@ -173,7 +169,7 @@ public sealed class TranscoderFactory
         return bits is >= 2 and <= 5 ? bits : 4;
     }
 
-    /// <summary> Returns the preferred sample format for the target audio codec. </summary>
+    /// <summary>Предпочитаемый sample format для целевого аудио-кодека</summary>
     private static AVSampleFormat DesiredFormatForCodec(CodecType codec) => codec switch
     {
         CodecType.AAC => AVSampleFormat.AV_SAMPLE_FMT_FLTP,

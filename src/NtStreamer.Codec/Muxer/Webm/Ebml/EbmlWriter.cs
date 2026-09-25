@@ -6,8 +6,7 @@ namespace NtStreamer.Codec.Muxer.Webm.Ebml;
 
 /// <summary>
 /// Минимальный однопроходный EBML/Matroska-писатель для live-стриминга (WebM в MSE).
-/// Порт логики ebml.c из ZLMediaKit media-server. Все размеры пишутся вперёд; для
-/// потоковых контейнеров (Segment/Cluster) используется «unknown-size» — без seek.
+/// Порт ebml.c из ZLMediaKit. Размеры пишутся вперёд; для Segment/Cluster используется unknown-size - без seek
 /// </summary>
 internal sealed class EbmlWriter
 {
@@ -25,17 +24,19 @@ internal sealed class EbmlWriter
 
     public byte[] Snapshot() => _buffer.ToArray();
 
-    // ── низкоуровневые примитивы ──
-
-    /// <summary>Пишет ID «как число» big-endian минимальной длины (VINT-маркер уже в значении).</summary>
+    /// <summary>Пишет ID "как число" big-endian минимальной длины (VINT-маркер уже в значении)</summary>
     private void WriteId(uint id)
     {
         Span<byte> tmp = stackalloc byte[4];
         int len;
-        if (id > 0x00FFFFFF) len = 4;
-        else if (id > 0x0000FFFF) len = 3;
-        else if (id > 0x000000FF) len = 2;
-        else len = 1;
+        if (id > 0x00FFFFFF)
+            len = 4;
+        else if (id > 0x0000FFFF)
+            len = 3;
+        else if (id > 0x000000FF)
+            len = 2;
+        else
+            len = 1;
         for (int i = 0; i < len; i++)
             tmp[i] = (byte)(id >> (8 * (len - 1 - i)));
         _buffer.Write(tmp[..len]);
@@ -44,7 +45,7 @@ internal sealed class EbmlWriter
     /// <summary>Минимальное число байт под VINT-размер (учёт зарезервированного all-ones).</summary>
     private static int SizeLength(ulong size)
     {
-        // Каждая ширина резервирует all-ones под «unknown», поэтому size+1.
+        // Каждая ширина резервирует all-ones под "unknown", поэтому size+1
         size += 1;
         int bytes = 1;
         while (size >> (bytes * 7) != 0)
@@ -78,8 +79,6 @@ internal sealed class EbmlWriter
             tmp[i] = (byte)(value >> (8 * (bytes - 1 - i)));
         _buffer.Write(tmp[..bytes]);
     }
-
-    // ── элементы со значением ──
 
     public void WriteUInt(uint id, ulong value)
     {
@@ -121,14 +120,14 @@ internal sealed class EbmlWriter
     }
 
     /// <summary>
-    /// Открывает master-элемент с «unknown-size» (all-ones). Для Segment/Cluster в live:
-    /// элемент длится до следующего элемента того же/высшего уровня. Seek не нужен.
+    /// Открывает master-элемент с unknown-size (all-ones). Для Segment/Cluster в live:
+    /// элемент длится до следующего элемента того же/высшего уровня. Seek не нужен
     /// </summary>
     public void WriteMasterUnknownSize(uint id)
     {
         WriteId(id);
         // Канонический 1-байтный unknown-size (0xFF) корректен для Cluster; для Segment
-        // тоже принимается браузерами, но для совместимости даём 8-байтный вариант.
+        // тоже принимается браузерами, но для совместимости даём 8-байтный вариант
         if (id == MatroskaIds.Segment)
         {
             Span<byte> unknown = stackalloc byte[8] { 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
@@ -140,7 +139,7 @@ internal sealed class EbmlWriter
         }
     }
 
-    /// <summary>Записать «сырые» байты (например, начало SimpleBlock, собранное отдельно).</summary>
+    /// <summary>Записать "сырые" байты (например, начало SimpleBlock, собранное отдельно)</summary>
     public void WriteRaw(ReadOnlySpan<byte> data) => _buffer.Write(data);
 
     /// <summary>SimpleBlock header для одного кадра: track VINT(1 байт), int16 rel-ts, flags.</summary>

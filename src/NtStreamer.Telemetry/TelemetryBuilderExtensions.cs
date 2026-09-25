@@ -22,8 +22,8 @@ public static class TelemetryBuilderExtensions
         builder.Services.Configure<TelemetryConfig>(telemetrySection);
 
         // Стартовый снимок конфига: OTLP-экспортёр и OTel-пайплайн регистрируются в DI один раз
-        // при старте и не поднимаются/не гасятся в рантайме — это конфигурация хоста, а не рычаг.
-        // «Мягко горячая» часть (EnableOpenTelemetry на лету) реализована в StreamingMetrics:
+        // при старте и не поднимаются/не гасятся в рантайме - это конфигурация хоста, а не рычаг.
+        // "Мягко горячая" часть (EnableOpenTelemetry на лету) реализована в StreamingMetrics:
         // при выключении инструменты перестают отдавать measurement'ы, но экспортёр остаётся.
         var config = telemetrySection.Get<TelemetryConfig>() ?? new TelemetryConfig();
 

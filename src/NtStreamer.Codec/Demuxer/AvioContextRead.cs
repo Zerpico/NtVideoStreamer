@@ -124,8 +124,7 @@ internal sealed class AvioContextRead : IDisposable
     private const int EINVAL = 22;
 
     /// <summary>
-    /// Инкапсулирует состояние потока. 
-    /// Закрепляется через GCHandle, передаётся как opaque.
+    /// Состояние потока. Закрепляется через GCHandle и передаётся в ffmpeg как opaque.
     /// </summary>
     private sealed class StreamState
     {

@@ -5,14 +5,13 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// Построение RFC 6381 codec-строк для fMP4/MSE из состояния треков.
-/// Сервер отдаёт готовый mime клиенту, поэтому клиенту не нужно парсить init-сегмент.
+/// Построение RFC 6381 codec-строк для fMP4/MSE из состояния треков. Сервер отдаёт готовый
+/// mime клиенту, поэтому клиенту не нужно парсить init-сегмент
 /// </summary>
 internal static class Fmp4CodecStrings
 {
     /// <summary>
-    /// Codec-строка для трека либо null, если конфиг ещё не разобран
-    /// (у live-источников SPS/профиль появляются не сразу).
+    /// Codec-строка для трека либо null, если конфиг ещё не разобран (у live SPS/профиль не сразу)
     /// </summary>
     public static string? TryBuild(MediaTrack track) => track switch
     {
@@ -22,7 +21,7 @@ internal static class Fmp4CodecStrings
         _ => StreamCodecCatalog.TryGetStaticCodecString(StreamContainer.Fmp4, track.CodecType),
     };
 
-    /// <summary>avc1.PPCCLL — profile_idc / constraint flags / level_idc из SPS.</summary>
+    /// <summary>avc1.PPCCLL - profile_idc / constraint flags / level_idc из SPS</summary>
     private static string? TryBuildAvc(H264Track track)
     {
         var sps = track.Sps;
@@ -35,8 +34,8 @@ internal static class Fmp4CodecStrings
     }
 
     /// <summary>
-    /// hvc1.[space]profile.compat.[tier]level — по ISO/IEC 14496-15.
-    /// compat — hex от compatibility flags с обратным порядком бит, без старших нулей.
+    /// hvc1.[space]profile.compat.[tier]level по ISO/IEC 14496-15.
+    /// compat - hex от compatibility flags с обратным порядком бит, без старших нулей
     /// </summary>
     private static string? TryBuildHevc(H265Track track)
     {
@@ -58,14 +57,14 @@ internal static class Fmp4CodecStrings
             $"hvc1.{spacePrefix}{profileId}.{reversed:x}.{tier}{levelId}");
     }
 
-    /// <summary>vp09.PP.LL.DD — профиль/уровень/битность. Уровень и битность берём типовые.</summary>
+    /// <summary>vp09.PP.LL.DD - профиль/уровень/битность. Уровень и битность берём типовые</summary>
     private static string? TryBuildVp9(Media.Vp9Track track)
     {
         if (track.Width <= 0 || track.Height <= 0)
             return null;
 
         // Уровень по разрешению не вычисляем: браузеры принимают консервативный 3.1 (31),
-        // битность 8 (profile 0/1). Профиль — реальный, из keyframe.
+        // битность 8 (profile 0/1). Профиль - реальный, из keyframe
         return string.Create(CultureInfo.InvariantCulture,
             $"vp09.{track.Profile:00}.31.08");
     }

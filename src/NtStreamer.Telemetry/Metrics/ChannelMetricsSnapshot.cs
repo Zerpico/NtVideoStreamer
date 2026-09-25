@@ -3,9 +3,8 @@ using NtStreamer.Telemetry.Abstractions;
 namespace NtStreamer.Telemetry.Metrics;
 
 /// <summary>
-/// Иммутабельный снимок метрик одного канала, публикуемый агрегатором раз в период.
-/// Читается потребителями (OTel/REST) без блокировок — это готовый результат, а не живое
-/// состояние накопителя.
+/// Иммутабельный снимок метрик одного канала, публикуемый агрегатором раз в период
+/// Читается потребителями (OTel/REST) без блокировок - это снимок результата, а не live состояние
 /// </summary>
 internal sealed class ChannelMetricsSnapshot : IChannelMetricsSnapshot
 {

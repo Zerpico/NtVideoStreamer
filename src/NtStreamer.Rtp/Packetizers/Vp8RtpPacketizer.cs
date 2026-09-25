@@ -3,9 +3,10 @@ using System.Buffers;
 namespace NtStreamer.Rtp.Packetizers;
 
 /// <summary>
-/// VP8 RTP packetizer according to RFC 7741.
-/// 
-/// VP8 payload descriptor:
+/// VP8 RTP-пакетизатор по RFC 7741.
+///
+/// VP8 payload descriptor (минимальный 1 байт): X|R|N|S|R|PID, 
+/// причём X=R=N=0, S=1 на первом пакете кадра (start of partition)
 ///        0 1 2 3 4 5 6 7
 ///       +-+-+-+-+-+-+-+-+
 ///       |X|R|N|S|R| PID | (REQUIRED)

@@ -23,20 +23,20 @@ public sealed class MjpegFrameInfo
         ScanDataLength = scanDataLength;
     }
 
-    /// <summary>Type field для RTP/JPEG main header (включая бит 0x40 для DRI).</summary>
+    /// <summary> Type field RTP/JPEG main header, включая бит 0x40 для DRI.
     public byte RtpType { get; }
 
     public byte WidthInBlocks { get; }
     public byte HeightInBlocks { get; }
     public ushort RestartInterval { get; }
 
-    /// <summary>Q-tables в порядке следования в JPEG-потоке (как в C++ ZLMediaKit).</summary>
+    /// <summary> Q-tables в порядке следования в JPEG-потоке </summary>
     public IReadOnlyList<byte[]> QuantizationTables { get; }
 
-    /// <summary>Смещение начала scan data внутри access unit.</summary>
+    /// <summary> Смещение начала scan data внутри access unit </summary>
     public int ScanOffset { get; }
 
-    /// <summary>Длина scan data без EOI маркера.</summary>
+    /// <summary> Длина scan data без EOI-маркера </summary>
     public int ScanDataLength { get; }
 
     public int PixelWidth => WidthInBlocks * 8;

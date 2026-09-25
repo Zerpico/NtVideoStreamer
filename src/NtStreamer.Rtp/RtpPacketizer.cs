@@ -5,37 +5,28 @@ using NtStreamer.Rtp.Packetizers;
 namespace NtStreamer.Rtp;
 
 /// <summary>
-/// Базовый класс RTP-пакетизатора одного трека (по образцу <c>RtpEncoder</c> из
-/// simple-media-server). Превращает один access-unit в один или несколько RTP-пакетов
-/// согласно payload-формату конкретного кодека и отдаёт их через <see cref="EmitDelegate"/>.
+/// Базовый RTP-пакетизатор одного трека: превращает один access-unit в один или
+/// несколько RTP-пакетов по payload-формату кодека и отдаёт их через <see cref="EmitDelegate"/>.
 ///
-/// Идея абстракции:
-///   * протокол-адаптеры (RTSP / RTMP / WebRTC) НЕ знают деталей упаковки кодеков —
-///     они лишь создают пакетизатор через <see cref="Create"/> и зовут <see cref="Packetize"/>;
-///   * каждый конкретный пакетизатор сам знает свой трек (для inband-параметров вроде
-///     SPS/PPS/VPS) и сам решает single/fragmented и marker-бит;
-///   * добавление нового кодека = новый подкласс + одна ветка в <see cref="Create"/>.
-///
-/// Пакетизатор создаётся ОДИН на трек на подписчика (per SETUP-сессия), поэтому
-/// может хранить per-stream состояние (например «уже отправил parameter sets»).
-/// Позиция потока (seq / SSRC / RTP timestamp) живёт в <see cref="RtpStreamState"/>,
-/// который передаётся в <see cref="Packetize"/>.
+/// Протокол-адаптеры (RTSP/RTMP/WebRTC) не знают деталей упаковки кодеков 
+///  создают пакетизатор через <see cref="Create"/> и вызывают <see cref="Packetize"/>
+/// Один экземпляр на трек на подписчика, поэтому может держать per-stream состояние (например "уже отправил parameter sets")
+/// Позиция потока (seq / SSRC / RTP timestamp) живёт в <see cref="RtpStreamState"/> и передаётся в <see cref="Packetize"/>.
 /// </summary>
 public abstract class RtpPacketizer
 {
     /// <summary>
     /// Делегат отправки одного готового RTP-пакета (заголовок + payload в одном буфере).
-    /// Реализация ДОЛЖНА завершить использование <paramref name="rtpPacket"/> до возврата
-    /// (синхронно записать в сокет или скопировать).
+    /// Реализация ДОЛЖНА использовать <paramref name="rtpPacket"/> до возврата.
     /// </summary>
     public delegate void EmitDelegate(ReadOnlySpan<byte> rtpPacket);
 
-    /// <summary>Динамический RTP payload type (обычно 96..127).</summary>
+    /// <summary> Динамический RTP payload type (обычно 96..127) </summary>
     public byte PayloadType { get; }
 
     /// <summary>
-    /// Максимальный размер RTP-пакета (RTP-заголовок + payload).
-    /// Для TCP-interleaved держим консервативные ~1400, чтобы не упереться в MTU.
+    /// Максимальный размер RTP-пакета с заголовком. Для TCP-interleaved держим ~1400,
+    /// чтобы не упереться в MTU.
     /// </summary>
     public int MaxPayloadSize { get; }
 
@@ -52,9 +43,9 @@ public abstract class RtpPacketizer
     /// Запакетировать один access-unit и для каждого RTP-пакета вызвать <paramref name="emit"/>.
     /// База проверяет пустоту и пересчитывает PTS в RTP timestamp; упаковку делает подкласс.
     /// </summary>
-    /// <param name="accessUnit">Полный access-unit (для видео — NALU; для аудио — AU).</param>
-    /// <param name="isKeyFrame">Ключевой ли это пакет (для inband-инжекта parameter sets).</param>
-    /// <param name="timestamp">PTS пакета в универсальной единице ядра (<see cref="TimeSpan"/>).</param>
+    /// <param name="accessUnit">Полный access-unit (для видео - NALU; для аудио - AU).</param>
+    /// <param name="isKeyFrame">Ключевой ли пакет (для inband-инжекта parameter sets).</param>
+    /// <param name="timestamp">PTS пакета в единице ядра (<see cref="TimeSpan"/>).</param>
     /// <param name="state">Состояние RTP-потока: seq / SSRC / база timestamp.</param>
     /// <param name="emit">Куда отправлять готовые RTP-пакеты.</param>
     public void Packetize(
@@ -79,9 +70,7 @@ public abstract class RtpPacketizer
         EmitDelegate emit);
 
     /// <summary>
-    /// Фабрика: подобрать пакетизатор по кодеку трека (по образцу
-    /// <c>RtpEncoder::create(trackInfo)</c>). Неизвестные кодеки получают
-    /// generic-упаковку (один RTP-пакет на access-unit).
+    /// Фабрика: подобрать пакетизатор по кодеку трека. Неизвестные кодеки получают generic-упаковку (один RTP-пакет на access-unit).
     /// </summary>
     public static RtpPacketizer Create(MediaTrack track, byte payloadType, int maxPayloadSize = 1400)
     {

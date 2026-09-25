@@ -6,12 +6,10 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Frontend.Shared.Services;
 
 /// <summary>
-/// Оркестратор MSE-воспроизведения канала: запрашивает способы доставки, выбирает
-/// играемый поднабор треков, подключает/переключает кандидаты и обрабатывает колбэки JS.
-///
-/// Не знает о разметке: изменения транслирует через <see cref="Changed"/>, а фатальные
-/// ошибки инициализации — через <see cref="Error"/>. Компонент <c>MsePlayer</c> остаётся
-/// тонким — только разметка и проброс событий.
+/// Оркестратор MSE-воспроизведения канала: запрашивает способы доставки, выбирает играемый
+/// поднабор треков, подключает/переключает кандидаты и обрабатывает колбэки JS. О разметке
+/// не знает - изменения транслирует через <see cref="Changed"/>, фатальные ошибки через
+/// <see cref="Error"/>.
 /// </summary>
 public sealed class MsePlaybackSession : IAsyncDisposable
 {
@@ -24,10 +22,10 @@ public sealed class MsePlaybackSession : IAsyncDisposable
         _streamUrls = streamUrls;
     }
 
-    /// <summary>Состояние/набор треков потока изменились — компоненту нужно перерисоваться.</summary>
+    /// <summary> Состояние/набор треков изменились - компоненту нужно перерисоваться </summary>
     public event Action? Changed;
 
-    /// <summary>Фатальная ошибка инициализации (пробрасывается в <c>OnError</c> компонента).</summary>
+    /// <summary> Фатальная ошибка инициализации (пробрасывается в OnError компонента) </summary>
     public event Func<string, Task>? Error;
 
     public string ConnectionState { get; private set; } = "connecting";
@@ -66,7 +64,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
     private long _generation;
     private bool _initialized;
 
-    /// <summary>Тот же ли это поток (канал + набор кодеков) — иначе нужен перезапуск.</summary>
+    /// <summary>Тот же ли это поток (канал + набор кодеков) - иначе нужен перезапуск.</summary>
     public bool Matches(string channelPath, string tracksSignature) =>
         _channelPath == channelPath && _tracksSignature == tracksSignature;
 
@@ -83,7 +81,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
         try
         {
             // Спрашиваем сервер, какими способами он умеет отдать канал и с какими треками.
-            // Клиент сам выбирает поднабор, который умеет играть, — в приоритете вариант с видео.
+            // Клиент сам выбирает поднабор, который умеет играть, - в приоритете вариант с видео.
             var options = await _client.GetPlaybackOptionsAsync(channelPath);
             _candidates = PlaybackCandidateSelector.Build(options?.Options);
 
@@ -96,7 +94,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
             }
 
             // Пробуем MIME каждого варианта через isTypeSupported: неподдерживаемое аудио
-            // отбрасывается, видео сохраняется; ошибка — только если не играется ничего.
+            // отбрасывается, видео сохраняется; ошибка - только если не играется ничего.
             _candidateIndex = await SelectFirstPlayableCandidateAsync();
             if (_candidateIndex < 0)
             {
@@ -122,7 +120,10 @@ public sealed class MsePlaybackSession : IAsyncDisposable
     {
         if (_initialized && _js is not null)
         {
-            try { await _js.InvokeVoidAsync("stop", _videoElementId); }
+            try
+            {
+                await _js.InvokeVoidAsync("stop", _videoElementId);
+            }
             catch { /* уже остановлен/уничтожен */ }
         }
 
@@ -193,7 +194,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
         // Новое поколение потока: колбэки от предыдущего запуска будут проигнорированы.
         var generation = ++_generation;
 
-        // Путь из /playback + выбранный набор треков + сетевые точки входа → абсолютный ws-адрес.
+        // Путь из /playback + выбранный набор треков + сетевые точки входа -> абсолютный ws-адрес.
         var wsUrl = AppendTracks(await _streamUrls.BuildAbsoluteAsync(_currentCandidate.Option), _currentCandidate);
 
         await _js.InvokeVoidAsync("start", _videoElementId, wsUrl, _selfRef, generation);
@@ -213,7 +214,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
 
     /// <summary>
     /// Перейти к следующему варианту (браузер или сервер отверг текущий). Пока варианты не
-    /// исчерпаны — переподключаемся; иначе показываем ошибку.
+    /// исчерпаны - переподключаемся, иначе показываем ошибку.
     /// </summary>
     private async Task TryAdvanceCandidateAsync()
     {
@@ -241,7 +242,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
             return;
 
         ConnectionState = state;
-        // Успешно переподключились — старое сообщение об ошибке уже неактуально.
+        // Успешно переподключились - старое сообщение об ошибке уже неактуально.
         if (state is "connected" or "connecting")
             ErrorMessage = null;
         Notify();
@@ -257,7 +258,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
         Notify();
     }
 
-    /// <summary>Сервер не умеет отдать канал в выбранном контейнере/наборе — пробуем следующий вариант.</summary>
+    /// <summary>Сервер не умеет отдать канал в выбранном контейнере/наборе - пробуем следующий вариант.</summary>
     [JSInvokable]
     public async Task OnUnsupported(string reason, string[]? codecs, long generation)
     {
@@ -269,7 +270,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
         await TryAdvanceCandidateAsync();
     }
 
-    /// <summary>Поток валиден, но браузер не умеет играть его MIME — пробуем вариант без него.</summary>
+    /// <summary>Поток валиден, но браузер не умеет играть его MIME - пробуем вариант без него.</summary>
     [JSInvokable]
     public async Task OnBrowserUnsupported(string[]? codecs, long generation)
     {
@@ -281,7 +282,7 @@ public sealed class MsePlaybackSession : IAsyncDisposable
         await TryAdvanceCandidateAsync();
     }
 
-    /// <summary>В потоке только аудио — показываем режим «только звук».</summary>
+    /// <summary>В потоке только аудио - показываем режим "только звук".</summary>
     [JSInvokable]
     public void OnAudioOnly(long generation)
     {
@@ -299,7 +300,8 @@ public sealed class MsePlaybackSession : IAsyncDisposable
     {
         if (_initialized && _js is not null)
         {
-            try { await _js.InvokeVoidAsync("stop", _videoElementId); }
+            try
+            { await _js.InvokeVoidAsync("stop", _videoElementId); }
             catch { /* ignore */ }
         }
 

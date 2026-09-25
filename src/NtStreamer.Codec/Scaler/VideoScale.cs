@@ -7,13 +7,9 @@ using NtStreamer.Codec.Types;
 namespace NtStreamer.Codec.Scaler;
 
 /// <summary>
-/// Resizes video frames to a target resolution using an FFmpeg filter graph. This is the video counterpart of
-/// <see cref="AudioResampler"/>: it is created once and re-initialized when the input frame shape changes.
-/// <para>
-/// It prefers the hardware scaler matching the frame's device (<c>scale_cuda</c> / <c>scale_qsv</c>) so scaling stays
-/// on the GPU with no CPU round-trip, and falls back to the software <c>scale</c> filter. It replaces the
-/// <c>sws_scale</c> resize path that used to live inside <see cref="Encoder.VideoEncoder"/>.
-/// </para>
+/// Ресайзит видео-кадры в целевое разрешение через ffmpeg filter graph (видео-аналог AudioResampler:
+/// создаётся один раз, переинициализируется при смене формы кадра). Предпочитает hw-скейлер под
+/// устройство кадра (scale_cuda / scale_qsv), иначе software scale. Заменяет sws_scale из VideoEncoder
 /// </summary>
 internal sealed unsafe class VideoScale : IDisposable
 {
@@ -40,13 +36,10 @@ internal sealed unsafe class VideoScale : IDisposable
 
     public int OutputHeight { get; private set; }
 
-    /// <summary> True when no scaling is required for a frame of the given size. </summary>
+    /// <summary>true, если кадр такого размера не требует скейла</summary>
     public bool IsPassthrough(int width, int height) => width == OutputWidth && height == OutputHeight;
 
-    /// <summary>
-    /// (Re)builds the graph for the given input shape and target size. Cheap no-op when the input shape and target
-    /// have not changed since the last call.
-    /// </summary>
+    /// <summary>(Пере)страивает граф под форму входа и целевой размер. Дешёвый no-op, если ничего не изменилось</summary>
     public void Configure(
         int srcWidth,
         int srcHeight,
@@ -137,8 +130,8 @@ internal sealed unsafe class VideoScale : IDisposable
     }
 
     /// <summary>
-    /// Scales a single frame. The caller keeps ownership of <paramref name="input"/>; the returned frame is owned by
-    /// the caller and must be disposed. Returns null on failure.
+    /// Скейлит один кадр. Владение input остаётся у вызывающего; 
+    /// Возвращённый кадр тоже его и должен быть освобождён. null при ошибке
     /// </summary>
     public VideoFrame? Process(VideoFrame input)
     {

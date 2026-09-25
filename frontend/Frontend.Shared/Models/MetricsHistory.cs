@@ -10,11 +10,10 @@ namespace NtStreamer.Frontend.Shared.Models;
 /// </summary>
 public sealed class ChartPoint
 {
-    /// <summary>Числовой X (epoch, мс). Стабильный идентификатор точки во времени — по нему g2plot
-    /// двигает точку при сдвиге окна, а не перерисовывает весь ряд.</summary>
+    // Числовой X (epoch, мс) - стабильный id точки: по нему g2plot двигает точку, а не перерисовывает ряд.
     public required long Ts { get; init; }
 
-    /// <summary>Читаемая метка времени (для тултипа).</summary>
+    // Читаемая метка времени (для тултипа).
     public required string Time { get; init; }
 
     public required double Value { get; init; }
@@ -23,15 +22,10 @@ public sealed class ChartPoint
 
 /// <summary>
 /// Клиентский буфер истории метрик за скользящее окно (по умолчанию ~30с при поллинге 1с).
-/// Сервер отдаёт только текущий снимок; историю для «графиков за 30 секунд» копим здесь на каждый
-/// тик поллинга. Кольцевое поведение — старые точки за пределами окна отбрасываются.
-///
-/// Данные раскладываются по трём осям:
-/// <list type="bullet">
-/// <item>сервер: суммарный битрейт и число подписчиков;</item>
-/// <item>канал → трек → стадия: битрейт каждой стадии конвейера (мульти-серия на графике трека).</item>
-/// </list>
-/// Исчезнувшие каналы вычищаются, чтобы буфер не рос бесконечно.
+/// Сервер отдаёт только текущий снимок, историю для графиков копим здесь; старые точки
+/// за пределами окна отбрасываются. Раскладка: сервер (битрейт, подписчики) и
+/// канал -> трек -> стадия (битрейт/латентность каждой стадии конвейера).
+/// Исчезнувшие каналы, треки и стадии вычищаются, чтобы буфер не рос.
 /// </summary>
 public sealed class MetricsHistory
 {
@@ -41,7 +35,7 @@ public sealed class MetricsHistory
     private readonly RingSeries _serverBitrate;
     private readonly RingSeries _serverSubscribers;
 
-    // channelPath → (trackIndex → (stage → ряды битрейта и латентности)).
+    // channelPath -> (trackIndex -> (stage -> ряды битрейта и латентности)).
     private readonly Dictionary<string, Dictionary<int, Dictionary<MetricsStage, StageSeries>>> _channelTrackStage = new();
 
     public MetricsHistory(int capacity = 30)
@@ -54,10 +48,10 @@ public sealed class MetricsHistory
     /// <summary>Добавить точку по серверному снимку. Вызывается на каждый тик поллинга.</summary>
     public void Append(ServerMetricsResponse metrics)
     {
-        // Числовой X (epoch мс) — стабильный идентификатор точки во времени.
+        // Числовой X (epoch мс) - стабильный идентификатор точки во времени.
         var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        // Битрейт храним в мегабитах/с — читаемая величина для оси графика.
+        // Битрейт храним в мегабитах/с - читаемая величина для оси графика.
         _serverBitrate.Add(ts, FormatHelpers.ToMbps(metrics.TotalBitrate));
         _serverSubscribers.Add(ts, metrics.TotalSubscribers);
 
@@ -90,8 +84,8 @@ public sealed class MetricsHistory
                     series.Latency.Add(ts, stage.AvgDuration.TotalMilliseconds);
                 }
 
-                // Вычистить стадии, исчезнувшие из снимка (напр. выключили транскодирование →
-                // decode/encode больше не приходят). Иначе их старые точки «висели» бы на графике.
+                // Вычистить стадии, исчезнувшие из снимка (напр. выключили транскодирование ->
+                // decode/encode больше не приходят). Иначе их старые точки "висели" бы на графике.
                 PruneMissing(stages, aliveStages);
             }
 
@@ -117,10 +111,10 @@ public sealed class MetricsHistory
                 map.Remove(key);
     }
 
-    /// <summary>Серверный битрейт за окно — одна серия.</summary>
+    /// <summary>Серверный битрейт за окно - одна серия.</summary>
     public IReadOnlyList<ChartPoint> ServerBitrate() => _serverBitrate.ToPoints("bitrate");
 
-    /// <summary>Число подписчиков за окно — одна серия.</summary>
+    /// <summary>Число подписчиков за окно - одна серия.</summary>
     public IReadOnlyList<ChartPoint> ServerSubscribers() => _serverSubscribers.ToPoints("subscribers");
 
     /// <summary>
@@ -132,7 +126,7 @@ public sealed class MetricsHistory
 
     /// <summary>
     /// Латентность трека за окно (мс), мульти-серия по стадиям. Показывает, сколько тратит каждая
-    /// стадия конвейера (чтение/декод/энкод/раздача) — приоритетная метрика диагностики.
+    /// стадия конвейера (чтение/декод/энкод/раздача) - приоритетная метрика диагностики.
     /// </summary>
     public IReadOnlyList<ChartPoint> TrackStageLatency(string channelPath, int trackIndex) =>
         TrackStage(channelPath, trackIndex, static s => s.Latency);

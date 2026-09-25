@@ -4,20 +4,20 @@ using System.Text;
 namespace NtStreamer.Codec.Muxer.Webm.Ebml;
 
 /// <summary>
-/// Синтез OpusHead (RFC 7845 §5.1) — обязательный CodecPrivate для A_OPUS в WebM.
-/// Порт opus-head.c из ZLMediaKit. Многобайтовые поля — little-endian.
+/// Синтез OpusHead (RFC 7845 §5.1) - обязательный CodecPrivate для A_OPUS в WebM.
+/// Порт opus-head.c из ZLMediaKit. Многобайтовые поля - little-endian.
 /// </summary>
 internal static class OpusHeadBuilder
 {
-    /// <summary>Стандартный pre-skip для Opus (те же 3840, что использует fMP4-путь).</summary>
+    // Стандартный pre-skip для Opus (те же 3840, что и в fMP4-пути)
     public const ushort DefaultPreSkip = 3840;
 
-    /// <summary>SeekPreRoll для WebM/MSE: 80 мс в наносекундах.</summary>
+    // SeekPreRoll для WebM/MSE: 80 мс в наносекундах
     public const ulong SeekPreRollNs = 80_000_000;
 
     /// <summary>
-    /// Строит OpusHead: "OpusHead"(8) + version(1) + channels(1) + preSkip(LE16) +
-    /// inputSampleRate(LE32) + outputGain(LE16) + channelMappingFamily(1).
+    /// OpusHead: "OpusHead"(8) + version(1) + channels(1) + preSkip(LE16) +
+    /// inputSampleRate(LE32) + outputGain(LE16) + channelMappingFamily(1)
     /// </summary>
     public static byte[] Build(int channels, int inputSampleRate, ushort preSkip = DefaultPreSkip)
     {
@@ -32,7 +32,7 @@ internal static class OpusHeadBuilder
         return buf;
     }
 
-    /// <summary>CodecDelay (ns) из pre-skip: preSkip тиков при 48кГц.</summary>
+    /// <summary>CodecDelay (ns) из pre-skip: preSkip тиков при 48 кГц</summary>
     public static ulong CodecDelayNs(ushort preSkip = DefaultPreSkip) =>
         (ulong)preSkip * 1_000_000_000UL / 48_000UL;
 

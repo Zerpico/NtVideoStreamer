@@ -6,20 +6,16 @@ using SharpMP4.Tracks;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// Дорожка 3GPP Timed Text (tx3g / mov_text) для fMP4.
-///
-/// Хендлер 'sbtl' и заголовок 'nmhd' — так же, как их пишет mov-мьюксер ffmpeg для tx3g;
-/// эту пару понимают VLC и ffmpeg.
-///
-/// Сэмпл tx3g — это двухбайтовая длина текста, следом сам текст в UTF-8. Пустой сэмпл
-/// (<see cref="EmptySample"/>) означает «сейчас ничего не показывать»: в текстовой дорожке
-/// не должно быть разрывов, поэтому паузы между репликами заполняются именно им.
+/// Дорожка 3GPP Timed Text (tx3g / mov_text) для fMP4. Хендлер 'sbtl' и заголовок 'nmhd' -
+/// как их пишет mov-мьюксер ffmpeg для tx3g; эту пару понимают VLC и ffmpeg. Сэмпл tx3g -
+/// двухбайтовая длина текста + сам UTF-8. Пустой сэмпл значит "ничего не показывать": в
+/// текстовой дорожке не должно быть разрывов, поэтому паузы между репликами закрыты им
 /// </summary>
 public sealed class Tx3gTrack : TrackBase
 {
     public const string HANDLER_TYPE = "sbtl";
 
-    /// <summary> Сэмпл нулевой длины — «пусто». Не изменять. </summary>
+    // Сэмпл нулевой длины - "пусто". Не изменять
     public static readonly byte[] EmptySample = { 0x00, 0x00 };
 
     private const int MaxTextBytes = ushort.MaxValue;
@@ -55,7 +51,7 @@ public sealed class Tx3gTrack : TrackBase
 
     public override void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
     {
-        // Каждая реплика самодостаточна — зависимостей между сэмплами у текста нет.
+        // Каждая реплика самодостаточна - зависимостей между сэмплами у текста нет
         isRandomAccessPoint = true;
 
         if (_payloadKind == SubtitlePayloadKind.Tx3gRaw)
@@ -68,9 +64,8 @@ public sealed class Tx3gTrack : TrackBase
     }
 
     /// <summary>
-    /// Обрамить сырой UTF-8 текст в сэмпл tx3g. Длина поля — два байта, поэтому текст
-    /// длиннее 65535 байт обрезается; резать приходится по границе UTF-8, иначе
-    /// последний символ развалится на половину.
+    /// Обрамить сырой UTF-8 текст в сэмпл tx3g. Длина поля - два байта, поэтому текст длиннее
+    /// 65535 байт обрезается по границе UTF-8, иначе последний символ развалится пополам
     /// </summary>
     public static byte[] Frame(byte[] utf8Text)
     {

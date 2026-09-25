@@ -6,14 +6,11 @@
 namespace NtStreamer.Frontend.App.WinUI;
 
 /// <summary>
-/// Provides application-specific behavior to supplement the default Application class.
+/// Приложение WinUI.
 /// </summary>
 public partial class App : MauiWinUIApplication
 {
-	/// <summary>
-	/// Initializes the singleton application object.  This is the first line of authored code
-	/// executed, and as such is the logical equivalent of main() or WinMain().
-	/// </summary>
+	/// <summary>Точка входа приложения.</summary>
 	public App()
 	{
 		this.InitializeComponent();

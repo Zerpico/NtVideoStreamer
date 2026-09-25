@@ -5,7 +5,7 @@
 @inject INotificationService NotificationService
 @implements IAsyncDisposable
 
-<PageTitle>Storage — NtStreamer</PageTitle>
+<PageTitle>Storage - NtStreamer</PageTitle>
 
 <PageContainer Title="Storage">
     <Extra>
@@ -45,9 +45,9 @@
                                         <span>@file.Filename</span>
                                     </td>
                                     <td>@FormatHelpers.FormatBytes(file.Length)</td>
-                                    <td>@(file.MediaInfo?.Format ?? "—")</td>
+                                    <td>@(file.MediaInfo?.Format ?? "-")</td>
                                     <td>@GetCodecsSummary(file)</td>
-                                    <td>@(file.MediaInfo?.Bitrate ?? "—")</td>
+                                    <td>@(file.MediaInfo?.Bitrate ?? "-")</td>
                                     <td>@FormatHelpers.FormatDuration(file.MediaInfo?.DurationMs ?? 0)</td>
                                     <td class="storage-table__actions" @onclick:stopPropagation>
                                         <Popconfirm Title="Удалить файл?" OkText="Удалить" CancelText="Отмена"
@@ -62,8 +62,8 @@
                                         <td colspan="7">
                                             <div class="storage-detail__body">
                                                 <div class="storage-detail__summary">
-                                                    <Tag Color="@("blue")">@(file.MediaInfo?.Format ?? "—")</Tag>
-                                                    <span>Битрейт: @(file.MediaInfo?.Bitrate ?? "—")</span>
+                                                    <Tag Color="@("blue")">@(file.MediaInfo?.Format ?? "-")</Tag>
+                                                    <span>Битрейт: @(file.MediaInfo?.Bitrate ?? "-")</span>
                                                     <span>Длительность: @FormatHelpers.FormatDuration(file.MediaInfo?.DurationMs ?? 0)</span>
                                                 </div>
 
@@ -123,7 +123,7 @@
                 }
                 else if (!_loading)
                 {
-                    <Empty Description="@("Файлов пока нет — загрузите первый")" />
+                    <Empty Description="@("Файлов пока нет - загрузите первый")" />
                 }
             </Spin>
         </Card>
@@ -259,7 +259,7 @@
     private static string GetCodecsSummary(UploadFileResponse file)
     {
         if (file.MediaInfo?.Streams is not { Count: > 0 })
-            return "—";
+            return "-";
 
         var codecs = file.MediaInfo.Streams
             .Select(s => s.Codec)
@@ -267,7 +267,7 @@
             .Distinct()
             .ToList();
 
-        return codecs.Count == 0 ? "—" : string.Join(" + ", codecs);
+        return codecs.Count == 0 ? "-" : string.Join(" + ", codecs);
     }
 
     private static string GetStreamType(MediaStreamInfoResponse stream)
@@ -286,7 +286,7 @@
         {
             VideoStreamInfoResponse v => $"{v.Width}×{v.Height} @ {v.Fps:F2} fps",
             AudioStreamInfoResponse a => $"{a.SampleRate} Гц, {a.Channels} кан.",
-            _ => "—"
+            _ => "-"
         };
     }
 

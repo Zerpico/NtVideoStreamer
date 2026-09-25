@@ -20,7 +20,7 @@ public class RtcpTests
         Assert.Equal(28, n);
         Assert.Equal(0x80, sr[0]);                 // V=2,P=0,RC=0
         Assert.Equal(Rtcp.PtSenderReport, sr[1]);  // PT=200
-        Assert.Equal(6, BinaryPrimitives.ReadUInt16BigEndian(sr.Slice(2))); // length = 28/4 − 1
+        Assert.Equal(6, BinaryPrimitives.ReadUInt16BigEndian(sr.Slice(2))); // length = 28/4 - 1
         Assert.Equal(0x11223344u, BinaryPrimitives.ReadUInt32BigEndian(sr.Slice(4)));
         Assert.Equal(0xAAAAAAAAu, BinaryPrimitives.ReadUInt32BigEndian(sr.Slice(8)));   // NTP сек
         Assert.Equal(0xBBBBBBBBu, BinaryPrimitives.ReadUInt32BigEndian(sr.Slice(12)));  // NTP доля
@@ -46,7 +46,7 @@ public class RtcpTests
         var rr = new byte[32];
         rr[0] = 0x81;                 // V=2, RC=1
         rr[1] = Rtcp.PtReceiverReport;
-        BinaryPrimitives.WriteUInt16BigEndian(rr.AsSpan(2), 7); // length = 32/4 − 1
+        BinaryPrimitives.WriteUInt16BigEndian(rr.AsSpan(2), 7); // length = 32/4 - 1
         BinaryPrimitives.WriteUInt32BigEndian(rr.AsSpan(4), 0xCAFEBABE); // reporter SSRC
 
         // report-блок начинается с offset 8
@@ -70,7 +70,7 @@ public class RtcpTests
     [Fact]
     public void ParseReports_NonReportPacket_ReturnsEmpty()
     {
-        // SDES (PT=202) без report-блоков — пропускается.
+        // SDES (PT=202) без report-блоков - пропускается.
         var sdes = new byte[] { 0x81, 202, 0x00, 0x01, 0xDE, 0xAD, 0xBE, 0xEF };
         Assert.Empty(Rtcp.ParseReports(sdes));
     }

@@ -38,7 +38,7 @@ internal static class Program
         });
 
         builder.AddCustomConfiguration<ServerConfig>();
-        builder.Services.Configure<ServerConfig>(builder.Configuration);
+        //builder.Services.Configure<ServerConfig>(builder.Configuration);
         builder.Services.Configure<CommonConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Common)));
         builder.Services.Configure<HttpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Http)));
         builder.Services.Configure<RtspConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtsp)));

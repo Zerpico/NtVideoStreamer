@@ -38,7 +38,7 @@ internal sealed class DxgiDiscovery : IDisposable
 
     /// <summary>
     /// Перечислить адаптеры. Повторный вызов переоткрывает фабрику: прежние хэндлы
-    /// освобождаются (они могли протухнуть при обновлении драйвера или hot-plug).
+    /// освобождаются (они могли протухнуть при обновлении драйвера или hot-plug)
     /// </summary>
     public void Discover()
     {
@@ -55,7 +55,7 @@ internal sealed class DxgiDiscovery : IDisposable
             }
 
             var desc = adapter.Description1;
-            var luid = LuidUtil.Pack((uint)desc.Luid.HighPart, desc.Luid.LowPart);
+            var luid = Luid.Pack((uint)desc.Luid.HighPart, desc.Luid.LowPart);
             var isSoftware = (desc.Flags & AdapterFlags.Software) != 0;
 
             IDXGIAdapter3 handle;
@@ -65,7 +65,7 @@ internal sealed class DxgiDiscovery : IDisposable
             }
             catch
             {
-                // Старые драйверы/OC без бюджета памяти, но карту показать можем.
+                // Старые драйверы/OC без бюджета памяти, но карту показать можем
                 adapter.Dispose();
                 continue;
             }

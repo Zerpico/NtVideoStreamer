@@ -8,10 +8,10 @@ namespace NtStreamer.Frontend.Shared.Helpers;
 /// </summary>
 public static class GpuPalette
 {
-    /// <summary>Цвет памяти GPU (полоса заполнения).</summary>
+    // Цвет памяти GPU (полоса заполнения).
     public const string MemoryColor = "#1890ff";
 
-    /// <summary>Серия графика ↔ цвет. Ключ совпадает с именем серии (SeriesField).</summary>
+    // Серия графика ↔ цвет. Ключ совпадает с именем серии (SeriesField).
     public static readonly IReadOnlyList<(string Series, string Color)> Engines = new[]
     {
         ("general", "#1890ff"),
@@ -22,13 +22,13 @@ public static class GpuPalette
         ("video_processing", "#52c41a"),
     };
 
-    /// <summary>Порядок отображения движков (как в диспетчере задач / GetGpuInfo).</summary>
+    // Порядок отображения движков (как в диспетчере задач / GetGpuInfo).
     private static readonly string[] EngineOrder =
     {
         "general", "encode", "decode", "video_processing", "copy", "compute",
     };
 
-    /// <summary>Короткое имя движка для UI (3D / ENC / DEC / …).</summary>
+    /// <summary>Короткое имя движка для UI (3D / ENC / DEC / ...).</summary>
     public static string DisplayName(string engine) => engine switch
     {
         "general" => "3D",
@@ -52,7 +52,7 @@ public static class GpuPalette
         _ => engine,
     };
 
-    /// <summary>Цвет движка по имени серии (fallback — серый).</summary>
+    /// <summary>Цвет движка по имени серии (fallback - серый).</summary>
     public static string ColorOf(string engine)
     {
         foreach (var (series, color) in Engines)
@@ -61,7 +61,7 @@ public static class GpuPalette
         return "#8c8c8c";
     }
 
-    /// <summary>Упорядочить движки GPU для отображения (заданный порядок, неизвестные — в конец).</summary>
+    /// <summary>Упорядочить движки GPU для отображения (заданный порядок, неизвестные - в конец).</summary>
     public static IReadOnlyList<GpuEngineUsageResponse> Sort(IEnumerable<GpuEngineUsageResponse> usage) =>
         usage.OrderBy(u => Order(u.Engine.ToString())).ToList();
 

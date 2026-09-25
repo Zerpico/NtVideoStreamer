@@ -1,23 +1,21 @@
 namespace NtStreamer.Core.Abstractions;
 
 /// <summary>
-/// Registry of media channels. Subscriber-facing view — only methods needed
-/// by protocol adapters (RTSP, RTMP, WebRTC) to discover and subscribe to channels.
-/// Producer-facing operations are available via <see cref="IProducerRegistry"/>.
+/// Реестр медиаканалов: только то, что нужно протокольным адаптерам (RTSP, RTMP, WebRTC)
+/// для поиска и подписки. Producer-операции - в IProducerRegistry
 /// </summary>
 public interface IChannelRegistry
 {
     event Action<string>? ChannelRemoved;
     /// <summary>
-    /// Find a channel by path. Returns null if no channel exists.
+    /// Найти канал по пути. null - канала нет
     /// </summary>
     IMediaChannel? TryGetChannel(string path);
 
     /// <summary>
-    /// Wait until a producer attaches to the path and its tracks become ready.
-    /// Не создаёт канал: на выключенном/несуществующем пути ожидание просто истечёт
-    /// (<see cref="OperationCanceledException"/>), а <see cref="TryGetChannel"/> продолжит
-    /// отдавать null.
+    /// Дождаться, пока producer прицепится к пути и треки станут готовы. Канал не создаёт:
+    /// на выключенном/несуществующем пути ожидание истечёт (OperationCanceledException),
+    /// а <see cref="TryGetChannel"/> продолжит отдавать null
     /// </summary>
     Task<IMediaChannel> WaitForProducerAsync(string path, TimeSpan timeout, CancellationToken cancellationToken);
 }

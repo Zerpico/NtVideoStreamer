@@ -78,7 +78,7 @@
                                         }
                                         else
                                         {
-                                            <span>—</span>
+                                            <span>-</span>
                                         }
                                     }
                                 </Template>
@@ -96,7 +96,7 @@
                     <Dropdown Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="@Placement.BottomRight">
                         <Overlay>
                             <Menu Class="channel-links-menu">
-                                @* Url — уже собранный абсолютный адрес (см. LoadExternalLinksAsync). *@
+                                @* Url - уже собранный абсолютный адрес (см. LoadExternalLinksAsync). *@
                                 @foreach (var link in _externalLinks)
                                 {
                                     <MenuItem>
@@ -119,7 +119,7 @@
                 }
                 else
                 {
-                    <span>—</span>
+                    <span>-</span>
                 }
             </DescriptionsItem>
             <DescriptionsItem Title="Источник">
@@ -154,7 +154,7 @@
                 }
                 else
                 {
-                    <span class="source-meta">—</span>
+                    <span class="source-meta">-</span>
                 }
             </DescriptionsItem>
             <DescriptionsItem Title="Битрейт">@BitrateDisplay</DescriptionsItem>
@@ -185,8 +185,8 @@
 
 @code {
     [Parameter] public ChannelInfoResponse? Channel { get; set; }
-    [Parameter] public string BitrateDisplay { get; set; } = "—";
-    [Parameter] public string SubscriberCount { get; set; } = "—";
+    [Parameter] public string BitrateDisplay { get; set; } = "-";
+    [Parameter] public string SubscriberCount { get; set; } = "-";
     [Parameter] public IReadOnlyList<SubscriberMetricsResponse>? Subscribers { get; set; }
     [Parameter] public EventCallback<bool> OnToggle { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
@@ -235,7 +235,7 @@
     }
 
     /// <summary>
-    /// Ссылки для внешних плееров (RTSP и т.п.) — берутся из саб-ресурса /playback,
+    /// Ссылки для внешних плееров (RTSP и т.п.) - берутся из саб-ресурса /playback,
     /// т.к. способы доставки не являются свойством самого канала.
     /// </summary>
     private async Task LoadExternalLinksAsync(string path)
@@ -244,7 +244,7 @@
         {
             var options = await Client.GetPlaybackOptionsAsync(path);
 
-            // /playback отдаёт только относительные пути — абсолютный адрес собираем здесь,
+            // /playback отдаёт только относительные пути - абсолютный адрес собираем здесь,
             // подставляя host и порт протокола из сетевых точек входа сервера.
             var external = PlaybackOptionSelector.ExternalLinks(options?.Options);
             var links = new List<ExternalLink>(external.Count);

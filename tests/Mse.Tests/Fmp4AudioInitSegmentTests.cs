@@ -13,7 +13,7 @@ namespace Mse.Tests;
 
 /// <summary>
 /// Регрессия на Opus-трек в fMP4: init-сегмент должен собираться без исключений и содержать
-/// валидный <c>dOps</c>. Для channel mapping family 0 таблица маппинга на провод НЕ пишется
+/// валидный dOps. Для channel mapping family 0 таблица маппинга на провод НЕ пишется
 /// (RFC 7845 §5.1.1), поэтому размер бокса строго 19 байт; лишние байты делают OpusHead
 /// невалидным, и браузер отсоединяет SourceBuffer на append.
 /// </summary>
@@ -39,8 +39,8 @@ public class Fmp4AudioInitSegmentTests
         using var socket = new FakeWebSocket();
         subscriber.AddClient(new MseWebSocketClient(socket, "127.0.0.1:1"));
 
-        // H264 needs the 3-packet frame_num dance to finalize a sample; Opus does not need
-        // a keyframe, so two samples push the audio track through the same builder.
+        // H264 нужно 3 пакета с frame_num dance, чтобы финализировать сэмпл; Opus keyframe
+        // не требует, так что два сэмпла прогоняют аудио-трек через тот же builder.
         subscriber.DeliverSnapshot(new[] { PooledMediaPacket.Create(Idr0, CodecType.H264, 0, TimeSpan.Zero, true) });
         subscriber.Deliver(PooledMediaPacket.Create(Idr1, CodecType.H264, 0, TimeSpan.FromMilliseconds(40), true));
         subscriber.Deliver(PooledMediaPacket.Create(Idr2, CodecType.H264, 0, TimeSpan.FromMilliseconds(80), true));

@@ -52,7 +52,7 @@ internal static class Mp4BoxReader
 
     /// <summary>
     /// Спуститься по цепочке типов, например <c>["moov", "trak", "mdia", "hdlr"]</c>.
-    /// На каждом уровне берётся первый подходящий бокс; null — если путь оборвался.
+    /// На каждом уровне берётся первый подходящий бокс; null - если путь оборвался.
     /// </summary>
     public static Mp4Box? FindPath(byte[] data, params string[] path) =>
         FindPath(data, 0, data.Length, path);
@@ -81,7 +81,7 @@ internal static class Mp4BoxReader
         ReadBoxes(data, parent).Where(b => b.Type == type).ToList();
 
     /// <summary>
-    /// Записи sample entry внутри stsd. Тело stsd — version+flags (4 байта) и
+    /// Записи sample entry внутри stsd. Тело stsd - version+flags (4 байта) и
     /// entry_count (4 байта), дальше идут обычные боксы.
     /// </summary>
     public static List<Mp4Box> ReadSampleEntries(byte[] data, Mp4Box stsd) =>

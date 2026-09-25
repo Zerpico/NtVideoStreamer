@@ -1,7 +1,7 @@
 namespace NtStreamer.Telemetry.Gpu;
 
 /// <summary>
-/// Сопоставление PCI vendor id человекочитаемому имени вендора.
+/// Сопоставление PCI vendor id человекочитаемому имени вендора
 /// </summary>
 internal static class GpuVendors
 {

@@ -6,7 +6,7 @@ using NtStreamer.Codec.Types;
 
 namespace NtStreamer.Codec.Decoder;
 
-/// <summary> Decodes compressed audio packets into raw <see cref="AudioFrame"/>s in the decoder's native format. </summary>
+/// <summary>Декодирует сжатые аудио-пакеты в сырые AudioFrame в нативном формате декодера </summary>
 internal sealed unsafe class AudioDecoder : IDisposable
 {
     private AVCodecContext* _codecContext;
@@ -23,8 +23,8 @@ internal sealed unsafe class AudioDecoder : IDisposable
     public int OutputChannels => _codecContext == null ? 0 : _codecContext->ch_layout.nb_channels;
 
     /// <summary>
-    /// Opens the decoder. <see cref="AudioDecoderParameter.Extradata"/> is optional codec setup data (e.g. the AAC
-    /// AudioSpecificConfig); when absent it is synthesized for AAC from the sample rate and channel count.
+    /// Открывает декодер. AudioDecoderParameter.Extradata - опциональные данные настройки кодека
+    /// (например AAC AudioSpecificConfig); если нет - для AAC синтезируется из sample rate и каналов
     /// </summary>
     public void Initialize(AudioDecoderParameter parameter)
     {
@@ -47,7 +47,7 @@ internal sealed unsafe class AudioDecoder : IDisposable
         ffmpeg.av_channel_layout_from_mask(
             &_codecContext->ch_layout, channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
 
-        // Format is not set — the decoder determines it from the stream.
+        // Format is not set - the decoder determines it from the stream.
 
         var asc = parameter.Extradata is { Length: > 0 }
             ? parameter.Extradata
@@ -78,8 +78,8 @@ internal sealed unsafe class AudioDecoder : IDisposable
             ffmpeg.avcodec_send_packet(_codecContext, null);
     }
 
-    /// <summary> The next decoded frame, or null when there are no more. The caller disposes the frame. </summary>
-    /// <param name="failed"><see langword="true"/> when decoding failed (as opposed to the queue simply being empty).</param>
+    /// <summary>Следующий декодированный кадр, либо null. Кадр освобождает вызывающий</summary>
+    /// <param name="failed">true при ошибке декодирования</param>
     public AudioFrame? ReceiveFrame(out bool failed)
     {
         failed = false;
@@ -108,7 +108,7 @@ internal sealed unsafe class AudioDecoder : IDisposable
         return outputFrame;
     }
 
-    /// <summary> Builds a 2-byte AAC AudioSpecificConfig (LC profile) from the sample rate and channel count. </summary>
+    /// <summary>Собирает 2-байтный AAC AudioSpecificConfig (LC profile) из sample rate и каналов</summary>
     private static byte[] BuildAudioSpecificConfig(int sampleRate, int channels)
     {
         var sampleRateIndex = sampleRate switch

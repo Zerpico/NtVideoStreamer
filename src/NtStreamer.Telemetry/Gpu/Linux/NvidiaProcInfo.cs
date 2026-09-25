@@ -5,7 +5,7 @@ namespace NtStreamer.Telemetry.Gpu.Linux;
 
 /// <summary>
 /// Источники NVIDIA без NVML (проприетарный драйвер): /proc/driver/nvidia.
-/// Nouveau сюда не пишет: там этих данных нет, но это и не ошибка.
+/// Nouveau сюда не пишет: там этих данных нет, но это и не ошибка
 /// </summary>
 internal static class NvidiaProcInfo
 {

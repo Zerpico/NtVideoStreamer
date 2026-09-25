@@ -10,14 +10,14 @@ internal sealed record LinuxDrmDevice(
     uint VendorId,
     uint DeviceId)
 {
-    /// <summary>Есть ли DRM-узел (cardN/renderD*); без него метрик не будет.</summary>
+    // Есть ли DRM-узел (cardN/renderD*); без него метрик не будет
     public bool HasDrmNode => CardName.Length != 0;
 }
 
 /// <summary>
 /// Обнаружение GPU через /sys/bus/pci/devices по классу 0x03 (display controller).
 /// Так находится и карта без DRM-узла/драйвера, что важно для hybrid-систем.
-/// Даёт PCI-адрес (BDF), общий ключ для связывания с NVML и fdinfo.
+/// Даёт PCI-адрес (BDF), общий ключ для связывания с NVML и fdinfo
 /// </summary>
 internal static class LinuxDeviceScanner
 {

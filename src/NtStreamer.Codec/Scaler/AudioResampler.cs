@@ -5,8 +5,8 @@ using NtStreamer.Codec.Types;
 namespace NtStreamer.Codec.Scaler;
 
 /// <summary>
-/// Audio format converter built on FFmpeg's <c>swr_convert</c>. Initialized once and re-initialized only when the
-/// input format changes. Used to bring decoded audio into the sample format / rate / channel layout the encoder wants.
+/// Конвертер аудио-формата на swr_convert. Создаётся один раз, пересоздаётся лишь при смене
+/// входного формата. Приводит декодированное аудио к sample format / rate / channels энкодера
 /// </summary>
 internal sealed unsafe class AudioResampler : IDisposable
 {
@@ -47,7 +47,7 @@ internal sealed unsafe class AudioResampler : IDisposable
     public bool IsPassthrough(AVSampleFormat format, int sampleRate, int channels) =>
         format == _outputFormat && sampleRate == _outputSampleRate && channels == _outputChannels;
 
-    /// <summary> Converts a frame into the target format. The caller disposes the returned frame. </summary>
+    /// <summary>Конвертит кадр в целевой формат. Возвращённый кадр освобождает вызывающий</summary>
     public AudioFrame Convert(AudioFrame inputFrame)
     {
         var inFormat = inputFrame.SampleFormat;
@@ -63,7 +63,7 @@ internal sealed unsafe class AudioResampler : IDisposable
         return ConvertInternal(inputFrame.Pointer, outSamples);
     }
 
-    /// <summary> Flushes samples buffered inside swr (resampler delay). Returns null when there is nothing left. </summary>
+    /// <summary>Сливает сэмплы, застрявшие внутри swr (задержка ресемплера). null, если пусто</summary>
     public AudioFrame? Flush()
     {
         if (_swrContext == null)

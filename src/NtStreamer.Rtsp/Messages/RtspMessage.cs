@@ -9,10 +9,7 @@ namespace NtStreamer.Rtsp.Messages;
 
 public abstract class RtspChunk : ICloneable
 {
-    /// <summary>
-    /// Gets or sets the data associate with the message.
-    /// </summary>
-    /// <value>Array of byte transmit with the message.</value>
+    /// <summary> Данные (тело) сообщения; по умолчанию пусто </summary>
     public virtual Memory<byte> Data { get; set; } = Memory<byte>.Empty;
 
     public abstract object Clone();
@@ -20,9 +17,7 @@ public abstract class RtspChunk : ICloneable
 
 public partial class RtspMessage : RtspChunk
 {
-    /// <summary>
-    /// The regex to validate the Rtsp message.
-    /// </summary>
+    // Regex для проверки версии RTSP в первой строке
 #if NET8_0_OR_GREATER
     [GeneratedRegex(@"^RTSP/\d\.\d", RegexOptions.None, 10)]
     private static partial Regex RtspVersionTest();
@@ -31,12 +26,9 @@ public partial class RtspMessage : RtspChunk
     private static Regex RtspVersionTest() => _rtspVersionTest;
 #endif
 
-
-    /// <summary>
-    /// Create the good type of Rtsp Message from the header.
-    /// </summary>
-    /// <param name="aRequestLine">A request line.</param>
-    /// <returns>A Rtsp message</returns>
+    /// <summary>Создаёт request/response нужного типа по первой строке сообщения</summary>
+    /// <param name="aRequestLine">Первая строка (request line или status line)</param>
+    /// <returns>Rtsp-сообщение соответствующего типа</returns>
     public static RtspMessage GetRtspMessage(string aRequestLine)
     {
         // We can't determine the message 
@@ -71,49 +63,33 @@ public partial class RtspMessage : RtspChunk
         return returnValue;
     }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RtspMessage"/> class.
-    /// </summary>
+    /// <summary>Создаёт экземпляр <see cref="RtspMessage"/></summary>
     public RtspMessage()
     {
     }
 
     protected internal string[] commandArray = [string.Empty];
 
-    /// <summary>
-    /// Gets or sets the creation time.
-    /// </summary>
-    /// <value>The creation time.</value>
+    /// <summary> Время создания сообщения (UTC) </summary>
     public DateTime Creation { get; } = DateTime.UtcNow;
 
-    /// <summary>
-    /// Gets or sets the command of the message (first line).
-    /// </summary>
-    /// <value>The command.</value>
+    /// <summary> Первая строка сообщения (request line или status line) </summary>
     public string Command
     {
         get => commandArray is null ? string.Empty : string.Join(" ", commandArray);
         set => commandArray = value is null ? [string.Empty] : value.Split(' ', 3);
     }
 
-    /// <summary>
-    /// Gets the Method of the message (eg OPTIONS, DESCRIBE, SETUP, PLAY).
-    /// </summary>
-    /// <value>The Method</value>
+    /// <summary> Метод запроса: OPTIONS, DESCRIBE, SETUP, PLAY... </summary>
     [Obsolete("Please use RequestTyped in RtspRequest")]
     public string Method => commandArray is null ? string.Empty : commandArray[0];
 
-    /// <summary>
-    /// Gets the headers of the message.
-    /// </summary>
-    /// <value>The headers.</value>
+    /// <summary> Заголовки сообщения (регистронезависимые) </summary>
     public IDictionary<string, string?> Headers { get; } = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Adds one header from a string.
-    /// </summary>
-    /// <param name="line">The string containing header of format Header: Value.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="line"/> is null</exception>
+    /// <summary> Добавляет один заголовок из строки формата "Header: Value" </summary>
+    /// <param name="line">Строка заголовка</param>
+    /// <exception cref="ArgumentNullException"><paramref name="line"/> равен null</exception>
     public void AddHeader(string line)
     {
         if (line is null)
@@ -133,11 +109,7 @@ public partial class RtspMessage : RtspChunk
         }
     }
 
-    /// <summary>
-    /// Gets or sets the command sequence number.
-    /// <remarks>If the header is not define or not a valid number it return 0</remarks>
-    /// </summary>
-    /// <value>The sequence number.</value>
+    /// <summary> CSeq; если заголовка нет или он не число - 0 </summary>
     public int CSeq
     {
         get
@@ -153,19 +125,14 @@ public partial class RtspMessage : RtspChunk
         set => Headers[RtspHeaderNames.CSeq] = value.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>
-    /// Gets the session ID.
-    /// </summary>
-    /// <value>The session ID.</value>
+    /// <summary> Id сессии (заголовок Session)  </summary>
     public virtual string? Session
     {
         get => !Headers.TryGetValue(RtspHeaderNames.Session, out string? value) ? null : value;
         set => Headers[RtspHeaderNames.Session] = value;
     }
 
-    /// <summary>
-    /// Initialises the length of the data byte array from content length header.
-    /// </summary>
+    /// <summary>Выделяет <see cref="Data"/> по заголовку Content-Length.</summary>
     public void InitialiseDataFromContentLength()
     {
         if (!(Headers.ContainsKey("Content-Length")
@@ -176,9 +143,7 @@ public partial class RtspMessage : RtspChunk
         Data = new byte[dataLength];
     }
 
-    /// <summary>
-    /// Adjusts the content length header.
-    /// </summary>
+    /// <summary>Приводит заголовок Content-Length в соответствие с <see cref="Data"/>.</summary>
     private void AdjustContentLength()
     {
         if (!Data.IsEmpty)
@@ -191,12 +156,10 @@ public partial class RtspMessage : RtspChunk
         }
     }
 
-    /// <summary>
-    /// Sends to the message to a stream.
-    /// </summary>
-    /// <param name="stream">The stream.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is empty</exception>
-    /// <exception cref="ArgumentException"><paramref name="stream"/> can't be written.</exception>
+    /// <summary>Отправляет сообщение в поток.</summary>
+    /// <param name="stream">Поток для записи.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> равен null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> нельзя писать.</exception>
     public void SendTo(Stream stream)
     {
         if (stream is null)
@@ -253,9 +216,7 @@ public partial class RtspMessage : RtspChunk
         return Encoding.UTF8.GetBytes(output);
     }
 
-    /// <summary>
-    /// Create a string of the message for debug.
-    /// </summary>
+    /// <summary>Строковое представление сообщения для отладки.</summary>
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
@@ -286,31 +247,3 @@ public partial class RtspMessage : RtspChunk
         return returnValue;
     }
 }
-
-//public void WriteResp(StreamWriter stream)
-//{
-//    if (stream is null)
-//        throw new ArgumentNullException(nameof(stream));
-//    if (!stream.BaseStream.CanWrite)
-//        throw new ArgumentException("Stream CanWrite == false, can't send message to it", nameof(stream));
-
-//    // output header
-//    stream.WriteLine(Command);
-//    foreach (var (key, value) in Headers)
-//    {
-//        stream.WriteLine($"{key}: {value}");
-//    }
-
-//    // output body
-//    if (!string.IsNullOrWhiteSpace(Body))
-//    {
-//        stream.WriteLine($"Content-Length: {Body.Length.ToString(CultureInfo.InvariantCulture)}");
-//        stream.WriteLine("");
-//        stream.Write(Body);
-//    }
-//    else
-//    {
-//        stream.WriteLine("");
-//    }
-//}
-

@@ -3,7 +3,7 @@ using NtStreamer.Codec.Types;
 
 namespace NtStreamer.Codec.Types;
 
-/// <summary> Managed wrapper around an <see cref="AVCodecContext"/>. </summary>
+/// <summary>Managed-обёртка над AVCodecContext</summary>
 internal sealed unsafe class AvCodecContextWrapper : UnsafeWrapper<AVCodecContext>
 {
     public AvCodecContextWrapper(AVCodecContext* pointer)
@@ -23,7 +23,7 @@ internal sealed unsafe class AvCodecContextWrapper : UnsafeWrapper<AVCodecContex
 
     public AVRational AspectRatio => Pointer->sample_aspect_ratio;
 
-    /// <summary> The hardware pixel format taken from the bound frames context, or NONE for software. </summary>
+    /// <summary> Из привязанного hw_frames_ctx; NONE для software </summary>
     public AVPixelFormat HwPixelFormat
     {
         get

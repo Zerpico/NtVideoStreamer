@@ -4,9 +4,7 @@ using NtStreamer.Codec.Bitstream;
 
 namespace NtStreamer.Codec.Media;
 
-/// <summary>
-/// H.265 (HEVC). Заготовка — структура аналогична H.264, но добавляется VPS.
-/// </summary>
+/// <summary>H.265 (HEVC). Заготовка: как H.264, но ещё VPS</summary>
 public sealed class H265Track : VideoTrack
 {
     public override CodecType CodecType => CodecType.HEVC;
@@ -35,19 +33,19 @@ public sealed class H265Track : VideoTrack
     public byte[]? Sps => Volatile.Read(ref _sps);
     public byte[]? Pps => Volatile.Read(ref _pps);
 
-    /// <summary> general_profile_space (обычно 0). </summary>
+    /// <summary> general_profile_space (обычно 0) </summary>
     public int? ProfileSpace { get; private set; }
 
-    /// <summary> general_profile_idc (для fmtp profile-id). </summary>
+    /// <summary> general_profile_idc (для fmtp profile-id) </summary>
     public int? ProfileId { get; private set; }
 
-    /// <summary> general_tier_flag (для fmtp tier-flag). </summary>
+    /// <summary> general_tier_flag (для fmtp tier-flag) </summary>
     public int? TierFlag { get; private set; }
 
-    /// <summary> general_level_idc (для fmtp level-id). </summary>
+    /// <summary> general_level_idc (для fmtp level-id) </summary>
     public int? LevelId { get; private set; }
 
-    /// <summary> general_profile_compatibility_flags (32 бита) — для codec-строки RFC 6381. </summary>
+    /// <summary> general_profile_compatibility_flags (32 бита) - для codec-строки RFC 6381 </summary>
     public uint? CompatibilityFlags { get; private set; }
 
     public override bool IsConfigReady => Vps != null && Sps != null && Pps != null;
@@ -67,9 +65,8 @@ public sealed class H265Track : VideoTrack
 
     /// <summary>
     /// Inband-обновление: вытащить VPS/SPS/PPS NALU из access unit (Annex-B или HVCC).
-    /// Разбиение на NALU делегируется <see cref="NalUnitReader"/>
-    /// (он лишь режет по start-code/длине). Тип NALU в HEVC — это биты (header[0] &gt;&gt; 1) &amp; 0x3F:
-    /// 32 = VPS, 33 = SPS, 34 = PPS.
+    /// Режем NALU через NalUnitReader. Тип NALU в HEVC - (header[0] >> 1) &amp; 0x3F:
+    /// 32 = VPS, 33 = SPS, 34 = PPS
     /// </summary>
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
@@ -85,7 +82,7 @@ public sealed class H265Track : VideoTrack
         {
             var nalu = naluMem.Span;
             if (nalu.Length < 2)
-                continue; // HEVC NAL header — 2 байта
+                continue; // HEVC NAL header - 2 байта
 
             int nalType = (nalu[0] >> 1) & 0x3F;
             switch (nalType)

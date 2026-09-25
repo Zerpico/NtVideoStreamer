@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace NtStreamer.Telemetry.Gpu.Linux;
 
-/// <summary>Общий объём RAM (MemTotal из /proc/meminfo); используется как shared-память iGPU.</summary>
+/// <summary>Общий объём RAM (MemTotal из /proc/meminfo); используется как shared-память iGPU</summary>
 internal static class LinuxSystemInfo
 {
     public static ulong TotalMemoryBytes()

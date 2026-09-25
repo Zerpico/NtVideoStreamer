@@ -6,7 +6,6 @@ namespace NtStreamer.Telemetry.Gpu.Linux;
 /// Linux-провайдер, слоистый по источникам:
 /// обнаружение через /sys/bus/pci/devices (класс 0x03), NVIDIA через NVML,
 /// AMD через sysfs amdgpu, остальные (Intel и пр.) через sysfs/fdinfo.
-/// Чего нет, того нет: поля остаются null, движки отсутствуют.
 /// </summary>
 internal sealed class LinuxGpuProvider : IGpuMetricsProvider
 {
@@ -48,7 +47,7 @@ internal sealed class LinuxGpuProvider : IGpuMetricsProvider
 
         foreach (var device in LinuxDeviceScanner.Scan(cancellationToken))
         {
-            // Виртуальные GPU (virtio/qxl/vmwgfx/vbox/...) пропускаем.
+            // Виртуальные GPU (virtio/qxl/vmwgfx/vbox/...) пропускаем
             if (LinuxPci.IsVirtual(device.VendorId, device.Driver))
             {
                 continue;

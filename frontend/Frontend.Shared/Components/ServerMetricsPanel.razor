@@ -43,7 +43,7 @@
     <Row Gutter="16" Class="server-metrics__charts">
         <AntDesign.Col Xs="24" Md="16">
             <Card Title="Total Bitrate (Mbps)">
-                @* AreaConfig не умеет ColorFunction — цвет задаём raw-конфигом. *@
+                @* AreaConfig не умеет ColorFunction - цвет задаём raw-конфигом. *@
                 <Area @ref="_bitrateChart" Config="_bitrateConfig" JsConfig="{ color: '#1890ff' }" />
             </Card>
         </AntDesign.Col>
@@ -66,7 +66,7 @@
     {
         AutoFit = true,
         Height = 240,
-        // Числовая временная ось: X — epoch мс (точки двигаются, а не перерисовываются).
+        // Числовая временная ось: X - epoch мс (точки двигаются, а не перерисовываются).
         XField = "ts",
         YField = "value",
         SeriesField = "series",

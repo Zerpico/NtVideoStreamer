@@ -4,10 +4,10 @@ using NtStreamer.Telemetry.Diagnostics;
 namespace NtStreamer.Core.Tests;
 
 /// <summary>
-/// Поведение расчёта битрейта в скользящем окне. Знаменатель — фактически прошедшее время
-/// (now − первый пакет в окне), ограниченное снизу защитным минимумом (доля окна), чтобы пачка
-/// пакетов на старте (GOP-кэш) не давала ложный всплеск. Битрейт считается сразу, но корректно.
-/// «now» передаётся в GetBitrate явно (та же шкала, что и у пакетов) — детерминированно и тестируемо.
+/// Расчёт битрейта в скользящем окне. Знаменатель - фактически прошедшее время
+/// (now - первый пакет в окне), ограниченное снизу защитным минимумом (доля окна),
+/// чтобы пачка пакетов на старте (GOP-кэш) не давала ложный всплеск. "now" передаётся
+/// в GetBitrate явно (та же шкала, что у пакетов) - детерминированно и тестируемо.
 /// </summary>
 public class BitrateCalculatorTests
 {
@@ -20,13 +20,13 @@ public class BitrateCalculatorTests
     [Fact]
     public void BurstAtStart_DoesNotInflate()
     {
-        // Окно 10с → защитный минимум знаменателя = 10 * 0.1 = 1с.
+        // Окно 10с -> защитный минимум знаменателя = 10 * 0.1 = 1с.
         // Пачка: 100 пакетов по 1000 байт в один момент (t=0). Всего 100_000 байт, now=0.
         var calc = Create(windowSeconds: 10, alpha: 1.0);
         for (int i = 0; i < 100; i++)
             calc.RecordPacket(timestampTicks: 0, bytes: 1000);
 
-        // now=0 → elapsed=0 поднимется до минимума 1с. Битрейт = 100_000*8 / 1 = 800_000,
+        // now=0 -> elapsed=0 поднимется до минимума 1с. Битрейт = 100_000*8 / 1 = 800_000,
         // а НЕ огромное значение от деления на ~0.
         var bitrate = calc.GetBitrate(nowTicks: 0);
         bitrate.Should().BeApproximately(800_000, 1_000,
@@ -41,7 +41,7 @@ public class BitrateCalculatorTests
         for (int t = 0; t <= 10; t++)
             calc.RecordPacket(timestampTicks: t, bytes: 1000);
 
-        // В окне 11 пакетов = 11_000 байт, прошедшее время = now(10) − первый(0) = 10с.
+        // В окне 11 пакетов = 11_000 байт, прошедшее время = now(10) - первый(0) = 10с.
         // Битрейт = 11_000*8 / 10 = 8_800 бит/с.
         var bitrate = calc.GetBitrate(nowTicks: 10);
         bitrate.Should().BeApproximately(8_800, 1, "реалистичный битрейт ровного потока");
@@ -68,7 +68,7 @@ public class BitrateCalculatorTests
         for (int t = 18; t <= 20; t++)
             calc.RecordPacket(timestampTicks: t, bytes: 1000);
 
-        // now=20, окно 5с → cutoff=15, старый пакет (t=0) выброшен. Остаётся 3*1000 = 3000 байт.
+        // now=20, окно 5с -> cutoff=15, старый пакет (t=0) выброшен. Остаётся 3*1000 = 3000 байт.
         var bitrate = calc.GetBitrate(nowTicks: 20);
         bitrate.Should().BeLessThan(20_000, "пакеты старше окна выброшены и не завышают битрейт");
     }

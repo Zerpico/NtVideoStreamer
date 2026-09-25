@@ -7,8 +7,8 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 namespace NtStreamer.Codec.Decoder;
 
 /// <summary>
-/// Video decoder. Not a pipeline block by itself: it is driven by <see cref="VideoTranscoder"/>, which
-/// re-opens it if the source codec changes mid-stream.
+/// Видео-декодер. Сам не блок пайплайна: им управляет VideoTranscoder, который переоткрывает
+/// его при смене кодека на ходу.
 /// </summary>
 internal sealed unsafe class VideoDecoder : IDisposable
 {
@@ -29,10 +29,10 @@ internal sealed unsafe class VideoDecoder : IDisposable
 
     public bool IsInitialized => _codecContext != null;
 
-    /// <summary> The frames pool the decoder was opened with. May be null: then the decoder allocates its own pool. </summary>
+    // Frames pool, на котором открыт декодер. Может быть null - тогда декодер сам аллоцирует pool
     public BufferRefWrapper? HwFramesCtx => _hwFramesCtx;
 
-    /// <summary> The frame parameters expected from the decoder. The real ones are read from each frame. </summary>
+    // Параметры кадра, которые ждём от декодера. Реальные читаются из каждого кадра
     public FrameParameter? DecodedFrame { get; private set; }
 
     public bool ReceivedEof { get; private set; }
@@ -49,12 +49,8 @@ internal sealed unsafe class VideoDecoder : IDisposable
         ReceivedEof = false;
     }
 
-    /// <summary>
-    /// Feeds a packet to the decoder. Packets before the first key frame are skipped (nothing to decode from).
-    /// </summary>
-    /// <returns>
-    /// <see langword="false"/> when the decoder did not accept the packet: drain frames and re-send the same packet.
-    /// </returns>
+    /// <summary>Отправить пакет на декодирование. Пакеты до первого keyframe пропускаются (декодировать не из чего)</summary>
+    /// <returns>false - декодер не принял пакет: сливаем кадры и шлём тот же пакет снова.</returns>
     public bool SendPacket(FfMediaPacket packet)
     {
         if (_codecContext == null)
@@ -79,14 +75,14 @@ internal sealed unsafe class VideoDecoder : IDisposable
         return true;
     }
 
-    /// <summary> Signals end-of-stream so remaining frames can be drained. </summary>
+    /// <summary>Сигнал конца потока, чтобы декодировать оставшиеся кадры.</summary>
     public void SendEof()
     {
         if (_codecContext != null)
             ffmpeg.avcodec_send_packet(_codecContext, null);
     }
 
-    /// <summary> The next decoded frame, or null when there are no more. The caller disposes the frame. </summary>
+    /// <summary>Следующий декодированный кадр, либо null. Кадр освобождает вызывающий.</summary>
     public VideoFrame? ReceiveFrame(out bool failed)
     {
         failed = false;
@@ -117,7 +113,7 @@ internal sealed unsafe class VideoDecoder : IDisposable
             _frame.PixelFormat = AVPixelFormat.AV_PIX_FMT_YUV420P;
 
         // Carry the presentation timestamp forward for the encoder. Prefer the frame PTS; fall back to the
-        // best-effort timestamp when the decoder did not propagate one (both are in the input packet's units —
+        // best-effort timestamp when the decoder did not propagate one (both are in the input packet's units -
         // TimeSpan ticks, as set when the packet was created).
         if (_frame.Pts == ffmpeg.AV_NOPTS_VALUE)
             _frame.Pts = _frame.BestEffortTimestamp;

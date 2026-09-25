@@ -2,14 +2,14 @@
 //
 // Протокол:
 //   1) сервер шлёт текстовым фреймом управляющее сообщение:
-//        { type:"ready", container, mime }          — готов отдавать, MIME уже посчитан сервером;
-//        { type:"unsupported", reason, codecs }     — сервер не умеет этот контейнер для канала;
+//        { type:"ready", container, mime }          - готов отдавать, MIME уже посчитан сервером;
+//        { type:"unsupported", reason, codecs }     - сервер не умеет этот контейнер для канала;
 //   2) далее идут бинарные фреймы: init-сегмент, затем фрагменты/кластеры.
 //
 // Клиент не разбирает init-сегмент и не знает про кодеки: MIME приходит с сервера.
-// Единственное, что решает клиент — умеет ли его браузер играть этот MIME
-// (MediaSource.isTypeSupported); если точная codec-строка не поддержана — обрывает
-// соединение и сообщает причину. «Голый» MIME без codecs= — не приговор: переподключение.
+// Единственное, что решает клиент - умеет ли его браузер играть этот MIME
+// (MediaSource.isTypeSupported); если точная codec-строка не поддержана - обрывает
+// соединение и сообщает причину. "Голый" MIME без codecs= - не приговор: переподключение.
 
 const players = new Map();
 
@@ -172,7 +172,7 @@ function handleMessage(config, event) {
     // Пока ждём переподключения, кадры старого (уже закрытого) сокета не принимаем.
     if (config.reconnectTimer) return;
 
-    // Текстовый фрейм — управляющее сообщение; бинарный — медиа.
+    // Текстовый фрейм - управляющее сообщение; бинарный - медиа.
     if (typeof event.data === 'string') {
         handleControlMessage(config, event.data);
         return;
@@ -210,19 +210,19 @@ function handleControlMessage(config, text) {
 function createSourceBuffer(config) {
     const mime = config.mime;
     if (!mime) {
-        // ready ещё не пришёл (обычно — догоняющие кадры старого сокета) — тихо игнорируем.
+        // ready ещё не пришёл (обычно - догоняющие кадры старого сокета) - тихо игнорируем.
         return false;
     }
 
     if (!MediaSource.isTypeSupported(mime)) {
         if (/codecs="/i.test(mime)) {
-            // Достоверно знает только браузер — точная строка не поддержана, прерываем.
+            // Достоверно знает только браузер - точная строка не поддержана, прерываем.
             reportBrowserUnsupported(config, mime);
             terminate(config, 'unsupported');
         } else {
-            // «Голый» MIME без codec-строки — не приговор: сервер мог не успеть
+            // "Голый" MIME без codec-строки - не приговор: сервер мог не успеть
             // разобрать конфигурацию трека. Переподключаемся с бэк-оффом.
-            reportError(config, `${mime} не поддержан без codec-строки, переподключение…`);
+            reportError(config, `${mime} не поддержан без codec-строки, переподключение...`);
             closeSocket(config);
             releaseMedia(config);
             scheduleReconnect(config);
@@ -230,7 +230,7 @@ function createSourceBuffer(config) {
         return false;
     }
 
-    // Нет видео-кодека в MIME — играем звук и сообщаем режим Audio Only.
+    // Нет видео-кодека в MIME - играем звук и сообщаем режим Audio Only.
     if (!hasVideoCodec(mime))
         reportAudioOnly(config);
 
@@ -241,7 +241,7 @@ function createSourceBuffer(config) {
         return false;
     }
 
-    // 'segments' — времена берутся из самих сегментов (tfdt у fMP4, Cluster Timecode у WebM).
+    // 'segments' - времена берутся из самих сегментов (tfdt у fMP4, Cluster Timecode у WebM).
     config.sourceBuffer.mode = 'segments';
     config.sourceBuffer.addEventListener('updateend', () => onUpdateEnd(config));
     console.log(`[MSE ${config.videoElementId}] MediaSource открыт: ${mime}`);
@@ -261,7 +261,7 @@ function flush(config) {
     if (config.queue.length === 1) {
         data = config.queue.shift();
     } else {
-        // Пока предыдущий append «варился», накопилось несколько чанков — склеиваем
+        // Пока предыдущий append "варился", накопилось несколько чанков - склеиваем
         // в один буфер, это дешевле, чем по вызову на чанк.
         const total = config.queue.reduce((sum, c) => sum + c.byteLength, 0);
         data = new Uint8Array(total);
@@ -277,7 +277,7 @@ function flush(config) {
         sb.appendBuffer(data);
     } catch (err) {
         // InvalidStateError означает, что SourceBuffer уже отсоединён от MediaSource
-        // (поток закрылся или сменился канал) — переподключимся
+        // (поток закрылся или сменился канал) - переподключимся
         if (err && err.name === 'InvalidStateError') {
             reportBrowserUnsupported(config, config.mime || '');
             terminate(config, 'unsupported');
@@ -293,8 +293,8 @@ function onUpdateEnd(config) {
     flush(config);
 }
 
-/// Живой поток: держим позицию у правого края буфера и подчищаем хвост,
-/// иначе за часы работы буфер вырастает, а задержка накапливается.
+// Живой поток: держим позицию у правого края буфера и подчищаем хвост,
+// иначе за часы работы буфер вырастает, а задержка накапливается.
 function keepAtLiveEdge(config) {
     const video = config.videoElement;
     const sb = config.sourceBuffer;

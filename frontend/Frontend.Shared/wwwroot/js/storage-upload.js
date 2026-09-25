@@ -1,6 +1,6 @@
 // Загрузка файлов в медиахранилище с реальным прогрессом.
 // Blazor-WASM использует fetch, который не сообщает прогресс тела запроса, поэтому
-// шлём через XMLHttpRequest: xhr.upload.onprogress — единственный надёжный источник
+// шлём через XMLHttpRequest: xhr.upload.onprogress - единственный надёжный источник
 // процентов во всех окружениях (WASM, MAUI-WebView, Blazor Server).
 //
 // Работаем напрямую с нативным <input type="file"> и объектами File из drag-n-drop:
@@ -8,7 +8,7 @@
 // Файлы хранятся в модуле по строковому jsId, .NET оперирует только идентификаторами.
 
 // Расширения видеофайлов, которые можно загружать в хранилище. Помимо
-// атрибута accept на <input> это второй рубеж — для браузеров, где accept
+// атрибута accept на <input> это второй рубеж - для браузеров, где accept
 // не фильтрует должным образом (например, .mkv не привязан к MIME).
 const VIDEO_EXTENSIONS = new Set([
     'mp4', 'm4v', '3gp', '3g2', 'mov', 'avi', 'flv', 'mkv',
@@ -24,7 +24,7 @@ function isVideoFile(filename) {
     return VIDEO_EXTENSIONS.has(filename.slice(dot + 1).toLowerCase());
 }
 
-// Выбранные/перетащенные файлы, ещё не отправленные. Ключ — jsId.
+// Выбранные/перетащенные файлы, ещё не отправленные. Ключ - jsId.
 const pendingFiles = new Map();
 let nextJsId = 1;
 
@@ -140,7 +140,7 @@ export function detachDropZone(elementId) {
 const dropZones = new Map();
 
 // Отправляет один сохранённый файл. Прогресс приходит в .NET через OnUploadProgress,
-// результат — в возвращаемом промисале (JSON ответа сервера).
+// результат - в возвращаемом промисале (JSON ответа сервера).
 export function startUpload(url, dotNetRef, jsId, taskId) {
     const file = pendingFiles.get(jsId);
     if (!file) {

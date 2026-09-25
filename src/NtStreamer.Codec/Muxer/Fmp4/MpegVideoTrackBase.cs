@@ -4,16 +4,14 @@ using SharpMP4.Tracks;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// Shared implementation for MPEG video tracks stored as mp4v-es (sample entry "mp4v"
-/// + esds descriptor), the same layout FFmpeg and ZLMediaKit's libmov write. The leading
-/// configuration headers of the first access unit (sequence headers for MPEG-2, VOL for
-/// MPEG-4 Part 2) are extracted into the esds DecSpecificInfo; headers stay in-band in
-/// the samples as well, which every player (FFmpeg/VLC) handles. These codec families
-/// are archive-only in this project: no browser decodes them via MSE.
+/// Общая реализация MPEG video-треков в mp4v-es (sample entry "mp4v" + esds descriptor), как
+/// пишут FFmpeg и libmov из ZLMediaKit. Конфиг-заголовки первого access unit (sequence headers
+/// для MPEG-2, VOL для MPEG-4 Part 2) уходят в esds DecSpecificInfo, но остаются и in-band -
+/// так их понимают FFmpeg/VLC. Для браузеров через MSE эти кодеки недоступны, только архив
 /// </summary>
 public abstract class MpegVideoTrackBase : TrackBase
 {
-    /// <summary> streamType for visual streams (ISO/IEC 14496-1). </summary>
+    // streamType для visual streams (ISO/IEC 14496-1).
     private const byte VisualStreamType = 4;
 
     private readonly byte _objectTypeIndication;
@@ -22,7 +20,7 @@ public abstract class MpegVideoTrackBase : TrackBase
     public ushort Width { get; protected set; }
     public ushort Height { get; protected set; }
 
-    /// <summary> Elementary-stream header bytes published as esds DecSpecificInfo. </summary>
+    // Elementary-stream header bytes, публикуемые как esds DecSpecificInfo
     protected byte[]? DecoderSpecificInfo { get; set; }
 
     protected MpegVideoTrackBase(byte objectTypeIndication, ushort width, ushort height, uint timescale, int sampleDuration)
@@ -40,13 +38,12 @@ public abstract class MpegVideoTrackBase : TrackBase
     public override string Language { get; set; } = "und";
 
     /// <summary>
-    /// Pulls the in-band configuration headers out of <paramref name="accessUnit"/>.
-    /// Return true once the stream was classified (the unit may legitimately carry no
-    /// headers at all), false to retry on the next access unit.
+    /// Вытаскивает in-band конфиг-заголовки из accessUnit. true - поток классифицирован
+    /// (в юните может вовсе не быть заголовков), false - повторить на следующем access unit
     /// </summary>
     protected abstract bool TryExtractConfig(byte[] accessUnit);
 
-    /// <summary> True when the access unit can restart decoding (I-picture / closed GOP). </summary>
+    /// <summary>True, если access unit может перезапустить декодирование (I-picture / closed GOP)</summary>
     protected abstract bool IsRandomAccessUnit(byte[] accessUnit);
 
     public override void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
@@ -123,7 +120,7 @@ public abstract class MpegVideoTrackBase : TrackBase
         tkhd.Height = (uint)Height << 16;
     }
 
-    /// <summary> Index of the first 4-byte start code 00 00 01 XX in the unit, -1 when absent. </summary>
+    /// <summary>Индекс первого 4-байтного start code 00 00 01 XX в юните, -1 если нет</summary>
     protected static int FindStartCode(byte[] data, byte code, int from = 0)
     {
         for (int i = from; i + 3 < data.Length; i++)

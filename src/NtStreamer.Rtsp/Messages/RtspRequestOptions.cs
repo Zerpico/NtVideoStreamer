@@ -7,7 +7,7 @@ public class RtspRequestOptions : RtspRequestMessage
         Command = "OPTIONS * RTSP/1.0";
     }
 
-    /// <summary> Gets the associate OK response with the request. </summary>
+    /// <summary>Создаёт OK-ответ со списком поддерживаемых методов в заголовке Public.</summary>
     public override RtspResponseMessage CreateResponse()
     {
         var response = base.CreateResponse();

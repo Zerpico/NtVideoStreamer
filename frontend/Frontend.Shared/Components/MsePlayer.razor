@@ -6,12 +6,7 @@
 <div class="mse-player-container" style="max-height: @(MaxHeight)px;">
     @* autoplay+muted обязательны: без muted браузер блокирует автозапуск,
        и картинка стоит первым кадром, пока пользователь не ткнёт в неё. *@
-    <video id="@_videoElementId"
-           class="mse-player"
-           style="max-height: @(MaxHeight)px;"
-           autoplay
-           muted
-           playsinline
+    <video id="@_videoElementId" class="mse-player" style="max-height: @(MaxHeight)px;" autoplay muted playsinline
            @ref="_videoElement">
     </video>
 
@@ -73,7 +68,8 @@
         <div class="mse-audio-only-badge">Видео без звука</div>
     }
 
-    @if (!string.IsNullOrEmpty(Session.ErrorMessage) && Session.ConnectionState != "failed" && !Session.PlaybackUnsupported)
+    @if (!string.IsNullOrEmpty(Session.ErrorMessage) && Session.ConnectionState != "failed" &&
+    !Session.PlaybackUnsupported)
     {
         <div class="mse-player-error">
             <Alert Type="@AlertType.Error" Message="@Session.ErrorMessage" />
@@ -87,8 +83,8 @@
     [Parameter] public int MaxHeight { get; set; } = 600;
 
     /// <summary>
-    /// Треки канала — используются только как признак смены конфигурации канала
-    /// (для переподключения). Выбор способа воспроизведения делается по /playback.
+    // Треки канала - только признак смены конфигурации (для переподключения).
+    // Способ воспроизведения выбирается по /playback.
     /// </summary>
     [Parameter] public IReadOnlyList<TrackInfoResponse>? Tracks { get; set; }
 
@@ -121,7 +117,7 @@
     protected override async Task OnParametersSetAsync()
     {
         // Переподключаемся, если сменился канал ИЛИ набор кодеков того же канала
-        // (после редактирования и сохранения). Первый запуск — из OnAfterRenderAsync:
+        // (после редактирования и сохранения). Первый запуск - из OnAfterRenderAsync:
         // OnParametersSetAsync выполняется ДО первого рендера, и <video> ещё нет в DOM.
         if (!_rendered)
             return;
@@ -138,7 +134,7 @@
         if (string.IsNullOrEmpty(ChannelPath))
             return;
 
-        // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content —
+        // Скрипт лежит в wwwroot этой библиотеки, поэтому адресуем его через _content -
         // путь "./js/..." работал бы только там, где файл лежит в wwwroot самого хоста.
         _jsModule ??= await JS.InvokeAsync<IJSObjectReference>(
             "import", "./_content/NtStreamer.Frontend.Shared/js/player.js");

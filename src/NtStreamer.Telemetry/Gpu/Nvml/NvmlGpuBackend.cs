@@ -18,7 +18,7 @@ internal sealed record NvmlDevice(
 /// <summary>
 /// Кроссплатформенный бэкенд NVML. Работает и на Windows, и на Linux.
 /// Если библиотека недоступна (нет драйвера, nouveau, старая карта), IsAvailable == false
-/// и весь бэкенд просто игнорируется.
+/// и весь бэкенд просто игнорируется
 /// </summary>
 internal sealed class NvmlGpuBackend : IDisposable
 {
@@ -89,7 +89,7 @@ internal sealed class NvmlGpuBackend : IDisposable
         return true;
     }
 
-    /// <summary>Все устройства NVIDIA (по индексу NVML). На Linux используется как фолбэк.</summary>
+    /// <summary>Все устройства NVIDIA (по индексу NVML). На Linux используется как фолбэк</summary>
     public IReadOnlyList<NvmlDevice> QueryAll(CancellationToken cancellationToken = default)
     {
         if (!IsAvailable || _getCount is null || _getHandleByIndex is null)
@@ -118,7 +118,7 @@ internal sealed class NvmlGpuBackend : IDisposable
         return devices;
     }
 
-    /// <summary>Найти устройство по PCI-адресу (BDF вида "0000:01:00.0").</summary>
+    /// <summary>Найти устройство по PCI-адресу (BDF вида "0000:01:00.0")</summary>
     public bool TryGetByPciBusId(string pciBusId, out NvmlDevice device)
     {
         device = null!;

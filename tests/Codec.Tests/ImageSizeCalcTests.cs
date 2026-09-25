@@ -2,7 +2,6 @@
 using System;
 using NtStreamer.Core.Models;
 
-
 public class FrameSizeTests
 {
    
@@ -11,15 +10,12 @@ public class FrameSizeTests
         [Fact]
         public void GetSize_YUV420P_StandardResolution()
         {
-            // Arrange
             int width = 1920;
             int height = 1080;
             FramePixelFormat format = FramePixelFormat.YUV420P;
 
-            // Act
             int actualSize = GetSize(width, height, format);
 
-            // Assert
             // Формула для YUV420P: width * height * 3 / 2
             int expectedSize = width * height * 3 / 2; // 1920 * 1080 * 1.5 = 3,110,400
             Assert.Equal(expectedSize, actualSize);
@@ -80,9 +76,9 @@ public class FrameSizeTests
         {
             var testCases = new[]
             {
-                new { Width = 1, Height = 1, Expected = 2 }, // 1*1*1.5 = 1.5 → округление
+                new { Width = 1, Height = 1, Expected = 2 }, // 1*1*1.5 = 1.5 -> округление
                 new { Width = 2, Height = 2, Expected = 6 }, // 2*2*1.5 = 6
-                new { Width = 3, Height = 3, Expected = 14 }, // 3*3*1.5 = 13.5 → 14 из-за выравнивания
+                new { Width = 3, Height = 3, Expected = 14 }, // 3*3*1.5 = 13.5 -> 14 из-за выравнивания
                 new { Width = 4, Height = 4, Expected = 24 }, // 4*4*1.5 = 24
                 new { Width = 16, Height = 16, Expected = 384 }, // 16*16*1.5 = 384
             };
@@ -124,15 +120,12 @@ public class FrameSizeTests
         [Fact]
         public void GetSize_RGB24_StandardResolution()
         {
-            // Arrange
             int width = 1920;
             int height = 1080;
             FramePixelFormat format = FramePixelFormat.RGB24;
 
-            // Act
             int actualSize = GetSize(width, height, format);
 
-            // Assert
             // Формула для RGB24: width * height * 3
             int expectedSize = width * height * 3; // 1920 * 1080 * 3 = 6,220,800
 
@@ -223,7 +216,6 @@ public class FrameSizeTests
             Console.WriteLine($"RGB24: {rgb24Size}, BGR24: {bgr24Size}");
         }
     }
-
 
     public class OtherFormatsTests
     {
@@ -318,7 +310,6 @@ public class FrameSizeTests
             Assert.Equal(expectedSize, actualSize);
         }
     }
-
 
     public class EdgeCaseTests
     {
@@ -434,7 +425,6 @@ public class FrameSizeTests
         }
     }
 
-    // Вспомогательные методы
     private static void TestOddDimensions(FramePixelFormat format, Func<int, int, int> expectedFormula)
     {
         var oddDimensions = new[]
@@ -459,7 +449,6 @@ public class FrameSizeTests
         }
     }
 
-    // Методы из вашего кода (должны быть доступны в тестах)
     private static int GetSize(int width, int height, FramePixelFormat pixelFormat)
     {
         return EstimateStride(width, pixelFormat) * height;

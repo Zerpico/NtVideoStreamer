@@ -18,7 +18,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
 
     public event Action<string>? ChannelRemoved;
 
-    /// <summary>Канал получил треки от продьюсера — на это событие ждут <see cref="IChannelRegistry.WaitForProducerAsync"/>.</summary>
+    // Канал получил треки от продьюсера - на это событие ждёт IChannelRegistry.WaitForProducerAsync.
     private event Action<MediaChannel>? ChannelReady;
 
     public ChannelRegistryService(IOptions<CommonConfig> options, IMetricsSink metricsSink, ILoggerFactory loggerFactory)
@@ -31,13 +31,9 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
 
     public IEnumerable<MediaChannel> Channels => _channels.Values;
 
-    // ── IChannelRegistryInternal ──
-
     IProducerChannel IChannelRegistryInternal.GetOrCreateChannel(string path) => GetOrCreateChannel(path);
     bool IChannelRegistryInternal.RemoveChannel(string path) => RemoveChannel(path);
     void IChannelRegistryInternal.Clear() => Clear();
-
-    // ── IChannelRegistry ──
 
     IMediaChannel? IChannelRegistry.TryGetChannel(string path) => TryGetChannel(path);
 
@@ -50,7 +46,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
         if (existing != null && existing.Tracks.Count > 0)
             return existing;
 
-        // Канал под ожидание НЕ создаём: пустой «фантом» остался бы в реестре, если продьюсер
+        // Канал под ожидание НЕ создаём: пустой "фантом" остался бы в реестре, если продьюсер
         // так и не появился (путь выключен или его вообще нет), и TryGetChannel начал бы
         // отдавать выключенный канал. Ждём по событию реестра, которое поднимает сам канал,
         // когда продьюсер инициализировал треки.
@@ -80,8 +76,6 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
             ChannelReady -= OnReady;
         }
     }
-
-    // ── Public API ────────────────────────────────────────────────
 
     public MediaChannel? TryGetChannel(string path) =>
         _channels.TryGetValue(path, out var channel) ? channel : null;

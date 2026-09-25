@@ -7,8 +7,7 @@ public class RtspRequestSetup : RtspRequestMessage
         Command = "SETUP * RTSP/1.0";
     }
 
-    /// <summary> Gets the transports associate with the request. </summary>
-    /// <value>The transport.</value>
+    /// <summary>Возвращает транспорты из заголовка Transport.</summary>
     public RtspTransport[] GetTransports()
     {
         if (!Headers.TryGetValue(RtspHeaderNames.Transport, out string? transportString) || transportString is null)

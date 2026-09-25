@@ -6,18 +6,15 @@ using NtStreamer.Codec.Bitstream;
 namespace NtStreamer.Rtp;
 
 /// <summary>
-/// Пакетизация H.264 access-unit'а в RTP согласно RFC 6184 (RTP Payload Format for H.264).
+/// Пакетизация H.264 access-unit'а в RTP согласно RFC 6184.
 ///
 /// Режимы упаковки:
-///   * Single NAL Unit  — если NALU помещается в <see cref="RtpPacketizer.MaxPayloadSize"/>.
-///   * FU-A (тип 28)    — если NALU больше; режется на фрагменты.
+///   * Single NAL Unit - если NALU помещается в <see cref="RtpPacketizer.MaxPayloadSize"/>.
+///   * FU-A (тип 28)    - если NALU больше; режется на фрагменты.
 ///
-/// Aggregation (STAP-A) сознательно НЕ используем: реализация проще, а оверхед на
-/// пару SPS+PPS перед IDR пренебрежимо мал.
-///
-/// Перед первым keyframe (один раз на подписчика) инжектит SPS/PPS из
-/// <see cref="MediaTrack.ParameterSets"/>, если их нет inband — safety-net для клиента.
-///
+/// Aggregation (STAP-A) сознательно не используем: реализация проще, а оверхед на пару
+/// SPS+PPS перед IDR пренебрежимо мал. Перед первым keyframe (один раз на подписчика)
+/// инжектит SPS/PPS из <see cref="MediaTrack.ParameterSets"/>, если их нет inband.
 /// Marker-бит ставится на ПОСЛЕДНЕМ RTP-пакете последнего NALU access-unit'а.
 /// </summary>
 public sealed class H264RtpPacketizer : RtpPacketizer
@@ -64,7 +61,7 @@ public sealed class H264RtpPacketizer : RtpPacketizer
 
         if (nalus.Count == 0) return;
 
-        // Индекс последнего НЕ-пустого NALU — для marker-бита.
+        // Индекс последнего НЕ-пустого NALU - для marker-бита.
         int lastIdx = -1;
         for (int i = nalus.Count - 1; i >= 0; i--)
         {
@@ -134,7 +131,7 @@ public sealed class H264RtpPacketizer : RtpPacketizer
         EmitDelegate emit)
     {
         // FU indicator = (NAL header & 0xE0) | 28
-        // FU header    = [S|E|R|Type5] — S на первом, E на последнем фрагменте, R=0.
+        // FU header    = [S|E|R|Type5] - S на первом, E на последнем фрагменте, R=0.
         byte naluHeader = nalu[0];
         byte fuIndicator = (byte)((naluHeader & 0xE0) | 28);
         byte naluType = (byte)(naluHeader & 0x1F);

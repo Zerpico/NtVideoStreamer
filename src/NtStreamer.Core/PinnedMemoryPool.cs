@@ -35,7 +35,7 @@ public sealed class PinnedMemoryOwner<T> : IMemoryOwner<T>, IDisposable where T 
         _pool?.Return(this, _bucketIndex);
     }
 
-    /// <summary> Внутренний метод для оживления объекта при повторном использовании из пула </summary>
+    /// <summary>Оживить объект при повторном использовании из пула</summary>
     internal void Revive() => Volatile.Write(ref _disposed, 0);
 
     public IntPtr Pointer
@@ -61,7 +61,7 @@ public sealed class PinnedMemoryOwner<T> : IMemoryOwner<T>, IDisposable where T 
     public int Length => _array.Length;
 }
 
-/// <summary> Пул закрепленной памяти (использует Pinned Object Heap) </summary>
+/// <summary>Пул закрепленной памяти (Pinned Object Heap)</summary>
 public sealed class PinnedMemoryPool<T> where T : unmanaged
 {
     private static readonly int[] BucketSizes =
@@ -115,7 +115,7 @@ public sealed class PinnedMemoryPool<T> where T : unmanaged
         return new PinnedMemoryOwner<T>(newArray, this, bucketIndex);
     }
 
-    /// <summary> Внутренний метод для возврата буфера в пул </summary>
+    /// <summary>Вернуть буфер в пул</summary>
     internal void Return(PinnedMemoryOwner<T> owner, int bucketIndex)
     {
         if (bucketIndex < 0 || bucketIndex >= _buckets.Length)
@@ -131,7 +131,7 @@ public sealed class PinnedMemoryPool<T> where T : unmanaged
         // Если пул переполнен, просто забываем ссылку GC сам почистит
     }
 
-    /// <summary> Поиск корзины необходимого размера за O(1) </summary>
+    /// <summary>Поиск корзины подходящего размера</summary>
     private int GetBucketIndex(int size)
     {
         if (size <= 64)

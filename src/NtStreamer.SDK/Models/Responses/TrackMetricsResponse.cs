@@ -1,12 +1,10 @@
 using System.Text.Json.Serialization;
-using NtStreamer.SDK.Models;
 
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
-/// Метрики одного трека канала: тип/кодек + разрез по стадиям. Полиморфна по типу трека
-/// (зеркалит <see cref="TrackInfoResponse"/>): видео/аудио несут свои метаданные, прочее —
-/// generic. Плоских итоговых чисел на уровне трека нет — они в стадии <c>channel</c>.
+/// Метрики одного трека канала: тип/кодек + разрез по стадиям
+/// видео/аудио несут свои метаданные, прочее - generic
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "trackType")]
 [JsonDerivedType(typeof(VideoTrackMetricsResponse), typeDiscriminator: "video")]
@@ -18,7 +16,7 @@ public abstract class TrackMetricsResponse
     public MediaType MediaType { get; set; }
     public CodecType Codec { get; set; }
 
-    /// <summary>Метрики трека по стадиям (source/decode/encode/channel).</summary>
+    /// <summary> Метрики по стадиям (source/decode/encode/channel) </summary>
     public IReadOnlyList<StageMetricsResponse> Stages { get; set; } = Array.Empty<StageMetricsResponse>();
 }
 

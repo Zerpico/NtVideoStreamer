@@ -7,9 +7,9 @@ using Xunit;
 namespace NtStreamer.Rtsp.Tests;
 
 /// <summary>
-/// Проверяем, что парсер корректно разделяет в одном TCP-потоке текстовые RTSP-сообщения
-/// и бинарные interleaved-кадры (RFC 2326 §10.12) — именно эта смесь приходит от клиента
-/// (например «Domination»), который шлёт RTCP receiver report между OPTIONS keep-alive.
+/// Парсер должен разделять в одном TCP-потоке текстовые RTSP-сообщения и бинарные
+/// interleaved-кадры (RFC 2326 §10.12). Такая смесь приходит от клиента ("Domination"),
+/// который шлёт RTCP receiver report между OPTIONS keep-alive.
 /// </summary>
 public class RtspRtpParserTests
 {
@@ -67,7 +67,7 @@ public class RtspRtpParserTests
             Interleaved(channel: 3, rtcp),
             Encoding.ASCII.GetBytes(Options2));
 
-        // Дробим поток по 1 байту — проверяем устойчивость к частичным чтениям из сокета.
+        // Дробим поток по 1 байту - проверяем устойчивость к частичным чтениям из сокета.
         var (messages, frames) = Run(wire, chunkSize: 1);
 
         Assert.Equal(2, messages.Count);

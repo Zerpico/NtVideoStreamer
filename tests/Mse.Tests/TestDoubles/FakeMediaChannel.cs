@@ -4,10 +4,10 @@ using NtStreamer.Core.Models;
 namespace Mse.Tests.TestDoubles;
 
 /// <summary>
-/// Bare-bones <see cref="IMediaChannel"/> double. Tests attach subscribers directly
-/// (via <see cref="IMediaSubscriber.Deliver"/>/<see cref="IMediaSubscriber.DeliverSnapshot"/>),
-/// so <see cref="Subscribe"/>/<see cref="Unsubscribe"/> only need to track membership,
-/// not fan out packets themselves.
+/// Простейший double <see cref="IMediaChannel"/>. Тесты подключают подписчиков напрямую
+/// (через <see cref="IMediaSubscriber.Deliver"/>/<see cref="IMediaSubscriber.DeliverSnapshot"/>),
+/// так что <see cref="Subscribe"/>/<see cref="Unsubscribe"/> лишь ведут список, а пакеты
+/// никуда не раздают.
 /// </summary>
 internal sealed class FakeMediaChannel : IMediaChannel
 {

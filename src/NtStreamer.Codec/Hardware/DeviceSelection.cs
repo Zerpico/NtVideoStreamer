@@ -3,13 +3,11 @@ using FFmpeg.AutoGen;
 namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
-/// The outcome of hardware acceleration selection for one transcoding chain.
-/// <para>
-/// The selector keeps decode+filter+encode on the same device whenever possible (zero cross-device copies).
-/// When a device can only decode (e.g. an NVIDIA GPU that decodes but cannot encode the target codec), the
-/// selection becomes hybrid: decoding stays on hardware while encoding falls back to software. That is still
-/// faster than a full software path because decoding and filtering remain accelerated.
-/// </para>
+/// Результат выбора hwaccel для одной транскод-цепочки. Селектор старается держать
+/// decode+filter+encode на одном устройстве (без копий между устройствами). Когда устройство
+/// умеет только decode (напр. NVIDIA GPU без encode нужного кодека), выбор hybrid: decode на
+/// железе, encode в software. Это всё равно быстрее полного software, т.к. decode и filter
+/// остаются ускоренными.
 /// </summary>
 internal sealed record DeviceSelection(
     AVHWDeviceType DecodeDevice,
@@ -17,17 +15,17 @@ internal sealed record DeviceSelection(
     AVHWDeviceType FilterDevice,
     bool IsHybrid)
 {
-    /// <summary> Software-only selection (no hardware acceleration). </summary>
+    // Software-only выбор (без hwaccel).
     public static DeviceSelection Software { get; } = new(
         AVHWDeviceType.AV_HWDEVICE_TYPE_NONE,
         AVHWDeviceType.AV_HWDEVICE_TYPE_NONE,
         AVHWDeviceType.AV_HWDEVICE_TYPE_NONE,
         IsHybrid: false);
 
-    /// <summary> True when the entire chain runs on the same hardware device. </summary>
+    /// <summary> True, когда вся цепочка работает на одном устройстве </summary>
     public bool IsFullyHardware =>
         !IsHybrid && DecodeDevice != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE && DecodeDevice == EncodeDevice;
 
-    /// <summary> True when decode and encode run on different devices (a copy through system memory is required). </summary>
+    /// <summary> rue, когда decode и encode на разных устройствах (нужна копия через system memory) </summary>
     public bool RequiresCrossDeviceTransfer => DecodeDevice != EncodeDevice;
 }

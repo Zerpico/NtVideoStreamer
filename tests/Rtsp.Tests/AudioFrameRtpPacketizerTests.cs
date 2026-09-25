@@ -6,8 +6,8 @@ using NtStreamer.Rtp.Packetizers;
 namespace Rtsp.Tests;
 
 /// <summary>
-/// Frame-aligned splitting and per-frame timestamp advance for header-less audio
-/// (G.711/G.722/G.726/GSM/L16), including the big-endian byte swap RTP L16 requires.
+/// Frame-aligned splitting и per-frame сдвиг timestamp для header-less аудио
+/// (G.711/G.722/G.726/GSM/L16), включая big-endian byte swap для RTP L16.
 /// </summary>
 public class AudioFrameRtpPacketizerTests
 {
@@ -69,7 +69,7 @@ public class AudioFrameRtpPacketizerTests
         var au = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
         var packets = Run(packetizer, au);
 
-        // maxPayload = 16 - 12 = 4 bytes → 2 samples per packet.
+        // maxPayload = 16 - 12 = 4 bytes -> 2 samples per packet.
         packets.Should().HaveCount(2);
         packets[0].PayloadLen.Should().Be(4);
         packets[1].PayloadLen.Should().Be(4);
@@ -86,7 +86,7 @@ public class AudioFrameRtpPacketizerTests
     {
         var state = new RtpStreamState(clockRate: 8000, ssrc: 1, initialSequence: 65534, baseTimestamp: 0);
         var seqs = new List<ushort>();
-        // MTU 332 → 2 frames (320 B) per packet: 5 frames of G.711 become 3 packets, verifying the seq wrap.
+        // MTU 332 -> 2 frames (320 B) per packet: 5 frames of G.711 become 3 packets, verifying the seq wrap.
         Alaw(maxPayload: 332).Packetize(new byte[5 * 160], false, TimeSpan.Zero, state, span =>
         {
             seqs.Add((ushort)((span[2] << 8) | span[3]));

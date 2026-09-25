@@ -101,18 +101,14 @@ public record StorageConfig
 }
 
 /// <summary>
-/// Тайминги MSE-муксеров: определяют компромисс «задержка ↔ накладные расходы».
-/// Меньшие значения — быстрее старт и плавнее поток, но больше сообщений по WebSocket.
+/// Тайминги MSE-муксеров: меньше - быстрее старт и плавнее поток, но больше сообщений по WebSocket.
 /// </summary>
 public record MuxerConfig
 {
-    /// <summary>Длина fMP4-фрагмента (moof+mdat), мс.</summary>
+    /// <summary> Длина fMP4-фрагмента (moof+mdat), мс </summary>
     public ulong Fmp4FragmentMs { get; init; } = 300;
 
-    /// <summary>
-    /// Целевая длина WebM Cluster'а, мс. Cluster режется на видео-keyframe по достижении
-    /// этой длительности; байты отдаются частями, не дожидаясь конца кластера.
-    /// </summary>
+    /// <summary> Целевая длина WebM Cluster'а, мс. Cluster режется по видео-keyframe </summary>
     public long WebmClusterMs { get; init; } = 1000;
 
     public MuxerConfig() { }

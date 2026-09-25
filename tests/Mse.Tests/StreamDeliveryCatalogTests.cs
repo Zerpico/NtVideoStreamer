@@ -57,7 +57,7 @@ public class StreamDeliveryCatalogTests
     [Fact]
     public void Classify_SelectionWithoutDeliverable_ReportsUnsupported()
     {
-        // G.711 is not deliverable by the fMP4 provider (only RTSP/archive carry it).
+        // G.711 не доставляется через fMP4 (его несут только RTSP/archive).
         var channel = new FakeMediaChannel("ch0",
             new FakeH264VideoTrack(null, null) { Index = 0, TrackId = "v0" },
             new PcmTrack(CodecType.PCM_ALAW) { Index = 1, TrackId = "a1" });

@@ -5,8 +5,9 @@ using NtStreamer.Core.Models;
 namespace Codec.Tests;
 
 /// <summary>
-/// RTP payload types and SDP media sections for telephony/PCM audio tracks added for IP-camera restreaming.
-/// The RFC 3551 numbers (static PT + clock rate) are the contract external players parse, so they are pinned here.
+/// RTP payload types и SDP media sections для telephony/PCM треков, добавленных для
+/// restreaming IP-камер. Статические PT и clock rate из RFC 3551 - это контракт,
+/// который парсят внешние плееры, поэтому они зафиксированы тут.
 /// </summary>
 public class TelephonyAudioTrackTests
 {
@@ -30,7 +31,7 @@ public class TelephonyAudioTrackTests
         track.StaticPayloadType.Should().Be(9);
         track.CodecType.Should().Be(CodecType.ADPCM_G722);
         track.SampleRate.Should().Be(16000, "G.722 carries 16 kHz audio");
-        // The factory configures TimebaseDen; the RTP timestamp clock must stay 8 kHz (RFC 3551).
+        // Фабрика задаёт TimebaseDen; RTP-таймстемп-клок должен остаться 8 кГц (RFC 3551).
         track.BuildSdpMediaSection(9).Should().Contain("a=rtpmap:9 G722/8000");
         track.BuildSdpMediaSection(9).Should().NotContain("G722/8000/", "channel count is implicit mono and must be omitted");
     }
@@ -46,7 +47,7 @@ public class TelephonyAudioTrackTests
 
         track.CodecType.Should().Be(CodecType.ADPCM_G726);
         track.SdpCodecName.Should().Be($"G726-{kilobits}");
-        // RFC 3551 static PT 2 = G726-32 octet-aligned; the rest need a dynamic PT.
+        // RFC 3551 static PT 2 = G726-32 octet-aligned; остальным нужен dynamic PT.
         track.StaticPayloadType.Should().Be(kilobits == 32 ? 2 : null);
         track.BytesPerFrame.Should().Be(160 * bits / 8, "20 ms frame size");
         track.BuildSdpMediaSection(96).Should().Contain($"a=rtpmap:96 G726-{kilobits}/8000");
@@ -114,5 +115,4 @@ public class TelephonyAudioTrackTests
         ((L16Track)l16).LittleEndianSource.Should().BeTrue();
     }
 }
-
 

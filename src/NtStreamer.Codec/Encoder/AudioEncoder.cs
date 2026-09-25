@@ -11,12 +11,9 @@ using NtStreamer.Codec.Demuxer.FFmpegUtils;
 namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
-/// The single audio encoder used across the codebase. Driven directly by <see cref="AudioTranscoder"/> (which feeds it
-/// decoded <see cref="AudioFrame"/>s) and, via the byte-array <see cref="IMediaEncoder"/> contract, by producers that
-/// hand it raw samples (e.g. a tone/noise generator). When an input frame doesn't already match the encoder's target
-/// sample format / rate / channel layout it is resampled first — the audio counterpart of the <see cref="VideoScale"/>
-/// step built into <see cref="VideoEncoder"/>. Samples are buffered through an <c>AVAudioFifo</c> so the encoder can
-/// emit fixed-size frames with monotonic timestamps. Parameterized by the target codec (AAC / MP3 / Opus).
+/// Аудио-энкодер, используемый в AudioTranscoder (AudioFrame)
+/// При несовпадении формата/rate/каналов сначала ресемплит аудио данные
+/// Сэмплы буферизуются в AVAudioFifo ради кадров фиксированного размера. AAC/MP3/Opus.
 /// </summary>
 internal sealed unsafe class AudioEncoder : IMediaEncoder
 {
@@ -53,19 +50,18 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
 
     public int FrameSize => _frameSize;
 
-    /// <summary> The sample format the encoder expects on its input frames. </summary>
+    // Sample format, который энкодер ждёт на входе.
     public AVSampleFormat SampleFormat => _sampleFormat;
 
     public int SampleRate => _sampleRate;
 
     public int Channels => _channels;
 
-    // ── IMediaEncoder ────────────────────────────────────────────────────────
     public EncoderConfig EncoderConfig { get; private set; } = new AudioEncoderConfig(0, 0, 0);
 
     public CodecType CodecType { get; private set; } = CodecType.NONE;
 
-    /// <summary> The codec extradata produced by the encoder (e.g. the AAC AudioSpecificConfig), or empty. </summary>
+    /// <summary>Extradata кодека (например AAC AudioSpecificConfig) от энкодера, либо пусто.</summary>
     public byte[] GetExtradata()
     {
         if (_codecContext == null || _codecContext->extradata == null || _codecContext->extradata_size <= 0)
@@ -100,9 +96,9 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// <see cref="IMediaEncoder"/> entry point for byte-array producers. <paramref name="rawFrame"/> is raw samples in
-    /// the encoder's sample format (see <see cref="EncoderConfig"/>); <paramref name="ptsTicks"/> is a TimeSpan-tick
-    /// timestamp. Returns a single packet; extras are buffered and returned on subsequent calls.
+    /// Точка входа IMediaEncoder для byte-array продюсеров. rawFrame - сырые сэмплы в формате
+    /// энкодера (см. EncoderConfig), ptsTicks - PTS в тиках TimeSpan. Отдаёт один пакет; лишние
+    /// буферизуются и вернутся на следующих вызовах.
     /// </summary>
     PooledMediaPacket? IMediaEncoder.EncodeFrame(ReadOnlySpan<byte> rawFrame, long ptsTicks)
     {
@@ -148,8 +144,8 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Copies raw samples into a reusable input frame in the encoder's format. Assumes <paramref name="rawFrame"/> is
-    /// laid out as the encoder expects: for planar formats, per-channel planes back to back; for packed, interleaved.
+    /// Копирует сырые сэмплы в переиспользуемый input-кадр в формате энкодера. rawFrame разложен
+    /// как ждёт энкодер: для planar - плоскости по каналам подряд, для packed - interleaved.
     /// </summary>
     private AudioFrame? BuildInputFrame(ReadOnlySpan<byte> rawFrame, int nbSamples)
     {
@@ -188,8 +184,8 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Resamples the frame to the encoder format when it differs, then buffers it and encodes any complete frames.
-    /// <paramref name="inputPts"/> is in TimeSpan ticks.
+    /// Ресемплит кадр к формату энкодера, если отличается, кладёт в FIFO и кодирует готовые кадры.
+    /// inputPts - в тиках TimeSpan.
     /// </summary>
     public List<PooledMediaPacket> Encode(AudioFrame frame, long inputPts, int streamIndex, CancellationToken cancellationToken)
     {
@@ -223,8 +219,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Converts <paramref name="frame"/> to the encoder's sample format / rate / channel layout, or returns null when
-    /// it already matches. The returned frame is owned by the caller.
+    /// Конвертит кадр к sample format / rate / channel layout энкодера, либо null, если уже совпадает
     /// </summary>
     private AudioFrame? ResampleIfNeeded(AudioFrame frame)
     {
@@ -251,7 +246,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
             _logger.LogWarning("Audio FIFO overflow: wrote {Written} of {Samples} samples", written, samples);
     }
 
-    /// <summary> Flushes the resampler tail, the FIFO tail and the encoder's internal buffer. </summary>
+    /// <summary>Сбрасывает хвост ресемплера, FIFO и внутренний буфер энкодера </summary>
     public List<PooledMediaPacket> Flush(int streamIndex, CancellationToken cancellationToken)
     {
         var packets = new List<PooledMediaPacket>();

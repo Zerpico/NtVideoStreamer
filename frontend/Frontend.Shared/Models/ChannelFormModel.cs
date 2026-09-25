@@ -36,7 +36,7 @@ public sealed class VideoTranscodeFormModel
     public int? Width { get; set; }
     public int? Height { get; set; }
 
-    /// <summary>Целевой битрейт видео в кбит/с; null — авто (кодек по умолчанию).</summary>
+    // Целевой битрейт видео в кбит/с; null - авто (кодек по умолчанию).
     public int? Bitrate { get; set; }
 }
 
@@ -46,6 +46,6 @@ public sealed class AudioTranscodeFormModel
     public int SampleRate { get; set; } = 48000;
     public int Channels { get; set; } = 2;
 
-    /// <summary>Целевой битрейт аудио в кбит/с; null — авто (кодек по умолчанию).</summary>
+    // Целевой битрейт аудио в кбит/с; null - авто (кодек по умолчанию).
     public int? Bitrate { get; set; }
 }

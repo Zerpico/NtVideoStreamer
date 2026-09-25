@@ -5,12 +5,10 @@ using SharpMP4.Tracks;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// VP9 track ("vp09" sample entry + "vpcC" configuration), per the Google
-/// "VP9 in ISOBMFF" spec (https://www.webmproject.org/vp9/mp4/). Samples are raw
-/// VP9 frames with no extra framing — the same layout ZLMediaKit's libmov ships.
-/// The vpcC config (profile/bitDepth/chroma/range + geometry) is parsed from the
-/// first key frame's uncompressed header, mirroring libflv's webm-vpx.c.
-/// Chrome plays this codec in MSE/fMP4; it is also a valid archive container.
+/// VP9 track ("vp09" sample entry + "vpcC" configuration) по спеке Google "VP9 in ISOBMFF".
+/// Сэмплы - сырые VP9-кадры без доп. фрейминга (как в libmov из ZLMediaKit). vpcC
+/// (profile/bitDepth/chroma/range + геометрия) парсится из uncompressed header первого
+/// keyframe, как webm-vpx.c в libflv. Chrome играет это в MSE/fMP4
 /// </summary>
 public class Vp9Track : TrackBase
 {
@@ -98,8 +96,8 @@ public class Vp9Track : TrackBase
     }
 
     /// <summary>
-    /// A VP9 key frame carries the 24-bit frame_sync_code (0x49 0x83 0x42) right after
-    /// the frame marker / show-existing / frame_type / profile / reserved bits.
+    /// VP9 keyframe несёт 24-битный frame_sync_code (0x49 0x83 0x42) сразу после
+    /// frame marker / show-existing / frame_type / profile / reserved битов
     /// </summary>
     private static bool IsKeyFrame(byte[] sample)
     {
@@ -108,8 +106,8 @@ public class Vp9Track : TrackBase
     }
 
     /// <summary>
-    /// Bit-exact port of webm_vpx_codec_configuration_record_from_vp9() from
-    /// ZLMediaKit's libflv (VP9 bitstream spec v0.6 §6.2 uncompressed header).
+    /// Битово-точный порт webm_vpx_codec_configuration_record_from_vp9() из libflv
+    /// ZLMediaKit (VP9 bitstream spec v0.6 §6.2, uncompressed header)
     /// </summary>
     private bool TryParseConfig(byte[] keyframe)
     {

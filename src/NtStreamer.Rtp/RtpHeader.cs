@@ -4,8 +4,8 @@ using System.Buffers.Binary;
 namespace NtStreamer.Rtp;
 
 /// <summary>
-/// Утилита для сериализации фиксированного 12-байтового RTP-заголовка (RFC 3550).
-///
+/// Сериализация фиксированного 12-байтового RTP-заголовка (RFC 3550):
+/// 
 /// Структура:
 /// <code>
 ///  0                   1                   2                   3
@@ -18,15 +18,14 @@ namespace NtStreamer.Rtp;
 /// |           synchronization source (SSRC) identifier            |
 /// +=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+=+
 /// </code>
-/// CSRC и расширения не поддерживаем — для нашего сервера это не нужно.
+/// V=2, P=0, X=0, CC=0; биты M+PT; sequence number; timestamp; SSRC.
+/// CSRC и расширения не поддерживаем - нашему серверу это не нужно.
 /// </summary>
 public static class RtpHeader
 {
     public const int HeaderSize = 12;
 
-    /// <summary>
-    /// Записать стандартный 12-байтовый RTP-заголовок в начало <paramref name="buffer"/>.
-    /// </summary>
+    /// <summary>Записать стандартный 12-байтовый RTP-заголовок в начало <paramref name="buffer"/>.</summary>
     public static void Write(
         Span<byte> buffer,
         byte payloadType,

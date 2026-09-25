@@ -4,12 +4,10 @@ using System.Collections.Concurrent;
 namespace NtStreamer.Codec.Hardware;
 
 /// <summary>
-/// Caches, with a time-to-live, whether a given codec can be decoded or encoded on a given hardware device.
-/// <para>
-/// Probing FFmpeg for hardware capabilities is comparatively expensive and a transient failure at startup
-/// (busy GPU, driver still initializing) should not permanently disable acceleration. The TTL gives a balance:
-/// results are reused within the window, then re-probed so a device that becomes available later is picked up.
-/// </para>
+/// Кеш (с TTL) доступности hw decode/encode кодека на устройстве. Зондирование FFmpeg
+/// дорогое, а временный сбой на старте (GPU занят, драйвер ещё грузится) не должен навсегда
+/// отключать hwaccel. TTL даёт баланс: результаты переиспользуются в пределах окна, затем
+/// пробуются заново - устройство, ставшее доступным позже, будет подхвачено.
 /// </summary>
 internal sealed unsafe class HardwareCapabilityCache
 {
@@ -29,11 +27,8 @@ internal sealed unsafe class HardwareCapabilityCache
     private readonly ConcurrentDictionary<CacheKey, CacheEntry> _cache = new();
     private readonly TimeSpan _ttl;
 
-    /// <summary>
-    /// Общий на весь процесс кеш: зондирование FFmpeg-возможностей дорогое, а устройства
-    /// одни на машину. Используется всеми потребителями (транскодер, генератор), чтобы
-    /// проба выполнялась один раз, а не на каждый источник.
-    /// </summary>
+    // Общий на процесс кеш: проба дорогая, а устройства одни на машину. Используется всеми
+    // потребителями (транскодер, генератор), чтобы проба выполнялась один раз.
     public static readonly HardwareCapabilityCache Shared = new();
 
     private HardwareCapabilityCache(TimeSpan? ttl = null)
@@ -41,15 +36,15 @@ internal sealed unsafe class HardwareCapabilityCache
         _ttl = ttl ?? TimeSpan.FromMinutes(5);
     }
 
-    /// <summary> True when <paramref name="codec"/> can be decoded on <paramref name="device"/> with hardware acceleration. </summary>
+    /// <summary>true, если codec декодируется на device с hardware-ускорением.</summary>
     public bool CanDecode(AVCodecID codec, AVHWDeviceType device) =>
         Query(new CacheKey(codec, device, CapabilityKind.Decoder));
 
-    /// <summary> True when <paramref name="codec"/> can be encoded on <paramref name="device"/> with hardware acceleration. </summary>
+    /// <summary>true, если codec кодируется на device с hardware-ускорением.</summary>
     public bool CanEncode(AVCodecID codec, AVHWDeviceType device) =>
         Query(new CacheKey(codec, device, CapabilityKind.Encoder));
 
-    /// <summary> Drops all cached results, forcing a re-probe on next access. </summary>
+    /// <summary>Сбрасывает все кешированные результаты - следующее обращение пробует заново.</summary>
     public void Invalidate() => _cache.Clear();
 
     private bool Query(CacheKey key)

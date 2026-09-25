@@ -8,7 +8,7 @@ namespace Mse.Tests;
 
 /// <summary>
 /// Регрессия на WebM с аудио: init-сегмент (EBML+Tracks) нельзя отдавать раньше первого
-/// видео-keyframe — иначе VP9-трек пишется с PixelWidth/Height = 0, и браузер отсоединяет
+/// видео-keyframe - иначе VP9-трек пишется с PixelWidth/Height = 0, и браузер отсоединяет
 /// SourceBuffer на append. Опережающее аудио до keyframe тоже игнорируется.
 /// </summary>
 public class WebmAudioInitSegmentTests
@@ -24,7 +24,7 @@ public class WebmAudioInitSegmentTests
         muxer.InitializeTrack(vp9);
         muxer.InitializeTrack(opus);
 
-        // Аудио приходит раньше видео-keyframe — init-сегмент отдавать нельзя.
+        // Аудио приходит раньше видео-keyframe - init-сегмент отдавать нельзя.
         muxer.ProcessPacket(PooledMediaPacket.Create(new byte[10], CodecType.OPUS, 1, TimeSpan.Zero));
         segments.Should().BeEmpty("init must wait for the video keyframe so dimensions are known");
 

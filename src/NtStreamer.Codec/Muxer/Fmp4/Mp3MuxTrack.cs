@@ -4,12 +4,11 @@ using SharpMP4.Tracks;
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// MP3 (MPEG audio layer III) sample entry for fragmented MP4: "mp4a" with an esds
-/// descriptor carrying objectTypeIndication 0x6B, streamType audio, no DecSpecificInfo —
-/// the exact layout FFmpeg's movenc writes. Note: browser MSE support for mp4a.6B is
-/// Chromium-only and recent (Firefox/Safari reject it), so Fmp4MuxerFactory does not
-/// advertise MP3 for web playback; the track remains for file/archival muxing.
-/// Timescale is the sample rate; a frame is 1152 samples (MPEG-1 L3) or 576 (MPEG-2 L3).
+/// MP3 (MPEG audio layer III) sample entry для fMP4: "mp4a" с esds descriptor (OTI 0x6B,
+/// streamType audio, без DecSpecificInfo) - точь-в-точь как пишет movenc FFmpeg. MSE-поддержка
+/// mp4a.6B только в свежем Chromium (Firefox/Safari отклоняют), поэтому Fmp4MuxerFactory не
+/// объявляет MP3 для web; трек остаётся для файлов/архива. Timescale = частота сэмплирования,
+/// фрейм - 1152 сэмпла (MPEG-1 L3) или 576 (MPEG-2 L3)
 /// </summary>
 public sealed class Mp3MuxTrack : TrackBase
 {

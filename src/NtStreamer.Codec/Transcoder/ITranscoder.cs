@@ -3,23 +3,23 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Transcoder;
 
 /// <summary>
-/// A per-track transcoder. Consumes source packets and produces re-encoded packets in the target codec.
-/// A single input packet can yield zero or more output packets (encoder latency, audio re-framing).
+/// Транскодер на один трек: ест исходные пакеты, отдаёт перекодированные в целевом кодеке.
+/// Один входной пакет может дать 0+ выходных (латентность энкодера, audio re-framing)
 /// </summary>
 public interface ITranscoder : IDisposable
 {
-    /// <summary> The stream index this transcoder handles. </summary>
+    /// <summary> Stream index, который обслуживает транскодер </summary>
     int StreamIndex { get; }
 
-    /// <summary> The codec the transcoder emits. </summary>
+    /// <summary> Кодек, который выдаёт транскодер </summary>
     CodecType TargetCodec { get; }
 
     /// <summary>
-    /// Transcodes one input packet. Ownership of <paramref name="packet"/> stays with the caller.
-    /// The returned packets are owned by the caller (each has an initial reference count of one).
+    /// Транскодит один пакет. Владение packet остаётся у вызывающего; возвращённые пакеты
+    /// тоже его (refcount 1).
     /// </summary>
     IReadOnlyList<PooledMediaPacket> Process(PooledMediaPacket packet, CancellationToken cancellationToken);
 
-    /// <summary> Drains everything buffered inside the decoder/encoder at end-of-stream. </summary>
+    /// <summary>Досливает всё, что закодилилось внутри декодера/энкодера, в конце потока.</summary>
     IReadOnlyList<PooledMediaPacket> Flush(CancellationToken cancellationToken);
 }

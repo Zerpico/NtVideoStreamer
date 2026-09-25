@@ -8,15 +8,15 @@ public record AudioEncoderConfig(int SampleRate, int Channels, int SampleFormat)
 
 public interface IMediaEncoder : IDisposable
 {
-    /// <summary> Describes what the encoder expects on its input (geometry/format), so producers know what to send. </summary>
+    /// <summary> Параметры кодирования </summary>
     EncoderConfig EncoderConfig { get; }
 
     CodecType CodecType { get; }
 
     /// <summary>
-    /// Encodes one raw frame. <paramref name="ptsTicks"/> is the presentation timestamp in <see cref="TimeSpan"/> ticks.
-    /// The layout of <paramref name="rawFrame"/> is dictated by <see cref="EncoderConfig"/> (video: planar YUV420P;
-    /// audio: raw samples in the encoder's sample format). Returns a packet, or null when the encoder buffered the input.
+    /// Кодировать один raw-кадр. <paramref name="ptsTicks"/> - PTS в тиках TimeSpan. Формат
+    /// <paramref name="rawFrame"/> - по <see cref="EncoderConfig"/> (видео: planar YUV420P;
+    /// аудио: сэмплы в формате энкодера). null - энкодер забуферил вход
     /// </summary>
     PooledMediaPacket? EncodeFrame(ReadOnlySpan<byte> rawFrame, long ptsTicks);
 

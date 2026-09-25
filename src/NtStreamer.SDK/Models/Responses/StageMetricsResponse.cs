@@ -3,9 +3,8 @@ using NtStreamer.SDK.Models;
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
-/// Сырые метрики трека на одной стадии конвейера. Заполнены только релевантные меры
-/// (у throughput-стадий — items/bytes/bitrate, у latency-стадий — длительности и ошибки);
-/// клиент агрегирует/отображает по своему усмотрению.
+/// Сырые метрики трека на одной стадии конвейера; заполнены только релевантные меры
+/// (items/bytes/bitrate у throughput-стадий, длительности и ошибки у latency-стадий)
 /// </summary>
 public class StageMetricsResponse
 {
@@ -13,14 +12,14 @@ public class StageMetricsResponse
     public long TotalItems { get; set; }
     public long TotalBytes { get; set; }
 
-    /// <summary>Битрейт стадии, бит/с.</summary>
+    // Бит/с.
     public double Bitrate { get; set; }
 
-    /// <summary>Средняя длительность операции (ISO 8601). TimeSpan.Zero, если стадия без латентности.</summary>
+    // Средняя длительность (ISO 8601); Zero, если стадия без латентности.
     public TimeSpan AvgDuration { get; set; }
     public TimeSpan MinDuration { get; set; }
     public TimeSpan MaxDuration { get; set; }
 
-    /// <summary>Ошибки/пропуски/дропы стадии.</summary>
+    // Ошибки/пропуски/дропы стадии.
     public long Errors { get; set; }
 }

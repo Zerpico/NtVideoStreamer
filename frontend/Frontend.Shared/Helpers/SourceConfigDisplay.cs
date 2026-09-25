@@ -21,7 +21,7 @@ public static class SourceConfigDisplay
         {
             FileSourceConfig => "File",
             GeneratorSourceConfig => "Generator",
-            _ => "—"
+            _ => "-"
         };
     }
 
@@ -44,7 +44,7 @@ public static class SourceConfigDisplay
             { Enabled: true, IsActive: true } => "Активен",
             { Enabled: true } => "Запускается",
             { Enabled: false } => "Выключен",
-            _ => "—"
+            _ => "-"
         };
     }
 

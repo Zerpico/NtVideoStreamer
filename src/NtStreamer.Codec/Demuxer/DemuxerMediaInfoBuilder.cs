@@ -28,10 +28,10 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
         { "rtsp_transport",     "tcp" },
     };
 
-    // Маппинг внутреннего имени FFmpeg → короткое читаемое название
+    // Маппинг внутреннего имени FFmpeg -> короткое читаемое название
     private static readonly Dictionary<string, string> FormatShortNames = new()
     {
-        {"mov",       "mp4"},      // mov,mp4,m4a,3gp,3g2,mj2 → MP4
+        {"mov",       "mp4"},      // mov,mp4,m4a,3gp,3g2,mj2 -> MP4
         {"mp4",       "mp4"},
         {"m4a",       "m4a"},
         {"3gp",       "3gp"},

@@ -1,7 +1,7 @@
 namespace NtStreamer.Frontend.Shared.Helpers;
 
 /// <summary>
-/// Единый источник цветов сетевых серий (rx/tx) для графиков системных метрик — по образцу
+/// Единый источник цветов сетевых серий (rx/tx) для графиков системных метрик - по образцу
 /// <see cref="StagePalette"/>, чтобы цвета были закреплены за именем серии, а не по порядку появления.
 /// </summary>
 public static class NetworkPalette

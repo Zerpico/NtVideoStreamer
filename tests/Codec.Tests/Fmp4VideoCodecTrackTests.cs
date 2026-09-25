@@ -6,9 +6,9 @@ using SharpMP4.Tracks;
 namespace Codec.Tests;
 
 /// <summary>
-/// VP9 / MPEG-2 / MPEG-4 Part 2 fragmented-MP4 tracks. The .pkts fixtures under Data/
-/// are length-prefixed (int32 LE + payload) elementary-stream access units generated
-/// with FFmpeg from lavfi testsrc2 (320x240p25, 1s).
+/// Треки fragmented-MP4 для VP9 / MPEG-2 / MPEG-4 Part 2. Фикстуры .pkts в Data/ -
+/// length-prefixed (int32 LE + payload) access unit'ы elementary stream, сгенерированные
+/// FFmpeg из lavfi testsrc2 (320x240p25, 1s).
 /// </summary>
 public class Fmp4VideoCodecTrackTests
 {
@@ -65,11 +65,9 @@ public class Fmp4VideoCodecTrackTests
         return Mp4BoxReader.ReadSampleEntries(file, stsd).First(b => b.Type == fourcc);
     }
 
-    /// <summary>Child boxes of a VisualSampleEntry (78-byte fixed header inside the body).</summary>
+    /// <summary>Дочерние боксы VisualSampleEntry (фиксированный заголовок 78 байт внутри тела).</summary>
     private static List<Mp4Box> SampleEntryChildren(byte[] file, Mp4Box entry) =>
         Mp4BoxReader.ReadBoxes(file, entry.BodyStart + 78, entry.End);
-
-    // ─────────────────────────── VP9 ───────────────────────────
 
     [Fact]
     public void Vp9Track_ParsesConfigFromFirstKeyFrame()
@@ -96,7 +94,7 @@ public class Fmp4VideoCodecTrackTests
         Mp4BoxReader.ReadTopLevelBoxTypes(file).Should().Contain(["ftyp", "moov", "moof", "mdat"]);
 
         var entry = FindFirstSampleEntry(file, "vp09");
-        // VisualSampleEntry: SampleEntry(8) + pre_defined(2)+reserved(2)+pre_defined0[3×uint32](12) => width at +24
+        // VisualSampleEntry: SampleEntry(8) + pre_defined(2)+reserved(2)+pre_defined0[3×uint32](12) => width на +24
         Mp4BoxReader.ReadUInt16(file, entry.BodyStart + 24).Should().Be(Width);
         Mp4BoxReader.ReadUInt16(file, entry.BodyStart + 26).Should().Be(Height);
 
@@ -107,8 +105,6 @@ public class Fmp4VideoCodecTrackTests
         file[vpcC.BodyStart + 5].Should().Be(31, "level");
         (file[vpcC.BodyStart + 6] >> 4).Should().Be(8, "bit depth");
     }
-
-    // ─────────────────────────── MPEG-2 ───────────────────────────
 
     [Fact]
     public void Mpeg2Track_ParsesDimensionsFromSequenceHeader()
@@ -140,11 +136,9 @@ public class Fmp4VideoCodecTrackTests
         var esds = SampleEntryChildren(init, entry).Should().ContainSingle(b => b.Type == "esds").Subject;
 
         var body = init[(esds.BodyStart - 8)..esds.End];
-        // DecoderConfigDescriptor: OTI 0x61 (MPEG-2 Main) followed by streamType byte 0x11 (visual << 2 | reserved)
+        // DecoderConfigDescriptor: OTI 0x61 (MPEG-2 Main), затем streamType байт 0x11 (visual << 2 | reserved)
         ContainsBytes(body, [0x61, 0x11]).Should().BeTrue("esds must declare MPEG-2 video OTI with visual streamType");
     }
-
-    // ─────────────────────────── MPEG-4 Part 2 ───────────────────────────
 
     [Fact]
     public void Mpeg4Track_FirstVolUnitIsRandomAccess()
@@ -155,10 +149,10 @@ public class Fmp4VideoCodecTrackTests
         track.ProcessSample(packets[0], out _, out var isRap);
         isRap.Should().BeTrue("AU containing the VOL is a recovery point");
 
-        // A later P-VOP-only unit must not be marked random access.
+        // Более поздний P-VOP-only unit не должен помечаться random access.
         var later = packets.Skip(3).First(p => p.Length > 6);
         new Mpeg4Track(Width, Height, 90000, 3600).ProcessSample(later, out _, out var rapLater);
-        // Note: streams may repeat VOL periodically; the assertion holds only when no VOL is present.
+        // Стримы могут периодически повторять VOL; ассерт верен только когда VOL нет.
         if (!ContainsBytes(later, [0x00, 0x00, 0x01, 0xB0]))
             rapLater.Should().BeFalse();
     }
@@ -176,8 +170,6 @@ public class Fmp4VideoCodecTrackTests
         ContainsBytes(body, [0x20, 0x11]).Should().BeTrue("esds must declare Simple Visual Profile OTI with visual streamType");
     }
 
-    // ─────────────────────────── archive smoke ───────────────────────────
-
     [Theory]
     [InlineData(CodecType.VP9, "vp9.pkts", "vp9-archive.mp4")]
     [InlineData(CodecType.MPEG2VIDEO, "mpeg2.pkts", "mpeg2-archive.mp4")]
@@ -189,7 +181,7 @@ public class Fmp4VideoCodecTrackTests
         file.LongLength.Should().BeGreaterThan(1000);
         Mp4BoxReader.ReadTopLevelBoxTypes(file).Should().Contain("moov");
 
-        // Drop a playable artifact next to the temp folder for manual ffprobe/Chrome checks.
+        // Кладём playable артефакт рядом с temp для ручной проверки ffprobe/Chrome.
         var path = Path.Combine(Path.GetTempPath(), "ntstreamer-mux-tests", outName);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, file);

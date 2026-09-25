@@ -5,7 +5,7 @@ namespace NtStreamer.Codec.Bitstream;
 /// <summary>
 /// Разбор uncompressed header ключевого кадра VP9 для получения ширины/высоты и профиля.
 /// Порт логики webm_vpx_codec_configuration_record_from_vp9() из ZLMediaKit libflv
-/// (VP9 bitstream spec v0.6 §6.2, uncompressed_header). Смещения полей размера НЕ фиксированы —
+/// (VP9 bitstream spec v0.6 §6.2, uncompressed_header). Смещения полей размера НЕ фиксированы -
 /// зависят от profile и color_space, поэтому нужен именно битовый разбор, а не чтение по offset.
 /// </summary>
 public static class Vp9FrameParser
@@ -23,7 +23,7 @@ public static class Vp9FrameParser
 
     /// <summary>
     /// Разбирает размеры и профиль из uncompressed header ключевого кадра VP9.
-    /// Возвращает false, если это не ключевой кадр либо разбор вышел за границы.
+    /// false, если это не ключевой кадр либо разбор вышел за границы.
     /// </summary>
     public static bool TryParseKeyFrameDimensions(
         ReadOnlySpan<byte> frame, out int width, out int height, out int profile)

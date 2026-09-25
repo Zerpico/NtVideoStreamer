@@ -3,11 +3,9 @@ using System.Buffers;
 namespace NtStreamer.Rtp.Packetizers;
 
 /// <summary>
-/// Packetizer for header-less audio payloads that are an integer count of fixed-size frames
-/// (G.711, G.722, G.726, GSM, L16): splits an access unit into frame-aligned chunks and advances
-/// the RTP timestamp by the samples each chunk carries — unlike video packetizers, audio fragments
-/// do NOT share one timestamp. Optionally byte-swaps 16-bit samples to network order (RTP L16 is
-/// big-endian, sources are usually PCM_S16LE).
+/// Пакетизатор для header-less аудио, где AU = целое число фиксированных кадров (G.711, G.722, G.726, GSM, L16)
+/// Режет AU на frame-aligned чанки и двигает RTP timestamp на samples каждого чанка - в отличие от видео,
+/// фрагменты аудио НЕ делят один timestamp. Умеет byte-swap 16-битных сэмплов (RTP L16 big-endian, источник обычно PCM_S16LE)
 /// </summary>
 public sealed class AudioFrameRtpPacketizer : RtpPacketizer
 {
@@ -15,8 +13,8 @@ public sealed class AudioFrameRtpPacketizer : RtpPacketizer
     private readonly int _samplesPerFrame;
     private readonly bool _swapByteOrder;
 
-    /// <param name="frameBytes">Payload bytes per frame; every RTP packet holds a whole number of frames.</param>
-    /// <param name="samplesPerFrame">Timestamp advance per frame in RTP clock units (samples per channel).</param>
+    /// <param name="frameBytes">Байт payload на кадр; каждый RTP-пакет несёт целое число кадров.</param>
+    /// <param name="samplesPerFrame">Приращение timestamp на кадр в единицах RTP clock (сэмплов на канал).</param>
     public AudioFrameRtpPacketizer(
         byte payloadType,
         int frameBytes,

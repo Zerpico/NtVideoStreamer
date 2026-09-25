@@ -12,8 +12,7 @@ internal sealed record WmiVideoController(
 
 /// <summary>
 /// Берём из WMI только то, чего нет в DXGI: версию драйвера.
-/// Win32_VideoController.AdapterRAM не используем: там 32-битное поле,
-/// оно обрезает VRAM до 4 ГБ.
+/// Win32_VideoController.AdapterRAM не используем: там 32-битное поле, оно обрезает VRAM до 4 ГБ
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class WmiGpuInfo
@@ -51,7 +50,7 @@ internal static class WmiGpuInfo
         }
         catch
         {
-            // WMI недоступен, не критично: отдаём пустой список.
+            // WMI недоступен, не критично: отдаём пустой список
         }
 
         return result;

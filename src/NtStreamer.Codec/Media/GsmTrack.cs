@@ -5,16 +5,15 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Media;
 
 /// <summary>
-/// GSM 06.10 full-rate telephony audio (RFC 3551: static payload type 3, 8 kHz mono).
-/// Payload is a sequence of fixed 33-byte frames (20 ms each), so RTP delivery only needs
-/// frame-aligned splitting.
+/// GSM 06.10 full-rate (RFC 3551: static payload type 3, 8 kHz mono). Payload - фиксированные
+/// фреймы по 33 байта (20 мс), так что хватает реза на границах фрейма
 /// </summary>
 public sealed class GsmTrack : AudioTrack
 {
-    /// <summary> One GSM 06.10 full-rate frame. </summary>
+    /// <summary> Один фрейм GSM 06.10 full-rate </summary>
     public const int BytesPerFrame = 33;
 
-    /// <summary> 20 ms at the 8 kHz RTP clock. </summary>
+    /// <summary> 20 мс при RTP-клоке 8 kHz  </summary>
     public const int SamplesPerFrame = 160;
 
     public override CodecType CodecType => CodecType.GSM;

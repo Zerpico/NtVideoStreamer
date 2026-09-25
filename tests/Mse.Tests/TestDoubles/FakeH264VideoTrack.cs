@@ -3,9 +3,9 @@ using NtStreamer.Core.Models;
 namespace Mse.Tests.TestDoubles;
 
 /// <summary>
-/// Minimal <see cref="VideoTrack"/> double exposing hand-crafted SPS/PPS as
-/// <see cref="ParameterSets"/> — exactly what <see cref="NtStreamer.Application.Mse.MseMuxerSubscriber"/>
-/// feeds into SharpMP4's H264Track at construction time, independent of any live packet.
+/// Минимальный double <see cref="VideoTrack"/>, отдаёт заранее собранные SPS/PPS как
+/// <see cref="ParameterSets"/> - именно это MseMuxerSubscriber передаёт в H264Track из
+/// SharpMP4 при создании, без живых пакетов.
 /// </summary>
 internal sealed class FakeH264VideoTrack : VideoTrack
 {

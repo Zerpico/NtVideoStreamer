@@ -2,7 +2,7 @@ using FFmpeg.AutoGen;
 
 namespace NtStreamer.Codec.Types;
 
-/// <summary> A <see cref="MediaFrame"/> carrying decoded/raw audio, with type-safe format and layout access. </summary>
+/// <summary>MediaFrame с декодированным/сырым аудио: типобезопасный доступ к формату и layout</summary>
 internal sealed unsafe class AudioFrame : MediaFrame
 {
     public AudioFrame(AVFrame* pointer)
@@ -42,10 +42,10 @@ internal sealed unsafe class AudioFrame : MediaFrame
         }
     }
 
-    /// <summary> Allocates an empty audio frame used to receive decoder/resampler output. </summary>
+    /// <summary>Пустой аудио-кадр для приёма вывода декодера/ресемплера</summary>
     public static AudioFrame CreateEmpty() => new(ffmpeg.av_frame_alloc());
 
-    /// <summary> Sets a default channel layout for the given channel count. </summary>
+    /// <summary>Ставит дефолтный channel layout для заданного числа каналов</summary>
     public void SetDefaultChannelLayout(int channels)
     {
         if (!IsDisposed)

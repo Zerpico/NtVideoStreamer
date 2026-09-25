@@ -4,8 +4,8 @@ using NtStreamer.Rtsp.Messages;
 namespace Rtsp.Tests;
 
 /// <summary>
-/// RFC 2326 позволяет «OPTIONS *» (keep-alive) и относительные REQUEST-URI (Setup/Play
-/// отсылаются относительно Content-Base). Свойство RtspUri не должно бросать ни там, ни там.
+/// RFC 2326 допускает "OPTIONS *" (keep-alive) и относительные REQUEST-URI (Setup/Play
+/// шлются относительно Content-Base). RtspUri не должен бросать ни там, ни там.
 /// </summary>
 public class RtspRequestUriTests
 {
@@ -15,7 +15,7 @@ public class RtspRequestUriTests
         var message = new RtspRequestMessage { Command = "OPTIONS * RTSP/1.0" };
 
         message.RequestUriIsWildcard.Should().BeTrue();
-        var uri = message.RtspUri; // ранее — UriFormatException ("0.0.0.0" без схемы)
+        var uri = message.RtspUri; // ранее - UriFormatException ("0.0.0.0" без схемы)
         uri.IsAbsoluteUri.Should().BeTrue("sentinel must be a valid absolute Uri for logging");
     }
 

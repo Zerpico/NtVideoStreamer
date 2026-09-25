@@ -13,7 +13,6 @@ public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource 
 
     internal string? Path { get; set; }
     internal IAppConfigurationControlProvider<TConfigModel>? UpdaterProvider { get; set; }
-    internal bool IsCreateDefault { get; set; }
     internal JsonSerializerOptions? JsonOptions { get; set; }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
@@ -50,7 +49,6 @@ public class CustomJsonConfigurationSource<TConfigModel> : IConfigurationSource 
     }
 }
 
-
 internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProvider where TConfigModel : class, new()
 {
     private CustomJsonConfigurationSource<TConfigModel> Source { get; }
@@ -77,27 +75,18 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
         IFileInfo? file = Source.FileProvider?.GetFileInfo(Source.Path ?? string.Empty);
         if (file == null || !file.Exists)
         {
-            if (Source.IsCreateDefault)
+            if (Source.UpdaterProvider != null)
             {
-                if (Source.UpdaterProvider != null)
+                var directoryName = Path.GetDirectoryName(file?.PhysicalPath);
+                if (!string.IsNullOrEmpty(directoryName) && !Directory.Exists(directoryName))
                 {
-                    var directoryName = Path.GetDirectoryName(file?.PhysicalPath);
-                    if (!string.IsNullOrEmpty(directoryName) && !Directory.Exists(directoryName))
-                    {
-                        Directory.CreateDirectory(directoryName);
-                    }
-                    Source.UpdaterProvider.CreateDefault();
-                    OnReload();
+                    Directory.CreateDirectory(directoryName);
                 }
-                return;
+                Source.UpdaterProvider.CreateDefault();
+                OnReload();
             }
+            return;
 
-            var error = new StringBuilder($"The configuration file '{Source.Path}' was not found and is not optional.");
-            if (!string.IsNullOrEmpty(file?.PhysicalPath))
-            {
-                error.Append($"The expected physical path was '{file.PhysicalPath}'.");
-            }
-            throw new FileNotFoundException(error.ToString());
         }
 
         static Stream OpenRead(IFileInfo fileInfo)
@@ -128,8 +117,7 @@ internal class CustomJsonConfigurationProvider<TConfigModel> : ConfigurationProv
         OnReload();
     }
 
-
-    /// <summary> Loads this provider's data from a stream. </summary>
+    /// <summary>Загружает данные провайдера из потока.</summary>
     private void Load(Stream stream)
     {
         try

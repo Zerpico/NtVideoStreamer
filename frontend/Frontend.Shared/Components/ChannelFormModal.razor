@@ -30,7 +30,7 @@
                                 ValueName="@nameof(UploadFileResponse.Id)" LabelName="@nameof(UploadFileResponse.Filename)"
                                 Value="@_selectedFileId" ValueChanged="OnSelectedFileChanged" AllowClear ValueOnClear="Guid.Empty"
                                 Disabled="@_uploading"
-                                Placeholder="@(_storageFiles.Count == 0 ? "В хранилище нет файлов — загрузите первый" : "Выберите файл из хранилища")"
+                                Placeholder="@(_storageFiles.Count == 0 ? "В хранилище нет файлов - загрузите первый" : "Выберите файл из хранилища")"
                                 Style="width:100%;">
                             <ItemTemplate Context="file">
                                 <div class="channel-file-option">
@@ -41,7 +41,7 @@
                         </Select>
                         @if (_storageFiles.Count == 0)
                         {
-                            <div class="channel-upload-hint">Загрузите файл в хранилище ниже — он сразу появится в списке.</div>
+                            <div class="channel-upload-hint">Загрузите файл в хранилище ниже - он сразу появится в списке.</div>
                         }
                         @if (IsEditing && fileModel.StorageFileId is not null && _selectedFile is null)
                         {
@@ -101,7 +101,7 @@
                                             <FormItem Label="Масштаб" LabelColSpan="10" WrapperColSpan="14">
                                                 <AutoComplete TOption="string" Options="@_scalePresets" Value="@_scalePercentText"
                                                               ValueChanged="OnScaleValueChanged" OnInput="OnScaleInput"
-                                                              OnSelectionChange="OnScaleSelected" Placeholder="10–300 %" Style="width:100%;" />
+                                                              OnSelectionChange="OnScaleSelected" Placeholder="10-300 %" Style="width:100%;" />
                                             </FormItem>
                                             @if (video.Width is int sw && video.Height is int sh)
                                             {
@@ -109,7 +109,7 @@
                                             }
                                             else
                                             {
-                                                <div class="channel-upload-hint">Разрешение источника неизвестно — размер останется
+                                                <div class="channel-upload-hint">Разрешение источника неизвестно - размер останется
                                                     исходным.</div>
                                                 }
                                             }

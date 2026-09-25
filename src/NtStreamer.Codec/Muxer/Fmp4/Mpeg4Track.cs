@@ -1,17 +1,14 @@
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 /// <summary>
-/// MPEG-4 Part 2 video track (mp4v-es, objectTypeIndication 0x20 = Simple Visual Profile,
-/// matching FFmpeg's movenc). Per mp4v-es semantics the configuration headers (VOS/VOL,
-/// user data) are stripped from the samples and published once as the esds
-/// DecSpecificInfo — exactly what FFmpeg does when remuxing raw mpeg4 into MP4; leaving
-/// them in-band makes the strict mp4v decoder path report "header damaged".
-/// A VOP unit, optionally preceded by re-sent VOL headers, marks random access when it
-/// starts with an I-VOP or carries a VOL.
+/// MPEG-4 Part 2 video track (mp4v-es, objectTypeIndication 0x20 = Simple Visual Profile, как
+/// пишет movenc FFmpeg). Конфиг-заголовки (VOS/VOL, user data) вырезаются из сэмплов и один раз
+/// публикуются в esds DecSpecificInfo - иначе строгий mp4v-декодер ругается "header damaged".
+/// VOP (возможно, с повторными VOL) отмечает random access, если начинается с I-VOP или несёт VOL
 /// </summary>
 public sealed class Mpeg4Track : MpegVideoTrackBase
 {
-    /// <summary> ISO/IEC 14496-2 Simple Visual Profile (the value FFmpeg writes). </summary>
+    // ISO/IEC 14496-2 Simple Visual Profile (значение, которое пишет FFmpeg)
     private const byte Mp4vSimpleOti = 0x20;
 
     private const byte VopStartCode = 0xB6;
@@ -66,7 +63,7 @@ public sealed class Mpeg4Track : MpegVideoTrackBase
         }
 
         // Samples stay intact as the encoder emits them (in-band VOL at GOP boundaries is
-        // handled by every mp4v decoder — stripping it desyncs vop_time_increment state).
+        // handled by every mp4v decoder - stripping it desyncs vop_time_increment state)
         output = sample;
     }
 

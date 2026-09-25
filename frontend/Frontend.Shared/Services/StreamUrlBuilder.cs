@@ -10,8 +10,8 @@ namespace NtStreamer.Frontend.Shared.Services;
 /// (<c>GET /api/v1/server/endpoints</c>).
 ///
 /// Разделение намеренное: <c>/playback</c> отдаёт только пути и ничего не знает о хосте
-/// и портах, а сетевая топология живёт в одном месте — здесь склейка происходит на клиенте.
-/// Исключение — ws: он всегда строится от адреса API (<see cref="ApiEndpoint"/>).
+/// и портах, а сетевая топология живёт в одном месте - здесь склейка происходит на клиенте.
+/// Исключение - ws: он всегда строится от адреса API (<see cref="ApiEndpoint"/>).
 /// </summary>
 public sealed class StreamUrlBuilder
 {
@@ -28,15 +28,14 @@ public sealed class StreamUrlBuilder
     }
 
     /// <summary>
-    /// Абсолютный URL для подключения к способу воспроизведения.
-    /// Для ws адрес строится от <see cref="ApiEndpoint"/> (в WASM — origin страницы,
-    /// в MAUI — явно настроенный сервер): тот же хост и порт, куда ходит REST.
-    /// Для остальных протоколов (rtsp и т.п.) берётся сетевая топология сервера из
-    /// <c>/server/endpoints</c>; если она недоступна — возвращается сам путь.
+    /// Абсолютный URL для подключения к способу воспроизведения. Для ws адрес строится от
+    /// <see cref="ApiEndpoint"/> (в WASM - origin страницы, в MAUI - явно настроенный сервер):
+    /// тот же хост и порт, куда ходит REST. Для остальных протоколов (rtsp и т.п.) берётся сетевая
+    /// топология сервера из <c>/server/endpoints</c>; если она недоступна - возвращается сам путь.
     /// </summary>
     public async Task<string> BuildAbsoluteAsync(PlaybackOptionResponse option, CancellationToken ct = default)
     {
-        // WebSocket-путь живёт на HTTP-слушателе API, отдельного адреса у него нет —
+        // WebSocket-путь живёт на HTTP-слушателе API, отдельного адреса у него нет -
         // серверный host сюда не подставляем: за TLS/прокси/контейнером он даёт
         // недостижимый или mixed-content URL.
         if (option.Transport == StreamTransport.Ws)

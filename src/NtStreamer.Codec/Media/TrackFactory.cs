@@ -3,21 +3,15 @@ using NtStreamer.Core.Models;
 namespace NtStreamer.Codec.Media;
 
 /// <summary>
-/// Single entry point for building <see cref="MediaTrack"/> instances. Used by the demuxer, the transcoder and the
-/// test-pattern generator so track creation is not duplicated across the codebase.
-/// <para>
-/// The primary way to populate a video track is to hand it its parameter sets (concatenated Annex-B NAL units such as
-/// SPS/PPS/VPS) via <c>parameterSets</c>: the track parses them itself through <see cref="MediaTrack.TryUpdateFromAccessUnit"/>,
-/// so no codec-specific parsing lives here. Explicit <c>width</c>/<c>height</c>/<c>fps</c> are an optional fallback for
-/// producers that know the geometry up front and have no bitstream to parse yet (e.g. the generator).
-/// </para>
+/// Единая точка создания MediaTrack: используется демуксером, транскодером и генератором,
+/// чтобы не дублировать создание треков. Видео-треку передаём parameter sets (Annex-B SPS/PPS/VPS),
+/// он парсит их сам; width/height/fps - опциональный fallback для продьюсеров без битстрима.
 /// </summary>
 public static class TrackFactory
 {
     /// <summary>
-    /// Creates a video track for <paramref name="codec"/>. When <paramref name="parameterSets"/> is non-empty it is fed
-    /// to the track to derive SPS/PPS/VPS and geometry; <paramref name="width"/>/<paramref name="height"/>/<paramref name="fps"/>
-    /// are applied afterwards when provided.
+    /// Если parameterSets не пуст - скармливаем треку (оттуда SPS/PPS/VPS и геометрия);
+    /// width/height/fps применяем поверх, если заданы.
     /// </summary>
     public static VideoTrack CreateVideoTrack(
         CodecType codec,
@@ -51,9 +45,8 @@ public static class TrackFactory
     }
 
     /// <summary>
-    /// Creates an audio track for <paramref name="codec"/>. For AAC the AudioSpecificConfig is taken from
-    /// <paramref name="extradata"/> when supplied, otherwise it is synthesized from the sample rate and channel count.
-    /// <paramref name="bitsPerCodedSample"/> selects the G.726 rate (2..5 bits → G726-16/24/32/40); ignored otherwise.
+    /// Для AAC: AudioSpecificConfig берём из extradata, иначе синтезируем из частоты и каналов.
+    /// bitsPerCodedSample задаёт битрейт G.726 (2..5 бит -> G726-16/24/32/40), иначе игнорируется.
     /// </summary>
     public static AudioTrack CreateAudioTrack(
         CodecType codec,
@@ -97,7 +90,7 @@ public static class TrackFactory
 
             case CodecType.ADPCM_G726:
             case CodecType.ADPCM_G726LE:
-                // bitsPerCodedSample selects the rate; default 4 → G726-32.
+                // bitsPerCodedSample selects the rate; default 4 -> G726-32.
                 var g726 = new G726Track(bitsPerCodedSample > 0 ? bitsPerCodedSample : 4, codec == CodecType.ADPCM_G726LE)
                 {
                     Index = index, TrackId = trackId, TimebaseNum = 1, TimebaseDen = 8000,
@@ -119,7 +112,7 @@ public static class TrackFactory
                 return l16;
 
             case CodecType.VORBIS:
-                // Vorbis требует реальную extradata (3 setup-заголовка, xiph-laced) —
+                // Vorbis требует реальную extradata (3 setup-заголовка, xiph-laced) -
                 // синтезировать её нельзя, в отличие от AAC.
                 if (extradata.IsEmpty)
                     throw new NotSupportedException("Vorbis track requires codec extradata (setup headers).");
@@ -132,7 +125,7 @@ public static class TrackFactory
         }
     }
 
-    /// <summary> Builds the 2-byte AAC AudioSpecificConfig (LC profile) for the given format. </summary>
+    /// <summary>2-байтовый AAC AudioSpecificConfig (LC profile) для заданного формата.</summary>
     private static byte[] BuildAudioSpecificConfig(int sampleRate, int channels)
     {
         var sampleRateIndex = sampleRate switch

@@ -7,9 +7,9 @@ namespace NtStreamer.Application.Mse;
 
 /// <summary>
 /// Единый подписчик-муксер для MSE: муксит выбранный набор треков канала выбранным муксером
-/// (fMP4 или WebM) и раздаёт готовые байты подключённым <see cref="MseWebSocketClient"/>. Контейнер
-/// и набор поддерживаемых кодеков задаёт сам муксер — подписчик codec-agnostic.
-/// Один экземпляр на (канал, контейнер, набор треков); ref-count в <see cref="MseMuxerRegistry"/>.
+/// (fMP4 или WebM) и раздаёт готовые байты подключённым MseWebSocketClient. Контейнер и набор
+/// кодеков задаёт сам муксер - подписчик codec-agnostic. Один экземпляр на (канал, контейнер,
+/// набор треков); ref-count в MseMuxerRegistry.
 /// </summary>
 public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 {
@@ -21,14 +21,11 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     public event Action? Closed;
 
-    /// <summary>Контейнер этого подписчика.</summary>
+    /// <summary> Контейнер этого подписчика </summary>
     public StreamContainer Container { get; }
 
-    /// <summary>
-    /// Стабильный ключ набора треков, которые муксит этот экземпляр (например "0,1").
-    /// Входит в идентификатор подписчика и в ключ реестра: клиенты с тем же набором
-    /// делят один муксер.
-    /// </summary>
+    // Стабильный ключ набора треков, которые муксит экземпляр (например "0,1"). Входит в id
+    // подписчика и ключ реестра: клиенты с тем же набором делят один муксер.
     public string SelectionKey { get; }
 
     public int ClientCount
@@ -61,8 +58,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     }
 
     /// <summary>
-    /// RFC 6381 codec-строка потока (для mime клиенту). Может быть null, пока муксер
-    /// не разобрал конфигурацию треков.
+    /// RFC 6381 codec-строка потока (для mime клиенту); null, пока муксер не разобрал треки.
     /// </summary>
     public string? TryGetCodecString() => _muxer.TryGetCodecString();
 
@@ -77,7 +73,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         MseWebSocketClient[] snapshot;
         lock (_clientsLock)
         {
-            // Первый вышедший блок — init-сегмент (moov / EBML+Tracks): кэшируем для новых клиентов.
+            // Первый вышедший блок - init-сегмент (moov / EBML+Tracks): кэшируем для новых клиентов.
             _cachedInitSegment ??= data;
             snapshot = _clients.ToArray();
         }

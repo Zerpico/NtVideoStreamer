@@ -146,7 +146,6 @@ public static class FrameGenerator
         }
     }
 
-
     // Движущийся мяч (Moving Ball)
     public static void GenerateMovingBallYuvFrame(Span<byte> buffer, int index, int width, int height)
     {

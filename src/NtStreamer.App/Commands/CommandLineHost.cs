@@ -6,45 +6,83 @@ internal class CommandLineHost
 {
     private readonly Func<string[], Task> _runServerFunc;
     private readonly Dictionary<string, Command> _commands;
+    private readonly Dictionary<string, Command> _commandIndex;
+    private readonly RunCommand _defaultCommand;
 
     public CommandLineHost(Func<string[], Task> runServer)
     {
         _runServerFunc = runServer;
         _commands = new Dictionary<string, Command>(StringComparer.OrdinalIgnoreCase);
+        _commandIndex = new Dictionary<string, Command>(StringComparer.OrdinalIgnoreCase);
 
-        // --- Регистрация команд ---
-        RegisterCommand(new RunCommand(runServer));
+        // Регистрация команд
+        _defaultCommand = new RunCommand(runServer);
+        RegisterCommand(_defaultCommand);
         RegisterCommand(new VersionCommand());
-        RegisterCommand(new HelpCommand(_commands.Values.ToList()));
-        // Добавьте другие команды здесь
+        RegisterCommand(new HelpCommand(() => _commands.Values.ToList()));
     }
 
-    // Метод для регистрации команд
     private void RegisterCommand(Command command)
     {
         if (!_commands.TryAdd(command.Name, command))
         {
             throw new InvalidOperationException($"Command with name '{command.Name}' already registered.");
         }
+
+        RegisterAlias(command.Name, command);
+        foreach (string alias in command.Aliases)
+        {
+            RegisterAlias(alias, command);
+        }
     }
 
-    // Метод для запуска парсинга и выполнения
+    private void RegisterAlias(string alias, Command command)
+    {
+        if (!_commandIndex.TryAdd(alias, command))
+        {
+            throw new InvalidOperationException($"Command name or alias '{alias}' already registered.");
+        }
+    }
+
     public async Task<int> RunAsync(string[] args)
     {
         string[] commandArgs = args;
         Command? commandToExecute = null;
+        bool explicitInvocation = false;
 
-        // --- Определение команды для выполнения ---
-        if (args.Length > 0 && !args[0].StartsWith("-"))        
+        if (args.Length > 0)
         {
-            _commands.TryGetValue(args[0], out var cmd);
-            commandToExecute = cmd;
-            commandArgs = args.Skip(1).ToArray();
+            string token = args[0];
+
+            if (token.StartsWith("-"))
+            {
+                // Флаги известных команд (--help, --version, --run) выполняются как команды.
+                // Любой другой флаг (например -c/--config) целиком уходит в run-команду.
+                if (_commandIndex.TryGetValue(token, out var optionCommand))
+                {
+                    commandToExecute = optionCommand;
+                    commandArgs = args.Skip(1).ToArray();
+                    explicitInvocation = true;
+                }
+                else
+                {
+                    commandToExecute = _defaultCommand;
+                }
+            }
+            else if (_commandIndex.TryGetValue(token, out var namedCommand))
+            {
+                commandToExecute = namedCommand;
+                commandArgs = args.Skip(1).ToArray();
+                explicitInvocation = true;
+            }
         }
         else
         {
-            commandToExecute = _commands.Single(s => s.Value is RunCommand).Value;
+            commandToExecute = _defaultCommand;
         }
+
+        // Явный run проверяет аргументы, неявный — пробрасывает системные флаги инструментов .NET.
+        _defaultCommand.ValidateArguments = explicitInvocation;
 
         if (commandToExecute == null)
         {
@@ -52,27 +90,40 @@ internal class CommandLineHost
             return -1;
         }
 
-        // --- Выполнение команды ---
         try
         {
-            WriteBanner();
+            if (commandToExecute.IsShowBanner)
+            {
+                WriteBanner();
+            }
+
             await commandToExecute.RunAsync(commandArgs ?? [], Console.Out, Console.Error);
             return 0;
+        }
+        catch (CommandUsageException ex)
+        {
+            WriteError(ex.Message);
+            return -1;
         }
         catch (Exception ex)
         {
             await Console.Error.WriteLineAsync($"An unhandled error occurred: {ex}");
-            return -1; 
+            return -1;
         }
     }
 
     private static void WriteErrorUsage(string commandName)
     {
+        WriteError($"Unrecognized command '{commandName}'");
+        Console.Error.WriteLine($"Type `{ProgramInfo.Name} help` for available commands");
+    }
+
+    private static void WriteError(string message)
+    {
         Console.ForegroundColor = ConsoleColor.Red;
         Console.Error.Write("Error: ");
         Console.ResetColor();
-        Console.Error.WriteLine($"Unrecognized command '{commandName}'");
-        Console.Error.WriteLine($"Type `{ProgramInfo.Name} help` for available commands");
+        Console.Error.WriteLine(message);
     }
     private static void WriteBanner()
     {

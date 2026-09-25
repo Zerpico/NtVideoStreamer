@@ -1,10 +1,8 @@
 namespace NtStreamer.SDK.Models;
 
 /// <summary>
-/// Стадия конвейера обработки, к которой относятся метрики трека (клиентский контракт).
-/// Зеркалит серверный <c>NtStreamer.Core.Abstractions.Telemetry.MetricsStage</c>; неизвестные
-/// будущие стадии сервер маппит в <see cref="Unknown"/>, чтобы старый клиент не ломался.
-/// На проводе — snake_case-строкой.
+/// Стадия конвейера, к которой относятся метрики трека. 
+/// Зеркалит серверный <c>NtStreamer.Core.Abstractions.Telemetry.MetricsStage</c>
 /// </summary>
 public enum MetricsStage
 {

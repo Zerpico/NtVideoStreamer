@@ -1,13 +1,12 @@
 namespace NtStreamer.Codec.Muxer.Webm.Ebml;
 
 /// <summary>
-/// Идентификаторы EBML/Matroska элементов (ITU/Matroska spec, значения совпадают с
-/// libmkv из ZLMediaKit). ID хранятся как есть (VINT-маркер уже вшит в константу) и
-/// пишутся big-endian «как число».
+/// Идентификаторы EBML/Matroska элементов (ITU/Matroska spec
+/// ID хранятся как есть (VINT-маркер уже вшит в константу) и пишутся big-endian "как число"
 /// </summary>
 internal static class MatroskaIds
 {
-    // ── EBML header ──
+    // EBML header 
     public const uint EbmlHeader = 0x1A45DFA3;
     public const uint EbmlVersion = 0x4286;
     public const uint EbmlReadVersion = 0x42F7;
@@ -17,10 +16,10 @@ internal static class MatroskaIds
     public const uint DocTypeVersion = 0x4287;
     public const uint DocTypeReadVersion = 0x4285;
 
-    // ── Segment ──
+    // Segment 
     public const uint Segment = 0x18538067;
 
-    // ── Info ──
+    // Info 
     public const uint Info = 0x1549A966;
     public const uint TimecodeScale = 0x2AD7B1;
     public const uint MuxingApp = 0x4D80;
@@ -28,7 +27,7 @@ internal static class MatroskaIds
     public const uint SegmentUid = 0x73A4;
     public const uint Duration = 0x4489;
 
-    // ── Tracks ──
+    // Tracks 
     public const uint Tracks = 0x1654AE6B;
     public const uint TrackEntry = 0xAE;
     public const uint TrackNumber = 0xD7;
@@ -39,12 +38,12 @@ internal static class MatroskaIds
     public const uint FlagLacing = 0x9C;
     public const uint DefaultDuration = 0x23E383;
 
-    // ── Video ──
+    // Video 
     public const uint Video = 0xE0;
     public const uint PixelWidth = 0xB0;
     public const uint PixelHeight = 0xBA;
 
-    // ── Audio ──
+    // Audio 
     public const uint Audio = 0xE1;
     public const uint Channels = 0x9F;
     public const uint SamplingFrequency = 0xB5;
@@ -52,7 +51,7 @@ internal static class MatroskaIds
     public const uint SeekPreRoll = 0x56BB;
     public const uint CodecDelay = 0x56AA;
 
-    // ── Cluster ──
+    // Cluster 
     public const uint Cluster = 0x1F43B675;
     public const uint Timestamp = 0xE7;
     public const uint SimpleBlock = 0xA3;
