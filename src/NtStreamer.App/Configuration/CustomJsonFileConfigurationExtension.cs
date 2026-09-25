@@ -14,12 +14,10 @@ internal static class CustomJsonFileConfigurationExtension
         where TConfigModel : class, new()
     {
         //получаем переменную конфига, или устаналиваем по умолчанию
-        bool isCreateDefault = false;
         var configFilePath = builder.Configuration.GetValue<string>("APP_CONFIG_FILE");
         if (string.IsNullOrEmpty(configFilePath))
         {
             configFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NtStreamer", "server_config.json");
-            isCreateDefault = true;
         }
 
         var jsonOptions = new JsonSerializerOptions
@@ -30,7 +28,7 @@ internal static class CustomJsonFileConfigurationExtension
         };
 
         var customConfigProvider = new AppConfigurationProvider<TConfigModel>(configFilePath, jsonOptions);
-        builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, jsonOptions, isCreateDefault);
+        builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, jsonOptions);
         builder.Services.AddSingleton<IAppConfigurationProvider<TConfigModel>>(customConfigProvider);
 
         // вместо builder.Services.Configure<TConfigModel>(builder.Configuration):
@@ -43,8 +41,7 @@ internal static class CustomJsonFileConfigurationExtension
     public static void AddCustomJsonFile<TConfigModel>(this IConfigurationBuilder builder,
         IAppConfigurationControlProvider<TConfigModel> updaterProvider,
         string path,
-        JsonSerializerOptions jsonOptions,
-        bool isCreateDefault = false)
+        JsonSerializerOptions jsonOptions)
         where TConfigModel : class, new()
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -56,7 +53,6 @@ internal static class CustomJsonFileConfigurationExtension
             s.ResolveFileProvider();
             s.UpdaterProvider = updaterProvider;
             s.JsonOptions = jsonOptions;
-            s.IsCreateDefault = isCreateDefault;
         });
     }
 
