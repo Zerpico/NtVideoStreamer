@@ -28,7 +28,7 @@
                 <h2 class="monitor-section">Система</h2>
 
                 <Row Gutter="16" Style="margin-bottom: 16px;">
-                    <AntDesign.Col Xs="24" Md="8">
+                    <AntDesign.Col Xs="24" Md="6">
                         <Card Title="Операционная система">
                             <div class="os-card">
                                 <div class="os-card__head">
@@ -45,16 +45,23 @@
                             </div>
                         </Card>
                     </AntDesign.Col>
-                    <AntDesign.Col Xs="12" Md="8">
+                    <AntDesign.Col Xs="24" Md="6">
+                        <Card Title="Процессор">
+                            <div class="cpu-card__name" title="@_metrics.Cpu.Name">@(_metrics.Cpu.Name ?? "-")</div>
+                            <div class="monitor-hint">Ядра: @_metrics.Cpu.PhysicalCores · Потоки:
+                                @_metrics.Cpu.LogicalThreads · Частота: @FormatHelpers.FormatMhz(_metrics.Cpu.MaxClockMhz)
+                            </div>
+                        </Card>
+                    </AntDesign.Col>
+                    <AntDesign.Col Xs="12" Md="6">
                         <Card>
                             <Statistic Title="Загрузка CPU" Value="@_metrics.Cpu.UsagePercent" Suffix="%"
                                        ValueStyle="@GetLoadColor(_metrics.Cpu.UsagePercent)" />
                             <AntDesign.Progress Percent="@Math.Min(_metrics.Cpu.UsagePercent, 100)"
                                                 Status="@GetProgressStatus(_metrics.Cpu.UsagePercent)" ShowInfo="false" />
-                            <div class="monitor-hint">Ядер: @_metrics.Cpu.ProcessorCount</div>
                         </Card>
                     </AntDesign.Col>
-                    <AntDesign.Col Xs="12" Md="8">
+                    <AntDesign.Col Xs="12" Md="6">
                         <Card>
                             <Statistic Title="Память" Value="@FormatHelpers.FormatBytes(_metrics.Memory.UsedBytes)"
                                        Suffix="@($"/ {FormatHelpers.FormatBytes(_metrics.Memory.TotalBytes)}")"

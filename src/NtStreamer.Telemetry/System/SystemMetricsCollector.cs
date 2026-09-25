@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Telemetry.Cpu;
 using NtStreamer.Telemetry.Gpu;
 
 namespace NtStreamer.Telemetry.System;
@@ -47,6 +48,9 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
 
     private GpuMonitor? _gpuMonitor;
 
+    // Статичная инфа о CPU - читается один раз, дальше только подмешивается в снимок.
+    private CpuInfo? _cpuInfo;
+
     private volatile OsMetrics _os = EmptyOs();
     private volatile CpuMetrics _cpu = EmptyCpu();
     private volatile ProcessMetrics _processMetrics = EmptyProcess();
@@ -84,6 +88,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Baseline: сразу заполняем блоки, чтобы первый HTTP-запрос не отдавал пустоту.
+        InitializeCpuInfo();
         CollectHostMetrics();
         CollectNetworkMetrics();
         await InitializeGpuAsync(stoppingToken).ConfigureAwait(false);
@@ -182,6 +187,34 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
         }
     }
 
+    /// <summary>Прочитать статичную инфу о CPU один раз (WMI на Windows, /proc на Linux).</summary>
+    private void InitializeCpuInfo()
+    {
+        var provider = CpuInfoProviderSelector.TryCreate();
+        if (provider is null)
+        {
+            _logger.LogInformation("CPU info provider is not available on this platform");
+            return;
+        }
+
+        try
+        {
+            _cpuInfo = provider.TryRead();
+            if (_cpuInfo is null)
+            {
+                _logger.LogWarning("Failed to read CPU info ({Provider})", provider.GetType().Name);
+                return;
+            }
+            _logger.LogInformation(
+                "CPU: {Name} ({Cores} cores / {Threads} threads)",
+                _cpuInfo.Name, _cpuInfo.PhysicalCores, _cpuInfo.LogicalThreads);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "CPU info unavailable");
+        }
+    }
+
     private void CollectHostMetrics()
     {
         try
@@ -208,7 +241,10 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
             _cpu = new CpuMetrics
             {
                 UsagePercent = Math.Round(machineCpuPercent, 1),
-                ProcessorCount = Environment.ProcessorCount
+                LogicalThreads = _cpuInfo?.LogicalThreads ?? Environment.ProcessorCount,
+                Name = _cpuInfo?.Name,
+                PhysicalCores = _cpuInfo?.PhysicalCores ?? 0,
+                MaxClockMhz = _cpuInfo?.MaxClockMhz
             };
 
             _processMetrics = new ProcessMetrics
@@ -495,7 +531,7 @@ public class SystemMetricsCollector : BackgroundService, ISystemMetricsCollector
     private static CpuMetrics EmptyCpu() => new()
     {
         UsagePercent = 0,
-        ProcessorCount = Environment.ProcessorCount
+        LogicalThreads = Environment.ProcessorCount
     };
 
     private static ProcessMetrics EmptyProcess() => new()

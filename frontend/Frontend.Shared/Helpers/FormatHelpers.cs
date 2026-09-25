@@ -31,6 +31,10 @@ public static class FormatHelpers
     /// <summary>Форматирование значения оси битрейта графика (число мегабит/с уже на входе).</summary>
     public static string FormatMbpsAxis(double mbps) => $"{mbps:0.##} Mbps";
 
+    /// <summary>Частота в МГц -> "3.6 ГГц"; "-", если данных нет.</summary>
+    public static string FormatMhz(double? mhz) =>
+        mhz is > 0 ? $"{mhz.Value / 1000.0:0.0} ГГц" : "-";
+
     public static string FormatDuration(long ms)
     {
         if (ms <= 0)

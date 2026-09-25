@@ -38,7 +38,10 @@ internal static class SystemMetricsEndpoint
             Cpu = new CpuMetricsResponse
             {
                 UsagePercent = snapshot.Cpu.UsagePercent,
-                ProcessorCount = snapshot.Cpu.ProcessorCount
+                LogicalThreads = snapshot.Cpu.LogicalThreads,
+                Name = snapshot.Cpu.Name,
+                PhysicalCores = snapshot.Cpu.PhysicalCores,
+                MaxClockMhz = snapshot.Cpu.MaxClockMhz
             },
             Process = new ProcessMetricsResponse
             {

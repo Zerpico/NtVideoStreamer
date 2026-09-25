@@ -42,12 +42,22 @@ public sealed record OsMetrics
     public Core.Models.Telemetry.OperatingSystem Type { get; internal set; }
 }
 
-/// <summary>ЦПУ машины: суммарная загрузка всех ядер и число логических ядер.</summary>
+/// <summary>ЦПУ машины: суммарная загрузка всех ядер и статичная инфа о процессоре.</summary>
 public sealed record CpuMetrics
 {
     public required double UsagePercent { get; init; }
 
-    public required int ProcessorCount { get; init; }
+    // Логические потоки (с учётом Hyper-Threading).
+    public required int LogicalThreads { get; init; }
+
+    // Имя модели процессора, если удалось достать.
+    public string? Name { get; init; }
+
+    // Физические ядра.
+    public int PhysicalCores { get; init; }
+
+    // Максимальная частота, МГц.
+    public double? MaxClockMhz { get; init; }
 }
 
 /// <summary>Процес": ресурсы, потребляемые текущим процессом</summary>

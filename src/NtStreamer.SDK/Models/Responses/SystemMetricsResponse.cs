@@ -44,11 +44,22 @@ public class OsMetricsResponse
     public required string Architecture { get; set; }
 }
 
-/// <summary>Загрузка CPU машины, 0..100.</summary>
+/// <summary>Загрузка CPU машины и статичная инфа о процессоре.</summary>
 public class CpuMetricsResponse
 {
     public double UsagePercent { get; set; }
-    public int ProcessorCount { get; set; }
+
+    // Логические потоки (с учётом Hyper-Threading).
+    public int LogicalThreads { get; set; }
+
+    // Имя модели процессора; null, если не удалось достать.
+    public string? Name { get; set; }
+
+    // Физические ядра.
+    public int PhysicalCores { get; set; }
+
+    // Максимальная частота, МГц.
+    public double? MaxClockMhz { get; set; }
 }
 
 /// <summary>Ресурсы текущего процесса.</summary>
