@@ -150,10 +150,7 @@ dotnet run --project frontend/Frontend.Web
 
 ---
 
-## Сборка и публикация
-
-Для релизной сборки используются скрипты в корне проекта. Они собирают **self-contained** бэкенд
-(один исполняемый файл), собирают **Blazor WASM** фронтенд и укладывают его в `wwwroot` рядом с бэкендом.
+## Сборка
 
 ```bash
 # Windows
@@ -165,50 +162,13 @@ build.bat <RID>        # явный RID (см. примечание про FFMpe
 ./build.sh <RID>       # явный RID
 ```
 
-Результат - в `publish/NtStreamer-<RID>/`: самодостаточный `NtStreamer.App(.exe)` и папка `wwwroot/` с фронтендом.
-Бэкенд под `linux-x64` можно кросс-собрать и с Windows (нативы ffmpeg для linux-x64 лежат в том же NuGet-пакете).
-
-### Что делает скрипт (по шагам)
-
-1. **Бэкенд** - `dotnet publish src/NtStreamer.App/App.csproj -c Release -r <RID> --sc -o publish/NtStreamer-<RID>`
-   с флагами `PublishSingleFile=true`, `PublishTrimmed=true`, `DebugType=None` (режим тримминга `partial` задан в `App.csproj`).
-2. **Фронтенд** - `dotnet publish frontend/Frontend.Web/Frontend.Web.csproj -c Release -o publish/frontend-dist`
-   с `RunAOTCompilation=true` и `CompressionEnabled=false`.
-3. **Склейка** - из выходной папки фронтенда копируется только `wwwroot/` в папку сборки бэкенда.
-
 ### Зависимости для сборки
 
 | Зависимость | Нужна для | Как поставить |
 |-------------|-----------|---------------|
 | **.NET 10 SDK** | сборка всего решения | <https://dotnet.microsoft.com/download> |
 | **Workload `wasm-tools`** | AOT-компиляция Blazor WASM (шаг 2) | `dotnet workload install wasm-tools` |
-| **нативный FFmpeg 6.1** | рантайм бэкенда (декод/энкод) | НЕ ставится отдельно - тянется NuGet-пакетом `FFMpeg.runtime`, его нативные библиотеки (`avcodec-60.dll` / `libavcodec.so.60` и др.) автоматически копируются в папку публикации рядом с exe |
-
-Примечания по зависимостям:
-- Скрипт проверяет наличие `wasm-tools` и прерывается с подсказкой, если workload не установлен.
-- `FFmpeg.AutoGen` (управляемые обёртки) - тоже NuGet-пакет; версия `6.1.0.1` согласована с `FFMpeg.runtime 6.1.1`.
-- Пакет `FFMpeg.runtime` содержит нативные библиотеки только для `win-x64` и `linux-x64` - для других RID бэкенд соберётся, но FFmpeg в рантайме не найдётся.
-- Скрипты собирают только `App.csproj` и `Frontend.Web.csproj`. Команда `dotnet build NtStreamer.sln` из
-  "Быстрого старта" захватывает ещё и `Frontend.App` (MAUI, целится в `net10.0-windows...`) - для неё на Windows
-  нужен workload **`maui`** (`dotnet workload install maui`) и Windows SDK; сами скрипты релизной сборки MAUI не требуют.
-
-### Размер и AOT
-
-- **AOT фронтенда**: `RunAOTCompilation=true` прогоняет .NET IL через `mono` AOT (`emcc`/`wasm-ld`) и кладёт
-  откомпилированные модули в `dotnet.native.wasm`. Загрузка фронтенда становится **больше по байтам**,
-  но старт и исполнение в разы быстрее (нет JIT-прогрева интерпретатора).
-  Флаг `PublishAot` (NativeAOT) для `browser-wasm` в .NET 10 **не поддерживается** (`NETSDK1203`) - используйте именно `RunAOTCompilation`.
-- **Отключённое сжатие**: `CompressionEnabled=false` убирает дубликаты `.br`/`.gz`. Скрипт рассчитан на то,
-  что `wwwroot` кладётся внутрь бэкенда, который раздаёт статику через `app.UseStaticFiles(...)` -
-  этот middleware **не** согласовывает предсжатые `.br`/`.gz`, то есть дубликаты всё равно не отдавались
-  и их удаление уменьшает размер сборки без изменения сетевого трафика.
-  > Если захотите отдавать Brotli из предсжатых файлов - замените `UseStaticFiles` на
-  > `app.MapStaticAssets()` (API .NET 9+, само выполняет content-negotiation по `.br`/`.gz`)
-  > и верните `CompressionEnabled=true` (или уберите флаг) в скриптах.
-- **Тримминг бэкенда** (`PublishTrimmed=true`) убирает неиспользуемый IL из self-contained рантайма.
-  Предупреждения `IL2026`/`IL2104` в логе сборки - это reflection-зависимые места (Swagger, Serilog.Settings.Configuration,
-  `ReadFromJsonAsync` в SDK без source-gen контекста); они не ломают сборку, но при переводе `TrimMode` в `full`
-  потребуют root-дескрипторов или source-ген JSON.
+| **нативный FFmpeg 6.1** | рантайм бэкенда (декод/энкод) | НЕ ставится отдельно - тянется NuGet-пакетом `FFMpeg.runtime`, его нативные библиотеки (`avcodec-60.dll` / `libavcodec.so.60` и др.) |
 
 ---
 
@@ -252,8 +212,9 @@ build.bat <RID>        # явный RID (см. примечание про FFMpe
 
 ## Документация
 
-Подробнее - в каталоге [`docs/`](docs/):
+Подробнее - в [`docs/`](docs/):
 - [Описание проекта](docs/1.%20Описание.md)
-- [Протоколы и форматы](docs/2.%20Протоколы%20и%20форматы%20видеотрансляций.md)
 - [Архитектура и дизайн](docs/3.%20Архитектура%20и%20Дизайн.md)
 - [Streaming Core](docs/4.%20Streaming%20Core.md)
+- [Телеметрия](docs/5.%20Телеметрия%20метрик.md)
+- [Протоколы и форматы](docs/2.%20Протоколы%20и%20форматы%20видеотрансляций.md)
