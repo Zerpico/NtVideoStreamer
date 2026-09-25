@@ -1,4 +1,3 @@
-#!/usr/bin/env bash
 # ============================================================
 #  NtVideoStreamer build script (Linux)
 #  Usage: ./build.sh [RID]     (default RID: linux-x64)
@@ -19,12 +18,12 @@ fi
 
 echo "[1/3] Backend  -> ${OUT_DIR}"
 dotnet publish src/NtStreamer.App/App.csproj -c Release -r "${RID}" --sc -o "${OUT_DIR}" \
-    -p:PublishSingleFile=true -p:PublishTrimmed=true -p:DebugType=None
+     -p:PublishSingleFile=true -p:PublishAot=true -p:DebugType=None
 
 echo "[2/3] Frontend (AOT, no .gz/.br) -> ${FRONT_DIR}"
 rm -rf "${FRONT_DIR}"
 dotnet publish frontend/Frontend.Web/Frontend.Web.csproj -c Release -o "${FRONT_DIR}" \
-    -p:RunAOTCompilation=true -p:CompressionEnabled=false
+    -p:CompressionEnabled=false
 
 echo "[3/3] Merging frontend wwwroot into backend output"
 rm -rf "${OUT_DIR}/wwwroot"

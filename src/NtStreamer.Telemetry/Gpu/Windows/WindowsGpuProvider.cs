@@ -6,7 +6,7 @@ namespace NtStreamer.Telemetry.Gpu.Windows;
 /// <summary>
 /// Windows-провайдер: DXGI (идентификация, VRAM, бюджет памяти),
 /// PDH (нагрузка по движкам и память адаптера), NVML (серийник, драйвер,
-/// точная память и enc/dec) и WMI (версия драйвера как запасной вариант).
+/// точная память и enc/dec) и PnP/SetupAPI (версия драйвера как запасной вариант).
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsGpuProvider : IGpuMetricsProvider
@@ -41,7 +41,7 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
     private PdhGpuQuery _pdh = new();
     private NvmlGpuBackend _nvml = new();
     private readonly List<DeviceEntry> _devices = new();
-    private IReadOnlyList<WmiVideoController> _wmi = Array.Empty<WmiVideoController>();
+    private IReadOnlyList<WindowsVideoController> _wmi = Array.Empty<WindowsVideoController>();
     private bool _disposed;
 
     private sealed record DeviceEntry(GpuInfo Device, ulong Luid, string? NvmlName);
@@ -82,9 +82,9 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
         _nvml = new NvmlGpuBackend();
 
         _dxgi.Discover();
-        _wmi = WmiGpuInfo.Query();
+        _wmi = WindowsVideoControllerQuery.Query();
 
-        var usedWmi = new HashSet<WmiVideoController>(ReferenceEqualityComparer.Instance);
+        var usedWmi = new HashSet<WindowsVideoController>(ReferenceEqualityComparer.Instance);
 
         // PDH нужен для нагрузки по движкам; без него карты всё равно покажем
         _pdh.TryInitialize(out _);
@@ -291,7 +291,7 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
         return null;
     }
 
-    private WmiVideoController? MatchWmi(DxgiAdapter adapter, HashSet<WmiVideoController> used)
+    private WindowsVideoController? MatchWmi(DxgiAdapter adapter, HashSet<WindowsVideoController> used)
     {
         var adapterName = NormalizeName(adapter.Name);
 

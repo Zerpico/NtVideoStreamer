@@ -11,7 +11,7 @@ public static class CpuInfoProviderSelector
     {
         if (OperatingSystem.IsWindows())
         {
-            return new WmiCpuInfoProvider();
+            return new Win32CpuInfoProvider();
         }
 
         if (OperatingSystem.IsLinux())
