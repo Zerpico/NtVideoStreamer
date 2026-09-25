@@ -31,11 +31,8 @@ internal static class CustomJsonFileConfigurationExtension
         builder.Configuration.AddCustomJsonFile(customConfigProvider, configFilePath, jsonOptions);
         builder.Services.AddSingleton<IAppConfigurationProvider<TConfigModel>>(customConfigProvider);
 
-        // вместо builder.Services.Configure<TConfigModel>(builder.Configuration):
-        builder.Services.AddSingleton<IOptionsMonitor<TConfigModel>>(sp =>
-            new AppOptionsMonitor<TConfigModel>(customConfigProvider));
-        builder.Services.AddSingleton<IOptions<TConfigModel>>(sp =>
-            Microsoft.Extensions.Options.Options.Create(sp.GetRequiredService<IAppConfigurationProvider<TConfigModel>>().Current));
+        builder.Services.AddSingleton<IOptionsMonitor<TConfigModel>>(sp => new AppOptionsMonitor<TConfigModel>(customConfigProvider));
+        builder.Services.AddSingleton(sp => Options.Create(sp.GetRequiredService<IAppConfigurationProvider<TConfigModel>>().Current));
     }
 
     public static void AddCustomJsonFile<TConfigModel>(this IConfigurationBuilder builder,
