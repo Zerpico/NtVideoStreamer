@@ -197,8 +197,7 @@ build.bat <RID>        # явный RID (см. примечание про FFMpe
       "type": "file",
       "path": "demo",
       "enabled": false,
-      "file_path": "C:/videos/sample.mp4",
-      "loop": true
+      "file_path": "C:/videos/sample.mp4"
     }
   ]
 }

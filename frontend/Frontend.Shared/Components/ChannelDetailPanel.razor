@@ -1,3 +1,8 @@
+@implements IDisposable
+@inject INtStreamerClient Client
+@inject StreamUrlBuilder StreamUrls
+@inject ITelemetryClient Telemetry
+
 <Card class="channel-detail-card">
     @if (Channel is null)
     {
@@ -10,120 +15,77 @@
         <div class="channel-detail-header">
             <div class="channel-detail-title">
                 <Text Ellipsis Class="channel-detail-path" Style="font-size: 18px;font-weight: bold;">@Channel.Path</Text>
-                <span
-                class="status-badge @SourceConfigDisplay.GetStatusClass(Channel)">@SourceConfigDisplay.GetStatusText(Channel)</span>
-                <Switch Style="margin-inline:1rem" Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
+                <span class="status-badge @SourceConfigDisplay.GetStatusClass(Channel)">@SourceConfigDisplay.GetStatusText(Channel)</span>
             </div>
 
             <Space>
-                <Button Type="@ButtonType.Primary" Ghost OnClick="OnEditClick">
-                    Редактировать
-                </Button>
+                <Switch Checked="@Channel.Enabled" OnChange="OnToggleAsync" />
+                <Button Type="@ButtonType.Primary" Ghost OnClick="OnEditClick">Редактировать</Button>
                 <Popconfirm Title="Удалить канал?" OkText="Удалить" CancelText="Отмена" OnConfirm="OnDeleteClick">
                     <Button Danger>Удалить</Button>
                 </Popconfirm>
             </Space>
         </div>
 
-        @if (Channel is { Enabled: true, IsActive: true } || Channel.Tracks is { Count: > 0 })
-        {
-            <div class="channel-media-row">
+        <div class="channel-detail-body">
+        <div class="channel-media-row">
+            <div class="channel-player-col">
                 @if (Channel is { Enabled: true, IsActive: true })
                 {
-                    <div class="channel-player-col">
-                        @* Плеер сам спрашивает у сервера способы воспроизведения и выбирает подходящий. *@
-                        <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
-                    </div>
+                    @* Плеер сам спрашивает у сервера способы воспроизведения и выбирает подходящий. *@
+                    <MsePlayer ChannelPath="@Channel.Path" Tracks="@Channel.Tracks" MaxHeight="360" />
                 }
+                else
+                {
+                    @* Канал не активен: вместо чёрного прямоугольника показываем превью файла. *@
+                    <FileThumbnail FileId="@GetStorageFileId()" Height="360" CssClass="channel-poster" />
+                }
+            </div>
+
+            <div class="channel-output-col">
+                <div class="section-title">Выход</div>
+                <div class="channel-output-list">
+                    @if (VideoTrack() is { } video)
+                    {
+                        <div class="channel-output-row"><span>Кодек</span><b>@video.SdpCodecName</b></div>
+                        <div class="channel-output-row"><span>Разрешение</span><b>@video.Width×@video.Height</b></div>
+                        <div class="channel-output-row"><span>FPS</span><b>@video.FrameRate.ToString("0.##")</b></div>
+                    }
+                    <div class="channel-output-row"><span>Битрейт</span><b>@BitrateText</b></div>
+                    <div class="channel-output-row"><span>Зрителей</span><b>@SubscriberText</b></div>
+                </div>
+
                 @if (Channel.Tracks is { Count: > 0 })
                 {
-                    <div class="channel-tracks-col">
-                        <div class="section-title">Треки</div>
-                        <Table DataSource="@Channel.Tracks" TItem="TrackInfoResponse" Size="TableSize.Small" HidePagination="true">
-                            <Column TData="TrackInfoResponse" Title="#" Width="60">
-                                <Template>
-                                    @{
-                                        var t = context as TrackInfoResponse;
-                                        <span>@(t?.Index ?? 0)</span>
-                                    }
-                                </Template>
-                            </Column>
-                            <Column TData="TrackInfoResponse" Title="Кодек">
-                                <Template>
-                                    @{
-                                        var t = context as TrackInfoResponse;
-                                        <span>@t?.SdpCodecName</span>
-                                    }
-                                </Template>
-                            </Column>
-                            <Column TData="TrackInfoResponse" Title="Тип">
-                                <Template>
-                                    @{
-                                        var t = context as TrackInfoResponse;
-                                        <span>@t?.CodecType</span>
-                                    }
-                                </Template>
-                            </Column>
-                            <Column TData="TrackInfoResponse" Title="Детали">
-                                <Template>
-                                    @{
-                                        var t = context as TrackInfoResponse;
-                                        if (t is VideoTrackInfoResponse v)
-                                        {
-                                            <span>@v.Width x @v.Height, @v.FrameRate fps</span>
-                                        }
-                                        else if (t is AudioTrackInfoResponse a)
-                                        {
-                                            <span>@a.SampleRate Hz, @a.Channels ch</span>
-                                        }
-                                        else
-                                        {
-                                            <span>-</span>
-                                        }
-                                    }
-                                </Template>
-                            </Column>
-                        </Table>
+                    <div class="channel-output-tracks">
+                        @foreach (var track in Channel.Tracks)
+                        {
+                            <Tag Color="@SourceConfigDisplay.GetTrackTypeColor(track.MediaType)">@track.CodecType @TrackSuffix(track)</Tag>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (_links.Count > 0)
+        {
+            <div class="channel-links-row">
+                @foreach (var link in _links)
+                {
+                    <div class="channel-link-row">
+                        <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Transport)">
+                            @link.Transport.ToString().ToUpperInvariant()
+                        </Tag>
+                        <Text Copyable Class="channel-link-url">@link.Url</Text>
                     </div>
                 }
             </div>
         }
 
-        <Descriptions Size="@DescriptionsSize.Small" Bordered Column="1" Class="channel-detail-descriptions">
-            <DescriptionsItem Title="Ссылки">
-                @if (_externalLinks is { Count: > 0 })
-                {
-                    <Dropdown Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="@Placement.BottomRight">
-                        <Overlay>
-                            <Menu Class="channel-links-menu">
-                                @* Url - уже собранный абсолютный адрес (см. LoadExternalLinksAsync). *@
-                                @foreach (var link in _externalLinks)
-                                {
-                                    <MenuItem>
-                                        <div class="channel-link-row">
-                                            <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Transport)">
-                                                @link.Transport.ToString().ToUpperInvariant()
-                                            </Tag>
-                                            <Text Copyable Class="channel-link-url">@link.Url</Text>
-                                        </div>
-                                    </MenuItem>
-                                }
-                            </Menu>
-                        </Overlay>
-                        <ChildContent>
-                            <Button Size="@ButtonSize.Small">Ссылки (@_externalLinks.Count)
-                                <Icon Type="down" />
-                            </Button>
-                        </ChildContent>
-                    </Dropdown>
-                }
-                else
-                {
-                    <span>-</span>
-                }
-            </DescriptionsItem>
-            <DescriptionsItem Title="Источник">
-                @if (_sourceConfig is FileSourceConfig fs)
+        <div class="channel-tabs-wrap">
+        <Tabs Type="TabType.Line" Class="channel-detail-tabs">
+            <TabPane Key="source" Tab="Источник">
+                @if (_sourceConfig is FileSourceConfig fileSource)
                 {
                     <Space Class="source-inline">
                         <Icon Type="file" Class="source-icon" />
@@ -132,73 +94,129 @@
                             <span class="source-name">@_storageFile.Filename</span>
                             <span class="source-meta">@FormatHelpers.FormatFileSummary(_storageFile)</span>
                         }
-                        else if (fs.StorageFileId is Guid storageId)
+                        else if (fileSource.StorageFileId is Guid storageId)
                         {
                             <span class="source-name source-name--missing">файл удалён из хранилища</span>
                             <span class="source-meta">id: @storageId</span>
                         }
                         else
                         {
-                            <span class="source-name">@fs.FilePath</span>
-                            <span class="source-meta">зациклен: @(fs.Loop ? "да" : "нет")</span>
+                            <span class="source-name">@fileSource.FilePath</span>
                         }
                     </Space>
                 }
-                else if (_sourceConfig is GeneratorSourceConfig gs)
+                else if (_sourceConfig is GeneratorSourceConfig generator)
                 {
                     <Space Class="source-inline">
                         <Icon Type="appstore" Class="source-icon" />
-                        <span class="source-name">@gs.Width × @gs.Height @gs.Fps fps</span>
-                        <span class="source-meta">@SourceConfigDisplay.GetPatternLabel(gs.Pattern)</span>
+                        <span class="source-name">@generator.Width × @generator.Height @generator.Fps fps</span>
+                        <span class="source-meta">@SourceConfigDisplay.GetPatternLabel(generator.Pattern)</span>
+                        @if (generator.VideoCodec is { } codec)
+                        {
+                            <Tag>@CodecDisplay.GetName(codec)</Tag>
+                        }
                     </Space>
                 }
                 else
                 {
                     <span class="source-meta">-</span>
                 }
-            </DescriptionsItem>
-            <DescriptionsItem Title="Битрейт">@BitrateDisplay</DescriptionsItem>
-            @if (_sourceConfig is FileSourceConfig fs && fs.Transcoding != null)
-            {
-                <DescriptionsItem Title="Перекодирование">
-                    <Space Class="source-inline">
-                        @if (fs.Transcoding.Video is not null)
+            </TabPane>
+
+            <TabPane Key="stream" Tab="Поток">
+                @if (_sourceConfig is FileSourceConfig { Transcoding: { } transcoding })
+                {
+                    <div class="channel-stream-block">
+                        @if (transcoding.Video is { } video)
                         {
-                            <span class="source-name">@CodecDisplay.GetName(fs.Transcoding.Video.Codec)</span>
-                            @if (fs.Transcoding.Video.Width is not null)
-                            {
-                                <span class="source-meta"> (@fs.Transcoding.Video.Width × @fs.Transcoding.Video.Height)</span>
-                            }
+                            <div class="channel-output-row"><span>Видео</span><b>@CodecDisplay.GetName(video.Codec)@ResolutionSuffix(video.Width, video.Height)</b></div>
+                            <div class="channel-output-row"><span>Битрейт видео</span><b>@BitrateOptionText(video.Bitrate)</b></div>
                         }
-                        @if (fs.Transcoding.Audio is not null)
+                        else
                         {
-                            <span class="source-name">@CodecDisplay.GetName(fs.Transcoding.Audio.Codec)</span>
-                            <span class="source-meta"> (@fs.Transcoding.Audio.SampleRate Hz, @fs.Transcoding.Audio.Channels
-                                ch)</span>
-                            }
-                        </Space>
-                    </DescriptionsItem>
+                            <div class="channel-output-row"><span>Видео</span><b>как есть</b></div>
+                        }
+
+                        @if (transcoding.Audio is { } audio)
+                        {
+                            <div class="channel-output-row"><span>Аудио</span><b>@CodecDisplay.GetName(audio.Codec), @audio.SampleRate Гц, @audio.Channels кан.</b></div>
+                            <div class="channel-output-row"><span>Битрейт аудио</span><b>@BitrateOptionText(audio.Bitrate)</b></div>
+                        }
+                        else
+                        {
+                            <div class="channel-output-row"><span>Аудио</span><b>как есть</b></div>
+                        }
+                    </div>
                 }
-            </Descriptions>
-        }
-    </Card>
+                else if (_sourceConfig is GeneratorSourceConfig gen)
+                {
+                    <div class="channel-output-row"><span>Кодек</span><b>@(gen.VideoCodec is { } c ? CodecDisplay.GetName(c) : "H264")</b></div>
+                    <div class="channel-output-row"><span>Разрешение</span><b>@gen.Width × @gen.Height</b></div>
+                    <div class="channel-output-row"><span>FPS</span><b>@gen.Fps</b></div>
+                }
+                else
+                {
+                    <Empty Description="@("Без перекодирования")" />
+                }
+
+                <div class="channel-filters-hint">Фильтры (шум, хардсаб времени и другие) появятся позже.</div>
+            </TabPane>
+
+            <TabPane Key="delivery" Tab="Доставка">
+                @if (_links.Count > 0)
+                {
+                    <div class="channel-delivery-list">
+                        @foreach (var link in _links)
+                        {
+                            <div class="channel-link-row">
+                                <Tag Color="@SourceConfigDisplay.GetProtocolColor(link.Transport)">
+                                    @link.Transport.ToString().ToUpperInvariant()
+                                </Tag>
+                                <Text Copyable Class="channel-link-url">@link.Url</Text>
+                            </div>
+                        }
+                    </div>
+                    <div class="channel-filters-hint">Кнопка "копировать все" появится позже.</div>
+                }
+                else
+                {
+                    <Empty Description="@("Ссылки появятся, когда канал станет активным")" />
+                }
+            </TabPane>
+
+            <TabPane Key="metrics" Tab="Метрики">
+                <ChannelMetricsCharts @ref="_charts" Channel="_channelMetrics" History="_history" />
+            </TabPane>
+        </Tabs>
+        </div>
+        </div>
+    }
+</Card>
 
 @code {
     [Parameter] public ChannelInfoResponse? Channel { get; set; }
-    [Parameter] public string BitrateDisplay { get; set; } = "-";
-    [Parameter] public string SubscriberCount { get; set; } = "-";
-    [Parameter] public IReadOnlyList<SubscriberMetricsResponse>? Subscribers { get; set; }
     [Parameter] public EventCallback<bool> OnToggle { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
 
-    [Inject] private INtStreamerClient Client { get; set; } = default!;
-    [Inject] private StreamUrlBuilder StreamUrls { get; set; } = default!;
-
     private SourceConfig? _sourceConfig;
     private UploadFileResponse? _storageFile;
-    private IReadOnlyList<ExternalLink> _externalLinks = Array.Empty<ExternalLink>();
+    private IReadOnlyList<ExternalLink> _links = Array.Empty<ExternalLink>();
     private string? _linksLoadedForPath;
+
+    private ITelemetrySubscription<ServerMetricsResponse>? _serverSub;
+    private ChannelMetricsResponse? _channelMetrics;
+    private readonly MetricsHistory _history = new();
+    private ChannelMetricsCharts? _charts;
+
+    protected override void OnInitialized()
+    {
+        _serverSub = Telemetry.Server;
+        _serverSub.Updated += OnServerMetrics;
+
+        if (_serverSub.Current is { } current)
+            ApplyMetrics(current, appendHistory: true);
+    }
 
     protected override void OnParametersSet()
     {
@@ -216,10 +234,58 @@
         if (!string.IsNullOrEmpty(path) && path != _linksLoadedForPath)
         {
             _linksLoadedForPath = path;
-            _externalLinks = Array.Empty<ExternalLink>();
-            _ = LoadExternalLinksAsync(path!);
+            _links = Array.Empty<ExternalLink>();
+            _ = LoadLinksAsync(path!);
         }
+
+        // Текущие метрики под выбранный канал берём из уже имеющегося снапшота.
+        if (_serverSub?.Current is { } snapshot)
+            ApplyMetrics(snapshot, appendHistory: false);
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_charts is not null)
+            await _charts.RefreshChartsAsync();
+    }
+
+    private void OnServerMetrics(ServerMetricsResponse server)
+    {
+        ApplyMetrics(server, appendHistory: true);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ApplyMetrics(ServerMetricsResponse server, bool appendHistory)
+    {
+        if (appendHistory)
+            _history.Append(server);
+
+        var path = Channel?.Path;
+        _channelMetrics = path is null
+            ? null
+            : server.Channels.FirstOrDefault(c => c.ChannelPath == path);
+    }
+
+    private string BitrateText => _channelMetrics is null ? "-" : FormatHelpers.FormatBitrate(_channelMetrics.TotalBitrate);
+
+    private string SubscriberText => _channelMetrics is null ? "-" : _channelMetrics.Subscribers.Count.ToString();
+
+    private VideoTrackInfoResponse? VideoTrack() => Channel?.Tracks?.OfType<VideoTrackInfoResponse>().FirstOrDefault();
+
+    private Guid? GetStorageFileId() => (_sourceConfig as FileSourceConfig)?.StorageFileId;
+
+    private static string TrackSuffix(TrackInfoResponse track) => track switch
+    {
+        VideoTrackInfoResponse v => $"{v.Width}×{v.Height}",
+        AudioTrackInfoResponse a => $"{a.SampleRate} Гц / {a.Channels} кан.",
+        _ => string.Empty
+    };
+
+    private static string ResolutionSuffix(int? width, int? height)
+        => width is > 0 && height is > 0 ? $" ({width}×{height})" : string.Empty;
+
+    private static string BitrateOptionText(int? bitrateBps)
+        => bitrateBps is > 0 ? FormatHelpers.FormatBitrate(bitrateBps.Value) : "авто";
 
     private async Task ResolveStorageFileAsync(Guid storageId)
     {
@@ -231,39 +297,44 @@
         {
             _storageFile = null;
         }
-        StateHasChanged();
+
+        await InvokeAsync(StateHasChanged);
     }
 
     /// <summary>
-    /// Ссылки для внешних плееров (RTSP и т.п.) - берутся из саб-ресурса /playback,
-    /// т.к. способы доставки не являются свойством самого канала.
+    /// Все способы доставки (RTSP, MSE и т.п.) - берутся из саб-ресурса /playback, т.к. способы
+    /// доставки не являются свойством самого канала. Абсолютный адрес собирает StreamUrlBuilder.
     /// </summary>
-    private async Task LoadExternalLinksAsync(string path)
+    private async Task LoadLinksAsync(string path)
     {
         try
         {
             var options = await Client.GetPlaybackOptionsAsync(path);
+            var links = new List<ExternalLink>(options?.Options.Count ?? 0);
 
-            // /playback отдаёт только относительные пути - абсолютный адрес собираем здесь,
-            // подставляя host и порт протокола из сетевых точек входа сервера.
-            var external = PlaybackOptionSelector.ExternalLinks(options?.Options);
-            var links = new List<ExternalLink>(external.Count);
-            foreach (var option in external)
-                links.Add(new ExternalLink(option.Transport, await StreamUrls.BuildAbsoluteAsync(option)));
+            if (options is not null)
+            {
+                foreach (var option in options.Options)
+                    links.Add(new ExternalLink(option.Transport, await StreamUrls.BuildAbsoluteAsync(option)));
+            }
 
-            _externalLinks = links;
+            _links = links;
         }
         catch
         {
-            _externalLinks = Array.Empty<ExternalLink>();
+            _links = Array.Empty<ExternalLink>();
         }
-        StateHasChanged();
+
+        await InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Готовая к показу ссылка на поток для внешнего плеера.</summary>
+    private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
+
+    private void OnEditClick() => OnEdit.InvokeAsync();
+
+    private void OnDeleteClick() => OnDelete.InvokeAsync();
+
     private sealed record ExternalLink(StreamTransport Transport, string Url);
 
-    private async Task OnToggleAsync(bool enabled) => await OnToggle.InvokeAsync(enabled);
-    private void OnEditClick() => OnEdit.InvokeAsync();
-    private void OnDeleteClick() => OnDelete.InvokeAsync();
+    public void Dispose() => _serverSub?.Dispose();
 }

@@ -10,7 +10,7 @@ namespace NtStreamer.Http.Mappers;
 
 internal static class DtoMapper
 {
-    public static UploadFileResponse ToUploadFileInfo(StoredFileInfo stored)
+    public static UploadFileResponse ToUploadFileInfo(StoredFileInfo stored, bool includeThumbnail = false)
     {
         return new UploadFileResponse
         {
@@ -19,7 +19,8 @@ internal static class DtoMapper
             MimeType = stored.MimeType,
             Length = stored.Length,
             UploadDate = stored.UploadDate,
-            MediaInfo = stored.MediaInfo == null ? null : ToMediaInfo(stored.MediaInfo)
+            MediaInfo = stored.MediaInfo == null ? null : ToMediaInfo(stored.MediaInfo),
+            Thumbnail = includeThumbnail ? stored.Thumbnail : null
         };
     }
 
@@ -218,7 +219,6 @@ internal static class DtoMapper
                 Enabled = fsc.Enabled,
                 FilePath = fsc.FilePath,
                 StorageFileId = fsc.StorageFileId,
-                Loop = fsc.Loop,
                 Transcoding = fsc.Transcoding is null ? null : ToSdkTranscoding(fsc.Transcoding)
             },
             GeneratorSourceConfig gsc => new SDK.Models.GeneratorSourceConfig
@@ -243,7 +243,6 @@ internal static class DtoMapper
             Enabled = file.Enabled,
             FilePath = file.FilePath,
             StorageFileId = file.StorageFileId,
-            Loop = file.Loop,
             Transcoding = file.Transcoding is null ? null : ToCoreTranscoding(file.Transcoding)
         },
         SDK.Models.GeneratorSourceConfig generator => new GeneratorSourceConfig

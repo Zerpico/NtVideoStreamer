@@ -9,6 +9,9 @@ namespace NtStreamer.Codec.Demuxer;
 
 public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
 {
+    /// <summary>Ширина генерируемого JPEG-превью; высота считается по аспекту источника</summary>
+    private const int ThumbnailWidth = 320;
+
     private static readonly Dictionary<string, string> _videoFormatOpt = new()
     {
         // General
@@ -84,7 +87,8 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 Format = GetShortNameFormat(fmtCtx),
                 Bitrate = FormatBitrate(fmtCtx->bit_rate),
                 Duration = GetDurationContext(fmtCtx),
-                Streams = FillStreams(fmtCtx)
+                Streams = FillStreams(fmtCtx),
+                Thumbnail = VideoThumbnailExtractor.TryExtract(fmtCtx, ThumbnailWidth)
             };
         }
         finally
@@ -127,7 +131,8 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 Format = GetShortNameFormat(fmtCtx),
                 Bitrate = FormatBitrate(fmtCtx->bit_rate),
                 Duration = GetDurationContext(fmtCtx),
-                Streams = FillStreams(fmtCtx)
+                Streams = FillStreams(fmtCtx),
+                Thumbnail = VideoThumbnailExtractor.TryExtract(fmtCtx, ThumbnailWidth)
             };
         }
         finally

@@ -45,3 +45,22 @@
 .channel-upload-hint--warn {
     color: #fa8c16;
 }
+
+.channel-editor-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid #f0f0f0;
+}
+
+.channel-editor-steps {
+    margin-bottom: 16px;
+}
+
+.channel-review {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+

@@ -25,7 +25,6 @@ public class FileSourceConfig : SourceConfig
 {
     public string FilePath { get; set; } = string.Empty;
     public Guid? StorageFileId { get; set; }
-    public bool Loop { get; set; } = true;
 
     /// <summary> Параметры транскодинга. Если null - стримим файл как есть (только demux) </summary>
     public TranscodingConfig? Transcoding { get; set; }
@@ -40,7 +39,6 @@ public class FileSourceConfig : SourceConfig
         Enabled = Enabled,
         FilePath = FilePath,
         StorageFileId = StorageFileId,
-        Loop = Loop,
         Transcoding = Transcoding?.Clone()
     };
 }

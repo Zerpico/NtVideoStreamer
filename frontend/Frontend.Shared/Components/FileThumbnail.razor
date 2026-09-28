@@ -1,0 +1,65 @@
+@inject ApiEndpoint Api
+
+@if (HasImage && !_failed)
+{
+    <img class="file-thumb @CssClass" style="@StyleAttr" src="@_src" alt="@Alt" @onerror="OnError" />
+}
+else
+{
+    <div class="file-thumb file-thumb--empty @CssClass" style="@StyleAttr" title="@EmptyText">
+        <Icon Type="picture" />
+        <span class="file-thumb__text">@EmptyText</span>
+    </div>
+}
+
+@code {
+    /// <summary>Id файла в хранилище: картинка тянется с /storage/files/{id}/thumbnail</summary>
+    [Parameter] public Guid? FileId { get; set; }
+
+    /// <summary>Base64-превью из ответа на upload: показывается без второго запроса</summary>
+    [Parameter] public byte[]? Thumbnail { get; set; }
+
+    [Parameter] public string Alt { get; set; } = "Превью";
+
+    [Parameter] public string EmptyText { get; set; } = "Превью недоступно";
+
+    [Parameter] public string? CssClass { get; set; }
+
+    [Parameter] public int? Width { get; set; }
+
+    [Parameter] public int? Height { get; set; }
+
+    private bool _failed;
+    private Guid? _lastFileId;
+    private byte[]? _lastThumbnail;
+
+    private bool HasImage => Thumbnail is { Length: > 0 } || FileId is not null;
+
+    private string? _src => Thumbnail is { Length: > 0 } thumbnail
+        ? $"data:image/jpeg;base64,{Convert.ToBase64String(thumbnail)}"
+        : FileId is Guid id
+            ? $"{Api.BaseAddress}/api/v1/storage/files/{id}/thumbnail"
+            : null;
+
+    private string? StyleAttr => (Width, Height) switch
+    {
+        (int w, int h) => $"width:{w}px;height:{h}px;",
+        (int w, null) => $"width:{w}px;",
+        (null, int h) => $"height:{h}px;",
+        _ => null
+    };
+
+    protected override void OnParametersSet()
+    {
+        // Сброс ошибки только при смене источника, иначе повторная загрузка битой
+        // картинки зациклила бы рендер (ошибка -> ререндер -> сброс -> снова ошибка).
+        if (_lastFileId != FileId || !ReferenceEquals(_lastThumbnail, Thumbnail))
+        {
+            _lastFileId = FileId;
+            _lastThumbnail = Thumbnail;
+            _failed = false;
+        }
+    }
+
+    private void OnError() => _failed = true;
+}

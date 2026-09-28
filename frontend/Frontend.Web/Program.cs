@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using NtStreamer.Frontend.Web;
 using NtStreamer.Frontend.Shared.Services;
+using NtStreamer.Frontend.Shared.Services.Telemetry;
 using NtStreamer.Frontend.Web.Services;
 using NtStreamer.SDK;
 using AntDesign.ProLayout;
@@ -29,6 +30,7 @@ builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton(new ApiEndpoint(apiBaseUrl));
         builder.Services.AddSingleton<StreamUrlBuilder>();
 builder.Services.AddNtStreamerClient(apiBaseUrl);
+builder.Services.AddTelemetryClient();
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
 await builder.Build().RunAsync();

@@ -1,4 +1,5 @@
 ﻿@page "/channels"
+@page "/channels/{Path}"
 @inject INtStreamerClient Client
 @inject NavigationManager Navigation
 @inject INotificationService NotificationService
@@ -7,31 +8,58 @@
 
 <Spin Spinning="@_loading">
     <div class="channels-layout">
-        <ChannelListPanel Channels="@_channels" SelectedChannel="@_selectedChannel" OnSelected="SelectChannelAsync"
-                          OnAdd="OpenAddModal" />
+        <ChannelListPanel Channels="@_channels" SelectedChannel="@_selectedChannel" OnSelected="OnChannelSelected"
+                          OnAdd="OpenCreateEditor" OnToggle="ToggleChannelFromList" OnEdit="OpenEditChannelModal"
+                          OnDelete="RequestDelete" />
 
-        <ChannelDetailPanel Channel="@_selectedChannel" BitrateDisplay="@_channelBitrate"
-                            SubscriberCount="@_channelSubscriberCount" Subscribers="@_channelSubscribers" OnToggle="ToggleChannelAsync"
-                            OnEdit="OpenEditModal" OnDelete="DeleteChannelAsync" />
+        @if (_editorOpen)
+        {
+            <ChannelEditor IsEditing="@_editorIsEditing" Saving="@_formSaving" FormData="@_formModel"
+                           OnCancel="CloseEditor" OnSave="SaveChannelAsync" />
+        }
+        else
+        {
+            <ChannelDetailPanel Channel="@_selectedChannel" OnToggle="ToggleChannelAsync"
+                                OnEdit="OpenEditor" OnDelete="RequestDeleteSelected" />
+        }
     </div>
 </Spin>
 
-<ChannelFormModal Visible="@_modalVisible" IsEditing="@_isEditing" Saving="@_formSaving" FormData="@_formModel"
-                  OnClose="CloseModal" OnSave="SaveChannelAsync" />
+<Modal Title="Удалить канал?" Visible="@_deleteConfirmVisible" MaskClosable="false" Footer="@_deleteFooter"
+       OnCancel="CancelDelete">
+    <span>Канал: @(_deleteTarget?.Path)</span>
+</Modal>
 
 @code {
     private bool _loading = true;
-    private bool _modalVisible;
-    private bool _isEditing;
+    private bool _editorOpen;
+    private bool _editorIsEditing;
     private bool _formSaving;
+    private bool _deleteConfirmVisible;
+    private ChannelInfoResponse? _deleteTarget;
 
     private ChannelInfoResponse? _selectedChannel;
     private IReadOnlyList<ChannelInfoResponse>? _channels;
-    private string _channelBitrate = "-";
-    private string _channelSubscriberCount = "-";
-    private IReadOnlyList<SubscriberMetricsResponse>? _channelSubscribers;
 
     private ChannelFormModel _formModel = new FileChannelFormModel();
+
+    private RenderFragment _deleteFooter => builder =>
+    {
+        builder.OpenComponent<Button>(0);
+        builder.AddAttribute(1, "Danger", true);
+        builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, _ => ConfirmDeleteAsync()));
+        builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, "Удалить")));
+        builder.CloseComponent();
+
+        builder.AddMarkupContent(4, " ");
+
+        builder.OpenComponent<Button>(5);
+        builder.AddAttribute(6, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, _ => CancelDelete()));
+        builder.AddAttribute(7, "ChildContent", (RenderFragment)(b => b.AddContent(0, "Отмена")));
+        builder.CloseComponent();
+    };
+
+    [Parameter] public string? Path { get; set; }
 
     [SupplyParameterFromQuery(Name = "path")]
     public string? QueryPath { get; set; }
@@ -39,14 +67,38 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadChannelsAsync();
+    }
 
-        if (!string.IsNullOrWhiteSpace(QueryPath))
+    protected override async Task OnParametersSetAsync()
+    {
+        var requested = Path ?? QueryPath;
+        if (string.IsNullOrWhiteSpace(requested))
         {
-            var decoded = Uri.UnescapeDataString(QueryPath);
-            var channel = _channels?.FirstOrDefault(c => c.Path == decoded);
-            if (channel is not null)
-                await SelectChannelAsync(channel);
+            _selectedChannel = null;
+            return;
         }
+
+        var decoded = Uri.UnescapeDataString(requested);
+        var channel = _channels?.FirstOrDefault(c => c.Path == decoded);
+
+        // Канал могли удалить или путь неизвестен - показываем пустое состояние.
+        if (channel is null)
+        {
+            _selectedChannel = null;
+            return;
+        }
+
+        if (_selectedChannel?.Path == channel.Path)
+            return;
+
+        _editorOpen = false;
+        await SelectChannelAsync(channel);
+    }
+
+    /// <summary>Клик по каналу в списке: выбор живёт в URL, дальше срабатывает OnParametersSet.</summary>
+    private void OnChannelSelected(ChannelInfoResponse channel)
+    {
+        Navigation.NavigateTo($"/channels/{Uri.EscapeDataString(channel.Path)}");
     }
 
     private async Task LoadChannelsAsync()
@@ -58,9 +110,6 @@
 
             if (_selectedChannel is not null)
                 await RefreshSelectedChannelAsync(_selectedChannel.Path);
-
-            if (_selectedChannel is not null)
-                await RefreshChannelMetricsAsync(_selectedChannel.Path);
         }
         finally
         {
@@ -71,7 +120,6 @@
     private async Task SelectChannelAsync(ChannelInfoResponse channel)
     {
         _selectedChannel = channel;
-        await RefreshChannelMetricsAsync(channel.Path);
         // Список мог быть снят до первого ключава (у транскода ширина/высота/fps появляются
         // только когда транскодер выдаст SPS/PPS) - подтягиваем актуальный профиль канала.
         await RefreshSelectedChannelAsync(channel.Path);
@@ -115,32 +163,6 @@
         await InvokeAsync(() => RefreshSelectedChannelAsync(path));
     }
 
-    private async Task RefreshChannelMetricsAsync(string path)
-    {
-        try
-        {
-            var metrics = await Client.GetChannelMetricsAsync(path);
-            if (metrics is not null)
-            {
-                _channelBitrate = FormatHelpers.FormatBitrate(metrics.TotalBitrate);
-                _channelSubscriberCount = metrics.Subscribers.Count.ToString();
-                _channelSubscribers = metrics.Subscribers;
-            }
-            else
-            {
-                _channelBitrate = "-";
-                _channelSubscriberCount = "-";
-                _channelSubscribers = null;
-            }
-        }
-        catch
-        {
-            _channelBitrate = "-";
-            _channelSubscriberCount = "-";
-            _channelSubscribers = null;
-        }
-    }
-
     private async Task ToggleChannelAsync(bool enabled)
     {
         if (_selectedChannel is null) return;
@@ -162,17 +184,73 @@
         }
     }
 
-    private async Task DeleteChannelAsync()
+    private async Task ToggleChannelFromList((ChannelInfoResponse Channel, bool Enabled) arg)
     {
-        if (_selectedChannel is null) return;
         try
         {
-            await Client.RemoveSourceAsync(_selectedChannel.Path);
-            _selectedChannel = null;
-            _channelBitrate = "-";
-            _channelSubscriberCount = "-";
-            _channelSubscribers = null;
+            if (arg.Enabled)
+                await Client.EnableChannelAsync(arg.Channel.Path);
+            else
+                await Client.DisableChannelAsync(arg.Channel.Path);
+
             await LoadChannelsAsync();
+        }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(new NotificationConfig
+            {
+                Message = "Не удалось изменить состояние канала",
+                Description = ex.Message
+            });
+        }
+    }
+
+    /// <summary>Редактирование канала из списка: сначала выделяем его, потом открываем форму.</summary>
+    private void OpenEditChannelModal(ChannelInfoResponse channel)
+    {
+        _selectedChannel = channel;
+        OpenEditor();
+        Navigation.NavigateTo($"/channels/{Uri.EscapeDataString(channel.Path)}");
+    }
+
+    private void RequestDelete(ChannelInfoResponse channel)
+    {
+        _deleteTarget = channel;
+        _deleteConfirmVisible = true;
+    }
+
+    private void RequestDeleteSelected()
+    {
+        if (_selectedChannel is not null)
+            RequestDelete(_selectedChannel);
+    }
+
+    private void CancelDelete()
+    {
+        _deleteConfirmVisible = false;
+        _deleteTarget = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        var target = _deleteTarget;
+        CancelDelete();
+        if (target is null)
+            return;
+
+        try
+        {
+            await Client.RemoveSourceAsync(target.Path);
+            if (_selectedChannel?.Path == target.Path)
+            {
+                _selectedChannel = null;
+                await LoadChannelsAsync();
+                Navigation.NavigateTo("/channels");
+            }
+            else
+            {
+                await LoadChannelsAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -184,18 +262,18 @@
         }
     }
 
-    private void OpenAddModal()
+    private void OpenCreateEditor()
     {
-        _isEditing = false;
+        _editorIsEditing = false;
         _formModel = new FileChannelFormModel { Enabled = true };
-        _modalVisible = true;
+        _editorOpen = true;
     }
 
-    private void OpenEditModal()
+    private void OpenEditor()
     {
         if (_selectedChannel is null) return;
         var src = _selectedChannel.Source;
-        _isEditing = true;
+        _editorIsEditing = true;
 
         _formModel = src switch
         {
@@ -214,11 +292,10 @@
                 Path = _selectedChannel.Path,
                 Enabled = _selectedChannel.Enabled,
                 StorageFileId = (src as FileSourceConfig)?.StorageFileId,
-                FileLoop = (src as FileSourceConfig)?.Loop ?? false,
                 Transcoding = ToTranscodingFormModel((src as FileSourceConfig)?.Transcoding)
             }
         };
-        _modalVisible = true;
+        _editorOpen = true;
     }
 
     private static TranscodingFormModel? ToTranscodingFormModel(TranscodingConfig? tc)
@@ -265,9 +342,9 @@
         };
     }
 
-    private void CloseModal()
+    private void CloseEditor()
     {
-        _modalVisible = false;
+        _editorOpen = false;
     }
 
     private async Task SaveChannelAsync(ChannelFormModel model)
@@ -277,12 +354,12 @@
         {
             var sourceConfig = BuildSourceConfig(model);
 
-            if (_isEditing)
+            if (_editorIsEditing)
                 await Client.UpdateSourceAsync(model.Path, sourceConfig);
             else
                 await Client.AddSourceAsync(sourceConfig);
 
-            _modalVisible = false;
+            _editorOpen = false;
             await LoadChannelsAsync();
 
             // Сразу после (пере)запуска канала транскодер ещё не выдал ключев кадр -
@@ -293,6 +370,7 @@
             {
                 _selectedChannel = saved;
                 _ = RefreshChannelAfterStartAsync(model.Path);
+                Navigation.NavigateTo($"/channels/{Uri.EscapeDataString(model.Path)}");
             }
         }
         catch (Exception ex)
@@ -319,7 +397,6 @@
                 Enabled = file.Enabled,
                 StorageFileId = file.StorageFileId,
                 FilePath = "",
-                Loop = file.FileLoop,
                 Transcoding = ToSdkTranscoding(file.Transcoding)
             },
             GeneratorChannelFormModel gen => new GeneratorSourceConfig

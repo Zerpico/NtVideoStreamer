@@ -118,7 +118,10 @@ internal static class ChannelEndpoint
         var config = DtoMapper.ToSourceConfig(request);
         var state = await service.AddSourceAsync(config, ct);
         if (state == null)
-            return Results.Conflict(new { error = $"Channel '{request.Path}' already exists" });
+            return Results.Problem(
+                title: "Channel already exists",
+                detail: $"Channel '{request.Path}' already exists",
+                statusCode: StatusCodes.Status409Conflict);
         return Results.Created($"/api/v1/channels/{state.Source.Path}", DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
     }
 

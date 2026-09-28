@@ -11,7 +11,6 @@ public abstract class ChannelFormModel
 public sealed class FileChannelFormModel : ChannelFormModel
 {
     public Guid? StorageFileId { get; set; }
-    public bool FileLoop { get; set; }
     public TranscodingFormModel? Transcoding { get; set; }
 }
 

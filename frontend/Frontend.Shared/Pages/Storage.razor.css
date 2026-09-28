@@ -9,6 +9,12 @@
     white-space: nowrap;
 }
 
+.storage-table__thumb {
+    width: 104px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
 .storage-row {
     cursor: pointer;
 }

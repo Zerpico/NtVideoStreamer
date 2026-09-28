@@ -9,6 +9,7 @@ public sealed class MediaIndexDbContext : DataConnection
 {
     internal static readonly MappingSchema _mappingSchema = BuildMappingSchema();
     public ITable<FileRecord> Files => this.GetTable<FileRecord>();
+    public ITable<FileThumbnailRecord> Thumbnails => this.GetTable<FileThumbnailRecord>();
 
     public MediaIndexDbContext(DataOptions<MediaIndexDbContext> options)
         : base(WithMappingSchema(options.Options, _mappingSchema))
@@ -21,6 +22,7 @@ public sealed class MediaIndexDbContext : DataConnection
     }
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(FileRecord))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(FileThumbnailRecord))]
     private static MappingSchema BuildMappingSchema()
     {
         var schema = new MappingSchema();
@@ -50,6 +52,23 @@ public sealed class MediaIndexDbContext : DataConnection
             .Property(x => x.MetadataJson)
                 .HasColumnName("metadata_json")
                 .HasLength(3000)
+                .IsNullable(false);
+
+        builder.Entity<FileThumbnailRecord>()
+            .HasTableName("file_thumbnails")
+            .HasPrimaryKey(x => x.FileId)
+            .Property(x => x.FileId)
+                .HasColumnName("file_id")
+                .IsNullable(false)
+            .Property(x => x.Content)
+                .HasColumnName("content")
+                .IsNullable(false)
+            .Property(x => x.ContentType)
+                .HasColumnName("content_type")
+                .HasLength(100)
+                .IsNullable(false)
+            .Property(x => x.CreatedAt)
+                .HasColumnName("created_at")
                 .IsNullable(false);
 
         builder.Build();

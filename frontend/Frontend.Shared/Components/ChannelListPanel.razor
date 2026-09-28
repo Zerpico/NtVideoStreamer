@@ -1,24 +1,73 @@
-<Card Title="Каналы" class="channel-list-card">
-    @if (Channels is { Count: > 0 })
-    {
-        <div class="channel-list-body">
-            @foreach (var ch in Channels)
-            {
-                var isSelected = SelectedChannel?.Path == ch.Path;
+@implements IDisposable
+@inject ITelemetryClient Telemetry
 
-                <div @onclick="() => OnSelected.InvokeAsync(ch)"
-                     class="channel-list-item @(isSelected ? "channel-list-item--selected" : "")">
-                    <span class="channel-list-item__path">@ch.Path</span>
-                    <span class="status-badge @SourceConfigDisplay.GetStatusClass(ch)">@(ch.Enabled ? "вкл" : "выкл")</span>
-                </div>
-            }
+<Card class="channel-list-card">
+    <TitleTemplate>
+        <div class="channel-list-header">
+            <span>Каналы</span>
+            <Button Type="@ButtonType.Primary" Size="@ButtonSize.Small" Icon="plus" OnClick="OnAddClick" />
         </div>
-    }
-    <div class="channel-list-footer">
-        <Button Type="@ButtonType.Primary" Block OnClick="OnAddClick">
-            Добавить канал
-        </Button>
-    </div>
+    </TitleTemplate>
+
+    <ChildContent>
+        <div class="channel-list-toolbar">
+            <Input @bind-Value="_search" Placeholder="Поиск канала" AllowClear Size="@InputSize.Small">
+                <Prefix>
+                    <Icon Type="search" />
+                </Prefix>
+            </Input>
+        </div>
+
+        @{ var items = FilteredChannels(); }
+
+        @if (items.Count > 0)
+        {
+            <div class="channel-list-body">
+                @foreach (var ch in items)
+                {
+                    var isSelected = SelectedChannel?.Path == ch.Path;
+                    var metrics = GetMetrics(ch.Path);
+                    <div @onclick="() => OnSelected.InvokeAsync(ch)"
+                         class="channel-list-item @(isSelected ? "channel-list-item--selected" : "")">
+                        <span class="channel-list-item__dot @GetDotClass(ch)"></span>
+
+                        <div class="channel-list-item__main">
+                            <div class="channel-list-item__path">@ch.Path</div>
+                            <div class="channel-list-item__meta">
+                                <Icon Type="@GetSourceIcon(ch)" />
+                                @if (metrics is not null)
+                                {
+                                    <span>@FormatHelpers.FormatBitrate(metrics.TotalBitrate)</span>
+                                    <span>@metrics.Subscribers.Count зр.</span>
+                                }
+                                else
+                                {
+                                    <span>@SourceConfigDisplay.GetStatusText(ch)</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="channel-list-item__actions" @onclick:stopPropagation>
+                            <Switch Size="@InputSize.Small" Checked="@ch.Enabled"
+                                    OnChange="enabled => OnToggle.InvokeAsync((ch, enabled))" />
+                            <Button Type="@ButtonType.Text" Size="@ButtonSize.Small" Icon="edit"
+                                    OnClick="() => EditChannel(ch)" />
+                            <Button Type="@ButtonType.Text" Size="@ButtonSize.Small" Danger Icon="delete"
+                                    OnClick="() => DeleteChannel(ch)" />
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else if (Channels is { Count: > 0 })
+        {
+            <Empty Description="@("Ничего не найдено")" />
+        }
+        else
+        {
+            <Empty Description="@("Каналов пока нет")" />
+        }
+    </ChildContent>
 </Card>
 
 @code {
@@ -26,6 +75,67 @@
     [Parameter] public ChannelInfoResponse? SelectedChannel { get; set; }
     [Parameter] public EventCallback<ChannelInfoResponse> OnSelected { get; set; }
     [Parameter] public EventCallback OnAdd { get; set; }
+    [Parameter] public EventCallback<(ChannelInfoResponse Channel, bool Enabled)> OnToggle { get; set; }
+    [Parameter] public EventCallback<ChannelInfoResponse> OnEdit { get; set; }
+    [Parameter] public EventCallback<ChannelInfoResponse> OnDelete { get; set; }
+
+    private string _search = string.Empty;
+    private ITelemetrySubscription<IReadOnlyList<ChannelMetricsResponse>>? _metricsSub;
+    private Dictionary<string, ChannelMetricsResponse> _metrics = new(StringComparer.Ordinal);
+
+    protected override void OnInitialized()
+    {
+        _metricsSub = Telemetry.Channels;
+        _metricsSub.Updated += OnMetricsUpdated;
+
+        if (_metricsSub.Current is { } current)
+            OnMetricsUpdated(current);
+    }
+
+    private void OnMetricsUpdated(IReadOnlyList<ChannelMetricsResponse> metrics)
+    {
+        _metrics = metrics
+            .GroupBy(m => m.ChannelPath)
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private IReadOnlyList<ChannelInfoResponse> FilteredChannels()
+    {
+        if (Channels is not { Count: > 0 })
+            return [];
+
+        if (string.IsNullOrWhiteSpace(_search))
+            return Channels;
+
+        var query = _search.Trim();
+        return Channels
+            .Where(c => c.Path.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private ChannelMetricsResponse? GetMetrics(string path)
+        => _metrics.TryGetValue(path, out var metrics) ? metrics : null;
+
+    private static string GetDotClass(ChannelInfoResponse channel)
+    {
+        if (!channel.Enabled)
+            return "channel-dot--off";
+        return channel.IsActive ? "channel-dot--live" : "channel-dot--starting";
+    }
+
+    private static string GetSourceIcon(ChannelInfoResponse channel) => channel.Source switch
+    {
+        GeneratorSourceConfig => "appstore",
+        _ => "file"
+    };
 
     private void OnAddClick() => OnAdd.InvokeAsync();
+
+    private void EditChannel(ChannelInfoResponse channel) => OnEdit.InvokeAsync(channel);
+
+    private void DeleteChannel(ChannelInfoResponse channel) => OnDelete.InvokeAsync(channel);
+
+    public void Dispose() => _metricsSub?.Dispose();
 }

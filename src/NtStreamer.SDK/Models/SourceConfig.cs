@@ -15,7 +15,6 @@ public sealed class FileSourceConfig : SourceConfig
 {
     public string FilePath { get; set; } = "";
     public Guid? StorageFileId { get; set; }
-    public bool Loop { get; set; } = true;
     public TranscodingConfig? Transcoding { get; set; }
 }
 

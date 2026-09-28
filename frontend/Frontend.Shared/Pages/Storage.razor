@@ -25,6 +25,7 @@
                     <table class="data-table">
                         <thead>
                             <tr>
+                                <th class="storage-table__thumb"></th>
                                 <th>Имя</th>
                                 <th>Размер</th>
                                 <th>Формат</th>
@@ -40,6 +41,9 @@
                                 var isExpanded = _expandedId == file.Id;
                                 <tr class="storage-row @(isExpanded ? "storage-row--expanded" : "")"
                                     @onclick="() => ToggleExpand(file.Id)">
+                                    <td class="storage-table__thumb">
+                                        <FileThumbnail FileId="@file.Id" Thumbnail="@file.Thumbnail" Width="96" Height="54" />
+                                    </td>
                                     <td class="storage-row__name">
                                         <Icon Class="storage-row__chevron" Type="@(isExpanded ? "down" : "right")" />
                                         <span>@file.Filename</span>
@@ -59,7 +63,7 @@
                                 @if (isExpanded)
                                 {
                                     <tr class="storage-detail">
-                                        <td colspan="7">
+                                        <td colspan="8">
                                             <div class="storage-detail__body">
                                                 <div class="storage-detail__summary">
                                                     <Tag Color="@("blue")">@(file.MediaInfo?.Format ?? "-")</Tag>

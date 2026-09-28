@@ -92,7 +92,20 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         };
 
         await db.InsertOrReplaceAsync(record, token: cancellationToken);
-        return ToStoredInfo(record);
+
+        var thumbnail = info.Thumbnail is { Length: > 0 } ? info.Thumbnail : null;
+        if (thumbnail != null)
+        {
+            await db.InsertOrReplaceAsync(new FileThumbnailRecord
+            {
+                FileId = record.Id,
+                Content = thumbnail,
+                ContentType = "image/jpeg",
+                CreatedAt = DateTime.UtcNow
+            }, token: cancellationToken);
+        }
+
+        return ToStoredInfo(record) with { Thumbnail = thumbnail };
     }
 
     public async Task<Stream> DownloadAsync(Guid id, CancellationToken cancellationToken = default)
@@ -126,6 +139,14 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         return records.Select(ToStoredInfo).ToList();
     }
 
+    public async Task<byte[]?> GetThumbnailAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await EnsureInitializedAsync(cancellationToken);
+
+        var record = await db.Thumbnails.FirstOrDefaultAsync(x => x.FileId == id, token: cancellationToken);
+        return record?.Content;
+    }
+
     public async Task<string> GetPhysicalPathAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);
@@ -146,6 +167,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             return false;
 
         await db.Files.Where(x => x.Id == id).DeleteAsync(token: cancellationToken);
+        await db.Thumbnails.Where(x => x.FileId == id).DeleteAsync(token: cancellationToken);
         TryDeleteFile(GetAbsoluteFilePath(record.Filepath));
         return true;
     }
@@ -163,6 +185,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
 
             db.Execute("PRAGMA journal_mode=WAL;");
             db.CreateTable<FileRecord>(tableOptions: TableOptions.CheckExistence);
+            db.CreateTable<FileThumbnailRecord>(tableOptions: TableOptions.CheckExistence);
 
             Volatile.Write(ref _initialized, true);
         }

@@ -4,11 +4,13 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models.Responses;
+using System.Security.Cryptography;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -41,6 +43,9 @@ internal static class StorageEndpoint
         storageV1.MapGet("/files/{id}/download", DownloadFile)
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
+        storageV1.MapGet("/files/{id}/thumbnail", GetThumbnail)
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         storageV1.MapDelete("/files/{id}", DeleteFile)
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -51,7 +56,7 @@ internal static class StorageEndpoint
     private static async Task<IResult> GetAllFiles(IFileStorageRepository storage, CancellationToken cancellationToken)
     {
         IReadOnlyList<StoredFileInfo> files = await storage.GetFilesAsync(cancellationToken);
-        return Results.Ok(files.Select(DtoMapper.ToUploadFileInfo).ToList());
+        return Results.Ok(files.Select(f => DtoMapper.ToUploadFileInfo(f)).ToList());
     }
 
     private static async Task<IResult> GetFileInfo(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
@@ -68,6 +73,20 @@ internal static class StorageEndpoint
 
         Stream content = await storage.DownloadAsync(id, cancellationToken);
         return Results.File(content, info.MimeType, info.Filename);
+    }
+
+    /// <summary>
+    /// JPEG-превью файла. Отдельный эндпоинт, чтобы список файлов не тянул блобы и
+    /// картинка кэшировалась браузером по ETag. 404 - превью нет (UI покажет сплэш).
+    /// </summary>
+    private static async Task<IResult> GetThumbnail(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    {
+        byte[]? content = await storage.GetThumbnailAsync(id, cancellationToken);
+        if (content is null || content.Length == 0)
+            return Results.NotFound();
+
+        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(content))}\"");
+        return Results.File(content, "image/jpeg", entityTag: etag);
     }
 
     private static async Task<IResult> DeleteFile(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
@@ -103,7 +122,7 @@ internal static class StorageEndpoint
             logger.LogInformation("Uploaded file '{Filename}' ({Length} bytes) as '{Id}'",
                 stored.Filename, stored.Length, stored.Id);
 
-            return Results.Json(DtoMapper.ToUploadFileInfo(stored), statusCode: StatusCodes.Status201Created);
+            return Results.Json(DtoMapper.ToUploadFileInfo(stored, includeThumbnail: true), statusCode: StatusCodes.Status201Created);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -50,10 +50,97 @@
     min-width: 0;
 }
 
+/* Внутренний скролл панели: шапка остаётся сверху, прокручивается контент. */
+.channel-detail-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* Обёртка вкладок: не даём полосе вкладок прилипать к верху. */
+.channel-tabs-wrap {
+    margin-top: 4px;
+}
+
+.channel-tabs-wrap ::deep .ant-tabs-nav {
+    position: static !important;
+}
+
+/* Постер вместо плеера у неактивного канала: не даём картинке вылезти за панель. */
+.channel-poster {
+    max-width: 100%;
+    object-fit: contain;
+    background: #f0f0f0;
+}
+
 .channel-tracks-col {
     flex: 1;
     min-width: 0;
     overflow-x: auto;
+}
+
+/* Карточка "Выход" справа от плеера. */
+.channel-output-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.channel-output-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.channel-output-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+}
+
+.channel-output-row > span {
+    color: #8c8c8c;
+}
+
+.channel-output-tracks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+/* Строка ссылок под плеером. */
+.channel-links-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 12px 0;
+    padding: 8px 12px;
+    background: #fafafa;
+    border-radius: 4px;
+}
+
+.channel-detail-tabs {
+    margin-top: 4px;
+}
+
+.channel-stream-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.channel-delivery-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.channel-filters-hint {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #8c8c8c;
 }
 
 /* Плеер внутри ряда не должен добавлять нижний отступ (он есть в .mse-player-container). */
