@@ -23,20 +23,20 @@ internal sealed partial class BrowserNavigationPlatform : INavigationPlatform
     public void Initialize(Action<string> onExternalNavigation) =>
         SubscribePopState(path => Dispatcher.UIThread.Post(() => onExternalNavigation(path)));
 
-    public void OnNavigated(PageRoute route, NavigationKind kind)
+    public void OnNavigated(PageDescriptor page, NavigationKind kind)
     {
-        SetTitle($"{route.Title} — {AppTitle}");
+        SetTitle($"{page.Title} — {AppTitle}");
 
         switch (kind)
         {
             case NavigationKind.Initial:
                 // Normalizes unknown or trailing-slash paths without adding a history entry.
-                ReplaceState(route.Path);
+                ReplaceState(page.Path);
                 break;
             case NavigationKind.Push:
             case NavigationKind.Back:
             case NavigationKind.Forward:
-                PushState(route.Path);
+                PushState(page.Path);
                 break;
             case NavigationKind.External:
                 // The browser has already changed the URL.

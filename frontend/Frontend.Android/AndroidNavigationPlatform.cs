@@ -16,7 +16,7 @@ internal sealed class AndroidNavigationPlatform : INavigationPlatform
     {
     }
 
-    public void OnNavigated(PageRoute route, NavigationKind kind)
+    public void OnNavigated(PageDescriptor page, NavigationKind kind)
     {
     }
 

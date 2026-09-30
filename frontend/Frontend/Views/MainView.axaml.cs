@@ -40,7 +40,7 @@ public partial class MainView : UserControl
 
     private bool IsMinimalMode => NavView.DisplayMode == FANavigationViewDisplayMode.Minimal;
 
-    private bool UsesPlatformHistory => _viewModel?.Navigation.Platform.UsesPlatformHistory ?? false;
+    private bool UsesPlatformHistory => _viewModel?.Navigation.IsHistoryManagedByPlatform ?? false;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -96,7 +96,7 @@ public partial class MainView : UserControl
     private void OnNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         // Covers navigation that did not come from a menu click (back button, browser history).
-        if (e.PropertyName == nameof(NavigationService.CurrentRoute) && IsMinimalMode)
+        if (e.PropertyName == nameof(INavigationService.CurrentDescriptor) && IsMinimalMode)
             NavView.IsPaneOpen = false;
     }
 
@@ -114,34 +114,30 @@ public partial class MainView : UserControl
             NavView.IsPaneOpen = false;
             e.Handled = true;
         }
-        else if (_viewModel.Navigation.GoBack())
-        {
-            e.Handled = true;
-        }
         else
         {
-            e.Handled = _viewModel.Navigation.Platform.TryMoveToBackground();
+            e.Handled = _viewModel.Navigation.HandleBackRequest();
         }
     }
 
     private void OnKeyDownForward(object? sender, KeyEventArgs e)
     {
-        if (_viewModel is null || UsesPlatformHistory)
+        if (_viewModel is null)
             return;
 
         var isForward = e.Key == Key.BrowserForward ||
                         (e.Key == Key.Right && e.KeyModifiers == KeyModifiers.Alt);
 
-        if (isForward && _viewModel.Navigation.GoForward())
+        if (isForward && _viewModel.Navigation.HandleForwardRequest())
             e.Handled = true;
     }
 
     private void OnPointerPressedForward(object? sender, PointerPressedEventArgs e)
     {
-        if (_viewModel is null || UsesPlatformHistory)
+        if (_viewModel is null)
             return;
 
-        if (e.GetCurrentPoint(this).Properties.IsXButton2Pressed && _viewModel.Navigation.GoForward())
+        if (e.GetCurrentPoint(this).Properties.IsXButton2Pressed && _viewModel.Navigation.HandleForwardRequest())
             e.Handled = true;
     }
 

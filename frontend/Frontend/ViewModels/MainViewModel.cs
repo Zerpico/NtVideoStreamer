@@ -7,27 +7,24 @@ namespace Frontend.ViewModels;
 
 public class MainViewModel : ViewModelBase
 {
-    // Design-time only.
-    public MainViewModel() : this(new NavigationService(new DefaultNavigationPlatform()))
-    {
-        Navigation.Start();
-    }
-
-    public MainViewModel(NavigationService navigation)
+    public MainViewModel(INavigationService navigation, IPageRegistry registry)
     {
         Navigation = navigation;
+        MenuItems = registry.Pages.Where(p => p.Placement == MenuPlacement.Main).ToArray();
+        FooterMenuItems = registry.Pages.Where(p => p.Placement == MenuPlacement.Footer).ToArray();
+
         Navigation.PropertyChanged += OnNavigationPropertyChanged;
     }
 
-    public NavigationService Navigation { get; }
+    public INavigationService Navigation { get; }
 
-    public IReadOnlyList<PageRoute> MenuItems { get; } = AppRoutes.All.Where(r => !r.IsFooter).ToArray();
+    public IReadOnlyList<PageDescriptor> MenuItems { get; }
 
-    public IReadOnlyList<PageRoute> FooterMenuItems { get; } = AppRoutes.All.Where(r => r.IsFooter).ToArray();
+    public IReadOnlyList<PageDescriptor> FooterMenuItems { get; }
 
     public string AppTitle => "NtStreamer";
 
-    public string Title => Navigation.CurrentRoute?.Title ?? AppTitle;
+    public string Title => Navigation.CurrentDescriptor?.Title ?? AppTitle;
 
     /// <summary>
     /// Bound to the NavigationView selection. Typed as object because NavigationView may push
@@ -35,17 +32,17 @@ public class MainViewModel : ViewModelBase
     /// </summary>
     public object? SelectedMenuItem
     {
-        get => Navigation.CurrentRoute;
+        get => Navigation.CurrentDescriptor is { Placement: not MenuPlacement.Hidden } page ? page : null;
         set
         {
-            if (value is PageRoute route)
-                Navigation.NavigateTo(route);
+            if (value is PageDescriptor page)
+                Navigation.NavigateTo(page);
         }
     }
 
     private void OnNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(NavigationService.CurrentRoute))
+        if (e.PropertyName != nameof(INavigationService.CurrentDescriptor))
             return;
 
         OnPropertyChanged(nameof(Title));

@@ -1,16 +1,17 @@
-﻿using System.Runtime.Versioning;
-using System.Threading.Tasks;
+﻿using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Browser;
 using Frontend;
 using Frontend.Browser;
 using Frontend.Navigation;
+using Microsoft.Extensions.DependencyInjection;
 
 internal sealed partial class Program
 {
     private static Task Main(string[] args)
     {
-        NavigationPlatform.Current = new BrowserNavigationPlatform();
+        App.ConfigurePlatformServices = services =>
+            services.AddSingleton<INavigationPlatform, BrowserNavigationPlatform>();
 
         return BuildAvaloniaApp()
             .WithInterFont()

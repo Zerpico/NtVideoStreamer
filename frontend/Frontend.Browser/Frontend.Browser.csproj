@@ -6,6 +6,13 @@
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
   </PropertyGroup>
 
+  <!-- Debug WASM runs on the IL interpreter and is several times slower than a published Release build.
+       AOT is applied on `dotnet publish -c Release` (requires the wasm-tools workload). -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <WasmStripILAfterAOT>true</WasmStripILAfterAOT>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
   </ItemGroup>

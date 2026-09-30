@@ -3,6 +3,7 @@ using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
 using Frontend.Navigation;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Frontend.Android
 {
@@ -15,8 +16,9 @@ namespace Frontend.Android
 
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
         {
-            // Must be set before App.OnFrameworkInitializationCompleted creates the navigation service.
-            NavigationPlatform.Current = new AndroidNavigationPlatform();
+            // Must be set before App.OnFrameworkInitializationCompleted builds the service provider.
+            App.ConfigurePlatformServices = services =>
+                services.AddSingleton<INavigationPlatform, AndroidNavigationPlatform>();
 
             return base.CustomizeAppBuilder(builder)
             .WithInterFont();
