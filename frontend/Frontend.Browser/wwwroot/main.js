@@ -1,0 +1,27 @@
+import { dotnet } from './_framework/dotnet.js'
+
+const is_browser = typeof window != "undefined";
+if (!is_browser) throw new Error(`Expected to be running in a browser`);
+
+const dotnetRuntime = await dotnet
+    .withDiagnosticTracing(false)
+    .withApplicationArgumentsFromQuery()
+    .create();
+
+// Used by BrowserNavigationPlatform.cs via [JSImport(..., "navigation")].
+dotnetRuntime.setModuleImports("navigation", {
+    getPath: () => globalThis.location.pathname,
+    pushState: (path) => {
+        if (globalThis.location.pathname !== path) {
+            globalThis.history.pushState(null, "", path);
+        }
+    },
+    replaceState: (path) => globalThis.history.replaceState(null, "", path),
+    setTitle: (title) => { globalThis.document.title = title; },
+    subscribePopState: (callback) =>
+        globalThis.addEventListener("popstate", () => callback(globalThis.location.pathname)),
+});
+
+const config = dotnetRuntime.getConfig();
+
+await dotnetRuntime.runMain(config.mainAssemblyName, [globalThis.location.href]);

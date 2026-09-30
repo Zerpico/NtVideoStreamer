@@ -1,0 +1,140 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Common look of the pages. The "mobile" class is set on MainView when the navigation
+        is in the minimal (phone) mode: controls become bigger to be comfortable for touch.
+        Note: for equal selectors the style declared later wins, so mobile styles go last.
+    -->
+
+    <!-- Page header (title of the current page) -->
+    <Style Selector="TextBlock.page-header">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Page layout -->
+    <Style Selector="StackPanel.page">
+        <Setter Property="Margin" Value="24,8,24,24" />
+        <Setter Property="Spacing" Value="16" />
+    </Style>
+    <Style Selector="StackPanel.page.form">
+        <Setter Property="MaxWidth" Value="720" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.card.stat">
+        <Setter Property="Width" Value="220" />
+    </Style>
+    <Style Selector="Border.chart-placeholder">
+        <Setter Property="Height" Value="60" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+
+    <Style Selector="Grid.row">
+        <Setter Property="Margin" Value="0,6" />
+    </Style>
+
+    <Style Selector="Ellipse.status">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Height" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <Style Selector="Ellipse.status.online">
+        <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+    </Style>
+
+    <!-- Typography -->
+    <Style Selector="TextBlock.h2">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.title">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.stat-value">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.level">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinWidth" Value="64" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+        <Setter Property="FontFamily" Value="Consolas, Menlo, monospace" />
+    </Style>
+
+    <!-- ============ Mobile (touch) overrides ============ -->
+
+    <Style Selector=".mobile TextBlock.page-header">
+        <Setter Property="FontSize" Value="22" />
+    </Style>
+
+    <Style Selector=".mobile StackPanel.page">
+        <Setter Property="Margin" Value="12,4,12,16" />
+        <Setter Property="Spacing" Value="12" />
+    </Style>
+    <Style Selector=".mobile StackPanel.page.form">
+        <Setter Property="MaxWidth" Value="NaN" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector=".mobile Border.card.stat">
+        <Setter Property="Width" Value="160" />
+    </Style>
+
+    <Style Selector=".mobile .page Button">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="MinWidth" Value="48" />
+        <Setter Property="Padding" Value="16,8" />
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector=".mobile .page TextBox">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector=".mobile .page ComboBox">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector=".mobile .page NumericUpDown">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector=".mobile .page ToggleSwitch">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+
+    <Style Selector=".mobile .page TextBlock">
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector=".mobile .page TextBlock.title">
+        <Setter Property="FontSize" Value="17" />
+    </Style>
+    <Style Selector=".mobile .page TextBlock.h2">
+        <Setter Property="FontSize" Value="20" />
+    </Style>
+    <Style Selector=".mobile .page TextBlock.stat-value">
+        <Setter Property="FontSize" Value="26" />
+    </Style>
+    <Style Selector=".mobile .page TextBlock.caption">
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+</Styles>

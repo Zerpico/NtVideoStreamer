@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Frontend.ViewModels"
+             xmlns:nav="using:Frontend.Navigation"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
+             x:Class="Frontend.Views.MainView"
+             x:DataType="vm:MainViewModel">
+    <Design.DataContext>
+        <!-- This only sets the DataContext for the previewer in an IDE,
+             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
+        <vm:MainViewModel />
+    </Design.DataContext>
+
+    <UserControl.Resources>
+        <!-- Header placement: FluentAvalonia defaults reserve space for a custom title bar. -->
+        <Thickness x:Key="NavigationViewHeaderMargin">24,8,24,12</Thickness>
+        <Thickness x:Key="NavigationViewMinimalHeaderMargin">8,4,12,8</Thickness>
+    </UserControl.Resources>
+
+    <!--
+        PaneDisplayMode="Auto":
+          width >= ExpandedModeThresholdWidth -> full menu (the hamburger collapses it to icons);
+          width >= CompactModeThresholdWidth  -> compact menu (icons only);
+          narrower                            -> minimal (phone) mode: hamburger + title, menu over the content.
+        On Android/iOS the mode is forced to LeftMinimal in code-behind.
+    -->
+    <ui:FANavigationView x:Name="NavView"
+                         PaneDisplayMode="Auto"
+                         CompactModeThresholdWidth="600"
+                         ExpandedModeThresholdWidth="1000"
+                         OpenPaneLength="260"
+                         PaneTitle="{Binding AppTitle}"
+                         IsSettingsVisible="False"
+                         IsBackButtonVisible="False"
+                         AlwaysShowHeader="True"
+                         Header="{Binding Title}"
+                         MenuItemsSource="{Binding MenuItems}"
+                         FooterMenuItemsSource="{Binding FooterMenuItems}"
+                         SelectedItem="{Binding SelectedMenuItem, Mode=TwoWay}">
+        <ui:FANavigationView.HeaderTemplate>
+            <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="page-header" Text="{Binding}" />
+            </DataTemplate>
+        </ui:FANavigationView.HeaderTemplate>
+
+        <ui:FANavigationView.MenuItemTemplate>
+            <DataTemplate x:DataType="nav:PageRoute">
+                <ui:FANavigationViewItem Content="{Binding Title}"
+                                         ToolTip.Tip="{Binding Title}"
+                                         IconSource="{Binding Icon, Converter={x:Static nav:SymbolToIconSourceConverter.Instance}}" />
+            </DataTemplate>
+        </ui:FANavigationView.MenuItemTemplate>
+
+        <Panel>
+            <TransitioningContentControl Content="{Binding Navigation.CurrentPage}">
+                <TransitioningContentControl.PageTransition>
+                    <CrossFade Duration="0:00:00.150" />
+                </TransitioningContentControl.PageTransition>
+            </TransitioningContentControl>
+
+            <!-- Dims the content while the mobile menu is open. Taps go through to the light-dismiss layer. -->
+            <Border x:Name="Scrim"
+                    Background="#66000000"
+                    IsHitTestVisible="False"
+                    Opacity="0">
+                <Border.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:00:00.200" />
+                    </Transitions>
+                </Border.Transitions>
+            </Border>
+        </Panel>
+    </ui:FANavigationView>
+</UserControl>

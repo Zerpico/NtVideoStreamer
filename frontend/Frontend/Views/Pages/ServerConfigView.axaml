@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Frontend.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="Frontend.Views.Pages.ServerConfigView"
+             x:DataType="vm:ServerConfigViewModel">
+    <Design.DataContext>
+        <vm:ServerConfigViewModel />
+    </Design.DataContext>
+
+    <ScrollViewer>
+        <StackPanel Classes="page form">
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="title" Text="General" />
+                    <TextBox PlaceholderText="Server name" Text="{Binding ServerName}" />
+                    <TextBox PlaceholderText="API address" Text="{Binding ApiAddress}" />
+                    <NumericUpDown Value="{Binding MaxChannels}" Minimum="1" Maximum="128" FormatString="0" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="title" Text="Encoding" />
+                    <ToggleSwitch Content="Hardware acceleration" IsChecked="{Binding HardwareAcceleration}" />
+                    <ToggleSwitch Content="Restart channels automatically" IsChecked="{Binding AutoRestartChannels}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="Cancel" />
+                <Button Classes="accent" Content="Save" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
