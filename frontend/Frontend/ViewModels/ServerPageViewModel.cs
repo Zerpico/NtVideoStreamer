@@ -41,5 +41,5 @@ public abstract class ServerPageViewModel<TArgs> : ServerPageViewModel, IRoutePa
     protected TArgs Args => _args ?? throw new InvalidOperationException(
         $"{GetType().Name} has no parameter yet. Use Args in OnActivatedAsync, not in the constructor.");
 
-    void IRoutePage.SetArgs(IRouteArgs args) => _args ??= (TArgs)args;
+    void IRoutePage<TArgs>.SetArgs(TArgs args) => _args ??= args;
 }

@@ -66,7 +66,7 @@ public partial class MainView : UserControl
         }
     }
 
-    private void OnPageClosed(object? sender, object page) => Pages.Release(page);
+    private void OnPageClosed(object? sender, IPage page) => Pages.Release(page);
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {

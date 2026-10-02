@@ -12,7 +12,7 @@ namespace Frontend.ViewModels;
 /// timers) must run only while the page is shown: start it in <see cref="OnActivatedAsync"/> and
 /// observe the token, it is cancelled when the user leaves the page or the page is disposed.
 /// </summary>
-public abstract partial class PageViewModel : ViewModelBase, INavigationAware, IPageTitle, IDisposable
+public abstract partial class PageViewModel : ViewModelBase, IPage
 {
     private CancellationTokenSource? _active;
     private INavigationService? _navigation;
@@ -49,11 +49,13 @@ public abstract partial class PageViewModel : ViewModelBase, INavigationAware, I
     {
     }
 
-    void INavigationAware.OnAttached(INavigationService navigation) => _navigation = navigation;
+    void IPage.OnNavigatedTo(INavigationService navigation)
+    {
+        _navigation = navigation;
+        Activate();
+    }
 
-    void INavigationAware.OnNavigatedTo() => Activate();
-
-    void INavigationAware.OnNavigatedFrom() => Deactivate();
+    void IPage.OnNavigatedFrom() => Deactivate();
 
     public void Dispose()
     {
@@ -114,5 +116,5 @@ public abstract class PageViewModel<TArgs> : PageViewModel, IRoutePage<TArgs>
     protected TArgs Args => _args ?? throw new InvalidOperationException(
         $"{GetType().Name} has no parameter yet. Use Args in OnActivatedAsync, not in the constructor.");
 
-    void IRoutePage.SetArgs(IRouteArgs args) => _args ??= (TArgs)args;
+    void IRoutePage<TArgs>.SetArgs(TArgs args) => _args ??= args;
 }

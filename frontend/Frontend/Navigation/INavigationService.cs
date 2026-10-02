@@ -9,9 +9,9 @@ public interface INavigationService : INotifyPropertyChanged
     PageDescriptor? CurrentDescriptor { get; }
 
     /// <summary>View model of the current page.</summary>
-    object? CurrentPage { get; }
+    IPage? CurrentPage { get; }
 
-    /// <summary>Title of the current page: set by its view model (<see cref="IPageTitle"/>) or taken from the registration.</summary>
+    /// <summary>Title of the current page: set by its view model (<see cref="IPage.Title"/>) or taken from the registration.</summary>
     string? CurrentTitle { get; }
 
     /// <summary>Server whose data the server pages show. Null while no server is registered.</summary>
@@ -28,7 +28,7 @@ public interface INavigationService : INotifyPropertyChanged
     /// Raised for a page view model that will not be shown again (a left page that is not kept alive,
     /// pages of a removed server). Views of such pages should be released.
     /// </summary>
-    event EventHandler<object>? PageClosed;
+    event EventHandler<IPage>? PageClosed;
 
     void Start();
 
@@ -40,7 +40,7 @@ public interface INavigationService : INotifyPropertyChanged
 
     /// <inheritdoc cref="NavigateTo(PageDescriptor)"/>
     void NavigateTo<TViewModel>()
-        where TViewModel : class;
+        where TViewModel : class, IPage;
 
     /// <summary>Opens a page with a parameter, e.g. <c>NavigateTo&lt;ChannelViewModel, ChannelArgs&gt;(new("42"))</c>.</summary>
     void NavigateTo<TViewModel, TArgs>(TArgs args)

@@ -3,116 +3,89 @@ using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;
 using Frontend.Navigation;
 using Frontend.Presentation;
+using Frontend.Servers;
 using Frontend.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Frontend.Composition;
 
 /// <summary>
-/// Registers pages. View models and views are created by delegates captured here with the generic types,
-/// so nothing is created by <see cref="Type"/> later (safe for trimming and AOT).
+/// Регистрация страниц. View model и view создаются делегатами, захваченными здесь с generic-типами,
+/// поэтому потом ничего не создаётся по <see cref="Type"/> (безопасно для trimming и AOT).
 /// </summary>
 /// <remarks>
-/// Common parameters:
+/// <para>
+/// <b>Кому принадлежит страница</b> определяет базовый класс view model, а не параметр:
+/// </para>
 /// <list type="bullet">
-/// <item><c>key</c>: unique page key. Also used to pick the menu icon in XAML (see MainView.axaml).</item>
-/// <item><c>title</c>: title shown in the menu and in the page header (a view model may override it, see <see cref="IPageTitle"/>).</item>
-/// <item><c>placement</c>: where the page is shown in the menu.</item>
-/// <item><c>path</c>: URL path of the page; defaults to "/{key}".</item>
 /// <item>
-/// <c>keepAlive</c>: true keeps the page state between visits, one view model per server (server pages)
-/// or per app (app pages). False recreates the view model on every visit and disposes it when the page is left.
+/// <see cref="ServerPageViewModel"/> — серверная страница (<see cref="PageScope.Server"/>). Показывает данные выбранного
+/// сервера, view model создаётся из DI scope этого сервера (<see cref="ServerSession"/>) и получает его <see cref="ServerApi"/>.
+/// </item>
+/// <item>
+/// <see cref="PageViewModel"/> — страница приложения (<see cref="PageScope.App"/>): список серверов, настройки.
+/// View model создаётся из корневого контейнера.
 /// </item>
 /// </list>
+/// <para>
+/// <b>Сколько живёт view model</b> определяет флаг <c>keepAlive</c> (только для страниц без параметра):
+/// </para>
+/// <list type="table">
+/// <listheader><term>Страница</term><description>Регистрация в DI и владелец</description></listheader>
+/// <item>
+/// <term>серверная, keepAlive: true</term>
+/// <description>Scoped: один экземпляр на сервер. Владеет scope сервера, освобождается при удалении сервера.</description>
+/// </item>
+/// <item>
+/// <term>приложения, keepAlive: true</term>
+/// <description>Singleton: один экземпляр на приложение. Владеет корневой контейнер.</description>
+/// </item>
+/// <item>
+/// <term>keepAlive: false</term>
+/// <description>
+/// Не регистрируется. Новый экземпляр на каждый заход (ActivatorUtilities), освобождает навигация при уходе.
+/// </description>
+/// </item>
+/// <item>
+/// <term>с параметром (<see cref="AddPageWithArgs{TViewModel, TView, TArgs}"/>)</term>
+/// <description>Всегда как keepAlive: false — состояние страницы целиком зависит от параметра.</description>
+/// </item>
+/// </list>
+/// <para>
+/// Почему не Transient: контейнер запоминает каждый созданный им IDisposable до конца своего scope,
+/// а scope сервера живёт столько же, сколько сервер, — экземпляры копились бы в памяти.
+/// </para>
 /// </remarks>
 public sealed class PageRegistrationBuilder(IServiceCollection services)
 {
-    /// <summary>Page that shows data of the selected server.</summary>
-    public PageRegistrationBuilder AddServerPage<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel,
-        TView>(
+    private const DynamicallyAccessedMemberTypes Constructors = DynamicallyAccessedMemberTypes.PublicConstructors;
+
+    /// <summary>Страница без параметра, обычно пункт меню.</summary>
+    /// <param name="key">Уникальный ключ страницы. По нему же выбирается иконка в меню (MainView.axaml).</param>
+    /// <param name="title">Заголовок в меню и в шапке страницы (view model может заменить его, см. <see cref="IPage.Title"/>).</param>
+    /// <param name="placement">Где страница показана в меню.</param>
+    /// <param name="path">URL страницы; по умолчанию "/{key}".</param>
+    /// <param name="keepAlive">
+    /// true — view model и view сохраняются между заходами (состояние, прокрутка, мгновенный возврат).
+    /// false — создаются заново при каждом заходе и освобождаются при уходе (тяжёлые или редкие страницы).
+    /// </param>
+    public PageRegistrationBuilder AddPage<[DynamicallyAccessedMembers(Constructors)] TViewModel, TView>(
         string key,
         string title,
         MenuPlacement placement = MenuPlacement.Main,
         string? path = null,
         bool keepAlive = true)
-        where TViewModel : ServerPageViewModel
-        where TView : Control, new() =>
-        AddPage<TViewModel, TView>(key, title, placement, path, PageScope.Server, keepAlive);
-
-    /// <summary>
-    /// Server page opened with a parameter, e.g. a channel: <c>/channels/42</c>. Not shown in the menu;
-    /// a new view model is created on every navigation and disposed when the page is left.
-    /// </summary>
-    /// <param name="parent">Key of the menu item highlighted while this page is shown (e.g. the channel list).</param>
-    public PageRegistrationBuilder AddServerPage<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel,
-        TView,
-        TArgs>(
-        string key,
-        string title,
-        string? path = null,
-        string? parent = null)
-        where TViewModel : ServerPageViewModel<TArgs>
-        where TView : Control, new()
-        where TArgs : class, IRouteArgs<TArgs> =>
-        AddPage<TViewModel, TView, TArgs>(key, title, path, parent, PageScope.Server);
-
-    /// <summary>Page that does not depend on a server (server list, app settings).</summary>
-    public PageRegistrationBuilder AddAppPage<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel,
-        TView>(
-        string key,
-        string title,
-        MenuPlacement placement = MenuPlacement.Main,
-        string? path = null,
-        bool keepAlive = true)
-        where TViewModel : PageViewModel
-        where TView : Control, new() =>
-        AddPage<TViewModel, TView>(key, title, placement, path, PageScope.App, keepAlive);
-
-    /// <summary>App page opened with a parameter. See the server page overload.</summary>
-    public PageRegistrationBuilder AddAppPage<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel,
-        TView,
-        TArgs>(
-        string key,
-        string title,
-        string? path = null,
-        string? parent = null)
-        where TViewModel : PageViewModel<TArgs>
-        where TView : Control, new()
-        where TArgs : class, IRouteArgs<TArgs> =>
-        AddPage<TViewModel, TView, TArgs>(key, title, path, parent, PageScope.App);
-
-    private PageRegistrationBuilder AddPage<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel,
-        TView>(
-        string key,
-        string title,
-        MenuPlacement placement,
-        string? path,
-        PageScope scope,
-        bool keepAlive)
         where TViewModel : PageViewModel
         where TView : Control, new()
     {
-        Func<IServiceProvider, object> create;
-        if (keepAlive)
-        {
-            if (scope == PageScope.Server)
-                services.AddScoped<TViewModel>();
-            else
-                services.AddSingleton<TViewModel>();
-            create = provider => provider.GetRequiredService<TViewModel>();
-        }
-        else
-        {
-            // Not registered in the container, so that it does not hold disposable instances until the scope ends.
-            create = provider => ActivatorUtilities.CreateInstance<TViewModel>(provider);
-        }
+        var scope = GetScope<TViewModel>();
 
-        return Add<TViewModel, TView>(new PageDescriptor
+        if (keepAlive && scope == PageScope.Server)
+            services.AddScoped<TViewModel>();
+        else if (keepAlive)
+            services.AddSingleton<TViewModel>();
+
+        return Add<TViewModel, TView>(new PageDescriptor<TViewModel>
         {
             Key = key,
             Title = title,
@@ -120,37 +93,39 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
             Placement = placement,
             Scope = scope,
             KeepAlive = keepAlive,
-            ViewModelType = typeof(TViewModel),
-            CreateViewModel = create,
         });
     }
 
-    private PageRegistrationBuilder AddPage<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel,
-        TView,
-        TArgs>(
+    /// <summary>
+    /// Страница с параметром, например канал: <c>/channels/42</c>. Не показывается в меню,
+    /// view model всегда создаётся заново и освобождается при уходе.
+    /// </summary>
+    /// <param name="key">Уникальный ключ страницы.</param>
+    /// <param name="title">Заголовок, пока view model не задала свой (имя канала после загрузки).</param>
+    /// <param name="path">URL без параметра: для "/channels" страница открывается по "/channels/{параметр}".</param>
+    /// <param name="parent">Ключ пункта меню, подсвеченного на этой странице (список каналов).</param>
+    public PageRegistrationBuilder AddPageWithArgs<[DynamicallyAccessedMembers(Constructors)] TViewModel, TView, TArgs>(
         string key,
         string title,
-        string? path,
-        string? parent,
-        PageScope scope)
+        string path,
+        string? parent = null)
         where TViewModel : PageViewModel, IRoutePage<TArgs>
         where TView : Control, new()
         where TArgs : class, IRouteArgs<TArgs> =>
-        Add<TViewModel, TView>(new PageDescriptor
+        Add<TViewModel, TView>(new PageDescriptor<TViewModel, TArgs>
         {
             Key = key,
             Title = title,
-            Path = RoutePath.Normalize(path ?? "/" + key),
+            Path = RoutePath.Normalize(path),
             Placement = MenuPlacement.Hidden,
-            Scope = scope,
+            Scope = GetScope<TViewModel>(),
             KeepAlive = false,
             ParentKey = parent,
-            ViewModelType = typeof(TViewModel),
-            ArgsType = typeof(TArgs),
-            CreateViewModel = provider => ActivatorUtilities.CreateInstance<TViewModel>(provider),
-            ParseArgs = TArgs.FromRoute,
         });
+
+    /// <summary>Серверная страница — та, чья view model работает с сервером (наследник <see cref="ServerPageViewModel"/>).</summary>
+    private static PageScope GetScope<TViewModel>() =>
+        typeof(TViewModel).IsAssignableTo(typeof(ServerPageViewModel)) ? PageScope.Server : PageScope.App;
 
     private PageRegistrationBuilder Add<TViewModel, TView>(PageDescriptor page)
         where TView : Control, new()

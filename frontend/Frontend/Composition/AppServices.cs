@@ -18,16 +18,16 @@ public static class AppServices
         services.AddServers();
 
         // Menu order follows registration order. Icons are assigned by key in MainView.axaml.
-        // Server pages: each server gets its own view model instances.
+        // Server or app page is decided by the view model base class, lifetime by keepAlive (see PageRegistrationBuilder).
         services.AddPages(pages => pages
-            .AddServerPage<DashboardViewModel, DashboardView>("dashboard", "Dashboard", path: "/")
-            .AddServerPage<ChannelsViewModel, ChannelsView>("channels", "Channels")
-            .AddServerPage<ChannelViewModel, ChannelView, ChannelArgs>("channel", "Channel", path: "/channels", parent: "channels")
-            .AddServerPage<StorageViewModel, StorageView>("storage", "Storage")
-            .AddServerPage<ServerMonitorViewModel, ServerMonitorView>("server-monitor", "Server Monitor")
-            .AddServerPage<DiagnosticsViewModel, DiagnosticsView>("diagnostics", "Diagnostics")
-            .AddServerPage<ServerConfigViewModel, ServerConfigView>("server-config", "Server Config", MenuPlacement.Footer)
-            .AddAppPage<ServersViewModel, ServersView>("servers", "Servers", MenuPlacement.Footer));
+            .AddPage<DashboardViewModel, DashboardView>("dashboard", "Dashboard", path: "/")
+            .AddPage<ChannelsViewModel, ChannelsView>("channels", "Channels")
+            .AddPageWithArgs<ChannelViewModel, ChannelView, ChannelArgs>("channel", "Channel", path: "/channels", parent: "channels")
+            .AddPage<StorageViewModel, StorageView>("storage", "Storage")
+            .AddPage<ServerMonitorViewModel, ServerMonitorView>("server-monitor", "Server Monitor")
+            .AddPage<DiagnosticsViewModel, DiagnosticsView>("diagnostics", "Diagnostics")
+            .AddPage<ServerConfigViewModel, ServerConfigView>("server-config", "Server Config", MenuPlacement.Footer)
+            .AddPage<ServersViewModel, ServersView>("servers", "Servers", MenuPlacement.Footer));
 
         services.AddSingleton<MainViewModel>();
 

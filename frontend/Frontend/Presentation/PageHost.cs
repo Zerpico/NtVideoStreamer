@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Frontend.Navigation;
 
 namespace Frontend.Presentation;
 
@@ -14,20 +15,20 @@ namespace Frontend.Presentation;
 /// </summary>
 public sealed class PageHost : Panel
 {
-    public static readonly StyledProperty<object?> PageProperty =
-        AvaloniaProperty.Register<PageHost, object?>(nameof(Page));
+    public static readonly StyledProperty<IPage?> PageProperty =
+        AvaloniaProperty.Register<PageHost, IPage?>(nameof(Page));
 
-    private readonly Dictionary<object, Control> _views = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IPage, Control> _views = new(ReferenceEqualityComparer.Instance);
     private Control? _current;
 
-    public object? Page
+    public IPage? Page
     {
         get => GetValue(PageProperty);
         set => SetValue(PageProperty, value);
     }
 
     /// <summary>Removes the view of a page that will not be shown again.</summary>
-    public void Release(object page)
+    public void Release(IPage page)
     {
         if (!_views.Remove(page, out var view))
             return;
@@ -43,10 +44,10 @@ public sealed class PageHost : Panel
         base.OnPropertyChanged(change);
 
         if (change.Property == PageProperty)
-            Show(change.NewValue);
+            Show(change.GetNewValue<IPage?>());
     }
 
-    private void Show(object? page)
+    private void Show(IPage? page)
     {
         if (_current is not null)
             _current.IsVisible = false;

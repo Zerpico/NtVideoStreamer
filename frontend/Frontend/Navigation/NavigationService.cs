@@ -17,10 +17,9 @@ public sealed class NavigationService(
     private readonly NavigationHistory _history = new();
 
     // Kept-alive server page view models, to release their views when the server is removed.
-    private readonly Dictionary<ServerSession, HashSet<object>> _serverPages = new();
+    private readonly Dictionary<ServerSession, HashSet<IPage>> _serverPages = new();
 
     private NavigationEntry? _current;
-    private IPageTitle? _titleSource;
     private bool _started;
 
     public PageDescriptor? CurrentDescriptor
@@ -29,7 +28,7 @@ public sealed class NavigationService(
         private set => SetProperty(ref field, value);
     }
 
-    public object? CurrentPage
+    public IPage? CurrentPage
     {
         get;
         private set => SetProperty(ref field, value);
@@ -53,7 +52,7 @@ public sealed class NavigationService(
 
     public bool IsHistoryManagedByPlatform => platform.UsesPlatformHistory;
 
-    public event EventHandler<object>? PageClosed;
+    public event EventHandler<IPage>? PageClosed;
 
     public void Start()
     {
@@ -82,7 +81,7 @@ public sealed class NavigationService(
     }
 
     public void NavigateTo<TViewModel>()
-        where TViewModel : class =>
+        where TViewModel : class, IPage =>
         NavigateTo(FindPage(typeof(TViewModel)));
 
     public void NavigateTo<TViewModel, TArgs>(TArgs args)
@@ -208,10 +207,11 @@ public sealed class NavigationService(
         var previousPage = CurrentPage;
         var page = CreatePage(entry);
 
-        (previousPage as INavigationAware)?.OnNavigatedFrom();
-        if (_titleSource is not null)
-            _titleSource.PropertyChanged -= OnPageTitleChanged;
-        _titleSource = null;
+        if (previousPage is not null)
+        {
+            previousPage.PropertyChanged -= OnPageTitleChanged;
+            previousPage.OnNavigatedFrom();
+        }
 
         _current = entry;
         // App pages keep the selected server, so that going back to a server page shows the same server.
@@ -221,16 +221,10 @@ public sealed class NavigationService(
         CurrentDescriptor = entry.Page;
         NotifyHistoryChanged();
 
-        if (page is INavigationAware aware)
-        {
-            aware.OnAttached(this);
-            aware.OnNavigatedTo();
-        }
+        page.OnNavigatedTo(this);
 
         // Subscribed after activation: a title set synchronously there is picked up by UpdateTitle below.
-        _titleSource = page as IPageTitle;
-        if (_titleSource is not null)
-            _titleSource.PropertyChanged += OnPageTitleChanged;
+        page.PropertyChanged += OnPageTitleChanged;
         UpdateTitle();
 
         platform.OnNavigated(entry.Path, kind);
@@ -239,13 +233,10 @@ public sealed class NavigationService(
             Close(previousPage);
     }
 
-    private object CreatePage(NavigationEntry entry)
+    private IPage CreatePage(NavigationEntry entry)
     {
         // Server pages come from the server scope, app pages from the root container (see PageRegistrationBuilder).
-        var page = entry.Page.CreateViewModel(entry.Server?.Services ?? services);
-
-        if (entry.Args is { } args)
-            ((IRoutePage)page).SetArgs(args);
+        var page = entry.Page.CreatePage(entry.Server?.Services ?? services, entry.Args);
 
         if (entry.Server is { } server)
         {
@@ -255,7 +246,7 @@ public sealed class NavigationService(
             if (entry.Page.KeepAlive)
             {
                 if (!_serverPages.TryGetValue(server, out var pages))
-                    _serverPages[server] = pages = new HashSet<object>(ReferenceEqualityComparer.Instance);
+                    _serverPages[server] = pages = new HashSet<IPage>(ReferenceEqualityComparer.Instance);
                 pages.Add(page);
             }
         }
@@ -265,13 +256,13 @@ public sealed class NavigationService(
 
     private void OnPageTitleChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(IPageTitle.Title) or null or "")
+        if (e.PropertyName is nameof(IPage.Title) or null or "")
             UpdateTitle();
     }
 
     private void UpdateTitle()
     {
-        var title = _titleSource?.Title ?? CurrentDescriptor?.Title;
+        var title = CurrentPage?.Title ?? CurrentDescriptor?.Title;
         if (title == CurrentTitle)
             return;
 
@@ -280,10 +271,10 @@ public sealed class NavigationService(
             platform.OnTitleChanged(title);
     }
 
-    private void Close(object page)
+    private void Close(IPage page)
     {
         PageClosed?.Invoke(this, page);
-        (page as IDisposable)?.Dispose();
+        page.Dispose();
     }
 
     private void NotifyHistoryChanged()

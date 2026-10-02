@@ -65,7 +65,7 @@ public sealed class PageRegistry : IPageRegistry
             if (route.Length == 0 || route.Contains('/'))
                 continue;
 
-            if (page.ParseArgs!(Uri.UnescapeDataString(route)) is { } args)
+            if (page.ParseArgs(Uri.UnescapeDataString(route)) is { } args)
                 return new PageRoute(page, args);
         }
 
