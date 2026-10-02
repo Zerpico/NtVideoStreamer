@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Frontend.Composition;
@@ -13,11 +14,8 @@ namespace Frontend;
 
 public partial class App : Application
 {
-    /// <summary>
-    /// Set by a platform head project (Browser, Android, ...) before the app starts to register
-    /// platform-specific services, e.g. its own <see cref="INavigationPlatform"/>.
-    /// </summary>
-    public static Action<IServiceCollection>? ConfigurePlatformServices { get; set; }
+    /// <summary>Platform services of the head project; set by <see cref="AppBuilderExtensions.UsePlatformServices"/>.</summary>
+    internal Action<IServiceCollection>? ConfigurePlatformServices { get; set; }
 
     public IServiceProvider Services { get; private set; } = null!;
 
@@ -35,36 +33,45 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        var services = new ServiceCollection();
-        ConfigurePlatformServices?.Invoke(services);
-        services.AddFrontend();
-        Services = services.BuildServiceProvider();
+        Services = BuildServices();
 
         DataTemplates.Add(Services.GetRequiredService<PageViewTemplate>());
         Services.GetRequiredService<INavigationService>().Start();
 
         var mainViewModel = Services.GetRequiredService<MainViewModel>();
 
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        switch (ApplicationLifetime)
         {
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = mainViewModel
-            };
-        }
-        else if (ApplicationLifetime is IActivityApplicationLifetime singleViewFactoryApplicationLifetime)
-        {
-            singleViewFactoryApplicationLifetime.MainViewFactory = () => new MainView { DataContext = mainViewModel };
-        }
-        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
-        {
-            singleViewPlatform.MainView = new MainView
-            {
-                DataContext = mainViewModel
-            };
+            case IClassicDesktopStyleApplicationLifetime desktop:
+                desktop.MainWindow = new MainWindow { DataContext = mainViewModel };
+                break;
+            case IActivityApplicationLifetime activity:
+                activity.MainViewFactory = () => new MainWindow { DataContext = mainViewModel };
+                break;
+            case ISingleViewApplicationLifetime singleView:
+                singleView.MainView = new MainView { DataContext = mainViewModel };
+                break;
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private IServiceProvider BuildServices()
+    {
+        if (ConfigurePlatformServices is null)
+            throw new InvalidOperationException("Platform services are not registered. Call AppBuilder.UsePlatformServices(...) in the head project.");
+
+        var services = new ServiceCollection();
+        ConfigurePlatformServices(services);
+        services.AddFrontend();
+
+        return services.BuildServiceProvider(new ServiceProviderOptions
+        {
+#if DEBUG
+            // Catches a singleton that depends on a server-scoped service.
+            ValidateScopes = true,
+#endif
+        });
     }
 
     /// <summary>
@@ -75,7 +82,7 @@ public partial class App : Application
     {
         Resources["PaneToggleButtonHeight"] = 48d;
         Resources["PaneToggleButtonWidth"] = 48d;
-        Resources["PaneToggleButtonHeightGridLength"] = new Avalonia.Controls.GridLength(48);
+        Resources["PaneToggleButtonHeightGridLength"] = new GridLength(48);
         Resources["NavigationViewItemOnLeftMinHeight"] = 48d;
     }
 }

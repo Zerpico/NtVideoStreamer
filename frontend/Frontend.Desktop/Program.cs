@@ -1,5 +1,9 @@
 ﻿using System;
 using Avalonia;
+using Frontend.Composition;
+using Frontend.Navigation;
+using Frontend.Servers;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Frontend.Desktop;
 
@@ -17,5 +21,12 @@ sealed class Program
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
-            .LogToTrace();
+            .LogToTrace()
+            .UsePlatformServices(ConfigureServices);
+
+    private static void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<INavigationPlatform, InAppNavigationPlatform>();
+        services.AddSingleton<IServerStore, FileServerStore>();
+    }
 }

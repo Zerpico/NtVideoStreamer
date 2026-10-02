@@ -4,6 +4,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.iOS;
 using Avalonia.Media;
+using Frontend.Composition;
+using Frontend.Navigation;
+using Frontend.Servers;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Frontend.iOS;
 
@@ -18,6 +22,13 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         return base.CustomizeAppBuilder(builder)
-            .WithInterFont();
+            .WithInterFont()
+            .UsePlatformServices(ConfigureServices);
+    }
+
+    private static void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<INavigationPlatform, InAppNavigationPlatform>();
+        services.AddSingleton<IServerStore, FileServerStore>();
     }
 }

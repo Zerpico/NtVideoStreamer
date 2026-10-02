@@ -2,7 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="using:Frontend.ViewModels"
+             xmlns:vm="using:Frontend.ViewModels.Pages"
+             xmlns:m="using:Frontend.Models"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="Frontend.Views.Pages.DashboardView"
              x:DataType="vm:DashboardViewModel">
@@ -19,7 +20,7 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:StatCard">
+                    <DataTemplate x:DataType="m:StatCard">
                         <Border Classes="card stat">
                             <StackPanel Spacing="4">
                                 <TextBlock Classes="caption" Text="{Binding Title}" />
@@ -36,7 +37,7 @@
             <Border Classes="card">
                 <ItemsControl ItemsSource="{Binding RecentEvents}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:LogEntry">
+                        <DataTemplate x:DataType="m:LogEntry">
                             <Grid Classes="row" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="12">
                                 <TextBlock Classes="caption" Text="{Binding Time}" />
                                 <TextBlock Grid.Column="1" Classes="level" Text="{Binding Level}" />

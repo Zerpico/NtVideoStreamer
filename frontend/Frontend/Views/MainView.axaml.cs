@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -30,6 +30,11 @@ public partial class MainView : UserControl
         NavView.DisplayModeChanged += (_, e) => UpdateFormFactor(e.DisplayMode);
         NavView.PaneOpening += (_, _) => UpdateScrim(isPaneOpen: true);
         NavView.PaneClosing += (_, _) => UpdateScrim(isPaneOpen: false);
+        NavView.ItemInvoked += (_, e) =>
+        {
+            if (e.InvokedItemContainer?.DataContext is PageDescriptor page)
+                _viewModel?.OnMenuItemInvoked(page);
+        };
 
         NavView.AddHandler(PointerPressedEvent, OnSwipePointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         NavView.AddHandler(PointerReleasedEvent, OnSwipePointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -47,13 +52,21 @@ public partial class MainView : UserControl
         base.OnDataContextChanged(e);
 
         if (_viewModel is not null)
+        {
             _viewModel.Navigation.PropertyChanged -= OnNavigationPropertyChanged;
+            _viewModel.Navigation.PageClosed -= OnPageClosed;
+        }
 
         _viewModel = DataContext as MainViewModel;
 
         if (_viewModel is not null)
+        {
             _viewModel.Navigation.PropertyChanged += OnNavigationPropertyChanged;
+            _viewModel.Navigation.PageClosed += OnPageClosed;
+        }
     }
+
+    private void OnPageClosed(object? sender, object page) => Pages.Release(page);
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {

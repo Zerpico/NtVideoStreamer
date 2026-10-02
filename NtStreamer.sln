@@ -18,6 +18,9 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application", "src\NtStreamer.Application\Application.csproj", "{5E8B3C4D-6F7E-4A7B-9C8D-0E1F2A3B4C5D}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "frontend", "frontend", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
+	ProjectSection(SolutionItems) = preProject
+		frontend\Directory.Packages.props = frontend\Directory.Packages.props
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{A7479EAC-638E-4DDF-9EDC-D18472CBA6C9}"
 EndProject
@@ -50,6 +53,11 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Frontend.Desktop", "frontend\Frontend.Desktop\Frontend.Desktop.csproj", "{856E510E-DBBD-05D2-C3A6-3B4E23011FCD}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Frontend.Android", "frontend\Frontend.Android\Frontend.Android.csproj", "{0F5DB156-8053-B021-8BC0-BDE42D802820}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{D73DFFE0-69EA-4455-AC7F-783AD4160EB4}"
+	ProjectSection(SolutionItems) = preProject
+		Directory.Build.props = Directory.Build.props
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

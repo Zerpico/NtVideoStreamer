@@ -4,7 +4,7 @@
              x:Class="Frontend.App"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
-             <!-- Page views are resolved from DI by PageViewTemplate (added in App.axaml.cs). -->
+             <!-- Page views are created by PageViewTemplate (added in App.axaml.cs). -->
 
     <Application.Resources>
         <!-- FluentAvalonia defaults to Segoe UI, which is missing in Browser/Android. Inter is embedded via WithInterFont(). -->

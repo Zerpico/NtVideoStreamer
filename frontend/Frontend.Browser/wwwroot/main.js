@@ -22,6 +22,11 @@ dotnetRuntime.setModuleImports("navigation", {
         globalThis.addEventListener("popstate", () => callback(globalThis.location.pathname)),
 });
 
+// Used by Program.cs: the browser app works only with the server it was loaded from.
+dotnetRuntime.setModuleImports("host", {
+    getOrigin: () => globalThis.location.origin,
+});
+
 const config = dotnetRuntime.getConfig();
 
 await dotnetRuntime.runMain(config.mainAssemblyName, [globalThis.location.href]);

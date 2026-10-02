@@ -2,26 +2,30 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Frontend.Composition;
 using Frontend.Navigation;
+using Frontend.Servers;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Frontend.Android
+namespace Frontend.Android;
+
+[Application]
+public class Application : AvaloniaAndroidApplication<App>
 {
-    [Application]
-    public class Application : AvaloniaAndroidApplication<App>
+    protected Application(nint javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
     {
-        protected Application(nint javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
-        {
-        }
+    }
 
-        protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
-        {
-            // Must be set before App.OnFrameworkInitializationCompleted builds the service provider.
-            App.ConfigurePlatformServices = services =>
-                services.AddSingleton<INavigationPlatform, AndroidNavigationPlatform>();
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        return base.CustomizeAppBuilder(builder)
+            .WithInterFont()
+            .UsePlatformServices(ConfigureServices);
+    }
 
-            return base.CustomizeAppBuilder(builder)
-            .WithInterFont();
-        }
+    private static void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<INavigationPlatform, AndroidNavigationPlatform>();
+        services.AddSingleton<IServerStore, FileServerStore>();
     }
 }

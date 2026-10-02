@@ -5,6 +5,7 @@
              xmlns:vm="using:Frontend.ViewModels"
              xmlns:nav="using:Frontend.Navigation"
              xmlns:pres="using:Frontend.Presentation"
+             xmlns:srv="using:Frontend.Servers"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
              x:Class="Frontend.Views.MainView"
@@ -25,6 +26,7 @@
             <ui:FASymbolIconSource x:Key="server-monitor" Symbol="ViewAll" />
             <ui:FASymbolIconSource x:Key="diagnostics" Symbol="Repair" />
             <ui:FASymbolIconSource x:Key="server-config" Symbol="Settings" />
+            <ui:FASymbolIconSource x:Key="servers" Symbol="Globe" />
         </pres:PageIconConverter>
     </UserControl.Resources>
 
@@ -48,6 +50,30 @@
                          MenuItemsSource="{Binding MenuItems}"
                          FooterMenuItemsSource="{Binding FooterMenuItems}"
                          SelectedItem="{Binding SelectedMenuItem, Mode=TwoWay}">
+        <!--
+            Server whose data the server pages show. Placed below the pane title (PaneHeader shares the row
+            with the hamburger button). Hidden in the browser (single fixed server) and in the icons-only pane.
+        -->
+        <ui:FANavigationView.PaneCustomContent>
+            <ComboBox Margin="8,4"
+                      HorizontalAlignment="Stretch"
+                      PlaceholderText="No servers"
+                      ItemsSource="{Binding Servers}"
+                      SelectedItem="{Binding SelectedServer, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="srv:ServerSession">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+                <ComboBox.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsServerSelectorVisible" />
+                        <Binding Path="#NavView.IsPaneOpen" />
+                    </MultiBinding>
+                </ComboBox.IsVisible>
+            </ComboBox>
+        </ui:FANavigationView.PaneCustomContent>
+
         <ui:FANavigationView.HeaderTemplate>
             <DataTemplate x:DataType="x:String">
                 <TextBlock Classes="page-header" Text="{Binding}" />
@@ -63,8 +89,8 @@
         </ui:FANavigationView.MenuItemTemplate>
 
         <Panel>
-            <!-- Plain ContentControl: no page transition, views are cached by PageViewTemplate. -->
-            <ContentControl Content="{Binding Navigation.CurrentPage}" />
+            <!-- Visited pages stay in the visual tree and are only hidden (see PageHost). -->
+            <pres:PageHost x:Name="Pages" Page="{Binding Navigation.CurrentPage}" />
 
             <!-- Dims the content while the mobile menu is open. Taps go through to the light-dismiss layer. -->
             <Border x:Name="Scrim"
