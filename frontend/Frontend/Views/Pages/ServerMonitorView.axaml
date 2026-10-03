@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -12,19 +12,39 @@
     </Design.DataContext>
 
     <ScrollViewer>
-        <StackPanel Classes="page">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <ProgressBar Grid.Row="0" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+        
+        <StackPanel Grid.Row="1" Classes="page">
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="title" Text="{Binding Metrics.Cpu.Name}" />
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Metrics.Cpu.Name}" />
+                    </Grid>
+                    <ProgressBar Value="{Binding Metrics.Cpu.MaxClockMhz}" />
+                    <Border Classes="chart-placeholder">
+                        <TextBlock Classes="caption" Text="chart" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </StackPanel>
+            </Border>
+            <!--
             <ItemsControl ItemsSource="{Binding Metrics}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <WrapPanel ItemSpacing="12" LineSpacing="12" />
+                        <UniformGrid Classes="metrics" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:MetricItem">
-                        <Border Classes="card stat">
+                        <Border Classes="card">
                             <StackPanel Spacing="8">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Classes="title" Text="{Binding Name}" />
+                                    <TextBlock Classes="title" Text="{Binding Cpu.Name}" />
                                     <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Text}" />
                                 </Grid>
                                 <ProgressBar Value="{Binding Value}" />
@@ -36,6 +56,8 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            -->
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>

@@ -2,31 +2,51 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:app="using:Frontend"
              xmlns:vm="using:Frontend.ViewModels"
              xmlns:nav="using:Frontend.Navigation"
              xmlns:pres="using:Frontend.Presentation"
+             xmlns:shell="using:Frontend.Presentation.Shell"
              xmlns:srv="using:Frontend.Servers"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
              x:Class="Frontend.Views.MainView"
              x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <!-- Width-dependent layout of the "shell" and "page" containers declared below. -->
+        <StyleInclude Source="avares://Frontend/Themes/Layout.axaml" />
+    </UserControl.Styles>
+
     <UserControl.Resources>
         <!-- Header placement: FluentAvalonia defaults reserve space for a custom title bar. -->
         <Thickness x:Key="NavigationViewHeaderMargin">24,8,24,12</Thickness>
         <Thickness x:Key="NavigationViewMinimalHeaderMargin">8,4,12,8</Thickness>
 
-        <!-- Menu icons by page key (keys are registered in Composition/AppServices.cs). -->
         <pres:PageIconConverter x:Key="PageIcons">
             <pres:PageIconConverter.Fallback>
                 <ui:FASymbolIconSource Symbol="Document" />
             </pres:PageIconConverter.Fallback>
-            <ui:FASymbolIconSource x:Key="dashboard" Symbol="Home" />
-            <ui:FASymbolIconSource x:Key="channels" Symbol="Video" />
-            <ui:FASymbolIconSource x:Key="storage" Symbol="Cloud" />
-            <ui:FASymbolIconSource x:Key="server-monitor" Symbol="ViewAll" />
-            <ui:FASymbolIconSource x:Key="diagnostics" Symbol="Repair" />
-            <ui:FASymbolIconSource x:Key="server-config" Symbol="Settings" />
-            <ui:FASymbolIconSource x:Key="servers" Symbol="Globe" />
+            <pres:PageIcon Key="{x:Static app:PageKeys.Dashboard}">
+                <ui:FASymbolIconSource Symbol="Home" />
+            </pres:PageIcon>
+            <pres:PageIcon Key="{x:Static app:PageKeys.Channels}">
+                <ui:FASymbolIconSource Symbol="Video" />
+            </pres:PageIcon>
+            <pres:PageIcon Key="{x:Static app:PageKeys.Storage}">
+                <ui:FASymbolIconSource Symbol="Cloud" />
+            </pres:PageIcon>
+            <pres:PageIcon Key="{x:Static app:PageKeys.ServerMonitor}">
+                <ui:FASymbolIconSource Symbol="ViewAll" />
+            </pres:PageIcon>
+            <pres:PageIcon Key="{x:Static app:PageKeys.Diagnostics}">
+                <ui:FASymbolIconSource Symbol="Repair" />
+            </pres:PageIcon>
+            <pres:PageIcon Key="{x:Static app:PageKeys.ServerConfig}">
+                <ui:FASymbolIconSource Symbol="Settings" />
+            </pres:PageIcon>
+            <pres:PageIcon Key="{x:Static app:PageKeys.Servers}">
+                <ui:FASymbolIconSource Symbol="Globe" />
+            </pres:PageIcon>
         </pres:PageIconConverter>
     </UserControl.Resources>
 
@@ -35,21 +55,25 @@
           width >= ExpandedModeThresholdWidth -> full menu (the hamburger collapses it to icons);
           width >= CompactModeThresholdWidth  -> compact menu (icons only);
           narrower                            -> minimal (phone) mode: hamburger + title, menu over the content.
-        On Android/iOS the mode is forced to LeftMinimal in code-behind.
+        On phones and tablets (Android/iOS) the mode is always minimal.
     -->
-    <ui:FANavigationView x:Name="NavView"
-                         PaneDisplayMode="Auto"
-                         CompactModeThresholdWidth="600"
-                         ExpandedModeThresholdWidth="1000"
-                         OpenPaneLength="260"
-                         PaneTitle="{Binding AppTitle}"
-                         IsSettingsVisible="False"
-                         IsBackButtonVisible="False"
-                         AlwaysShowHeader="True"
-                         Header="{Binding Title}"
-                         MenuItemsSource="{Binding MenuItems}"
-                         FooterMenuItemsSource="{Binding FooterMenuItems}"
-                         SelectedItem="{Binding SelectedMenuItem, Mode=TwoWay}">
+    <shell:AppNavigationView x:Name="NavView"
+                             Container.Name="shell"
+                             Container.Sizing="Width"
+                             Navigation="{Binding Navigation}"
+                             ItemInvokedCommand="{Binding OpenMenuItemCommand}"
+                             PaneDisplayMode="{OnFormFactor Default=Auto, Mobile=LeftMinimal}"
+                             CompactModeThresholdWidth="600"
+                             ExpandedModeThresholdWidth="1000"
+                             OpenPaneLength="260"
+                             PaneTitle="{Binding AppTitle}"
+                             IsSettingsVisible="False"
+                             IsBackButtonVisible="False"
+                             AlwaysShowHeader="True"
+                             Header="{Binding Title}"
+                             MenuItemsSource="{Binding MenuItems}"
+                             FooterMenuItemsSource="{Binding FooterMenuItems}"
+                             SelectedItem="{Binding SelectedMenuItem, Mode=TwoWay}">
         <!--
             Server whose data the server pages show. Placed below the pane title (PaneHeader shares the row
             with the hamburger button). Hidden in the browser (single fixed server) and in the icons-only pane.
@@ -90,19 +114,12 @@
 
         <Panel>
             <!-- Visited pages stay in the visual tree and are only hidden (see PageHost). -->
-            <pres:PageHost x:Name="Pages" Page="{Binding Navigation.CurrentPage}" />
+            <pres:PageHost Navigation="{Binding Navigation}"
+                           Container.Name="page"
+                           Container.Sizing="Width" />
 
-            <!-- Dims the content while the mobile menu is open. Taps go through to the light-dismiss layer. -->
-            <Border x:Name="Scrim"
-                    Background="#66000000"
-                    IsHitTestVisible="False"
-                    Opacity="0">
-                <Border.Transitions>
-                    <Transitions>
-                        <DoubleTransition Property="Opacity" Duration="0:00:00.200" />
-                    </Transitions>
-                </Border.Transitions>
-            </Border>
+            <!-- Dims the content while the menu is open over it. Taps go through to the light-dismiss layer. -->
+            <Border Classes="scrim" />
         </Panel>
-    </ui:FANavigationView>
+    </shell:AppNavigationView>
 </UserControl>

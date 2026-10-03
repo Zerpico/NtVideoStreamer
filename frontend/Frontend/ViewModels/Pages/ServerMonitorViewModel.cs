@@ -1,18 +1,30 @@
-using System.Collections.Generic;
-using Frontend.Models;
+﻿using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.SDK.Models.Responses;
 
 namespace Frontend.ViewModels.Pages;
 
 // Placeholder: static sample data until the server API exists.
-public sealed class ServerMonitorViewModel : ServerPageViewModel
+public sealed partial class ServerMonitorViewModel : ServerPageViewModel
 {
-    public IReadOnlyList<MetricItem> Metrics { get; } =
-    [
-        new("CPU", 23, "23 %"),
-        new("Memory", 61, "9.8 / 16 GB"),
-        new("GPU", 41, "41 %"),
-        new("GPU memory", 35, "2.8 / 8 GB"),
-        new("Network in", 18, "180 Mbit/s"),
-        new("Network out", 52, "520 Mbit/s"),
-    ];
+    [ObservableProperty]
+    public partial bool IsLoading { get; private set; }
+
+    [ObservableProperty]
+    public partial SystemMetricsResponse? Metrics { get; private set; }
+
+    protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
+    {
+        IsLoading = true;
+        try
+        {
+            Metrics = await Api.Client.GetSystemMetricsAsync(cancellationToken);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
 }

@@ -7,16 +7,12 @@ using Frontend.Servers;
 using Frontend.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Frontend.Composition;
+namespace Frontend;
 
 /// <summary>
-/// Регистрация страниц. View model и view создаются делегатами, захваченными здесь с generic-типами,
-/// поэтому потом ничего не создаётся по <see cref="Type"/> (безопасно для trimming и AOT).
+/// Регистрация страниц. View model и view создаются делегатам
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Кому принадлежит страница</b> определяет базовый класс view model, а не параметр:
-/// </para>
 /// <list type="bullet">
 /// <item>
 /// <see cref="ServerPageViewModel"/> — серверная страница (<see cref="PageScope.Server"/>). Показывает данные выбранного
@@ -29,31 +25,6 @@ namespace Frontend.Composition;
 /// </list>
 /// <para>
 /// <b>Сколько живёт view model</b> определяет флаг <c>keepAlive</c> (только для страниц без параметра):
-/// </para>
-/// <list type="table">
-/// <listheader><term>Страница</term><description>Регистрация в DI и владелец</description></listheader>
-/// <item>
-/// <term>серверная, keepAlive: true</term>
-/// <description>Scoped: один экземпляр на сервер. Владеет scope сервера, освобождается при удалении сервера.</description>
-/// </item>
-/// <item>
-/// <term>приложения, keepAlive: true</term>
-/// <description>Singleton: один экземпляр на приложение. Владеет корневой контейнер.</description>
-/// </item>
-/// <item>
-/// <term>keepAlive: false</term>
-/// <description>
-/// Не регистрируется. Новый экземпляр на каждый заход (ActivatorUtilities), освобождает навигация при уходе.
-/// </description>
-/// </item>
-/// <item>
-/// <term>с параметром (<see cref="AddPageWithArgs{TViewModel, TView, TArgs}"/>)</term>
-/// <description>Всегда как keepAlive: false — состояние страницы целиком зависит от параметра.</description>
-/// </item>
-/// </list>
-/// <para>
-/// Почему не Transient: контейнер запоминает каждый созданный им IDisposable до конца своего scope,
-/// а scope сервера живёт столько же, сколько сервер, — экземпляры копились бы в памяти.
 /// </para>
 /// </remarks>
 public sealed class PageRegistrationBuilder(IServiceCollection services)

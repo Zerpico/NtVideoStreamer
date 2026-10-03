@@ -20,4 +20,8 @@
     <PackageReference Include="FluentAvaloniaUI" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NtStreamer.SDK\SDK.csproj" />
+  </ItemGroup>
 </Project>

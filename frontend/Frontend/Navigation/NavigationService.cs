@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -8,11 +8,75 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Frontend.Navigation;
 
-public sealed class NavigationService(
-    IPageRegistry registry,
-    IServerRegistry servers,
-    INavigationPlatform platform,
-    IServiceProvider services) : ObservableObject, INavigationService
+public interface INavigationService : INotifyPropertyChanged
+{
+    PageDescriptor? CurrentDescriptor { get; }
+
+    /// <summary>View model of the current page.</summary>
+    IPage? CurrentPage { get; }
+
+    /// <summary>Title of the current page: set by its view model (<see cref="IPage.Title"/>) or taken from the registration.</summary>
+    string? CurrentTitle { get; }
+
+    /// <summary>Server whose data the server pages show. Null while no server is registered.</summary>
+    ServerSession? CurrentServer { get; }
+
+    bool CanGoBack { get; }
+
+    bool CanGoForward { get; }
+
+    /// <summary>True when back/forward are handled by the platform itself (browser history).</summary>
+    bool IsHistoryManagedByPlatform { get; }
+
+    /// <summary>
+    /// Raised for a page view model that will not be shown again (a left page that is not kept alive,
+    /// pages of a removed server). Views of such pages should be released.
+    /// </summary>
+    event EventHandler<IPage>? PageClosed;
+
+    void Start();
+
+    /// <summary>Opens a page without a parameter (menu items).</summary>
+    void NavigateTo(PageDescriptor page);
+
+    /// <inheritdoc cref="NavigateTo(PageDescriptor)"/>
+    void NavigateTo(string key);
+
+    /// <inheritdoc cref="NavigateTo(PageDescriptor)"/>
+    void NavigateTo<TViewModel>()
+        where TViewModel : class, IPage;
+
+    /// <summary>Opens a page with a parameter, e.g. <c>NavigateTo&lt;ChannelViewModel, ChannelArgs&gt;(new("42"))</c>.</summary>
+    void NavigateTo<TViewModel, TArgs>(TArgs args)
+        where TViewModel : class, IRoutePage<TArgs>
+        where TArgs : class, IRouteArgs<TArgs>;
+
+    /// <summary>
+    /// Switches to another server: a server page is reopened for the new server (a page with a parameter is
+    /// replaced by its parent page, the parameter belongs to the previous server), an app page is replaced by
+    /// the root page. Adds a history entry, so back returns to the previous server.
+    /// </summary>
+    void SelectServer(ServerSession server);
+
+    bool GoBack();
+
+    bool GoForward();
+
+    /// <summary>
+    /// Handles a system back request (Android back button, Alt+Left, mouse back button).
+    /// Returns true if the request was handled.
+    /// </summary>
+    bool HandleBackRequest();
+
+    /// <summary>
+    /// Handles a system forward request (Alt+Right, mouse forward button).
+    /// Returns true if the request was handled.
+    /// </summary>
+    bool HandleForwardRequest();
+}
+
+public sealed class NavigationService(IPageRegistry registry, IServerRegistry servers, INavigationPlatform platform, IServiceProvider services)
+    : ObservableObject, INavigationService
 {
     private readonly NavigationHistory _history = new();
 

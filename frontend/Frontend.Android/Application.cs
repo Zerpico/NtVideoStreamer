@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Android;
 using Frontend.Composition;
 using Frontend.Navigation;
+using Frontend.Presentation.Interaction;
 using Frontend.Servers;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,5 +28,6 @@ public class Application : AvaloniaAndroidApplication<App>
     {
         services.AddSingleton<INavigationPlatform, AndroidNavigationPlatform>();
         services.AddSingleton<IServerStore, FileServerStore>();
+        services.AddSingleton<IInteractionHints>(new FixedInteractionHints(InteractionMode.Touch));
     }
 }

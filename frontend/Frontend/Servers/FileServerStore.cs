@@ -10,8 +10,10 @@ namespace Frontend.Servers;
 /// <summary>Keeps the server list in a JSON file in the local app data folder (Desktop, Android, iOS).</summary>
 public sealed class FileServerStore : IServerStore
 {
+    private const string FileName = "servers.json";
+
     private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NtStreamer", "servers.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.DataFolderName, FileName);
 
     public bool IsFixed => false;
 

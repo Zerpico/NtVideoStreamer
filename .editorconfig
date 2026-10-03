@@ -20,6 +20,14 @@ indent_size = 2
 [*.{props,targets,ruleset,config,nuspec,resx,props.in,targets.in}]
 indent_size = 2
 
+# Avalonia / XAML markup
+[*.{axaml,xaml}]
+indent_size = 4
+
+# Web assets
+[*.{html,css,js}]
+indent_size = 4
+
 # JSON files
 [*.json]
 indent_size = 2

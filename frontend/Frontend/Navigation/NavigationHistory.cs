@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Frontend.Servers;
 
@@ -39,7 +39,10 @@ internal sealed class NavigationHistory
             return false;
 
         if (current is { } previous)
+        {
             to.Push(previous);
+        }
+
         return true;
     }
 

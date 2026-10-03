@@ -16,12 +16,12 @@
             <ItemsControl ItemsSource="{Binding Cards}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <WrapPanel ItemSpacing="12" LineSpacing="12" />
+                        <UniformGrid Classes="stats" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:StatCard">
-                        <Border Classes="card stat">
+                        <Border Classes="card">
                             <StackPanel Spacing="4">
                                 <TextBlock Classes="caption" Text="{Binding Title}" />
                                 <TextBlock Classes="stat-value" Text="{Binding Value}" />

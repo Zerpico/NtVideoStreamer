@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
@@ -29,6 +30,11 @@ public static class WebServerBuilderExtensions
     private const string BitHealthEndpointPath = "/health";
     private const string BitAlivenessEndpointPath = "/alive";
     private const string BitHealthCheckPolicyName = "HealthChecks";
+
+    private const string ApiPathPrefix = "/api";
+    private const string FrameworkPath = "/_framework";
+    private const string ImmutableCacheControl = "public, max-age=31536000, immutable";
+    private const string RevalidateCacheControl = "no-cache";
 
     public static WebApplicationBuilder UseHttpServer(this WebApplicationBuilder builder)
     {
@@ -116,7 +122,6 @@ public static class WebServerBuilderExtensions
         app.UseAntiforgery();
         //app.UseAuthentication();
         //app.UseAuthorization();
-        app.UseRouting();
 
         var apiVersionSet = app.NewApiVersionSet()
                .HasApiVersion(new ApiVersion(1))
@@ -142,20 +147,39 @@ public static class WebServerBuilderExtensions
             });
         }
 
-        var cachePeriod = app.Environment.IsDevelopment() ? "600" : "2592000";
-
         app.AddHealthChecks();
+
+        // Unknown API routes answer 404 instead of the web client (index.html).
+        // Registered API endpoints win: their literal and parameter segments take precedence over the catch-all.
+        app.Map($"{ApiPathPrefix}/{{**path}}", static () => Results.Problem(statusCode: StatusCodes.Status404NotFound));
+
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
-            OnPrepareResponse = ctx =>
-            {
-                ctx.Context.Response.Headers.Add("Cache-Control", $"public, max-age={cachePeriod}");
-            },
+            OnPrepareResponse = static ctx => SetStaticFileCaching(ctx.Context),
             ServeUnknownFileTypes = true
         });
-        app.MapFallbackToFile("/index.html");
+
+        // Client-side routes of the web client (/channels/42); paths with a file extension stay 404.
+        app.MapFallbackToFile("index.html", new StaticFileOptions
+        {
+            OnPrepareResponse = static ctx => ctx.Context.Response.Headers.CacheControl = RevalidateCacheControl
+        });
         return app;
+    }
+
+    /// <summary>
+    /// Files of the .NET WASM runtime (<c>_framework/</c>) have a content hash in their names, so a URL never gets
+    /// other content: they are cached for good. Everything else (index.html, app.css, ...) keeps its URL between
+    /// versions and is revalidated on each use (a cheap 304 by ETag), so an update of the server is picked up at once.
+    /// </summary>
+    private static void SetStaticFileCaching(HttpContext context)
+    {
+        var path = context.Request.Path;
+        var isFingerprinted = path.StartsWithSegments(FrameworkPath) &&
+                              !path.Value!.EndsWith(".map", StringComparison.OrdinalIgnoreCase);
+
+        context.Response.Headers.CacheControl = isFingerprinted ? ImmutableCacheControl : RevalidateCacheControl;
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)

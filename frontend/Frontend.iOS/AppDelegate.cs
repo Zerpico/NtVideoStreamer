@@ -6,6 +6,7 @@ using Avalonia.iOS;
 using Avalonia.Media;
 using Frontend.Composition;
 using Frontend.Navigation;
+using Frontend.Presentation.Interaction;
 using Frontend.Servers;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,5 +31,6 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
     {
         services.AddSingleton<INavigationPlatform, InAppNavigationPlatform>();
         services.AddSingleton<IServerStore, FileServerStore>();
+        services.AddSingleton<IInteractionHints>(new FixedInteractionHints(InteractionMode.Touch));
     }
 }

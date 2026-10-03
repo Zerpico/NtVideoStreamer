@@ -1,27 +1,29 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
-using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
 using Frontend.Navigation;
+using Frontend.Presentation;
 using Frontend.Servers;
-using Frontend.ViewModels.Pages;
 
 namespace Frontend.ViewModels;
 
-public class MainViewModel : ViewModelBase
+public sealed partial class MainViewModel : ViewModelBase
 {
     private readonly IPageRegistry _registry;
+    private readonly IUiDispatcher _dispatcher;
 
-    public MainViewModel(INavigationService navigation, IPageRegistry registry, IServerRegistry servers)
+    public MainViewModel(INavigationService navigation, IPageRegistry registry, IServerRegistry servers, IUiDispatcher dispatcher)
     {
         _registry = registry;
+        _dispatcher = dispatcher;
         Navigation = navigation;
         Servers = servers.Servers;
         IsServerSelectorVisible = !servers.IsFixed;
 
         // With a fixed server (browser) there is nothing to manage on the server list page.
-        var pages = registry.Pages.Where(p => !servers.IsFixed || p.ViewModelType != typeof(ServersViewModel)).ToArray();
+        var pages = registry.Pages.Where(p => !servers.IsFixed || p.Key != PageKeys.Servers).ToArray();
         MenuItems = pages.Where(p => p.Placement == MenuPlacement.Main).ToArray();
         FooterMenuItems = pages.Where(p => p.Placement == MenuPlacement.Footer).ToArray();
 
@@ -38,16 +40,22 @@ public class MainViewModel : ViewModelBase
 
     public bool IsServerSelectorVisible { get; }
 
-    public string AppTitle => "NtStreamer";
+    public string AppTitle => AppInfo.Name;
 
     public string Title => Navigation.CurrentTitle ?? AppTitle;
 
+    public string WindowTitle => AppInfo.FormatTitle(Navigation.CurrentTitle);
+
     /// <summary>
-    /// Bound to the NavigationView selection. Typed as object because NavigationView may push
-    /// its own item containers into this property.
-    /// A page outside the menu (e.g. a channel) highlights its parent item (the channel list).
+    /// Menu item highlighted for the current page; a page outside the menu (e.g. a channel) highlights its parent item
+    /// (the channel list). Follows the navigation only: pages are opened by <see cref="OpenMenuItemCommand"/>.
     /// </summary>
-    public object? SelectedMenuItem
+    /// <remarks>
+    /// Bound two-way because NavigationView selects the clicked item itself. A selection that the navigation did not
+    /// accept (a server page without a server is replaced by the server list) is reverted after NavigationView
+    /// has finished changing it.
+    /// </remarks>
+    public PageDescriptor? SelectedMenuItem
     {
         get
         {
@@ -59,18 +67,8 @@ public class MainViewModel : ViewModelBase
         }
         set
         {
-            if (value is not PageDescriptor page)
-                return;
-
-            // The highlighted parent item is not a request to leave the child page; a click on it is handled by OnMenuItemInvoked.
-            if (page != Navigation.CurrentDescriptor && page == SelectedMenuItem)
-                return;
-
-            Navigation.NavigateTo(page);
-
-            // Without a server a server page is replaced by the server list; move the menu selection there.
-            if (Navigation.CurrentDescriptor != page)
-                Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(SelectedMenuItem)));
+            if (value != SelectedMenuItem)
+                _dispatcher.Post(() => OnPropertyChanged(nameof(SelectedMenuItem)));
         }
     }
 
@@ -85,7 +83,8 @@ public class MainViewModel : ViewModelBase
     }
 
     /// <summary>Click on a menu item, also on the already highlighted one (opens the channel list from a channel page).</summary>
-    public void OnMenuItemInvoked(PageDescriptor page)
+    [RelayCommand]
+    private void OpenMenuItem(PageDescriptor page)
     {
         if (page != Navigation.CurrentDescriptor)
             Navigation.NavigateTo(page);
@@ -100,6 +99,7 @@ public class MainViewModel : ViewModelBase
                 break;
             case nameof(INavigationService.CurrentTitle):
                 OnPropertyChanged(nameof(Title));
+                OnPropertyChanged(nameof(WindowTitle));
                 break;
             case nameof(INavigationService.CurrentServer):
                 OnPropertyChanged(nameof(SelectedServer));

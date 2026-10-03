@@ -22,6 +22,14 @@ dotnetRuntime.setModuleImports("navigation", {
         globalThis.addEventListener("popstate", () => callback(globalThis.location.pathname)),
 });
 
+// Used by BrowserInteractionHints.cs: touch-sized controls on phones and tablets.
+const coarsePointer = globalThis.matchMedia("(pointer: coarse)");
+dotnetRuntime.setModuleImports("interaction", {
+    isCoarsePointer: () => coarsePointer.matches,
+    subscribeCoarsePointer: (callback) =>
+        coarsePointer.addEventListener("change", (e) => callback(e.matches)),
+});
+
 // Used by Program.cs: the browser app works only with the server it was loaded from.
 dotnetRuntime.setModuleImports("host", {
     getOrigin: () => globalThis.location.origin,

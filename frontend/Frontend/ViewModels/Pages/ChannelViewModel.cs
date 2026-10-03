@@ -8,17 +8,12 @@ using Frontend.Models;
 namespace Frontend.ViewModels.Pages;
 
 public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
-{    
+{
     [ObservableProperty]
     public partial ChannelItem? Channel { get; private set; }
 
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
-
-    public ChannelViewModel()
-    {
-        int i = 9;
-    }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {

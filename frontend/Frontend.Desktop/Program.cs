@@ -1,13 +1,12 @@
 ﻿using System;
 using Avalonia;
-using Frontend.Composition;
 using Frontend.Navigation;
 using Frontend.Servers;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Frontend.Desktop;
 
-sealed class Program
+internal sealed class Program
 {
     // Initialization code. Don't use any Avalonia, third-party APIs or any
     // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
@@ -28,5 +27,6 @@ sealed class Program
     {
         services.AddSingleton<INavigationPlatform, InAppNavigationPlatform>();
         services.AddSingleton<IServerStore, FileServerStore>();
+        services.AddSingleton(DesktopInteractionHints.Create());
     }
 }

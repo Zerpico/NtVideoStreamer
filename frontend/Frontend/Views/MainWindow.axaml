@@ -11,6 +11,6 @@
         Width="1200" Height="760"
         MinWidth="360" MinHeight="400"
         WindowStartupLocation="CenterScreen"
-        Title="{Binding Title, StringFormat='{}{0} — NtStreamer'}">
-        <views:MainView />
+        Title="{Binding WindowTitle}">
+    <views:MainView />
 </Window>

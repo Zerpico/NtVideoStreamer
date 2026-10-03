@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -7,28 +8,83 @@ using Frontend.Navigation;
 namespace Frontend.Presentation;
 
 /// <summary>
-/// Hosts the current page. Visited page views stay in the visual tree and are only hidden:
+/// Hosts the current page of <see cref="Navigation"/>. Visited page views stay in the visual tree and are only hidden:
 /// re-attaching a view (as ContentControl does on every content change) re-applies styles and
 /// re-runs layout of the whole page, which is noticeably slow in WASM.
 /// One view per page view model instance is kept, so the same page of two servers has two views.
-/// Views of closed pages must be released with <see cref="Release"/>.
+/// Views of closed pages (<see cref="INavigationService.PageClosed"/>) are released.
 /// </summary>
 public sealed class PageHost : Panel
 {
-    public static readonly StyledProperty<IPage?> PageProperty =
-        AvaloniaProperty.Register<PageHost, IPage?>(nameof(Page));
+    public static readonly StyledProperty<INavigationService?> NavigationProperty =
+        AvaloniaProperty.Register<PageHost, INavigationService?>(nameof(Navigation));
 
     private readonly Dictionary<IPage, Control> _views = new(ReferenceEqualityComparer.Instance);
+    private INavigationService? _subscribed;
     private Control? _current;
+    private bool _isAttached;
 
-    public IPage? Page
+    public INavigationService? Navigation
     {
-        get => GetValue(PageProperty);
-        set => SetValue(PageProperty, value);
+        get => GetValue(NavigationProperty);
+        set => SetValue(NavigationProperty, value);
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == NavigationProperty && _isAttached)
+            Subscribe(change.GetNewValue<INavigationService?>());
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _isAttached = true;
+        Subscribe(Navigation);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        // The navigation outlives the view (e.g. a new Android activity creates a new main view).
+        _isAttached = false;
+        Subscribe(null);
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void Subscribe(INavigationService? navigation)
+    {
+        if (_subscribed == navigation)
+            return;
+
+        if (_subscribed is not null)
+        {
+            _subscribed.PropertyChanged -= OnNavigationPropertyChanged;
+            _subscribed.PageClosed -= OnPageClosed;
+        }
+
+        _subscribed = navigation;
+
+        if (navigation is not null)
+        {
+            navigation.PropertyChanged += OnNavigationPropertyChanged;
+            navigation.PageClosed += OnPageClosed;
+        }
+
+        Show(navigation?.CurrentPage);
+    }
+
+    private void OnNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(INavigationService.CurrentPage))
+            Show(_subscribed?.CurrentPage);
+    }
+
+    private void OnPageClosed(object? sender, IPage page) => Release(page);
+
     /// <summary>Removes the view of a page that will not be shown again.</summary>
-    public void Release(IPage page)
+    private void Release(IPage page)
     {
         if (!_views.Remove(page, out var view))
             return;
@@ -37,14 +93,6 @@ public sealed class PageHost : Panel
         view.DataContext = null;
         if (_current == view)
             _current = null;
-    }
-
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-
-        if (change.Property == PageProperty)
-            Show(change.GetNewValue<IPage?>());
     }
 
     private void Show(IPage? page)

@@ -1,5 +1,8 @@
-using System;
+﻿using System;
 using System.Net.Http;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using NtStreamer.SDK;
 
 namespace Frontend.Servers;
 
@@ -9,7 +12,7 @@ namespace Frontend.Servers;
 /// </summary>
 public sealed class ServerApi : IDisposable
 {
-    public ServerApi(ServerContext context)
+    public ServerApi(ServerContext context, IOptions<JsonSerializerOptions> jsonOptions)
     {
         Server = context.Server;
 
@@ -17,7 +20,10 @@ public sealed class ServerApi : IDisposable
         var address = Server.Address.AbsoluteUri;
         BaseAddress = new Uri(address.EndsWith('/') ? address : address + "/");
         Http = new HttpClient { BaseAddress = BaseAddress };
+        Client = new NtStreamerClient(Http, jsonOptions);
     }
+
+    public INtStreamerClient Client { get; }
 
     public ServerInfo Server { get; }
 

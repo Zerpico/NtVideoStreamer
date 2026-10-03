@@ -1,11 +1,10 @@
 ﻿using System;
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Frontend.Composition;
 using Frontend.Navigation;
 using Frontend.Presentation;
+using Frontend.Presentation.Interaction;
 using Frontend.ViewModels;
 using Frontend.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,8 +26,6 @@ public partial class App : Application
         if (!OperatingSystem.IsBrowser())
             this.AttachDeveloperTools();
 #endif
-        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
-            ApplyTouchResources();
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -36,6 +33,11 @@ public partial class App : Application
         Services = BuildServices();
 
         DataTemplates.Add(Services.GetRequiredService<PageViewTemplate>());
+
+        // Touch resources are partly used as StaticResource by FluentAvalonia: applied before any view is created.
+        var interaction = Services.GetRequiredService<InteractionModeService>();
+        interaction.Initialize(this);
+
         Services.GetRequiredService<INavigationService>().Start();
 
         var mainViewModel = Services.GetRequiredService<MainViewModel>();
@@ -43,13 +45,14 @@ public partial class App : Application
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
-                desktop.MainWindow = new MainWindow { DataContext = mainViewModel };
+                desktop.MainWindow = interaction.Track(new MainWindow { DataContext = mainViewModel });
                 break;
             case IActivityApplicationLifetime activity:
-                activity.MainViewFactory = () => new MainWindow { DataContext = mainViewModel };
+                // Android may create several activities during the app lifetime, each with its own view.
+                activity.MainViewFactory = () => interaction.Track(new MainView { DataContext = mainViewModel });
                 break;
             case ISingleViewApplicationLifetime singleView:
-                singleView.MainView = new MainView { DataContext = mainViewModel };
+                singleView.MainView = interaction.Track(new MainView { DataContext = mainViewModel });
                 break;
         }
 
@@ -68,21 +71,10 @@ public partial class App : Application
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
 #if DEBUG
-            // Catches a singleton that depends on a server-scoped service.
+            // Catches a singleton that depends on a server-scoped service and registrations that cannot be resolved.
             ValidateScopes = true,
+            ValidateOnBuild = true,
 #endif
         });
-    }
-
-    /// <summary>
-    /// Bigger navigation elements on phones. These FluentAvalonia resources are referenced as
-    /// StaticResource in its templates, so they must be set before any view is created.
-    /// </summary>
-    private void ApplyTouchResources()
-    {
-        Resources["PaneToggleButtonHeight"] = 48d;
-        Resources["PaneToggleButtonWidth"] = 48d;
-        Resources["PaneToggleButtonHeightGridLength"] = new GridLength(48);
-        Resources["NavigationViewItemOnLeftMinHeight"] = 48d;
     }
 }

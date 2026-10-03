@@ -13,8 +13,6 @@ namespace Frontend.Browser;
 [SupportedOSPlatform("browser")]
 internal sealed partial class BrowserNavigationPlatform : INavigationPlatform
 {
-    private const string AppTitle = "NtStreamer";
-
     // Browser back/forward buttons (and Alt+Left, mouse back button) are handled by the browser itself.
     public bool UsesPlatformHistory => true;
 
@@ -43,7 +41,7 @@ internal sealed partial class BrowserNavigationPlatform : INavigationPlatform
         }
     }
 
-    public void OnTitleChanged(string title) => SetTitle($"{title} — {AppTitle}");
+    public void OnTitleChanged(string title) => SetTitle(AppInfo.FormatTitle(title));
 
     public bool TryMoveToBackground() => false;
 

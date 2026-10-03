@@ -7,7 +7,7 @@ using Avalonia.Android;
 namespace Frontend.Android;
 
 [Activity(
-    Label = "NtStreamer",
+    Label = AppInfo.Name,
     Theme = "@style/MyTheme.NoActionBar",
     Icon = "@drawable/icon",
     MainLauncher = true,
