@@ -1,0 +1,63 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Core.Models"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ServerMonitorView"
+             x:DataType="vm:ServerMonitorViewModel">
+    <Design.DataContext>
+        <vm:ServerMonitorViewModel />
+    </Design.DataContext>
+
+    <ScrollViewer>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <ProgressBar Grid.Row="0" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+        
+        <StackPanel Grid.Row="1" Classes="page">
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="title" Text="{Binding Metrics.Cpu.Name}" />
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Metrics.Cpu.Name}" />
+                    </Grid>
+                    <ProgressBar Value="{Binding Metrics.Cpu.MaxClockMhz}" />
+                    <Border Classes="chart-placeholder">
+                        <TextBlock Classes="caption" Text="chart" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </StackPanel>
+            </Border>
+            <!--
+            <ItemsControl ItemsSource="{Binding Metrics}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Classes="metrics" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:MetricItem">
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="title" Text="{Binding Cpu.Name}" />
+                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Text}" />
+                                </Grid>
+                                <ProgressBar Value="{Binding Value}" />
+                                <Border Classes="chart-placeholder">
+                                    <TextBlock Classes="caption" Text="chart" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            -->
+        </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

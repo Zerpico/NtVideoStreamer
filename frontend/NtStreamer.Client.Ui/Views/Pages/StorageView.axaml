@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.StorageView"
+             x:DataType="vm:StorageViewModel">
+    <Design.DataContext>
+        <vm:StorageViewModel />
+    </Design.DataContext>
+
+    <ScrollViewer>
+        <StackPanel Classes="page">
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Disk usage" />
+                    <ProgressBar Value="{Binding UsedPercent}" />
+                    <TextBlock Classes="caption" Text="{Binding UsedSpace}" />
+                </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="h2" Text="Files" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="accent">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:FASymbolIcon Symbol="Upload" />
+                        <TextBlock Text="Upload" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Files}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:StorageFile">
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <ui:FASymbolIcon Symbol="Video" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Classes="caption" Text="{Binding Modified}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Size}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

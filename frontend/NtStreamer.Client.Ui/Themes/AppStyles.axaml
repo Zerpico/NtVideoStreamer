@@ -1,0 +1,123 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:NtStreamer.Client.Ui.Controls">
+    <!--
+        Common look of the pages, wide layout. Sizes of text come from Tokens.axaml (bigger in touch mode),
+        narrow layouts are set by the container queries in Layout.axaml.
+    -->
+
+    <!-- Page header (title of the current page) -->
+    <Style Selector="TextBlock.page-header">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Page layout. The font size is inherited by the whole page. -->
+    <Style Selector="StackPanel.page">
+        <Setter Property="Margin" Value="24,8,24,24" />
+        <Setter Property="Spacing" Value="16" />
+        <Setter Property="TextElement.FontSize" Value="{DynamicResource AppBodyFontSize}" />
+    </Style>
+    <Style Selector="StackPanel.page.form">
+        <Setter Property="MaxWidth" Value="720" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- Card grids: the number of columns depends on the page width (Layout.axaml). -->
+    <Style Selector="UniformGrid.stats">
+        <Setter Property="Columns" Value="4" />
+        <Setter Property="ColumnSpacing" Value="12" />
+        <Setter Property="RowSpacing" Value="12" />
+    </Style>
+    <Style Selector="UniformGrid.metrics">
+        <Setter Property="Columns" Value="3" />
+        <Setter Property="ColumnSpacing" Value="12" />
+        <Setter Property="RowSpacing" Value="12" />
+    </Style>
+
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.chart-placeholder">
+        <Setter Property="Height" Value="60" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+
+    <Style Selector="Grid.row">
+        <Setter Property="Margin" Value="0,6" />
+    </Style>
+
+    <Style Selector="Ellipse.status">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Height" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <Style Selector="Ellipse.status.online">
+        <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+    </Style>
+
+    <!-- Dims the content while the navigation pane is open over it (phone layout). -->
+    <Style Selector="Border.scrim">
+        <Setter Property="Background" Value="#66000000" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:00:00.200" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="controls|AppNavigationView:overlay Border.scrim">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <!-- Typography -->
+    <Style Selector="TextBlock.h2">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.title">
+        <Setter Property="FontSize" Value="{DynamicResource AppTitleFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.stat-value">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.level">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinWidth" Value="64" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="{DynamicResource AppCaptionFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+        <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    </Style>
+
+    <!-- ============ Touch mode: controls of the pages big enough for a finger ============ -->
+
+    <Style Selector=".touch .page Button, .touch .page TextBox, .touch .page ComboBox, .touch .page NumericUpDown, .touch .page ToggleSwitch">
+        <Setter Property="MinHeight" Value="{DynamicResource AppTouchTargetSize}" />
+        <Setter Property="FontSize" Value="{DynamicResource AppBodyFontSize}" />
+    </Style>
+    <Style Selector=".touch .page Button">
+        <Setter Property="MinWidth" Value="{DynamicResource AppTouchTargetSize}" />
+        <Setter Property="Padding" Value="16,8" />
+    </Style>
+    <Style Selector=".touch .page TextBox">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector=".touch .page ComboBox">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+</Styles>

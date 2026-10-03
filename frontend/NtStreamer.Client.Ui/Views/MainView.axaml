@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Core.ViewModels"
+             xmlns:pages="using:NtStreamer.Client.Core.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:nav="using:NtStreamer.Client.Core.Models.Navigation"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
+             xmlns:conv="using:NtStreamer.Client.Ui.Converters"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.MainView"
+             x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <!-- Width-dependent layout of the "shell" and "page" containers declared below. -->
+        <StyleInclude Source="avares://NtStreamer.Client.Ui/Themes/Layout.axaml" />
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- Header placement: FluentAvalonia defaults reserve space for a custom title bar. -->
+        <Thickness x:Key="NavigationViewHeaderMargin">24,8,24,12</Thickness>
+        <Thickness x:Key="NavigationViewMinimalHeaderMargin">8,4,12,8</Thickness>
+
+        <conv:PageIconConverter x:Key="PageIcons">
+            <conv:PageIconConverter.Fallback>
+                <ui:FASymbolIconSource Symbol="Document" />
+            </conv:PageIconConverter.Fallback>
+            <conv:PageIcon Key="{x:Static pages:DashboardViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="Home" />
+            </conv:PageIcon>
+            <conv:PageIcon Key="{x:Static pages:ChannelsViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="Video" />
+            </conv:PageIcon>
+            <conv:PageIcon Key="{x:Static pages:StorageViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="Cloud" />
+            </conv:PageIcon>
+            <conv:PageIcon Key="{x:Static pages:ServerMonitorViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="ViewAll" />
+            </conv:PageIcon>
+            <conv:PageIcon Key="{x:Static pages:DiagnosticsViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="Repair" />
+            </conv:PageIcon>
+            <conv:PageIcon Key="{x:Static pages:ServerConfigViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="Settings" />
+            </conv:PageIcon>
+            <conv:PageIcon Key="{x:Static pages:ServersViewModel.PageKey}">
+                <ui:FASymbolIconSource Symbol="Globe" />
+            </conv:PageIcon>
+        </conv:PageIconConverter>
+    </UserControl.Resources>
+
+    <!--
+        PaneDisplayMode="Auto":
+          width >= ExpandedModeThresholdWidth -> full menu (the hamburger collapses it to icons);
+          width >= CompactModeThresholdWidth  -> compact menu (icons only);
+          narrower                            -> minimal (phone) mode: hamburger + title, menu over the content.
+        On phones and tablets (Android/iOS) the mode is always minimal.
+    -->
+    <controls:AppNavigationView x:Name="NavView"
+                             Container.Name="shell"
+                             Container.Sizing="Width"
+                             Navigation="{Binding Navigation}"
+                             ItemInvokedCommand="{Binding OpenMenuItemCommand}"
+                             PaneDisplayMode="{OnFormFactor Default=Auto, Mobile=LeftMinimal}"
+                             CompactModeThresholdWidth="600"
+                             ExpandedModeThresholdWidth="1000"
+                             OpenPaneLength="260"
+                             PaneTitle="{Binding AppTitle}"
+                             IsSettingsVisible="False"
+                             IsBackButtonVisible="False"
+                             AlwaysShowHeader="True"
+                             Header="{Binding Title}"
+                             MenuItemsSource="{Binding MenuItems}"
+                             FooterMenuItemsSource="{Binding FooterMenuItems}"
+                             SelectedItem="{Binding SelectedMenuItem, Mode=TwoWay}">
+        <!--
+            Server whose data the server pages show. Placed below the pane title (PaneHeader shares the row
+            with the hamburger button). Hidden in the browser (single fixed server) and in the icons-only pane.
+        -->
+        <ui:FANavigationView.PaneCustomContent>
+            <ComboBox Margin="8,4"
+                      HorizontalAlignment="Stretch"
+                      PlaceholderText="No servers"
+                      ItemsSource="{Binding Servers}"
+                      SelectedItem="{Binding SelectedServer, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="m:ServerSession">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+                <ComboBox.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsServerSelectorVisible" />
+                        <Binding Path="#NavView.IsPaneOpen" />
+                    </MultiBinding>
+                </ComboBox.IsVisible>
+            </ComboBox>
+        </ui:FANavigationView.PaneCustomContent>
+
+        <ui:FANavigationView.HeaderTemplate>
+            <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="page-header" Text="{Binding}" />
+            </DataTemplate>
+        </ui:FANavigationView.HeaderTemplate>
+
+        <ui:FANavigationView.MenuItemTemplate>
+            <DataTemplate x:DataType="nav:PageDescriptor">
+                <ui:FANavigationViewItem Content="{Binding Title}"
+                                         ToolTip.Tip="{Binding Title}"
+                                         IconSource="{Binding Converter={StaticResource PageIcons}}" />
+            </DataTemplate>
+        </ui:FANavigationView.MenuItemTemplate>
+
+        <Panel>
+            <!-- Visited pages stay in the visual tree and are only hidden (see PageHost). -->
+            <controls:PageHost Navigation="{Binding Navigation}"
+                           Container.Name="page"
+                           Container.Sizing="Width" />
+
+            <!-- Dims the content while the menu is open over it. Taps go through to the light-dismiss layer. -->
+            <Border Classes="scrim" />
+        </Panel>
+    </controls:AppNavigationView>
+</UserControl>

@@ -1,0 +1,35 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelView"
+             x:DataType="vm:ChannelViewModel">
+    <ScrollViewer>
+        <StackPanel Classes="page form">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            <TextBlock Classes="caption" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <Border Classes="card" IsVisible="{Binding Channel, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+                    <TextBlock Classes="caption" Text="Status" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Ellipse Classes="status" Classes.online="{Binding Channel.IsOnline}" />
+                        <TextBlock Text="{Binding Channel.Status}" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Classes="caption" Text="Source" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Channel.Source}" TextWrapping="Wrap" />
+
+                    <TextBlock Grid.Row="2" Classes="caption" Text="Codec" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Channel.Codec}" />
+
+                    <TextBlock Grid.Row="3" Classes="caption" Text="Server" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Server.Name}" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

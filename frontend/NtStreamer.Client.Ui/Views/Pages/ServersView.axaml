@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ServersView"
+             x:DataType="vm:ServersViewModel"
+             x:Name="Root">
+    <ScrollViewer>
+        <StackPanel Classes="page form">
+            <Border Classes="card" IsVisible="{Binding CanEdit}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="title" Text="Add server" />
+                    <TextBox PlaceholderText="Name (optional)" Text="{Binding NewName}" />
+                    <TextBox PlaceholderText="Address, e.g. http://192.168.1.10:5000" Text="{Binding NewAddress}" />
+                    <Button Classes="accent" HorizontalAlignment="Right" Content="Add" Command="{Binding AddCommand}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Classes="caption" Text="No servers yet. Add a server to see its channels and statistics."
+                       IsVisible="{Binding !Servers.Count}" />
+
+            <ItemsControl ItemsSource="{Binding Servers}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:ServerSession">
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Classes="caption" Text="{Binding Info.Address}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Button Grid.Column="1" VerticalAlignment="Center" Content="Open"
+                                        Command="{Binding #Root.((vm:ServersViewModel)DataContext).OpenCommand}"
+                                        CommandParameter="{Binding}" />
+                                <Button Grid.Column="2" VerticalAlignment="Center" ToolTip.Tip="Remove"
+                                        IsVisible="{Binding #Root.((vm:ServersViewModel)DataContext).CanEdit}"
+                                        Command="{Binding #Root.((vm:ServersViewModel)DataContext).RemoveCommand}"
+                                        CommandParameter="{Binding}">
+                                    <ui:FASymbolIcon Symbol="Delete" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
