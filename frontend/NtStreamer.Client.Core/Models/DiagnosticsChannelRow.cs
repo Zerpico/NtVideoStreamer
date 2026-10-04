@@ -60,23 +60,14 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
         OnPropertyChanged(nameof(Mode));
     }
 
-    private static PipelineTrackRow BuildTrack(TrackMetricsResponse track)
-    {
-        var stages = track.Stages.Select(s => PipelineStageRow.From(
-            StagePalette.SeriesName(s.Stage),
-            StagePalette.ColorOf(s.Stage),
-            s.Bitrate,
-            s.AvgDuration,
-            s.Errors)).ToArray();
-
-        return new PipelineTrackRow(
+    private static PipelineTrackRow BuildTrack(TrackMetricsResponse track) =>
+        new(
             track.TrackIndex,
+            track.MediaType,
             TypeLabel(track),
             CodecDisplay.GetName(track.Codec),
             Details(track),
-            track.Stages.Sum(s => s.Errors),
-            stages);
-    }
+            track.Stages.Sum(s => s.Errors));
 
     private static string TypeLabel(TrackMetricsResponse track) => track switch
     {

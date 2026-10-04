@@ -170,7 +170,6 @@ public sealed class SystemMetricsHistory
                 list.Add(new ChartPoint
                 {
                     Ts = ts,
-                    Time = DateTimeOffset.FromUnixTimeMilliseconds(ts).LocalDateTime.ToString("HH:mm:ss"),
                     Value = value,
                     Series = series
                 });

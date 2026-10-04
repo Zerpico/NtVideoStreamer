@@ -9,8 +9,8 @@ namespace NtStreamer.Client.Ui.Views.Pages;
 
 public partial class DiagnosticsView : UserControl
 {
-    private static readonly Func<string, string> BitrateColor = _ => "#1890ff";
-    private static readonly Func<string, string> SubscribersColor = _ => "#52c41a";
+    private static readonly Func<string, string> BitrateColor = _ => AppPalette.Info;
+    private static readonly Func<string, string> SubscribersColor = _ => AppPalette.Success;
 
     private DiagnosticsViewModel? _viewModel;
     private bool _attached;

@@ -7,6 +7,38 @@
         narrow layouts are set by the container queries in Layout.axaml.
     -->
 
+    <Styles.Resources>
+        <!--
+            Палитра приложения: единственное место для повторяющихся цветов. Цвета графиков (LiveCharts/Skia)
+            задаются не кистями, а hex-строками в UI (NtStreamer.Client.Ui.Charts.AppPalette);
+            соответствующие значения здесь совпадают.
+        -->
+
+        <!-- Status / badges / toasts -->
+        <SolidColorBrush x:Key="AppStatusOnlineBrush" Color="#9B0F7B0F" />
+        <SolidColorBrush x:Key="AppStatusOfflineBrush" Color="#9BCC0000" />
+        <SolidColorBrush x:Key="AppBadgeSuccessBrush" Color="#9B0F7B0F" />
+        <SolidColorBrush x:Key="AppBadgeErrorBrush" Color="#9BCC0000" />
+        <SolidColorBrush x:Key="AppBadgeWarningBrush" Color="#26E8A33D" />
+        <SolidColorBrush x:Key="AppBadgeInfoBrush" Color="#261890FF" />
+        <SolidColorBrush x:Key="AppToastInfoBrush" Color="#1890FF" />
+        <SolidColorBrush x:Key="AppToastSuccessBrush" Color="#9B0F7B0F" />
+        <SolidColorBrush x:Key="AppToastErrorBrush" Color="#9BCC0000" />
+        <SolidColorBrush x:Key="AppToastWarningBrush" Color="#E8A33D" />
+        <SolidColorBrush x:Key="AppErrorTextBrush" Color="#CC0000" />
+        <SolidColorBrush x:Key="AppScrimBrush" Color="#66000000" />
+
+        <!-- Track types: soft fill + strong text/border (video / audio / subtitle / other) -->
+        <SolidColorBrush x:Key="AppTrackVideoBrush" Color="#261890FF" />
+        <SolidColorBrush x:Key="AppTrackVideoTextBrush" Color="#1890FF" />
+        <SolidColorBrush x:Key="AppTrackAudioBrush" Color="#2652C41A" />
+        <SolidColorBrush x:Key="AppTrackAudioTextBrush" Color="#52C41A" />
+        <SolidColorBrush x:Key="AppTrackSubtitleBrush" Color="#26722ED1" />
+        <SolidColorBrush x:Key="AppTrackSubtitleTextBrush" Color="#722ED1" />
+        <SolidColorBrush x:Key="AppTrackOtherBrush" Color="#268C8C8C" />
+        <SolidColorBrush x:Key="AppTrackOtherTextBrush" Color="#8C8C8C" />
+    </Styles.Resources>
+
     <!-- Page header (title of the current page) -->
     <Style Selector="TextBlock.page-header">
         <Setter Property="FontSize" Value="28" />
@@ -84,10 +116,10 @@
         <Setter Property="Width" Value="10" />
         <Setter Property="Height" Value="10" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Fill" Value="#9BCC0000" />
+        <Setter Property="Fill" Value="{DynamicResource AppStatusOfflineBrush}" />
     </Style>
     <Style Selector="Ellipse.status.online">
-        <Setter Property="Fill" Value="#9B0F7B0F" />
+        <Setter Property="Fill" Value="{DynamicResource AppStatusOnlineBrush}" />
     </Style>
 
     <!-- Badges (source/status pills) -->
@@ -100,16 +132,50 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.badge.success">
-        <Setter Property="Background" Value="#9B0F7B0F" />
+        <Setter Property="Background" Value="{DynamicResource AppBadgeSuccessBrush}" />
     </Style>
     <Style Selector="Border.badge.error">
-        <Setter Property="Background" Value="#9BCC0000" />
+        <Setter Property="Background" Value="{DynamicResource AppBadgeErrorBrush}" />
     </Style>
     <Style Selector="Border.badge.warning">
-        <Setter Property="Background" Value="#26E8A33D" />
+        <Setter Property="Background" Value="{DynamicResource AppBadgeWarningBrush}" />
     </Style>
     <Style Selector="Border.badge.info">
-        <Setter Property="Background" Value="#261890FF" />
+        <Setter Property="Background" Value="{DynamicResource AppBadgeInfoBrush}" />
+    </Style>
+
+    <!-- Track type pills: the soft fill marks the type, the text/border carry its color. -->
+    <Style Selector="Border.track-badge">
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource AppTrackOtherBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AppTrackOtherTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.video">
+        <Setter Property="Background" Value="{DynamicResource AppTrackVideoBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AppTrackVideoTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.video TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackVideoTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.audio">
+        <Setter Property="Background" Value="{DynamicResource AppTrackAudioBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AppTrackAudioTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.audio TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackAudioTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.subtitle">
+        <Setter Property="Background" Value="{DynamicResource AppTrackSubtitleBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AppTrackSubtitleTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.subtitle TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackSubtitleTextBrush}" />
+    </Style>
+    <Style Selector="Border.track-badge.other TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackOtherTextBrush}" />
     </Style>
 
     <!-- Data tables (channels, storage, network) -->
@@ -125,7 +191,7 @@
 
     <!-- Dims the content while the navigation pane is open over it (phone layout). -->
     <Style Selector="Border.scrim">
-        <Setter Property="Background" Value="#66000000" />
+        <Setter Property="Background" Value="{DynamicResource AppScrimBrush}" />
         <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="Opacity" Value="0" />
         <Setter Property="Transitions">
@@ -162,6 +228,9 @@
     <Style Selector="TextBlock.mono">
         <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
     </Style>
+    <Style Selector="TextBlock.error">
+        <Setter Property="Foreground" Value="{DynamicResource AppErrorTextBrush}" />
+    </Style>
 
     <!-- ============ Toast notifications (overlay in MainView.axaml) ============ -->
 
@@ -179,31 +248,31 @@
 
     <!-- Level colors an an opaque card: the left stripe and the icon carry the severity. -->
     <Style Selector="Border.toast-accent">
-        <Setter Property="Background" Value="#1890FF" />
+        <Setter Property="Background" Value="{DynamicResource AppToastInfoBrush}" />
     </Style>
     <Style Selector="ui|FASymbolIcon.toast-icon">
-        <Setter Property="Foreground" Value="#1890FF" />
+        <Setter Property="Foreground" Value="{DynamicResource AppToastInfoBrush}" />
     </Style>
 
     <Style Selector="Border.toast.toastSuccess Border.toast-accent">
-        <Setter Property="Background" Value="#9B0F7B0F" />
+        <Setter Property="Background" Value="{DynamicResource AppToastSuccessBrush}" />
     </Style>
     <Style Selector="Border.toast.toastSuccess ui|FASymbolIcon.toast-icon">
-        <Setter Property="Foreground" Value="#9B0F7B0F" />
+        <Setter Property="Foreground" Value="{DynamicResource AppToastSuccessBrush}" />
     </Style>
 
     <Style Selector="Border.toast.toastError Border.toast-accent">
-        <Setter Property="Background" Value="#9BCC0000" />
+        <Setter Property="Background" Value="{DynamicResource AppToastErrorBrush}" />
     </Style>
     <Style Selector="Border.toast.toastError ui|FASymbolIcon.toast-icon">
-        <Setter Property="Foreground" Value="#9BCC0000" />
+        <Setter Property="Foreground" Value="{DynamicResource AppToastErrorBrush}" />
     </Style>
 
     <Style Selector="Border.toast.toastWarning Border.toast-accent">
-        <Setter Property="Background" Value="#E8A33D" />
+        <Setter Property="Background" Value="{DynamicResource AppToastWarningBrush}" />
     </Style>
     <Style Selector="Border.toast.toastWarning ui|FASymbolIcon.toast-icon">
-        <Setter Property="Foreground" Value="#E8A33D" />
+        <Setter Property="Foreground" Value="{DynamicResource AppToastWarningBrush}" />
     </Style>
 
     <Style Selector="Button.toast-close">

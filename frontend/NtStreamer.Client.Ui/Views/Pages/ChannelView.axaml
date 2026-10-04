@@ -18,6 +18,7 @@
         <conv:BytesConverter x:Key="Bytes" />
         <conv:CodecNameConverter x:Key="Codec" />
         <conv:MediaTypeLabelConverter x:Key="Media" />
+        <conv:MediaTypeEqualsConverter x:Key="MediaIs" />
         <conv:TrackDetailsConverter x:Key="Track" />
         <conv:PositiveConverter x:Key="Positive" />
     </UserControl.Resources>
@@ -48,7 +49,7 @@
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
             </Panel>
 
-            <TextBlock Classes="caption" Foreground="#9BCC0000"
+            <TextBlock Classes="caption error"
                        Text="{Binding Error}"
                        IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
@@ -100,18 +101,22 @@
                         <TextBlock Grid.Column="1" Classes="table-header" Text="Тип" />
                         <TextBlock Grid.Column="2" Classes="table-header" Text="Кодек" />
                         <TextBlock Grid.Column="3" Classes="table-header" Text="Параметры" />
-                        <TextBlock Grid.Column="4" Classes="table-header" Text="SDP" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Channel.Tracks}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="resp:TrackInfoResponse">
                                 <Border Classes="table-row">
                                     <Grid ColumnDefinitions="Auto,Auto,*,2*,2*" ColumnSpacing="10">
-                                        <TextBlock Grid.Column="0" Text="{Binding Index}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding MediaType, Converter={StaticResource Media}}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding CodecType, Converter={StaticResource Codec}}" />
-                                        <TextBlock Grid.Column="3" Text="{Binding Converter={StaticResource Track}}" />
-                                        <TextBlock Grid.Column="4" Text="{Binding SdpCodecName}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="0" Text="{Binding Index}" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" Classes="track-badge"
+                                                Classes.video="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Video}"
+                                                Classes.audio="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Audio}"
+                                                Classes.subtitle="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Subtitle}"
+                                                Classes.other="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Other}">
+                                            <TextBlock Text="{Binding MediaType, Converter={StaticResource Media}}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="2" Text="{Binding CodecType, Converter={StaticResource Codec}}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Converter={StaticResource Track}}" VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>

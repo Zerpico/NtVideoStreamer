@@ -65,17 +65,3 @@ public sealed class PositiveConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
-
-public sealed class DurationMsConverter : IValueConverter
-{
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value switch
-        {
-            long ms => FormatHelpers.FormatDuration(ms),
-            int ms => FormatHelpers.FormatDuration(ms),
-            _ => "-",
-        };
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}

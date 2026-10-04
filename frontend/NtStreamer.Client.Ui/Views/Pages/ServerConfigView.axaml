@@ -18,7 +18,7 @@
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
             </Panel>
 
-            <TextBlock Classes="caption" Foreground="#9BCC0000"
+            <TextBlock Classes="caption error"
                        Text="{Binding Error}"
                        IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
 

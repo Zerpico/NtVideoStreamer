@@ -18,8 +18,8 @@ namespace NtStreamer.Client.Ui.Views.Pages;
 
 public partial class ServerMonitorView : UserControl
 {
-    private static readonly Func<string, string> CpuColor = _ => "#722ed1";
-    private static readonly Func<string, string> MemoryColor = _ => "#13c2c2";
+    private static readonly Func<string, string> CpuColor = _ => AppPalette.Purple;
+    private static readonly Func<string, string> MemoryColor = _ => AppPalette.Cyan;
 
     private readonly Dictionary<string, GpuCard> _gpuCards = new(StringComparer.Ordinal);
     private ServerMonitorViewModel? _viewModel;

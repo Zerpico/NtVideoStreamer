@@ -132,9 +132,12 @@ public sealed class MetricsHistory
 
         var result = new List<ChartPoint>();
         foreach (var (stage, series) in stages)
-            result.AddRange(pick(series).ToPoints(StagePalette.SeriesName(stage)));
+            result.AddRange(pick(series).ToPoints(StageName(stage)));
         return result;
     }
+
+    // Имя серии стадии = ключ, по которому UI (Charts/ChartPalettes.cs) подбирает цвет.
+    private static string StageName(MetricsStage stage) => stage.ToString().ToLowerInvariant();
 
     private Dictionary<int, Dictionary<MetricsStage, StageSeries>> GetOrAddChannel(string channelPath)
     {
@@ -187,7 +190,6 @@ public sealed class MetricsHistory
                 list.Add(new ChartPoint
                 {
                     Ts = ts,
-                    Time = DateTimeOffset.FromUnixTimeMilliseconds(ts).LocalDateTime.ToString("HH:mm:ss"),
                     Value = value,
                     Series = series
                 });

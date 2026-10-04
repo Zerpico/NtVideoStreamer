@@ -17,6 +17,7 @@
 
     <UserControl.Resources>
         <conv:PositiveConverter x:Key="Positive" />
+        <conv:MediaTypeEqualsConverter x:Key="MediaIs" />
     </UserControl.Resources>
 
     <ScrollViewer>
@@ -102,8 +103,7 @@
                                                    VerticalAlignment="Center" />
                                     </Grid>
 
-                                    <TextBlock Classes="caption"
-                                               Foreground="#9BCC0000"
+                                    <TextBlock Classes="caption error"
                                                Text="{Binding Error}" TextWrapping="Wrap"
                                                IsVisible="{Binding IsFailed}" />
                                 </StackPanel>
@@ -166,11 +166,18 @@
                                                     <DataTemplate x:DataType="m:StorageStreamRow">
                                                         <Border Classes="table-row">
                                                             <Grid ColumnDefinitions="*,2*,2*,*,*" ColumnSpacing="10">
-                                                                <TextBlock Grid.Column="0" Text="{Binding Type}" />
-                                                                <TextBlock Grid.Column="1" Text="{Binding Codec}" />
-                                                                <TextBlock Grid.Column="2" Text="{Binding Details}" />
-                                                                <TextBlock Grid.Column="3" Text="{Binding Bitrate}" />
-                                                                <TextBlock Grid.Column="4" Text="{Binding Duration}" />
+                                                                <Border Grid.Column="0" Classes="track-badge"
+                                                                        Classes.video="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Video}"
+                                                                        Classes.audio="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Audio}"
+                                                                        Classes.subtitle="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Subtitle}"
+                                                                        Classes.other="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Other}"
+                                                                        HorizontalAlignment="Left">
+                                                                    <TextBlock Text="{Binding Type}" />
+                                                                </Border>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Codec}" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding Details}" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding Bitrate}" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding Duration}" VerticalAlignment="Center" />
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>

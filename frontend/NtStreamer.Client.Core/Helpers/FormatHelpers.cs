@@ -29,9 +29,6 @@ public static class FormatHelpers
     /// <summary>Битрейт в мегабитах/с как число - для оси Y графиков (нужен double, а не строка).</summary>
     public static double ToMbps(double bps) => Math.Round(bps / 1_000_000.0, 3);
 
-    /// <summary>Форматирование значения оси битрейта графика (число мегабит/с уже на входе).</summary>
-    public static string FormatMbpsAxis(double mbps) => $"{mbps:0.##} Mbps";
-
     /// <summary>Частота в МГц -> "3.6 ГГц"; "-", если данных нет.</summary>
     public static string FormatMhz(double? mhz) =>
         mhz is > 0 ? $"{mhz.Value / 1000.0:0.0} ГГц" : "-";

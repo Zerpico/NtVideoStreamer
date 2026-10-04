@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Helpers;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Core.Models;
@@ -41,12 +42,20 @@ public sealed partial class StorageFileItem : ObservableObject
     /// <summary>Дорожки контейнера для детального разворота.</summary>
     public IReadOnlyList<StorageStreamRow> Streams => _file.MediaInfo?.Streams
         .Select(s => new StorageStreamRow(
+            MediaTypeOf(s),
             TypeLabel(s),
             string.IsNullOrWhiteSpace(s.Codec) ? "-" : s.Codec,
             Details(s),
             FormatHelpers.FormatBitrate(s.BitRate),
             FormatHelpers.FormatDuration(s.DurationMs)))
         .ToArray() ?? [];
+
+    private static MediaType MediaTypeOf(MediaStreamInfoResponse stream) => stream switch
+    {
+        VideoStreamInfoResponse => MediaType.Video,
+        AudioStreamInfoResponse => MediaType.Audio,
+        _ => MediaType.None,
+    };
 
     public void Update(UploadFileResponse file)
     {

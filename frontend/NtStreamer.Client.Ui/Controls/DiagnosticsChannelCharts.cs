@@ -5,10 +5,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using NtStreamer.Client.Core.Helpers;
 using NtStreamer.Client.Core.Models;
 using LiveChartsCore.SkiaSharpView.Avalonia;
 using NtStreamer.Client.Ui.Charts;
+using NtStreamer.Client.Ui.Converters;
 
 namespace NtStreamer.Client.Ui.Controls;
 
@@ -152,6 +152,11 @@ public sealed class DiagnosticsChannelCharts : UserControl
         foreach (var track in tracks)
         {
             var type = new TextBlock { FontWeight = FontWeight.SemiBold };
+            var typeBadge = new Border();
+            typeBadge.Classes.Add("track-badge");
+            typeBadge.Classes.Add(TrackTypeVisual.ClassOf(track.MediaType));
+            typeBadge.Child = type;
+
             var codec = Caption("");
             var details = Caption("");
             var errors = Caption("");
@@ -162,7 +167,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
                 Spacing = 8,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            header.Children.Add(type);
+            header.Children.Add(typeBadge);
             header.Children.Add(codec);
             header.Children.Add(details);
             header.Children.Add(errors);

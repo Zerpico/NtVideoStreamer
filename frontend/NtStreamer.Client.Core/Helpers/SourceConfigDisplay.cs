@@ -38,12 +38,4 @@ public static class SourceConfigDisplay
             _ => "-"
         };
     }
-
-    public static string GetProtocolColor(StreamTransport protocol) => protocol switch
-    {
-        StreamTransport.Rtsp => "green",
-        StreamTransport.Rtmp => "orange",
-        StreamTransport.Webrtc => "blue",
-        _ => "default"
-    };
 }
