@@ -16,11 +16,12 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly PageRegistry _registry;
     private readonly IUiDispatcher _dispatcher;
 
-    public MainViewModel(INavigationService navigation, PageRegistry registry, IServerRegistry servers, IUiDispatcher dispatcher)
+    public MainViewModel(INavigationService navigation, PageRegistry registry, IServerRegistry servers, IUiDispatcher dispatcher, INotificationCenter notifications)
     {
         _registry = registry;
         _dispatcher = dispatcher;
         Navigation = navigation;
+        Notifications = notifications;
         Servers = servers.Servers;
         IsServerSelectorVisible = !servers.IsFixed;
 
@@ -33,6 +34,9 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     public INavigationService Navigation { get; }
+
+    /// <summary>App-level toast notifications for the shell overlay.</summary>
+    public INotificationCenter Notifications { get; }
 
     public IReadOnlyList<PageDescriptor> MenuItems { get; }
 

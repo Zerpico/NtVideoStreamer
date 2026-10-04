@@ -1,10 +1,12 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
              xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelsView"
              x:DataType="vm:ChannelsViewModel"
@@ -13,17 +15,30 @@
         <vm:ChannelsViewModel />
     </Design.DataContext>
 
+    <UserControl.Resources>
+        <conv:PositiveConverter x:Key="Positive" />
+    </UserControl.Resources>
+
     <ScrollViewer>
         <StackPanel Classes="page">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox PlaceholderText="Search channels" />
-                <Button Grid.Column="1" Classes="accent">
+            <controls:ResponsiveHeader>
+                <TextBlock Classes="h2" Text="Каналы" VerticalAlignment="Center" />
+                <Button VerticalAlignment="Center"
+                        IsEnabled="{Binding !IsRefreshing}"
+                        Command="{Binding RefreshCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Add" />
-                        <TextBlock Text="Add" VerticalAlignment="Center" />
+                        <ui:FASymbolIcon Symbol="Refresh" />
+                        <TextBlock Text="Обновить" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-            </Grid>
+            </controls:ResponsiveHeader>
+
+            <Panel Classes="loading-host">
+                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            </Panel>
+
+            <TextBlock Classes="caption" Text="Каналы не настроены"
+                       IsVisible="{Binding Channels.Count, Converter={StaticResource Positive}, ConverterParameter=inverse}" />
 
             <ItemsControl ItemsSource="{Binding Channels}">
                 <ItemsControl.ItemsPanel>
@@ -32,25 +47,43 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="m:ChannelItem">
-                        <Border Classes="card">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
-                                <Ellipse Classes="status" Classes.online="{Binding IsOnline}" />
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Classes="title" Text="{Binding Name}" />
-                                    <TextBlock Classes="caption" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Classes="caption" Text="{Binding Codec}" />
+                    <DataTemplate x:DataType="m:ChannelListItem">
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Padding="0" Background="Transparent" BorderThickness="0"
+                                Command="{Binding #Root.((vm:ChannelsViewModel)DataContext).OpenCommand}"
+                                CommandParameter="{Binding}">
+                            <Border Classes="card">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="16,2*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                                        <Ellipse Classes="status" Classes.online="{Binding IsActive}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Path}"
+                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Classes="badge">
+                                            <TextBlock Text="{Binding SourceLabel}" />
+                                        </Border>
+                                        <Border Grid.Column="3" Classes="badge"
+                                                Classes.success="{Binding IsActive}"
+                                                Classes.warning="{Binding IsStarting}"
+                                                Classes.error="{Binding IsDisabled}">
+                                            <TextBlock Text="{Binding StatusText}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="4" VerticalAlignment="Center"
+                                                   Text="{Binding Bitrate}" />
+                                        <ui:FASymbolIcon Grid.Column="5" Symbol="ChevronRight"
+                                                         VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <WrapPanel ItemSpacing="16" LineSpacing="4">
+                                        <TextBlock Classes="caption"
+                                                   Text="{Binding TrackCount, StringFormat='треков: {0}'}" />
+                                        <TextBlock Classes="caption"
+                                                   Text="{Binding Subscribers, StringFormat='подписчиков: {0}'}" />
+                                        <TextBlock Classes="caption" Text="{Binding Protocols}" />
+                                    </WrapPanel>
                                 </StackPanel>
-                                <Button Grid.Column="2" VerticalAlignment="Center" ToolTip.Tip="Play">
-                                    <ui:FASymbolIcon Symbol="Play" />
-                                </Button>
-                                <Button Grid.Column="3" VerticalAlignment="Center" ToolTip.Tip="Details"
-                                        Command="{Binding #Root.((vm:ChannelsViewModel)DataContext).OpenCommand}"
-                                        CommandParameter="{Binding}">
-                                    <ui:FASymbolIcon Symbol="ChevronRight" />
-                                </Button>
-                            </Grid>
-                        </Border>
+                            </Border>
+                        </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

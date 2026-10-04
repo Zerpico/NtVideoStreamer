@@ -237,6 +237,9 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
         // Server pages come from the server scope, app pages from the root container (see PageRegistrationBuilder).
         var page = entry.Page.CreatePage(entry.Server?.Services ?? services, entry.Args);
 
+        if (page is INotificationsOwner notificationsOwner)
+            notificationsOwner.AttachNotifications(services.GetRequiredService<INotificationCenter>());
+
         if (entry.Server is { } server)
         {
             if (page is IServerBound serverBound)

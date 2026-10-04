@@ -12,14 +12,24 @@ namespace NtStreamer.Client.Core.ViewModels;
 /// timers) must run only while the page is shown: start it in <see cref="OnActivatedAsync"/> and
 /// observe the token, it is cancelled when the user leaves the page or the page is disposed.
 /// </summary>
-public abstract partial class PageViewModel : ViewModelBase, IPage
+public abstract partial class PageViewModel : ViewModelBase, IPage, INotificationsOwner
 {
+    /// <summary>
+    /// Запрос подтверждения действия (обычно удаления): вью показывает диалог и вызывает
+    /// <see cref="Accept"/> при согласии пользователя.
+    /// </summary>
+    public sealed record ConfirmRequest(string Title, string Message, string ConfirmText, Action Accept);
+
     private CancellationTokenSource? _active;
     private INavigationService? _navigation;
+    private INotificationCenter? _notifications;
     private bool _disposed;
 
     /// <summary>True while the page is shown.</summary>
     public bool IsActive => _active is not null;
+
+    /// <summary>Запрос на подтверждение; подписана вью (обычно на активной странице).</summary>
+    public event EventHandler<ConfirmRequest>? ConfirmRequested;
 
     /// <summary>Error of the last activation, if it failed.</summary>
     [ObservableProperty]
@@ -32,6 +42,22 @@ public abstract partial class PageViewModel : ViewModelBase, IPage
     /// <summary>Navigation, e.g. to open another page. Available from the first activation, not in the constructor.</summary>
     protected INavigationService Navigation => _navigation ?? throw new InvalidOperationException(
         $"{GetType().Name} has not been shown yet. Use Navigation in OnActivatedAsync or in commands, not in the constructor.");
+
+    /// <summary>
+    /// App-level toast notifications. Attached by the navigation before the first activation, so it is
+    /// not available in the constructor (and in the XAML designer).
+    /// </summary>
+    protected INotificationCenter Notifications => _notifications ?? throw new InvalidOperationException(
+        $"{GetType().Name} has no notification center yet. Use Notifications in OnActivatedAsync or in commands, not in the constructor.");
+
+    void INotificationsOwner.AttachNotifications(INotificationCenter notificationCenter) => _notifications ??= notificationCenter;
+
+    /// <summary>Попросить вью показать диалог подтверждения (например, перед удалением).</summary>
+    protected void RequestConfirmation(string title, string message, string confirmText, Action accept)
+    {
+        if (ConfirmRequested is { } handler)
+            handler(this, new ConfirmRequest(title, message, confirmText, accept));
+    }
 
     /// <summary>
     /// Called each time the page is shown. Runs on the UI thread; awaits continue on the UI thread too.

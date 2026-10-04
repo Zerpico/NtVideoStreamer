@@ -1,36 +1,117 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
              xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.StorageView"
-             x:DataType="vm:StorageViewModel">
+             x:DataType="vm:StorageViewModel"
+             x:Name="Root">
     <Design.DataContext>
         <vm:StorageViewModel />
     </Design.DataContext>
 
+    <UserControl.Resources>
+        <conv:PositiveConverter x:Key="Positive" />
+    </UserControl.Resources>
+
     <ScrollViewer>
         <StackPanel Classes="page">
-            <Border Classes="card">
-                <StackPanel Spacing="8">
-                    <TextBlock Classes="title" Text="Disk usage" />
-                    <ProgressBar Value="{Binding UsedPercent}" />
-                    <TextBlock Classes="caption" Text="{Binding UsedSpace}" />
+            <controls:ResponsiveHeader>
+                <TextBlock Classes="h2" Text="Медиахранилище" VerticalAlignment="Center" />
+                <Button VerticalAlignment="Center"
+                        IsEnabled="{Binding !IsLoading}"
+                        Command="{Binding RefreshCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:FASymbolIcon Symbol="Refresh" />
+                        <TextBlock Text="Обновить" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="accent" VerticalAlignment="Center"
+                        Click="OnUploadClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:FASymbolIcon Symbol="Upload" />
+                        <TextBlock Text="Загрузить файл" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </controls:ResponsiveHeader>
+
+            <!-- Drop zone: accepts files dragged from the OS; a tap opens the file picker. -->
+            <Border x:Name="DropZone" Classes="drop-zone" Tapped="OnUploadClick">
+                <StackPanel HorizontalAlignment="Center" Spacing="4">
+                    <ui:FASymbolIcon Symbol="Upload" FontSize="24" HorizontalAlignment="Center" />
+                    <TextBlock Text="Перетащите файлы сюда" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Classes="caption" Text="или нажмите, чтобы выбрать несколько файлов"
+                               HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
 
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Classes="h2" Text="Files" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="accent">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Upload" />
-                        <TextBlock Text="Upload" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </Grid>
+            <!-- Upload queue: progress, cancel and retry per file. -->
+            <StackPanel Spacing="8" IsVisible="{Binding Uploads.Count, Converter={StaticResource Positive}}">
+                <controls:ResponsiveHeader>
+                    <TextBlock Classes="h2" Text="Загрузки" VerticalAlignment="Center" />
+                    <Button VerticalAlignment="Center"
+                            Command="{Binding ClearFinishedUploadsCommand}">
+                        <TextBlock Text="Очистить завершённые" />
+                    </Button>
+                </controls:ResponsiveHeader>
+
+                <ItemsControl ItemsSource="{Binding Uploads}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="m:StorageUploadItem">
+                            <Border Classes="card">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="caption" Text="{Binding SizeDisplay}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" VerticalAlignment="Center" ToolTip.Tip="Отменить"
+                                                IsVisible="{Binding CanCancel}"
+                                                Command="{Binding #Root.((vm:StorageViewModel)DataContext).CancelUploadCommand}"
+                                                CommandParameter="{Binding}">
+                                            <ui:FASymbolIcon Symbol="Cancel" />
+                                        </Button>
+                                        <Button Grid.Column="2" VerticalAlignment="Center" ToolTip.Tip="Повторить"
+                                                IsVisible="{Binding CanRetry}"
+                                                Command="{Binding #Root.((vm:StorageViewModel)DataContext).RetryUploadCommand}"
+                                                CommandParameter="{Binding}">
+                                            <ui:FASymbolIcon Symbol="Refresh" />
+                                        </Button>
+                                        <Button Grid.Column="3" VerticalAlignment="Center" ToolTip.Tip="Убрать из списка"
+                                                IsVisible="{Binding IsFinished}"
+                                                Command="{Binding #Root.((vm:StorageViewModel)DataContext).RemoveUploadCommand}"
+                                                CommandParameter="{Binding}">
+                                            <ui:FASymbolIcon Symbol="Delete" />
+                                        </Button>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <ProgressBar Grid.Column="0" Minimum="0" Maximum="100"
+                                                     Value="{Binding Progress}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding ProgressText}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <TextBlock Classes="caption"
+                                               Foreground="#9BCC0000"
+                                               Text="{Binding Error}" TextWrapping="Wrap"
+                                               IsVisible="{Binding IsFailed}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
             <ItemsControl ItemsSource="{Binding Files}">
                 <ItemsControl.ItemsPanel>
@@ -39,16 +120,69 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="m:StorageFile">
+                    <DataTemplate x:DataType="m:StorageFileItem">
                         <Border Classes="card">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                <ui:FASymbolIcon Symbol="Video" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Classes="caption" Text="{Binding Modified}" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Size}" VerticalAlignment="Center" />
-                            </Grid>
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                    <Button Grid.Column="0" VerticalAlignment="Center" ToolTip.Tip="Детали"
+                                            Command="{Binding #Root.((vm:StorageViewModel)DataContext).ToggleExpandCommand}"
+                                            CommandParameter="{Binding}">
+                                        <ui:FASymbolIcon Symbol="ChevronRight" />
+                                    </Button>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="caption" Text="{Binding Summary}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Classes="caption" Text="{Binding SizeDisplay}"
+                                               VerticalAlignment="Center" />
+                                    <Button Grid.Column="3" VerticalAlignment="Center" ToolTip.Tip="Удалить"
+                                            Command="{Binding #Root.((vm:StorageViewModel)DataContext).DeleteCommand}"
+                                            CommandParameter="{Binding}">
+                                        <ui:FASymbolIcon Symbol="Delete" />
+                                    </Button>
+                                </Grid>
+
+                                <Border IsVisible="{Binding IsExpanded}"
+                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="6" Padding="12">
+                                    <StackPanel Spacing="10">
+                                        <WrapPanel ItemSpacing="16" LineSpacing="6">
+                                            <TextBlock Classes="caption" Text="{Binding FormatDisplay, StringFormat='Формат: {0}'}" />
+                                            <TextBlock Classes="caption" Text="{Binding BitrateDisplay, StringFormat='Битрейт: {0}'}" />
+                                            <TextBlock Classes="caption" Text="{Binding DurationDisplay, StringFormat='Длительность: {0}'}" />
+                                            <TextBlock Classes="caption" Text="{Binding UploadDateDisplay, StringFormat='Загружен: {0}'}" />
+                                        </WrapPanel>
+
+                                        <StackPanel Spacing="4" IsVisible="{Binding HasMediaInfo}">
+                                            <Grid ColumnDefinitions="*,2*,2*,*,*" ColumnSpacing="10">
+                                                <TextBlock Grid.Column="0" Classes="table-header" Text="Тип" />
+                                                <TextBlock Grid.Column="1" Classes="table-header" Text="Кодек" />
+                                                <TextBlock Grid.Column="2" Classes="table-header" Text="Параметры" />
+                                                <TextBlock Grid.Column="3" Classes="table-header" Text="Битрейт" />
+                                                <TextBlock Grid.Column="4" Classes="table-header" Text="Длительность" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Streams}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="m:StorageStreamRow">
+                                                        <Border Classes="table-row">
+                                                            <Grid ColumnDefinitions="*,2*,2*,*,*" ColumnSpacing="10">
+                                                                <TextBlock Grid.Column="0" Text="{Binding Type}" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Codec}" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding Details}" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding Bitrate}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding Duration}" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+
+                                        <TextBlock Classes="caption" Text="Информация о дорожках отсутствует"
+                                                   IsVisible="{Binding !HasMediaInfo}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

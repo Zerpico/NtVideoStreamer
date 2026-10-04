@@ -17,6 +17,7 @@ public static class CoreServiceCollectionExtensions
     {
         services.AddNavigation();
         services.AddServers();
+        services.TryAddSingleton<INotificationCenter, NotificationCenter>();
         return services;
     }
 

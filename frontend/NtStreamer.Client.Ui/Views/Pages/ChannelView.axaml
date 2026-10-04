@@ -3,32 +3,151 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:resp="using:NtStreamer.SDK.Models.Responses"
+             xmlns:conv="using:NtStreamer.Client.Ui.Converters"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelView"
              x:DataType="vm:ChannelViewModel">
+    <Design.DataContext>
+        <vm:ChannelViewModel />
+    </Design.DataContext>
+
+    <UserControl.Resources>
+        <conv:BytesConverter x:Key="Bytes" />
+        <conv:CodecNameConverter x:Key="Codec" />
+        <conv:MediaTypeLabelConverter x:Key="Media" />
+        <conv:TrackDetailsConverter x:Key="Track" />
+        <conv:PositiveConverter x:Key="Positive" />
+    </UserControl.Resources>
+
     <ScrollViewer>
-        <StackPanel Classes="page form">
-            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
-            <TextBlock Classes="caption" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                       Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <StackPanel Classes="page">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <Ellipse Classes="status" Classes.online="{Binding Channel.Enabled}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="h2" Text="{Binding Channel.Path}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Grid.Column="2" VerticalAlignment="Center" Command="{Binding ToggleCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:FASymbolIcon Symbol="Stop" IsVisible="{Binding Channel.Enabled}" />
+                        <TextBlock Text="Выключить" IsVisible="{Binding Channel.Enabled}" VerticalAlignment="Center" />
+                        <ui:FASymbolIcon Symbol="Play" IsVisible="{Binding !Channel.Enabled}" />
+                        <TextBlock Text="Включить" IsVisible="{Binding !Channel.Enabled}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="3" VerticalAlignment="Center" Command="{Binding DeleteCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:FASymbolIcon Symbol="Delete" />
+                        <TextBlock Text="Удалить" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <Panel Classes="loading-host">
+                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            </Panel>
+
+            <TextBlock Classes="caption" Foreground="#9BCC0000"
+                       Text="{Binding Error}"
+                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
             <Border Classes="card" IsVisible="{Binding Channel, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
-                    <TextBlock Classes="caption" Text="Status" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                        <Ellipse Classes="status" Classes.online="{Binding Channel.IsOnline}" />
-                        <TextBlock Text="{Binding Channel.Status}" />
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="Источник" />
+                    <TextBlock Text="{Binding SourceSummary}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{Binding TranscodingSummary, StringFormat='Транскодирование: {0}'}" TextWrapping="Wrap" />
+
+                    <WrapPanel ItemSpacing="16" LineSpacing="6">
+                        <TextBlock Text="{Binding Bitrate, StringFormat='Битрейт: {0}'}" />
+                        <TextBlock Text="{Binding SubscriberCount, StringFormat='Подписчиков: {0}'}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="Плеер" />
+                    <Border Classes="chart-placeholder" Height="320">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                            <ui:FASymbolIcon Symbol="Play" FontSize="28" HorizontalAlignment="Center" />
+                            <TextBlock Classes="caption" Text="Здесь будет плеер канала"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Spacing="4" IsVisible="{Binding Links.Count, Converter={StaticResource Positive}}">
+                        <TextBlock Classes="caption" Text="Ссылки воспроизведения" />
+                        <ItemsControl ItemsSource="{Binding Links}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="m:ChannelLink">
+                                    <StackPanel Spacing="2" Margin="0,2">
+                                        <TextBlock Classes="caption" Text="{Binding Label}" />
+                                        <SelectableTextBlock Text="{Binding Url}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
+                </StackPanel>
+            </Border>
 
-                    <TextBlock Grid.Row="1" Classes="caption" Text="Source" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Channel.Source}" TextWrapping="Wrap" />
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Треки" />
+                    <Grid ColumnDefinitions="Auto,Auto,*,2*,2*" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Classes="table-header" Text="№" />
+                        <TextBlock Grid.Column="1" Classes="table-header" Text="Тип" />
+                        <TextBlock Grid.Column="2" Classes="table-header" Text="Кодек" />
+                        <TextBlock Grid.Column="3" Classes="table-header" Text="Параметры" />
+                        <TextBlock Grid.Column="4" Classes="table-header" Text="SDP" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Channel.Tracks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="resp:TrackInfoResponse">
+                                <Border Classes="table-row">
+                                    <Grid ColumnDefinitions="Auto,Auto,*,2*,2*" ColumnSpacing="10">
+                                        <TextBlock Grid.Column="0" Text="{Binding Index}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding MediaType, Converter={StaticResource Media}}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding CodecType, Converter={StaticResource Codec}}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Converter={StaticResource Track}}" />
+                                        <TextBlock Grid.Column="4" Text="{Binding SdpCodecName}" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
 
-                    <TextBlock Grid.Row="2" Classes="caption" Text="Codec" />
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Channel.Codec}" />
-
-                    <TextBlock Grid.Row="3" Classes="caption" Text="Server" />
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Server.Name}" />
-                </Grid>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Подписчики" />
+                    <Grid ColumnDefinitions="2*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Classes="table-header" Text="Подписчик" />
+                        <TextBlock Grid.Column="1" Classes="table-header" Text="Протокол" />
+                        <TextBlock Grid.Column="2" Classes="table-header" Text="Адрес" />
+                        <TextBlock Grid.Column="3" Classes="table-header" Text="Отправлено" />
+                        <TextBlock Grid.Column="4" Classes="table-header" Text="Получено" />
+                        <TextBlock Grid.Column="5" Classes="table-header" Text="Потери" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Subscribers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="resp:SubscriberMetricsResponse">
+                                <Border Classes="table-row">
+                                    <Grid ColumnDefinitions="2*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                                        <TextBlock Grid.Column="0" Text="{Binding SubscriberId}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Protocol}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding RemoteEndPoint}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Text="{Binding BytesSent, Converter={StaticResource Bytes}}" />
+                                        <TextBlock Grid.Column="4" Text="{Binding BytesReceived, Converter={StaticResource Bytes}}" />
+                                        <TextBlock Grid.Column="5" Text="{Binding DroppedPackets}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>

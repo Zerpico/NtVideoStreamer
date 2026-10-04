@@ -45,4 +45,14 @@
             <Setter Property="Columns" Value="2" />
         </Style>
     </ContainerQuery>
+
+    <!--
+        Phone: one element per row. Declared after the max-width:799 rule above so it wins there
+        (later matching style of equal specificity takes precedence).
+    -->
+    <ContainerQuery Name="page" Query="max-width:599">
+        <Style Selector="UniformGrid.stats">
+            <Setter Property="Columns" Value="1" />
+        </Style>
+    </ContainerQuery>
 </Styles>

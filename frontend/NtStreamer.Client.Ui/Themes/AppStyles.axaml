@@ -1,6 +1,7 @@
-<Styles xmlns="https://github.com/avaloniaui"
+﻿<Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:controls="using:NtStreamer.Client.Ui.Controls">
+        xmlns:controls="using:NtStreamer.Client.Ui.Controls"
+        xmlns:ui="using:FluentAvalonia.UI.Controls">
     <!--
         Common look of the pages, wide layout. Sizes of text come from Tokens.axaml (bigger in touch mode),
         narrow layouts are set by the container queries in Layout.axaml.
@@ -50,6 +51,31 @@
         <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
     </Style>
 
+    <!-- Reserves space for the indeterminate loading bar so showing/hiding it never shifts the page. -->
+    <Style Selector="Panel.loading-host">
+        <Setter Property="Height" Value="4" />
+    </Style>
+
+    <!-- Storage upload drop zone -->
+    <Style Selector="Border.drop-zone">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="24,20" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Border.drop-zone.dropActive">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+
     <Style Selector="Grid.row">
         <Setter Property="Margin" Value="0,6" />
     </Style>
@@ -58,10 +84,43 @@
         <Setter Property="Width" Value="10" />
         <Setter Property="Height" Value="10" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Fill" Value="#9BCC0000" />
     </Style>
     <Style Selector="Ellipse.status.online">
-        <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        <Setter Property="Fill" Value="#9B0F7B0F" />
+    </Style>
+
+    <!-- Badges (source/status pills) -->
+    <Style Selector="Border.badge">
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge.success">
+        <Setter Property="Background" Value="#9B0F7B0F" />
+    </Style>
+    <Style Selector="Border.badge.error">
+        <Setter Property="Background" Value="#9BCC0000" />
+    </Style>
+    <Style Selector="Border.badge.warning">
+        <Setter Property="Background" Value="#26E8A33D" />
+    </Style>
+    <Style Selector="Border.badge.info">
+        <Setter Property="Background" Value="#261890FF" />
+    </Style>
+
+    <!-- Data tables (channels, storage, network) -->
+    <Style Selector="TextBlock.table-header">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Border.table-row">
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
     </Style>
 
     <!-- Dims the content while the navigation pane is open over it (phone layout). -->
@@ -102,6 +161,61 @@
     </Style>
     <Style Selector="TextBlock.mono">
         <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    </Style>
+
+    <!-- ============ Toast notifications (overlay in MainView.axaml) ============ -->
+
+    <Style Selector="StackPanel.toast-panel">
+        <Setter Property="Spacing" Value="10" />
+        <Setter Property="MaxWidth" Value="380" />
+    </Style>
+    <Style Selector="Border.toast">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BoxShadow" Value="0 6 20 0 #40000000" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+
+    <!-- Level colors an an opaque card: the left stripe and the icon carry the severity. -->
+    <Style Selector="Border.toast-accent">
+        <Setter Property="Background" Value="#1890FF" />
+    </Style>
+    <Style Selector="ui|FASymbolIcon.toast-icon">
+        <Setter Property="Foreground" Value="#1890FF" />
+    </Style>
+
+    <Style Selector="Border.toast.toastSuccess Border.toast-accent">
+        <Setter Property="Background" Value="#9B0F7B0F" />
+    </Style>
+    <Style Selector="Border.toast.toastSuccess ui|FASymbolIcon.toast-icon">
+        <Setter Property="Foreground" Value="#9B0F7B0F" />
+    </Style>
+
+    <Style Selector="Border.toast.toastError Border.toast-accent">
+        <Setter Property="Background" Value="#9BCC0000" />
+    </Style>
+    <Style Selector="Border.toast.toastError ui|FASymbolIcon.toast-icon">
+        <Setter Property="Foreground" Value="#9BCC0000" />
+    </Style>
+
+    <Style Selector="Border.toast.toastWarning Border.toast-accent">
+        <Setter Property="Background" Value="#E8A33D" />
+    </Style>
+    <Style Selector="Border.toast.toastWarning ui|FASymbolIcon.toast-icon">
+        <Setter Property="Foreground" Value="#E8A33D" />
+    </Style>
+
+    <Style Selector="Button.toast-close">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.toast-close:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
     </Style>
 
     <!-- ============ Touch mode: controls of the pages big enough for a finger ============ -->

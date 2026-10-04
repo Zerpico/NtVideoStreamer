@@ -2,6 +2,8 @@ using System;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
 using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.ViewModels;
@@ -20,6 +22,13 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        // LiveCharts2 (charts are Skia-drawn, not controls): register the Skia back-end, the built-in
+        // mappers (DateTimePoint and friends) and the theme that follows the app's light/dark variant.
+        LiveCharts.Configure(config => config
+            .AddSkiaSharp()
+            .AddDefaultMappers()
+            .AddDefaultTheme());
+
         AvaloniaXamlLoader.Load(this);
 #if DEBUG
         // Developer tools add noticeable overhead in WASM and are not usable there anyway.

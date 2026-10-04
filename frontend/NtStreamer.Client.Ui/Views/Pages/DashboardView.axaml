@@ -4,6 +4,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
              xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.DashboardView"
              x:DataType="vm:DashboardViewModel">
@@ -13,39 +15,91 @@
 
     <ScrollViewer>
         <StackPanel Classes="page">
-            <ItemsControl ItemsSource="{Binding Cards}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Classes="stats" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="m:StatCard">
-                        <Border Classes="card">
-                            <StackPanel Spacing="4">
-                                <TextBlock Classes="caption" Text="{Binding Title}" />
-                                <TextBlock Classes="stat-value" Text="{Binding Value}" />
-                                <TextBlock Classes="caption" Text="{Binding Caption}" />
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <controls:ResponsiveHeader>
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Classes="title" Text="{Binding Version}" />
+                    <TextBlock Classes="caption" Text="{Binding Build}" />
+                </StackPanel>
+                <Button VerticalAlignment="Center"
+                        IsEnabled="{Binding !IsLoading}"
+                        Command="{Binding RefreshCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:FASymbolIcon Symbol="Refresh" />
+                        <TextBlock Text="Обновить" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </controls:ResponsiveHeader>
 
-            <TextBlock Classes="h2" Text="Recent events" />
+            <Panel Classes="loading-host">
+                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            </Panel>
+
+            <UniformGrid Classes="stats">
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="caption" Text="Версия сервера" />
+                        <TextBlock Classes="stat-value" Text="{Binding Version}" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="caption" Text="Каналы" />
+                        <TextBlock Classes="stat-value" Text="{Binding TotalChannels}" />
+                        <TextBlock Classes="caption" Text="{Binding ActiveChannels, StringFormat='активно: {0}'}" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="caption" Text="Подписчики" />
+                        <TextBlock Classes="stat-value" Text="{Binding TotalSubscribers}" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="caption" Text="Суммарный битрейт" />
+                        <TextBlock Classes="stat-value" Text="{Binding TotalBitrate}" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
 
             <Border Classes="card">
-                <ItemsControl ItemsSource="{Binding RecentEvents}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="m:LogEntry">
-                            <Grid Classes="row" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="12">
-                                <TextBlock Classes="caption" Text="{Binding Time}" />
-                                <TextBlock Grid.Column="1" Classes="level" Text="{Binding Level}" />
-                                <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="h2" Text="Каналы" />
+
+                    <Grid ColumnDefinitions="16,2*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Grid.Column="1" Classes="table-header" Text="Путь" />
+                        <TextBlock Grid.Column="2" Classes="table-header" Text="Источник" />
+                        <TextBlock Grid.Column="3" Classes="table-header" Text="Статус" />
+                        <TextBlock Grid.Column="4" Classes="table-header" Text="Треки" />
+                        <TextBlock Grid.Column="5" Classes="table-header" Text="Битрейт" />
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{Binding Channels}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="m:DashboardChannelRow">
+                                <Border Classes="table-row">
+                                    <Grid ColumnDefinitions="16,2*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                                        <Ellipse Classes="status" Classes.online="{Binding IsActive}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Path}"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Classes="badge">
+                                            <TextBlock Text="{Binding SourceLabel}" />
+                                        </Border>
+                                        <Border Grid.Column="3" Classes="badge"
+                                                Classes.success="{Binding IsActive}"
+                                                Classes.warning="{Binding IsStarting}"
+                                                Classes.error="{Binding IsDisabled}">
+                                            <TextBlock Text="{Binding StatusText}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="4" Classes="caption" VerticalAlignment="Center"
+                                                   Text="{Binding TrackCount, StringFormat='треков: {0}'}" />
+                                        <TextBlock Grid.Column="5" VerticalAlignment="Center" Text="{Binding Bitrate}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>

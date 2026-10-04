@@ -139,6 +139,51 @@ public class NtStreamerClient : INtStreamerClient
                ?? throw new InvalidOperationException("Empty response");
     }
 
+    public async Task<UploadFileResponse> UploadStorageFileAsync(string filename, byte[] content, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filename);
+        ArgumentNullException.ThrowIfNull(content);
+
+        // multipart/form-data, поле "file" (как ждёт POST /api/v1/storage/files).
+        var multipart = new MultipartFormDataContent();
+        multipart.Add(new ByteArrayContent(content), "file", filename);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/storage/files")
+        {
+            Content = multipart,
+        };
+
+        var response = await _httpClient.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
+
+    public async Task<UploadFileResponse> UploadStorageFileAsync(
+        string filename,
+        Stream content,
+        long length,
+        IProgress<double>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filename);
+        ArgumentNullException.ThrowIfNull(content);
+
+        // multipart/form-data, поле "file"; содержимое отдаётся по частям с отчётом о прогрессе.
+        var multipart = new MultipartFormDataContent();
+        multipart.Add(new ProgressStreamContent(content, length, progress), "file", filename);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/storage/files")
+        {
+            Content = multipart,
+        };
+
+        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
+
     public async Task<IReadOnlyList<UploadFileResponse>> GetStorageFilesAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/storage/files", ct);

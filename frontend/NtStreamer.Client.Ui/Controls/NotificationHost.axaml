@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
+             mc:Ignorable="d" d:DesignWidth="380" d:DesignHeight="200"
+             x:Class="NtStreamer.Client.Ui.Controls.NotificationHost">
+    <!--
+        Toast overlay of the app. Center (INotificationCenter) is bound from MainViewModel in
+        MainView.axaml; the host shows its Items. Each item is a ToastCard (animations + tap to close);
+        the center keeps at most three on screen and queues the rest.
+    -->
+    <ItemsControl x:Name="Toasts">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Classes="toast-panel" />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="m:AppNotification">
+                <controls:ToastCard />
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

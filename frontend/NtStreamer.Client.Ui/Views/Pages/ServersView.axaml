@@ -5,6 +5,7 @@
              xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
              xmlns:m="using:NtStreamer.Client.Core.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ServersView"
              x:DataType="vm:ServersViewModel"
@@ -32,21 +33,21 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:ServerSession">
                         <Border Classes="card">
-                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <controls:ResponsiveHeader>
                                 <StackPanel Spacing="2">
                                     <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Classes="caption" Text="{Binding Info.Address}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <Button Grid.Column="1" VerticalAlignment="Center" Content="Open"
+                                <Button VerticalAlignment="Center" Content="Open"
                                         Command="{Binding #Root.((vm:ServersViewModel)DataContext).OpenCommand}"
                                         CommandParameter="{Binding}" />
-                                <Button Grid.Column="2" VerticalAlignment="Center" ToolTip.Tip="Remove"
+                                <Button VerticalAlignment="Center" ToolTip.Tip="Remove"
                                         IsVisible="{Binding #Root.((vm:ServersViewModel)DataContext).CanEdit}"
                                         Command="{Binding #Root.((vm:ServersViewModel)DataContext).RemoveCommand}"
                                         CommandParameter="{Binding}">
                                     <ui:FASymbolIcon Symbol="Delete" />
                                 </Button>
-                            </Grid>
+                            </controls:ResponsiveHeader>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
