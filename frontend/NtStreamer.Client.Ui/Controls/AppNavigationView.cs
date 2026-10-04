@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using FluentAvalonia.UI.Controls;
 using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Ui.Services;
 
 namespace NtStreamer.Client.Ui.Controls;
 
@@ -29,6 +30,9 @@ public class AppNavigationView : FANavigationView
 
     public static readonly StyledProperty<ICommand?> ItemInvokedCommandProperty =
         AvaloniaProperty.Register<AppNavigationView, ICommand?>(nameof(ItemInvokedCommand));
+
+    public static readonly StyledProperty<ShellOverlayState?> ShellOverlayStateProperty =
+        AvaloniaProperty.Register<AppNavigationView, ShellOverlayState?>(nameof(ShellOverlayState));
 
     private const string OverlayPseudoClass = ":overlay";
     private const double SwipeDistance = 60;
@@ -66,6 +70,13 @@ public class AppNavigationView : FANavigationView
         set => SetValue(ItemInvokedCommandProperty, value);
     }
 
+    /// <summary>Shell state the view reports the overlay pane to and consults for back handling.</summary>
+    public ShellOverlayState? ShellOverlayState
+    {
+        get => GetValue(ShellOverlayStateProperty);
+        set => SetValue(ShellOverlayStateProperty, value);
+    }
+
     protected override Type StyleKeyOverride => typeof(FANavigationView);
 
     private bool IsMinimalMode => DisplayMode == FANavigationViewDisplayMode.Minimal;
@@ -78,6 +89,8 @@ public class AppNavigationView : FANavigationView
 
         if (change.Property == NavigationProperty && _topLevel is not null)
             Subscribe(change.GetNewValue<INavigationService?>());
+        else if (change.Property == ShellOverlayStateProperty)
+            UpdateOverlay(IsPaneOpen);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -131,8 +144,12 @@ public class AppNavigationView : FANavigationView
             command.Execute(item);
     }
 
-    private void UpdateOverlay(bool isPaneOpen) =>
-        PseudoClasses.Set(OverlayPseudoClass, isPaneOpen && IsMinimalMode);
+    private void UpdateOverlay(bool isPaneOpen)
+    {
+        var overlay = isPaneOpen && IsMinimalMode;
+        PseudoClasses.Set(OverlayPseudoClass, overlay);
+        ShellOverlayState?.SetNavigationPaneOpen(overlay);
+    }
 
     private void OnBackRequested(object? sender, RoutedEventArgs e)
     {
@@ -143,6 +160,11 @@ public class AppNavigationView : FANavigationView
         if (IsMinimalMode && IsPaneOpen)
         {
             IsPaneOpen = false;
+            e.Handled = true;
+        }
+        else if (ShellOverlayState?.HandleBackRequest() == true)
+        {
+            // A fullscreen player consumed the request (exits fullscreen instead of navigating back).
             e.Handled = true;
         }
         else

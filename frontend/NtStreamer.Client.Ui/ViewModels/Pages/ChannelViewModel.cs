@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.Client.Ui.Helpers;
 using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
@@ -27,14 +28,18 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     private readonly IDialogService _dialogs;
     private readonly IPlayerFactory _playerFactory;
 
-    public ChannelViewModel(IDialogService dialogs, IPlayerFactory playerFactory)
+    public ChannelViewModel(IDialogService dialogs, IPlayerFactory playerFactory, ShellOverlayState shellState)
     {
         _dialogs = dialogs;
         _playerFactory = playerFactory;
+        ShellOverlayState = shellState;
     }
 
     /// <summary>Платформенный плеер; страница передаёт его в VideoPlayer вместе с источником.</summary>
     public IPlayerFactory PlayerFactory => _playerFactory;
+
+    /// <summary>Общее состояние оболочки: плеер сообщает в него о полноэкранном режиме (back).</summary>
+    public ShellOverlayState ShellOverlayState { get; }
 
     /// <summary>Есть ли на этой платформе плеер (иначе показывается заглушка).</summary>
     public bool PlayerSupported => _playerFactory.SupportedTransports.Count > 0;

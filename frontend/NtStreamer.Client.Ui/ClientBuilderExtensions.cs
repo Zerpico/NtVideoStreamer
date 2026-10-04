@@ -65,6 +65,8 @@ public static class ClientBuilderExtensions
         // Platforms without a hint (Linux desktop) start in the pointer mode; the input switches it to touch.
         services.TryAddSingleton<IInteractionHints>(new FixedInteractionHints(InteractionMode.Pointer));
         services.TryAddSingleton<InteractionModeService>();
+        // Shared state for overlays above the Avalonia content (native video): pane visibility and back handling.
+        services.TryAddSingleton<ShellOverlayState>();
         return services;
     }
 

@@ -80,7 +80,8 @@
                     </Border>
 
                     <controls:VideoPlayer Height="320" IsVisible="{Binding PlayerSupported}"
-                                          Factory="{Binding PlayerFactory}" Source="{Binding Player}" />
+                                          Factory="{Binding PlayerFactory}" Source="{Binding Player}"
+                                          ShellOverlayState="{Binding ShellOverlayState}" />
 
                     <StackPanel Spacing="4" IsVisible="{Binding Links.Count, Converter={StaticResource Positive}}">
                         <TextBlock Classes="caption" Text="Ссылки воспроизведения" />

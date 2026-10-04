@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Ui.Services;
 
 namespace NtStreamer.Client.Ui.Controls;
 
@@ -29,8 +30,13 @@ public partial class VideoPlayer : UserControl
     public static readonly StyledProperty<string> PlaceholderTextProperty =
         AvaloniaProperty.Register<VideoPlayer, string>(nameof(PlaceholderText), "Поток недоступен");
 
+    /// <summary>Shared shell state: the player consumes the system back request while fullscreen.</summary>
+    public static readonly StyledProperty<ShellOverlayState?> ShellOverlayStateProperty =
+        AvaloniaProperty.Register<VideoPlayer, ShellOverlayState?>(nameof(ShellOverlayState));
+
     private IPlayerSession? _session;
     private OverlayLayer? _overlay;
+    private ShellOverlayState? _shellState;
     private bool _fullscreenHosted;
     private bool _attached;
 
@@ -57,16 +63,24 @@ public partial class VideoPlayer : UserControl
         set => SetValue(PlaceholderTextProperty, value);
     }
 
+    public ShellOverlayState? ShellOverlayState
+    {
+        get => GetValue(ShellOverlayStateProperty);
+        set => SetValue(ShellOverlayStateProperty, value);
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         _attached = true;
+        SubscribeShellState(ShellOverlayState);
         UpdateSession();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attached = false;
+        SubscribeShellState(null);
         ExitFullscreenHost();
         DisposeSession();
         base.OnDetachedFromVisualTree(e);
@@ -78,6 +92,8 @@ public partial class VideoPlayer : UserControl
 
         if (change.Property == FactoryProperty || change.Property == SourceProperty)
             UpdateSession();
+        else if (change.Property == ShellOverlayStateProperty)
+            SubscribeShellState(change.GetNewValue<ShellOverlayState?>());
     }
 
     private void UpdateSession()
@@ -120,6 +136,33 @@ public partial class VideoPlayer : UserControl
         _session = null;
 
         SurfaceHost.Content = null;
+    }
+
+    private void SubscribeShellState(ShellOverlayState? state)
+    {
+        if (_shellState == state)
+            return;
+
+        if (_shellState is not null)
+            _shellState.BackRequested -= OnShellBackRequested;
+
+        _shellState = state;
+
+        if (_shellState is not null)
+            _shellState.BackRequested += OnShellBackRequested;
+    }
+
+    /// <summary>
+    /// System back while fullscreen exits fullscreen instead of leaving the page. Only platforms whose
+    /// fullscreen is hosted by this control are handled here (browser fullscreen is the browser's own).
+    /// </summary>
+    private void OnShellBackRequested(object? sender, ShellBackRequest e)
+    {
+        if (_session is { IsFullscreen: true, UsesPlatformFullscreen: false })
+        {
+            _session.ToggleFullscreen();
+            e.Handled = true;
+        }
     }
 
     private void UpdateFullscreenHost()

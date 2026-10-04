@@ -8,6 +8,7 @@ using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Core.Models.Navigation;
 using NtStreamer.Client.Core.Services;
+using NtStreamer.Client.Ui.Services;
 using NtStreamer.Client.Ui.ViewModels.Pages;
 
 namespace NtStreamer.Client.Ui.ViewModels;
@@ -17,12 +18,13 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly PageRegistry _registry;
     private readonly IUiDispatcher _dispatcher;
 
-    public MainViewModel(INavigationService navigation, PageRegistry registry, IServerRegistry servers, IUiDispatcher dispatcher, INotificationCenter notifications)
+    public MainViewModel(INavigationService navigation, PageRegistry registry, IServerRegistry servers, IUiDispatcher dispatcher, INotificationCenter notifications, ShellOverlayState shellState)
     {
         _registry = registry;
         _dispatcher = dispatcher;
         Navigation = navigation;
         Notifications = notifications;
+        ShellOverlayState = shellState;
         Servers = servers.Servers;
         IsServerSelectorVisible = !servers.IsFixed;
 
@@ -38,6 +40,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
     /// <summary>App-level toast notifications for the shell overlay.</summary>
     public INotificationCenter Notifications { get; }
+
+    /// <summary>Shared shell state for overlays above the content (native video).</summary>
+    public ShellOverlayState ShellOverlayState { get; }
 
     public IReadOnlyList<PageDescriptor> MenuItems { get; }
 

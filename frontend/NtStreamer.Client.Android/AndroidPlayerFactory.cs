@@ -3,6 +3,7 @@ using System.Linq;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models;
 
 namespace NtStreamer.Client.Android;
@@ -11,7 +12,7 @@ namespace NtStreamer.Client.Android;
 /// Android player: Media3 ExoPlayer over RTSP. Picks the RTSP option (native decoders handle video
 /// and audio, so the server needs to do no MSE muxing for this platform).
 /// </summary>
-internal sealed class AndroidPlayerFactory(IUiDispatcher dispatcher) : IPlayerFactory
+internal sealed class AndroidPlayerFactory(IUiDispatcher dispatcher, ShellOverlayState shellState) : IPlayerFactory
 {
     private static readonly IReadOnlySet<StreamTransport> Transports = new HashSet<StreamTransport> { StreamTransport.Rtsp };
 
@@ -20,5 +21,5 @@ internal sealed class AndroidPlayerFactory(IUiDispatcher dispatcher) : IPlayerFa
     public PlayerSource? Select(IEnumerable<PlayerSource> candidates) =>
         candidates.FirstOrDefault(candidate => candidate.Transport == StreamTransport.Rtsp);
 
-    public IPlayerSession Create(PlayerSource source) => new AndroidPlayerSession(dispatcher, source);
+    public IPlayerSession Create(PlayerSource source) => new AndroidPlayerSession(dispatcher, source, shellState);
 }

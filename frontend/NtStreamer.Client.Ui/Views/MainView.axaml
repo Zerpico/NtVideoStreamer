@@ -62,6 +62,7 @@
                                  Container.Name="shell"
                                  Container.Sizing="Width"
                                  Navigation="{Binding Navigation}"
+                                 ShellOverlayState="{Binding ShellOverlayState}"
                                  ItemInvokedCommand="{Binding OpenMenuItemCommand}"
                                  PaneDisplayMode="{OnFormFactor Default=Auto, Mobile=LeftMinimal}"
                                  CompactModeThresholdWidth="600"

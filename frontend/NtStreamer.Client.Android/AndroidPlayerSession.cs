@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Models;
 using NtStreamer.Client.Ui.Player;
+using NtStreamer.Client.Ui.Services;
 
 namespace NtStreamer.Client.Android;
 
@@ -27,26 +28,28 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(400);
 
     private readonly PlayerSource _source;
+    private readonly ShellOverlayState _shellState;
     private readonly DispatcherTimer _stateTimer;
 
     private IExoPlayer? _player;
     private PlayerView? _playerView;
-    private ImageButton? _muteButton;
-    private SeekBar? _volumeBar;
+    private AndroidPlayerHost? _host;
     private ImageButton? _reconnectButton;
     private ImageButton? _fullscreenButton;
     private TextView? _statusText;
 
-    public AndroidPlayerSession(IUiDispatcher dispatcher, PlayerSource source) : base(dispatcher)
+    public AndroidPlayerSession(IUiDispatcher dispatcher, PlayerSource source, ShellOverlayState shellState) : base(dispatcher)
     {
         _source = source;
+        _shellState = shellState;
         _stateTimer = new DispatcherTimer { Interval = PollInterval };
         _stateTimer.Tick += (_, _) => PollState();
 
         PropertyChanged += (_, e) => UpdateControls(e.PropertyName);
+        _shellState.Changed += OnShellStateChanged;
     }
 
-    protected override Control CreateView() => new AndroidPlayerHost(this);
+    protected override Control CreateView() => _host = new AndroidPlayerHost(this);
 
     /// <summary>Builds the native view tree (PlayerView + our controls); called on the Android main thread.</summary>
     internal View CreateNativeView(Context context)
@@ -57,8 +60,6 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
                    ?? throw new InvalidOperationException("Не удалось создать PlayerView");
 
         _playerView = root.FindViewById<PlayerView>(Resource.Id.nt_player_view);
-        _muteButton = root.FindViewById<ImageButton>(Resource.Id.nt_mute);
-        _volumeBar = root.FindViewById<SeekBar>(Resource.Id.nt_volume);
         _reconnectButton = root.FindViewById<ImageButton>(Resource.Id.nt_reconnect);
         _fullscreenButton = root.FindViewById<ImageButton>(Resource.Id.nt_fullscreen);
         _statusText = root.FindViewById<TextView>(Resource.Id.nt_status);
@@ -70,19 +71,14 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
             // Media3's own fullscreen buttons stay hidden (no listener set); ours below owns fullscreen.
         }
 
-        if (_muteButton is not null)
-            _muteButton.Click += (_, _) => ToggleMute();
         if (_reconnectButton is not null)
             _reconnectButton.Click += (_, _) => Reconnect();
         if (_fullscreenButton is not null)
             _fullscreenButton.Click += (_, _) => ToggleFullscreen();
-        if (_volumeBar is not null)
-            _volumeBar.ProgressChanged += OnVolumeProgressChanged;
 
-        UpdateMuteIcon();
-        UpdateVolumeBar();
         UpdateFullscreenIcon();
         UpdateStatus();
+        ApplyOverlayState();
 
         return root;
     }
@@ -137,6 +133,7 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
 
     protected override void OnClose()
     {
+        _shellState.Changed -= OnShellStateChanged;
         _stateTimer.Stop();
         if (_playerView is not null)
             _playerView.Player = null;
@@ -148,18 +145,6 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         if (IsFullscreen && activity?.Window is { } window)
             window.ClearFlags(WindowManagerFlags.Fullscreen);
         IsFullscreen = false;
-    }
-
-    protected override void OnVolumeChanged(double volume)
-    {
-        if (_player is not null)
-            _player.Volume = (float)volume;
-    }
-
-    protected override void OnMuteChanged(bool muted)
-    {
-        if (_player is not null)
-            _player.Volume = muted ? 0f : (float)Volume;
     }
 
     protected override void OnToggleFullscreen()
@@ -177,27 +162,10 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         IsFullscreen = fullscreen;
     }
 
-    private void OnVolumeProgressChanged(object? sender, SeekBar.ProgressChangedEventArgs e)
-    {
-        if (!e.FromUser)
-            return;
-
-        if (IsMuted && e.Progress > 0)
-            IsMuted = false;
-
-        Volume = e.Progress / 100.0;
-    }
-
     private void UpdateControls(string? propertyName)
     {
         switch (propertyName)
         {
-            case nameof(IsMuted):
-                UpdateMuteIcon();
-                break;
-            case nameof(Volume):
-                UpdateVolumeBar();
-                break;
             case nameof(IsFullscreen):
                 UpdateFullscreenIcon();
                 break;
@@ -205,24 +173,6 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
                 UpdateStatus();
                 break;
         }
-    }
-
-    private void UpdateMuteIcon()
-    {
-        if (_muteButton is null)
-            return;
-
-        _muteButton.SetImageResource(IsMuted ? Resource.Drawable.nt_mute : Resource.Drawable.nt_volume);
-    }
-
-    private void UpdateVolumeBar()
-    {
-        if (_volumeBar is null)
-            return;
-
-        var progress = (int)Math.Round(Volume * 100);
-        if (_volumeBar.Progress != progress)
-            _volumeBar.Progress = progress;
     }
 
     private void UpdateFullscreenIcon()
@@ -238,6 +188,19 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     {
         if (_statusText is not null)
             _statusText.Text = StatusText;
+    }
+
+    /// <summary>
+    /// Native video is composited above the Avalonia canvas, so while the navigation pane is open over
+    /// the content the native host is hidden (Avalonia sets the native view to Gone, keeping the player
+    /// alive) to let the pane and its scrim render on top of it.
+    /// </summary>
+    private void OnShellStateChanged(object? sender, EventArgs e) => ApplyOverlayState();
+
+    private void ApplyOverlayState()
+    {
+        if (_host is not null)
+            _host.IsVisible = !_shellState.IsNavigationPaneOpen;
     }
 
     private void ApplySource()
