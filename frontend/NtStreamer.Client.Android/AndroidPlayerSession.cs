@@ -7,7 +7,9 @@ using AndroidX.Media3.Common;
 using AndroidX.Media3.ExoPlayer;
 using AndroidX.Media3.ExoPlayer.Rtsp;
 using AndroidX.Media3.UI;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Models;
@@ -33,10 +35,13 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
 
     private IExoPlayer? _player;
     private PlayerView? _playerView;
+    private View? _nativeRoot;
     private AndroidPlayerHost? _host;
     private ImageButton? _reconnectButton;
     private ImageButton? _fullscreenButton;
     private TextView? _statusText;
+    private Rect? _viewport;
+    private (int L, int T, int R, int B)? _appliedClip;
 
     public AndroidPlayerSession(IUiDispatcher dispatcher, PlayerSource source, ShellOverlayState shellState) : base(dispatcher)
     {
@@ -49,7 +54,15 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         _shellState.Changed += OnShellStateChanged;
     }
 
-    protected override Control CreateView() => _host = new AndroidPlayerHost(this);
+    protected override Control CreateView()
+    {
+        var host = new AndroidPlayerHost(this);
+        host.EffectiveViewportChanged += OnEffectiveViewportChanged;
+        // NativeControlHost repositions the native view only after the frame is rendered, so it lags a
+        // frame behind the scroll and draws outside its card. Reposition it as soon as layout is done.
+        host.LayoutUpdated += OnHostLayoutUpdated;
+        return _host = host;
+    }
 
     /// <summary>Builds the native view tree (PlayerView + our controls); called on the Android main thread.</summary>
     internal View CreateNativeView(Context context)
@@ -59,6 +72,7 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         var root = inflater.Inflate(Resource.Layout.nt_player_view, null)
                    ?? throw new InvalidOperationException("Не удалось создать PlayerView");
 
+        _nativeRoot = root;
         _playerView = root.FindViewById<PlayerView>(Resource.Id.nt_player_view);
         _reconnectButton = root.FindViewById<ImageButton>(Resource.Id.nt_reconnect);
         _fullscreenButton = root.FindViewById<ImageButton>(Resource.Id.nt_fullscreen);
@@ -78,7 +92,7 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
 
         UpdateFullscreenIcon();
         UpdateStatus();
-        ApplyOverlayState();
+        UpdateNativeClip();
 
         return root;
     }
@@ -134,6 +148,11 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     protected override void OnClose()
     {
         _shellState.Changed -= OnShellStateChanged;
+        if (_host is not null)
+        {
+            _host.EffectiveViewportChanged -= OnEffectiveViewportChanged;
+            _host.LayoutUpdated -= OnHostLayoutUpdated;
+        }
         _stateTimer.Stop();
         if (_playerView is not null)
             _playerView.Player = null;
@@ -191,16 +210,62 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     }
 
     /// <summary>
-    /// Native video is composited above the Avalonia canvas, so while the navigation pane is open over
-    /// the content the native host is hidden (Avalonia sets the native view to Gone, keeping the player
-    /// alive) to let the pane and its scrim render on top of it.
+    /// The native video is composited above the Avalonia canvas and is not clipped by the scroll
+    /// viewer, so it would draw over the header/pane while the card scrolls. The native root is
+    /// transparent and the PlayerView uses a TextureView, so clamping the root's clip bounds to the
+    /// effective viewport crops the video exactly the way the surrounding Avalonia content is cropped.
+    /// Audio keeps playing; only the drawn portion changes.
     /// </summary>
-    private void OnShellStateChanged(object? sender, EventArgs e) => ApplyOverlayState();
+    private void OnShellStateChanged(object? sender, EventArgs e) => UpdateNativeClip();
 
-    private void ApplyOverlayState()
+    private void OnEffectiveViewportChanged(object? sender, EffectiveViewportChangedEventArgs e)
     {
-        if (_host is not null)
-            _host.IsVisible = !_shellState.IsNavigationPaneOpen;
+        _viewport = e.EffectiveViewport;
+        UpdateNativeClip();
+    }
+
+    // Repositions the native view inside the current layout pass (transforms are up to date) instead
+    // of letting NativeControlHost do it at AfterRender, which would trail the scroll by one frame.
+    private void OnHostLayoutUpdated(object? sender, EventArgs e) => _host?.TryUpdateNativeControlPosition();
+
+    private void UpdateNativeClip()
+    {
+        var root = _nativeRoot;
+        if (root is null)
+            return;
+
+        var clip = ComputeClipBounds();
+        if (clip == _appliedClip)
+            return;
+
+        _appliedClip = clip;
+        root.ClipBounds = clip is { } c ? new global::Android.Graphics.Rect(c.L, c.T, c.R, c.B) : null;
+    }
+
+    private (int L, int T, int R, int B)? ComputeClipBounds()
+    {
+        // Navigation pane is drawn by Avalonia above the video: clip the video away entirely.
+        if (_shellState.IsNavigationPaneOpen)
+            return (0, 0, 0, 0);
+
+        // Unknown viewport (not yet laid out, or fullscreen without a clipping ancestor): no clip.
+        if (_viewport is not { } viewport || _host is null)
+            return null;
+
+        var size = _host.Bounds.Size;
+        var left = Math.Max(0, (int)Math.Floor(viewport.X));
+        var top = Math.Max(0, (int)Math.Floor(viewport.Y));
+        var right = Math.Min((int)Math.Ceiling(size.Width), (int)Math.Ceiling(viewport.Right));
+        var bottom = Math.Min((int)Math.Ceiling(size.Height), (int)Math.Ceiling(viewport.Bottom));
+
+        if (right <= left || bottom <= top)
+            return (0, 0, 0, 0);
+
+        // Fully visible: no clip needed.
+        if (left <= 0 && top <= 0 && right >= size.Width && bottom >= size.Height)
+            return null;
+
+        return (left, top, right, bottom);
     }
 
     private void ApplySource()
