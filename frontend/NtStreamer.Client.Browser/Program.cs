@@ -24,15 +24,24 @@ internal sealed partial class Program
             .StartBrowserAppAsync("out");
 
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>();
+    {
+        return AppBuilder.Configure<App>();
+    }
 
     private static void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton<INavigationPlatform, BrowserNavigationPlatform>();
         services.AddSingleton<IInteractionHints, BrowserInteractionHints>();
+        services.AddSingleton<IPlayerFactory, BrowserPlayerFactory>();
         // The browser app works only with the server it was loaded from.
         services.AddSingleton<IServerStore>(new FixedServerStore(
-            new ServerInfo(OriginServerId, AppInfo.Name, new Uri(GetOrigin()))));
+            new ServerInfo(OriginServerId, AppInfo.Name,
+#if DEBUG
+                new Uri("http://localhost:8080")
+#else
+                new Uri(GetOrigin())
+#endif
+            )));
     }
 
     [JSImport("getOrigin", "host")]

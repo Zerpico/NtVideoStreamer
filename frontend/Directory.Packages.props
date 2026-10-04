@@ -26,5 +26,11 @@
         <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.12" />
 
         <PackageVersion Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.0.1.15" />
+        <!-- 1.11.x pulls AndroidX Annotation 1.10 -> Core 1.19 -> Lifecycle 2.11, which conflicts
+             (NU1608) with the Lifecycle 2.10 that Avalonia.Android's AppCompat pins. 1.10.0 stays on
+             Annotation 1.9.1.7 and keeps the existing AndroidX graph consistent. -->
+        <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.10.0" />
+        <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer.Rtsp" Version="1.10.0" />
+        <PackageVersion Include="Xamarin.AndroidX.Media3.Ui" Version="1.10.0" />
     </ItemGroup>
 </Project>

@@ -1,12 +1,12 @@
-{
+﻿{
     "profiles": {
-    "NtStreamer.Client.Browser": {
+      "NtStreamer.Client.Browser": {
         "commandName": "Project",
         "launchBrowser": true,
         "environmentVariables": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         },
-        "applicationUrl": "https://localhost:7169;http://localhost:5235",
+        "applicationUrl": "http://localhost:7255",
         "inspectUri": "{wsProtocol}://{url.hostname}:{url.port}/_framework/debug/ws-proxy?browser={browserInspectUri}"
       }
     }

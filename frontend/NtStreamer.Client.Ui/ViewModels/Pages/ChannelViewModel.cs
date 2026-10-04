@@ -25,8 +25,19 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
 
     private readonly IDialogService _dialogs;
+    private readonly IPlayerFactory _playerFactory;
 
-    public ChannelViewModel(IDialogService dialogs) => _dialogs = dialogs;
+    public ChannelViewModel(IDialogService dialogs, IPlayerFactory playerFactory)
+    {
+        _dialogs = dialogs;
+        _playerFactory = playerFactory;
+    }
+
+    /// <summary>Платформенный плеер; страница передаёт его в VideoPlayer вместе с источником.</summary>
+    public IPlayerFactory PlayerFactory => _playerFactory;
+
+    /// <summary>Есть ли на этой платформе плеер (иначе показывается заглушка).</summary>
+    public bool PlayerSupported => _playerFactory.SupportedTransports.Count > 0;
 
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
@@ -46,6 +57,10 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     /// <summary>Внешние ссылки воспроизведения (RTSP и т.п.).</summary>
     [ObservableProperty]
     public partial IReadOnlyList<ChannelLink> Links { get; private set; } = [];
+
+    /// <summary>Выбранный платформенным плеером источник; null - потока нет или плеер не поддерживается.</summary>
+    [ObservableProperty]
+    public partial PlayerSource? Player { get; private set; }
 
     /// <summary>Подпись источника: файл хранилища (имя, размер) или генератор.</summary>
     [ObservableProperty]
@@ -213,6 +228,9 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
             }
         }
         Links = links;
+
+        // Плеер сам выбирает из всех кандидатов (включая MSE/Ws) тот, что умеет его платформа.
+        Player = _playerFactory.Select(PlaybackSourceBuilder.Build(options, endpoints));
     }
 
     private async Task<string> SourceSummaryAsync(ChannelInfoResponse channel, CancellationToken ct)
@@ -294,9 +312,11 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     protected override void OnDeactivated()
     {
-        // Drop the snapshot while the page is hidden; it is reloaded on return.
+        // Drop the snapshot while the page is hidden; it is reloaded on return. Clearing the source
+        // makes VideoPlayer close the platform session (releases the subscriber slot).
         Channel = null;
         Subscribers = [];
         Links = [];
+        Player = null;
     }
 }

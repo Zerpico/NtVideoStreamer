@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="640" d:DesignHeight="360"
+             x:Class="NtStreamer.Client.Ui.Controls.VideoPlayer">
+    <!-- Hosts the platform video surface. The control bar is drawn by the platform itself, over the
+         video (HTML in the browser, native Media3 controller on Android), because those surfaces
+         always composite above the Avalonia canvas (airspace). "Stage" is the movable root: in
+         fullscreen (when the platform does not handle it) it is re-hosted in the TopLevel overlay
+         and stretched to the whole window. -->
+    <Border x:Name="Stage" Classes="video-player" ClipToBounds="True">
+        <Panel>
+            <ContentPresenter x:Name="SurfaceHost" />
+
+            <Border x:Name="Placeholder" Classes="video-placeholder" IsVisible="False">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                    <ui:FASymbolIcon Symbol="Play" FontSize="28" HorizontalAlignment="Center" />
+                    <TextBlock Classes="caption"
+                               Text="{Binding $parent[controls:VideoPlayer].PlaceholderText}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Panel>
+    </Border>
+</UserControl>

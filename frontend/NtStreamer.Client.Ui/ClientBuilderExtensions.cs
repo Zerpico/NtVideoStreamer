@@ -60,6 +60,8 @@ public static class ClientBuilderExtensions
         services.TryAddSingleton<RootProvider>();
         services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
         services.TryAddSingleton<IDialogService, AvaloniaDialogService>();
+        // No-op player for platforms without one (Desktop, iOS); heads with a real player register theirs first.
+        services.TryAddSingleton<IPlayerFactory, StubPlayerFactory>();
         // Platforms without a hint (Linux desktop) start in the pointer mode; the input switches it to touch.
         services.TryAddSingleton<IInteractionHints>(new FixedInteractionHints(InteractionMode.Pointer));
         services.TryAddSingleton<InteractionModeService>();

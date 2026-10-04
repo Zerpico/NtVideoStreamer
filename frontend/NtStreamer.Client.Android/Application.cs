@@ -31,5 +31,6 @@ public class Application : AvaloniaAndroidApplication<App>
         services.AddSingleton<INavigationPlatform, AndroidNavigationPlatform>();
         services.AddSingleton<IServerStore, FileServerStore>();
         services.AddSingleton<IInteractionHints>(new FixedInteractionHints(InteractionMode.Touch));
+        services.AddSingleton<IPlayerFactory, AndroidPlayerFactory>();
     }
 }

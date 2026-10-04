@@ -1,4 +1,5 @@
 import { dotnet } from './_framework/dotnet.js'
+import { registerPlayer } from './player.js'
 
 const is_browser = typeof window != "undefined";
 if (!is_browser) throw new Error(`Expected to be running in a browser`);
@@ -34,6 +35,9 @@ dotnetRuntime.setModuleImports("interaction", {
 dotnetRuntime.setModuleImports("host", {
     getOrigin: () => globalThis.location.origin,
 });
+
+// MSE/WebSocket player: the video element floats over the Avalonia canvas.
+registerPlayer(dotnetRuntime);
 
 const config = dotnetRuntime.getConfig();
 

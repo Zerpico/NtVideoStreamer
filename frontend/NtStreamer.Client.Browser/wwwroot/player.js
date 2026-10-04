@@ -1,0 +1,494 @@
+// MSE/WebSocket player for the browser client.
+//
+// The video runs in an HTML <video> element that is positioned over the Avalonia canvas: Avalonia
+// renders into #out, the player floats above it. Streams arrive from the server's /mse/{container}
+// WebSocket: the first text frame is a JSON control message ("ready" with the exact MIME, or
+// "unsupported"), everything after is binary init/segments fed into a MediaSource SourceBuffer.
+//
+// Because the <video> composites above the Avalonia canvas, the control bar must live in the same
+// layer as the video: it is an HTML overlay inside .nt-player (see app.css), driven entirely here.
+// Play/pause/mute/volume/reconnect/fullscreen act on the element locally for instant feedback;
+// resulting state is reported to C# through the session callback.
+//
+// Registered as the "player" JS module; C# talks to it through [JSImport] (see BrowserPlayerSession).
+
+export function registerPlayer(dotnetRuntime) {
+    const sessions = new Map();
+    let nextHandle = 1;
+    let globalListenersAdded = false;
+
+    const ICON = {
+        play: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>',
+        pause: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
+        volume: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>',
+        mute: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9l6 6M22 9l-6 6"/></svg>',
+        reconnect: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>',
+        fullscreen: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>',
+        exitFullscreen: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h2v6H5V7h4V3zm4 0h2v4h4v2h-6V3zM5 15h6v6H9v-4H5v-2zm10 0h4v2h-4v4h-2v-6h2z"/></svg>',
+    };
+
+    function notify(session, state) {
+        if (!session.callback) return;
+        try {
+            session.callback(session.handle, state);
+        } catch (error) {
+            console.error("player callback failed", error);
+        }
+    }
+
+    // Creates a session and returns its handle. The callback receives (handle, state) and is the only
+    // way the player reports back: "connecting" | "playing" | "paused" | "ended" | "error:..." |
+    // "fullscreen:true|false" | "muted:true|false" | "volume:0.42".
+    function create(callback) {
+        const handle = nextHandle++;
+        sessions.set(handle, {
+            handle,
+            callback,
+            container: null,
+            video: null,
+            bar: null,
+            playBtn: null,
+            muteBtn: null,
+            volumeEl: null,
+            statusEl: null,
+            fsBtn: null,
+            hideTimer: null,
+            ws: null,
+            ms: null,
+            sb: null,
+            queue: [],
+            url: null,
+            closing: true,
+            volume: 1,
+            muted: false,
+        });
+        return handle;
+    }
+
+    function ensureGlobalListeners() {
+        if (globalListenersAdded) return;
+        globalListenersAdded = true;
+
+        const overPlayer = (event, callback) => {
+            for (const session of sessions.values()) {
+                const container = session.container;
+                if (!container) continue;
+                const rect = container.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) continue;
+                if (event.clientX >= rect.left && event.clientX <= rect.right &&
+                    event.clientY >= rect.top && event.clientY <= rect.bottom) {
+                    callback(session);
+                }
+            }
+        };
+
+        document.addEventListener("pointermove", (event) => overPlayer(event, showBar));
+        document.addEventListener("pointerdown", (event) => overPlayer(event, showBar));
+        document.addEventListener("touchstart", (event) => {
+            const touch = event.touches[0];
+            if (touch) overPlayer({ clientX: touch.clientX, clientY: touch.clientY }, showBar);
+        }, { passive: true });
+    }
+
+    function ensureElements(session) {
+        if (session.container) return;
+        ensureGlobalListeners();
+
+        const container = document.createElement("div");
+        container.className = "nt-player";
+
+        const video = document.createElement("video");
+        video.className = "nt-player-video";
+        video.playsInline = true;
+        video.muted = session.muted;
+        video.volume = session.volume;
+
+        const bar = document.createElement("div");
+        bar.className = "nt-player-bar";
+        bar.innerHTML =
+            '<button type="button" class="nt-btn nt-play" title="Пауза / воспроизведение"></button>' +
+            '<button type="button" class="nt-btn nt-mute" title="Звук"></button>' +
+            '<input type="range" class="nt-volume" min="0" max="1" step="0.01" value="' + session.volume + '" title="Громкость">' +
+            '<span class="nt-status"></span>' +
+            '<button type="button" class="nt-btn nt-reconnect" title="Переподключить"></button>' +
+            '<button type="button" class="nt-btn nt-fullscreen" title="Во весь экран"></button>';
+
+        container.appendChild(video);
+        container.appendChild(bar);
+        document.body.appendChild(container);
+
+        session.container = container;
+        session.video = video;
+        session.bar = bar;
+        session.playBtn = bar.querySelector(".nt-play");
+        session.muteBtn = bar.querySelector(".nt-mute");
+        session.volumeEl = bar.querySelector(".nt-volume");
+        session.statusEl = bar.querySelector(".nt-status");
+        session.fsBtn = bar.querySelector(".nt-fullscreen");
+
+        session.playBtn.innerHTML = ICON.play;
+        session.muteBtn.innerHTML = ICON.volume;
+        session.fsBtn.innerHTML = ICON.fullscreen;
+
+        const stop = (event) => event.stopPropagation();
+        bar.addEventListener("pointerdown", stop);
+        bar.addEventListener("click", stop);
+
+        session.playBtn.addEventListener("click", () => {
+            if (!session.video) return;
+            if (session.video.paused) session.video.play().catch(() => { /* may need a gesture */ });
+            else session.video.pause();
+            showBar(session);
+        });
+
+        session.muteBtn.addEventListener("click", () => {
+            if (!session.video) return;
+            session.video.muted = !session.video.muted;
+            showBar(session);
+        });
+
+        session.volumeEl.addEventListener("input", () => {
+            if (!session.video) return;
+            const value = parseFloat(session.volumeEl.value);
+            session.video.volume = value;
+            if (value > 0 && session.video.muted) session.video.muted = false;
+            showBar(session);
+        });
+
+        bar.querySelector(".nt-reconnect").addEventListener("click", () => {
+            reconnect(session.handle, session.url);
+            showBar(session);
+        });
+
+        session.fsBtn.addEventListener("click", () => toggleFullscreen(session.handle));
+
+        video.addEventListener("playing", () => {
+            updatePlayIcon(session);
+            setStatus(session, "В эфире", false);
+            scheduleHide(session);
+        });
+        video.addEventListener("pause", () => {
+            updatePlayIcon(session);
+            setStatus(session, "Пауза", false);
+            showBar(session);
+        });
+        video.addEventListener("waiting", () => {
+            setStatus(session, "Подключение…", false);
+        });
+        video.addEventListener("ended", () => {
+            setStatus(session, "Завершено", false);
+            showBar(session);
+        });
+        video.addEventListener("error", () => {
+            setStatus(session, "Ошибка воспроизведения", true);
+            showBar(session);
+        });
+        video.addEventListener("volumechange", () => {
+            updateMuteIcon(session);
+            if (session.volumeEl) session.volumeEl.value = String(session.video.volume);
+            notify(session, "muted:" + session.video.muted);
+            notify(session, "volume:" + session.video.volume);
+        });
+
+        document.addEventListener("fullscreenchange", () => {
+            if (document.fullscreenElement === session.container) {
+                session.bar.classList.add("visible");
+                scheduleHide(session);
+            }
+            updateFullscreenIcon(session);
+            notify(session, "fullscreen:" + (document.fullscreenElement !== null));
+        });
+    }
+
+    function updatePlayIcon(session) {
+        if (!session.playBtn || !session.video) return;
+        session.playBtn.innerHTML = session.video.paused ? ICON.play : ICON.pause;
+    }
+
+    function updateMuteIcon(session) {
+        if (!session.muteBtn || !session.video) return;
+        session.muteBtn.innerHTML = session.video.muted || session.video.volume === 0 ? ICON.mute : ICON.volume;
+    }
+
+    function updateFullscreenIcon(session) {
+        if (!session.fsBtn) return;
+        session.fsBtn.innerHTML = document.fullscreenElement ? ICON.exitFullscreen : ICON.fullscreen;
+    }
+
+    function setStatus(session, text, isError) {
+        if (!session.statusEl) return;
+        session.statusEl.textContent = text;
+        session.statusEl.classList.toggle("error", !!isError);
+    }
+
+    function showBar(session) {
+        if (!session.bar) return;
+        session.bar.classList.add("visible");
+        scheduleHide(session);
+    }
+
+    function scheduleHide(session) {
+        if (session.hideTimer) {
+            clearTimeout(session.hideTimer);
+            session.hideTimer = null;
+        }
+        if (!session.video || session.video.paused || session.video.ended) return;
+        session.hideTimer = setTimeout(() => {
+            session.hideTimer = null;
+            if (session.video && !session.video.paused && !session.video.ended)
+                session.bar?.classList.remove("visible");
+        }, 3000);
+    }
+
+    function open(handle, url) {
+        const session = sessions.get(handle);
+        if (!session) return;
+        session.url = url;
+        session.closing = false;
+        connect(session);
+    }
+
+    function connect(session) {
+        ensureElements(session);
+        setStatus(session, "Подключение…", false);
+        notify(session, "connecting");
+
+        let socket;
+        try {
+            socket = new WebSocket(session.url);
+        } catch (error) {
+            setStatus(session, "Ошибка: " + error.message, true);
+            notify(session, "error:" + error.message);
+            return;
+        }
+
+        socket.binaryType = "arraybuffer";
+        session.ws = socket;
+
+        socket.onmessage = (event) => {
+            if (typeof event.data === "string")
+                handleControl(session, event.data);
+            else {
+                session.queue.push(new Uint8Array(event.data));
+                flush(session);
+            }
+        };
+        socket.onerror = () => {
+            setStatus(session, "Ошибка соединения с сервером", true);
+            notify(session, "error:ошибка соединения с сервером");
+        };
+        socket.onclose = () => {
+            if (session.ws !== socket) return;
+            session.ws = null;
+            if (!session.closing) {
+                setStatus(session, "Соединение закрыто", true);
+                notify(session, "error:соединение закрыто");
+            }
+        };
+    }
+
+    function handleControl(session, text) {
+        let message;
+        try {
+            message = JSON.parse(text);
+        } catch {
+            return;
+        }
+
+        if (message.type === "unsupported") {
+            const reason = message.reason || "канал не поддерживается";
+            setStatus(session, "Ошибка: " + reason, true);
+            notify(session, "error:" + reason);
+            closeSocket(session);
+            return;
+        }
+        if (message.type !== "ready") return;
+
+        const mime = message.mime || "";
+        if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported(mime)) {
+            const reason = "браузер не поддерживает " + mime;
+            setStatus(session, "Ошибка: " + reason, true);
+            notify(session, "error:" + reason);
+            closeSocket(session);
+            return;
+        }
+
+        const mediaSource = new MediaSource();
+        session.ms = mediaSource;
+        session.video.src = URL.createObjectURL(mediaSource);
+
+        mediaSource.addEventListener("sourceopen", () => {
+            try {
+                const sourceBuffer = mediaSource.addSourceBuffer(mime);
+                session.sb = sourceBuffer;
+                sourceBuffer.addEventListener("updateend", () => flush(session));
+                flush(session);
+                session.video.play().catch(() => { /* autoplay may be blocked until a gesture */ });
+            } catch (error) {
+                setStatus(session, "Ошибка: " + error.message, true);
+                notify(session, "error:" + error.message);
+            }
+        });
+    }
+
+    function flush(session) {
+        const sourceBuffer = session.sb;
+        if (!sourceBuffer || sourceBuffer.updating) return;
+        if (!session.ms || session.ms.readyState !== "open") return;
+
+        if (session.queue.length === 0) {
+            prune(session);
+            return;
+        }
+
+        const next = session.queue.shift();
+        try {
+            sourceBuffer.appendBuffer(next);
+        } catch (error) {
+            notify(session, "error:" + error.message);
+        }
+    }
+
+    // Keeps the live buffer bounded: drop everything except the last ~15s.
+    function prune(session) {
+        const sourceBuffer = session.sb;
+        const video = session.video;
+        if (!sourceBuffer || sourceBuffer.updating || !video || sourceBuffer.buffered.length === 0) return;
+
+        const bufferedStart = sourceBuffer.buffered.start(0);
+        const bufferedEnd = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+        if (bufferedEnd - video.currentTime > 15 && video.currentTime - bufferedStart > 3) {
+            try {
+                sourceBuffer.remove(bufferedStart, video.currentTime - 2);
+            } catch {
+                // Remove can race with appends on some browsers; harmless.
+            }
+        }
+    }
+
+    function play(handle) {
+        const session = sessions.get(handle);
+        session?.video?.play().catch(() => { /* ignore autoplay rejection */ });
+    }
+
+    function pause(handle) {
+        sessions.get(handle)?.video?.pause();
+    }
+
+    function setVolume(handle, volume) {
+        const session = sessions.get(handle);
+        if (!session) return;
+        session.volume = volume;
+        if (session.video) session.video.volume = volume;
+    }
+
+    function setMuted(handle, muted) {
+        const session = sessions.get(handle);
+        if (!session) return;
+        session.muted = muted;
+        if (session.video) session.video.muted = muted;
+    }
+
+    function toggleFullscreen(handle) {
+        const session = sessions.get(handle);
+        if (!session?.container) return;
+        // Fullscreen the player container itself, so the video and the HTML bar fill the screen.
+        if (document.fullscreenElement)
+            document.exitFullscreen();
+        else
+            session.container.requestFullscreen?.().catch(() => { /* not allowed */ });
+    }
+
+    function reconnect(handle, url) {
+        const session = sessions.get(handle);
+        if (!session) return;
+        teardown(session);
+        session.url = url;
+        session.closing = false;
+        setStatus(session, "Подключение…", false);
+        connect(session);
+    }
+
+    function close(handle) {
+        const session = sessions.get(handle);
+        if (!session) return;
+        if (session.hideTimer) clearTimeout(session.hideTimer);
+        session.closing = true;
+        teardown(session);
+        session.container?.remove();
+        sessions.delete(handle);
+    }
+
+    function teardown(session) {
+        closeSocket(session);
+
+        if (session.ms) {
+            try {
+                session.ms.endOfStream?.();
+            } catch {
+                // SourceBuffer may already be detached.
+            }
+        }
+        if (session.video) {
+            session.video.pause();
+            if (session.video.src) URL.revokeObjectURL(session.video.src);
+            session.video.removeAttribute("src");
+            session.video.load?.();
+        }
+
+        session.ms = null;
+        session.sb = null;
+        session.queue = [];
+    }
+
+    function closeSocket(session) {
+        const socket = session.ws;
+        if (!socket) return;
+        session.ws = null;
+        try {
+            socket.close();
+        } catch {
+            // Already closed.
+        }
+    }
+
+    // Places the video over the control: rect is in Avalonia DIP, which maps 1:1 to CSS pixels.
+    // Ignored while the container is the fullscreen element (the browser owns its size then).
+    function setBounds(handle, x, y, width, height) {
+        const session = sessions.get(handle);
+        if (!session?.container) return;
+        if (document.fullscreenElement === session.container) return;
+
+        const host = document.getElementById("out");
+        const rect = host ? host.getBoundingClientRect() : { left: 0, top: 0 };
+        const style = session.container.style;
+        style.left = (rect.left + x) + "px";
+        style.top = (rect.top + y) + "px";
+        style.width = width + "px";
+        style.height = height + "px";
+    }
+
+    function isTypeSupported(mime) {
+        if (!mime) return true;
+        if (typeof MediaSource === "undefined") return false;
+        try {
+            return MediaSource.isTypeSupported(mime);
+        } catch {
+            return false;
+        }
+    }
+
+    dotnetRuntime.setModuleImports("player", {
+        create,
+        open,
+        play,
+        pause,
+        setVolume,
+        setMuted,
+        toggleFullscreen,
+        reconnect,
+        close,
+        setBounds,
+        isTypeSupported,
+    });
+}

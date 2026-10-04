@@ -6,6 +6,7 @@
              xmlns:m="using:NtStreamer.Client.Ui.Models"
              xmlns:resp="using:NtStreamer.SDK.Models.Responses"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelView"
@@ -69,13 +70,17 @@
             <Border Classes="card">
                 <StackPanel Spacing="10">
                     <TextBlock Classes="title" Text="Плеер" />
-                    <Border Classes="chart-placeholder" Height="320">
+
+                    <Border Classes="video-placeholder" Height="320" IsVisible="{Binding !PlayerSupported}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
                             <ui:FASymbolIcon Symbol="Play" FontSize="28" HorizontalAlignment="Center" />
-                            <TextBlock Classes="caption" Text="Здесь будет плеер канала"
+                            <TextBlock Classes="caption" Text="Плеер не реализован на этой платформе"
                                        HorizontalAlignment="Center" />
                         </StackPanel>
                     </Border>
+
+                    <controls:VideoPlayer Height="320" IsVisible="{Binding PlayerSupported}"
+                                          Factory="{Binding PlayerFactory}" Source="{Binding Player}" />
 
                     <StackPanel Spacing="4" IsVisible="{Binding Links.Count, Converter={StaticResource Positive}}">
                         <TextBlock Classes="caption" Text="Ссылки воспроизведения" />

@@ -56,3 +56,99 @@
     display: none;
     opacity: 0;
 }
+
+/* MSE player: <video> positioned over the Avalonia canvas (#out) by player.js.
+   pointer-events:none lets hover/tap reach the Avalonia player beneath (controls auto-hide). */
+.nt-player {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 1000;
+    background: black;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.nt-player-video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* Control bar overlaid on the video, inside .nt-player (same layer as the <video>). It is driven
+   entirely by player.js: hidden until the pointer is over the player, then fades after a few seconds. */
+.nt-player-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0));
+    color: #fff;
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+}
+
+.nt-player-bar.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.nt-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+
+.nt-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.nt-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.nt-volume {
+    width: 110px;
+    accent-color: #fff;
+    cursor: pointer;
+}
+
+.nt-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.9;
+}
+
+.nt-status.error {
+    color: #ff8080;
+}
+
+/* Fullscreen: the container itself becomes the fullscreen element, so the video and bar fill the screen. */
+.nt-player:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    left: 0;
+    top: 0;
+}

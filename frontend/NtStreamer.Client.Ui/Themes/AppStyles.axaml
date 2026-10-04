@@ -83,6 +83,17 @@
         <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
     </Style>
 
+    <!-- ============ Channel player ============ -->
+
+    <!-- Container of the platform video surface: dark area the video sits on. -->
+    <Style Selector="Border.video-player">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="MinHeight" Value="240" />
+    </Style>
+    <Style Selector="Border.video-placeholder">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+
     <!-- Reserves space for the indeterminate loading bar so showing/hiding it never shifts the page. -->
     <Style Selector="Panel.loading-host">
         <Setter Property="Height" Value="4" />

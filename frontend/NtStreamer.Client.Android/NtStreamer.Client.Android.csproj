@@ -20,6 +20,10 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" />
     <PackageReference Include="Xamarin.AndroidX.Core.SplashScreen" />
+    <!-- Native RTSP player: Media3 ExoPlayer (video + audio decoded and rendered by the platform). -->
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Rtsp" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.Ui" />
   </ItemGroup>
 
   <ItemGroup>
