@@ -1,11 +1,11 @@
-using System.Collections.Generic;
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using LiveChartsCore.SkiaSharpView.Avalonia;
+using NtStreamer.Client.Ui.Helpers;
 using NtStreamer.Client.Ui.Models;
 
-namespace NtStreamer.Client.Ui.Charts;
+namespace NtStreamer.Client.Ui.Controls;
 
 /// <summary>Which palette decides the series colors of a <see cref="ChartHost"/>.</summary>
 public enum ChartColorMode

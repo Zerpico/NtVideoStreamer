@@ -12,6 +12,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AvaloniaXaml Remove="Charts\**" />
+    <Compile Remove="Charts\**" />
+    <EmbeddedResource Remove="Charts\**" />
+    <None Remove="Charts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport">

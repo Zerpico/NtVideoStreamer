@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
+﻿using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
@@ -12,7 +9,7 @@ using LiveChartsCore.SkiaSharpView.Painting;
 using NtStreamer.Client.Ui.Models;
 using SkiaSharp;
 
-namespace NtStreamer.Client.Ui.Charts;
+namespace NtStreamer.Client.Ui.Controls;
 
 /// <summary>Vertical axis policy of a chart.</summary>
 public enum AxisScale

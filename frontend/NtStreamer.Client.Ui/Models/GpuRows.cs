@@ -1,9 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
-using NtStreamer.Client.Ui.Charts;
 using NtStreamer.Client.Ui.Helpers;
 using NtStreamer.SDK.Models.Responses;
 

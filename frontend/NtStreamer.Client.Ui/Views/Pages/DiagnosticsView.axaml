@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -7,7 +7,7 @@
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
-             xmlns:charts="using:NtStreamer.Client.Ui.Charts"
+             xmlns:helpers="clr-namespace:NtStreamer.Client.Ui.Helpers"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.DiagnosticsView"
              x:DataType="vm:DiagnosticsViewModel"
@@ -99,15 +99,15 @@
                     <Border Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Суммарный битрейт, Mbps" />
-                            <charts:ChartHost Points="{Binding ServerBitratePoints}"
-                                              Color="{x:Static charts:AppPalette.Info}" Height="220" />
+                            <controls:ChartHost Points="{Binding ServerBitratePoints}"
+                                              Color="{x:Static helpers:AppPalette.Info}" Height="220" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Подписчики" />
-                            <charts:ChartHost Points="{Binding ServerSubscribersPoints}"
-                                              Color="{x:Static charts:AppPalette.Success}" Height="220" />
+                            <controls:ChartHost Points="{Binding ServerSubscribersPoints}"
+                                              Color="{x:Static helpers:AppPalette.Success}" Height="220" />
                         </StackPanel>
                     </Border>
                 </controls:ResponsiveGrid>

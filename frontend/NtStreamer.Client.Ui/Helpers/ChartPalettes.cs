@@ -1,9 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using NtStreamer.SDK.Models.Responses;
+﻿using NtStreamer.SDK.Models.Responses;
 
-namespace NtStreamer.Client.Ui.Charts;
+namespace NtStreamer.Client.Ui.Helpers;
 
 /// <summary>
 /// Единый источник hex-цветов для графиков (LiveCharts/Skia) и code-behind. Цвета, которые нужны

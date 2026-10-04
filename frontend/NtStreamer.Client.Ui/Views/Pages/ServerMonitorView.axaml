@@ -1,4 +1,5 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+﻿
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -6,8 +7,8 @@
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
-             xmlns:charts="using:NtStreamer.Client.Ui.Charts"
-             xmlns:m="using:NtStreamer.Client.Ui.Models"
+             xmlns:m="using:NtStreamer.Client.Ui.Models" 
+             xmlns:charts="clr-namespace:NtStreamer.Client.Ui.Helpers"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ServerMonitorView"
              x:DataType="vm:ServerMonitorViewModel">
@@ -144,28 +145,28 @@
                     <Border Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Загрузка CPU машины, %" />
-                            <charts:ChartHost Points="{Binding MachineCpuPoints}" Scale="Percent"
+                            <controls:ChartHost Points="{Binding MachineCpuPoints}" Scale="Percent"
                                               Color="{x:Static charts:AppPalette.Purple}" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Память машины, МБ" />
-                            <charts:ChartHost Points="{Binding MachineMemoryPoints}"
+                            <controls:ChartHost Points="{Binding MachineMemoryPoints}"
                                               Color="{x:Static charts:AppPalette.Cyan}" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="CPU приложения, %" />
-                            <charts:ChartHost Points="{Binding ProcessCpuPoints}" Scale="Percent"
+                            <controls:ChartHost Points="{Binding ProcessCpuPoints}" Scale="Percent"
                                               Color="{x:Static charts:AppPalette.Purple}" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Grid.Column="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Память приложения, МБ" />
-                            <charts:ChartHost Points="{Binding ProcessMemoryPoints}"
+                            <controls:ChartHost Points="{Binding ProcessMemoryPoints}"
                                               Color="{x:Static charts:AppPalette.Cyan}" Height="200" />
                         </StackPanel>
                     </Border>
@@ -176,7 +177,7 @@
                     <Border Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Сетевой трафик, Mbps" />
-                            <charts:ChartHost Points="{Binding NetworkPoints}" ColorMode="Network" Height="200" />
+                            <controls:ChartHost Points="{Binding NetworkPoints}" ColorMode="Network" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card">
@@ -238,7 +239,7 @@
                                         </ItemsControl>
                                     </controls:ResponsiveGrid>
 
-                                    <charts:ChartHost Points="{Binding Points}" ColorMode="Gpu"
+                                    <controls:ChartHost Points="{Binding Points}" ColorMode="Gpu"
                                                       Scale="Percent" Height="220" />
                                 </StackPanel>
                             </Border>

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Avalonia;
@@ -7,8 +7,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using NtStreamer.Client.Ui.Models;
 using LiveChartsCore.SkiaSharpView.Avalonia;
-using NtStreamer.Client.Ui.Charts;
 using NtStreamer.Client.Ui.Converters;
+using NtStreamer.Client.Ui.Helpers;
 
 namespace NtStreamer.Client.Ui.Controls;
 
