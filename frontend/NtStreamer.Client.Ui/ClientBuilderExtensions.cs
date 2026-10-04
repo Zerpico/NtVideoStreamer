@@ -5,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NtStreamer.Client.Core;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Navigation;
-using NtStreamer.Client.Core.ViewModels;
-using NtStreamer.Client.Core.ViewModels.Pages;
+using NtStreamer.Client.Ui.ViewModels;
+using NtStreamer.Client.Ui.ViewModels.Pages;
 using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.Client.Ui.Models;
 using NtStreamer.Client.Ui.Services;
@@ -57,6 +57,9 @@ public static class ClientBuilderExtensions
     {
         services.TryAddSingleton<PageViewTemplate>();
         services.TryAddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.TryAddSingleton<RootProvider>();
+        services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
+        services.TryAddSingleton<IDialogService, AvaloniaDialogService>();
         // Platforms without a hint (Linux desktop) start in the pointer mode; the input switches it to touch.
         services.TryAddSingleton<IInteractionHints>(new FixedInteractionHints(InteractionMode.Pointer));
         services.TryAddSingleton<InteractionModeService>();

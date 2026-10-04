@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    UI-independent part of the client: navigation, server list, view models, models.
-    Must not reference Avalonia: the UI project (NtStreamer.Client.Ui) depends on this one, not the other way round.
+    UI-independent infrastructure of the client: navigation and server sessions.
+    Must not reference Avalonia or presentation: the UI project (NtStreamer.Client.Ui) depends on this one, not the other way round.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

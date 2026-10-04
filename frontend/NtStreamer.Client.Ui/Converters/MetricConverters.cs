@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 using Avalonia.Data.Converters;
-using NtStreamer.Client.Core.Helpers;
+using NtStreamer.Client.Ui.Helpers;
 
 namespace NtStreamer.Client.Ui.Converters;
 

@@ -2,6 +2,7 @@
   <!-- Avalonia UI of the client: views, styles, navigation shell, composition root shared by the head projects. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
@@ -19,6 +20,7 @@
     </PackageReference>
     <PackageReference Include="FluentAvaloniaUI" />
     <PackageReference Include="LiveChartsCore.SkiaSharpView.Avalonia" />
+    <PackageReference Include="Xaml.Behaviors.Avalonia" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

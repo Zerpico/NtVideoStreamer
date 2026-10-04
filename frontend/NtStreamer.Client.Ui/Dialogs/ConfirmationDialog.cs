@@ -3,28 +3,27 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using FluentAvalonia.UI.Controls;
-using NtStreamer.Client.Core.ViewModels;
 
 namespace NtStreamer.Client.Ui.Dialogs;
 
-/// <summary>Shows a FluentAvalonia confirmation dialog for a <see cref="PageViewModel.ConfirmRequest"/>.</summary>
+/// <summary>Shows a FluentAvalonia confirmation dialog.</summary>
 public static class ConfirmationDialog
 {
-    public static async Task<bool> ShowAsync(TopLevel? topLevel, PageViewModel.ConfirmRequest request)
+    public static async Task<bool> ShowAsync(TopLevel? topLevel, string title, string message, string confirmText)
     {
         if (topLevel is null)
             return false;
 
         var dialog = new FAContentDialog
         {
-            Title = request.Title,
+            Title = title,
             Content = new TextBlock
             {
-                Text = request.Message,
+                Text = message,
                 TextWrapping = TextWrapping.Wrap,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             },
-            PrimaryButtonText = request.ConfirmText,
+            PrimaryButtonText = confirmText,
             CloseButtonText = "Отмена",
             DefaultButton = FAContentDialogButton.Primary,
         };

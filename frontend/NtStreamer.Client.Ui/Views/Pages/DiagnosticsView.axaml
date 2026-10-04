@@ -2,12 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
-             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Ui.Models"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
-             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:charts="using:NtStreamer.Client.Ui.Charts"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.DiagnosticsView"
              x:DataType="vm:DiagnosticsViewModel"
@@ -99,13 +99,15 @@
                     <Border Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Суммарный битрейт, Mbps" />
-                            <lvc:CartesianChart x:Name="ServerBitratePlot" Height="220" />
+                            <charts:ChartHost Points="{Binding ServerBitratePoints}"
+                                              Color="{x:Static charts:AppPalette.Info}" Height="220" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Подписчики" />
-                            <lvc:CartesianChart x:Name="ServerSubscribersPlot" Height="220" />
+                            <charts:ChartHost Points="{Binding ServerSubscribersPoints}"
+                                              Color="{x:Static charts:AppPalette.Success}" Height="220" />
                         </StackPanel>
                     </Border>
                 </controls:ResponsiveGrid>

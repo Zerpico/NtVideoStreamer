@@ -6,7 +6,7 @@ using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
-using NtStreamer.Client.Core.ViewModels;
+using NtStreamer.Client.Ui.ViewModels;
 using NtStreamer.Client.Ui.Services;
 using NtStreamer.Client.Ui.Templates;
 using NtStreamer.Client.Ui.Views;
@@ -50,18 +50,28 @@ public partial class App : Application
         Services.GetRequiredService<INavigationService>().Start();
 
         var mainViewModel = Services.GetRequiredService<MainViewModel>();
+        var rootProvider = Services.GetRequiredService<RootProvider>();
 
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
-                desktop.MainWindow = interaction.Track(new MainWindow { DataContext = mainViewModel });
+                var window = interaction.Track(new MainWindow { DataContext = mainViewModel });
+                rootProvider.Root = window;
+                desktop.MainWindow = window;
                 break;
             case IActivityApplicationLifetime activity:
                 // Android may create several activities during the app lifetime, each with its own view.
-                activity.MainViewFactory = () => interaction.Track(new MainView { DataContext = mainViewModel });
+                activity.MainViewFactory = () =>
+                {
+                    var view = interaction.Track(new MainView { DataContext = mainViewModel });
+                    rootProvider.Root = view;
+                    return view;
+                };
                 break;
             case ISingleViewApplicationLifetime singleView:
-                singleView.MainView = interaction.Track(new MainView { DataContext = mainViewModel });
+                var single = interaction.Track(new MainView { DataContext = mainViewModel });
+                rootProvider.Root = single;
+                singleView.MainView = single;
                 break;
         }
 

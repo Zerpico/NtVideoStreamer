@@ -1,8 +1,6 @@
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using NtStreamer.Client.Core.Models;
@@ -10,9 +8,10 @@ using NtStreamer.Client.Core.Models;
 namespace NtStreamer.Client.Ui.Controls;
 
 /// <summary>
-/// A single toast with enter/exit animations. Closing (tap anywhere, the close button, or the
-/// center's auto-dismiss timer) plays the exit animation first and only then invokes
-/// <see cref="AppNotification.DismissCommand"/>, which actually removes the item.
+/// A single toast with enter/exit animations. Closing is triggered from XAML via
+/// <c>CallMethodAction</c> ("Close"): a tap anywhere, the close button, or the center's
+/// auto-dismiss timer. The exit animation is played first and only then
+/// <see cref="AppNotification.DismissCommand"/> is invoked, which actually removes the item.
 /// </summary>
 public partial class ToastCard : UserControl
 {
@@ -43,11 +42,8 @@ public partial class ToastCard : UserControl
             DispatcherPriority.Background);
     }
 
-    private void OnTapped(object? sender, TappedEventArgs e) => Close();
-
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
-
-    private async void Close()
+    /// <summary>Plays the exit animation and then dismisses the notification. Called from XAML (see the type remarks).</summary>
+    public async void Close()
     {
         if (_closing)
             return;

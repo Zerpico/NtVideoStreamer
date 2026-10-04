@@ -5,6 +5,10 @@
              xmlns:m="using:NtStreamer.Client.Core.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:ie="using:Avalonia.Xaml.Interactions.Events"
+             xmlns:ic="using:Avalonia.Xaml.Interactions.Core"
+             xmlns:cust="using:Avalonia.Xaml.Interactions.Custom"
              mc:Ignorable="d" d:DesignWidth="380"
              x:Class="NtStreamer.Client.Ui.Controls.ToastCard"
              x:DataType="m:AppNotification">
@@ -17,6 +21,13 @@
         <conv:LevelIconConverter x:Key="LevelIcon" />
     </UserControl.Resources>
 
+    <!-- Tap anywhere (or the close button, including keyboard activation) plays the exit animation. -->
+    <i:Interaction.Behaviors>
+        <ie:TappedEventTrigger>
+            <ic:CallMethodAction MethodName="Close" />
+        </ie:TappedEventTrigger>
+    </i:Interaction.Behaviors>
+
     <Border x:Name="Card"
             Classes="toast"
             Classes.toastSuccess="{Binding IsSuccess}"
@@ -25,8 +36,7 @@
             CornerRadius="8"
             Padding="0"
             ClipToBounds="True"
-            RenderTransformOrigin="1,0"
-            Tapped="OnTapped">
+            RenderTransformOrigin="1,0">
         <Border.Transitions>
             <Transitions>
                 <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
@@ -52,7 +62,12 @@
             </StackPanel>
 
             <Button Grid.Column="3" Classes="toast-close" ToolTip.Tip="Закрыть"
-                    Margin="0,4,4,0" Click="OnCloseClick">
+                    Margin="0,4,4,0">
+                <i:Interaction.Behaviors>
+                    <cust:ButtonClickEventTriggerBehavior>
+                        <ic:CallMethodAction TargetObject="{Binding $parent[UserControl]}" MethodName="Close" />
+                    </cust:ButtonClickEventTriggerBehavior>
+                </i:Interaction.Behaviors>
                 <ui:FASymbolIcon Symbol="Cancel" FontSize="14" />
             </Button>
         </Grid>

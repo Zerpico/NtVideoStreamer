@@ -6,7 +6,7 @@ using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Core.Models.Navigation;
 using NtStreamer.Client.Core.Services;
-using NtStreamer.Client.Core.ViewModels;
+using NtStreamer.Client.Ui.ViewModels;
 using NtStreamer.Client.Ui.Templates;
 
 namespace NtStreamer.Client.Ui;

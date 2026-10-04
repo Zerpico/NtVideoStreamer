@@ -9,7 +9,7 @@ using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Avalonia;
 using LiveChartsCore.SkiaSharpView.Painting;
-using NtStreamer.Client.Core.Models;
+using NtStreamer.Client.Ui.Models;
 using SkiaSharp;
 
 namespace NtStreamer.Client.Ui.Charts;

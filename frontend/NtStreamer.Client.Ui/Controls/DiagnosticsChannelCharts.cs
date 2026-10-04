@@ -5,7 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using NtStreamer.Client.Core.Models;
+using NtStreamer.Client.Ui.Models;
 using LiveChartsCore.SkiaSharpView.Avalonia;
 using NtStreamer.Client.Ui.Charts;
 using NtStreamer.Client.Ui.Converters;

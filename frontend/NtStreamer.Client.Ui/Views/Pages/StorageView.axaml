@@ -2,11 +2,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
-             xmlns:m="using:NtStreamer.Client.Core.Models"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Ui.Models"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:ie="using:Avalonia.Xaml.Interactions.Events"
+             xmlns:ic="using:Avalonia.Xaml.Interactions.Core"
+             xmlns:dnd="using:Avalonia.Xaml.Interactions.DragAndDrop"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.StorageView"
              x:DataType="vm:StorageViewModel"
@@ -19,6 +23,14 @@
         <conv:PositiveConverter x:Key="Positive" />
         <conv:MediaTypeEqualsConverter x:Key="MediaIs" />
     </UserControl.Resources>
+
+    <!-- Files can be dropped anywhere on the page; the commands live in the view model. -->
+    <i:Interaction.Behaviors>
+        <dnd:DragDropCommandsBehavior
+            DragOverCommand="{Binding DragOverCommand}"
+            DragLeaveCommand="{Binding DragLeaveCommand}"
+            DropCommand="{Binding DropCommand}" />
+    </i:Interaction.Behaviors>
 
     <ScrollViewer>
         <StackPanel Classes="page">
@@ -33,7 +45,7 @@
                     </StackPanel>
                 </Button>
                 <Button Classes="accent" VerticalAlignment="Center"
-                        Click="OnUploadClick">
+                        Command="{Binding PickAndUploadCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ui:FASymbolIcon Symbol="Upload" />
                         <TextBlock Text="Загрузить файл" VerticalAlignment="Center" />
@@ -42,7 +54,12 @@
             </controls:ResponsiveHeader>
 
             <!-- Drop zone: accepts files dragged from the OS; a tap opens the file picker. -->
-            <Border x:Name="DropZone" Classes="drop-zone" Tapped="OnUploadClick">
+            <Border x:Name="DropZone" Classes="drop-zone" Classes.dropActive="{Binding IsDropActive}">
+                <i:Interaction.Behaviors>
+                    <ie:TappedEventTrigger>
+                        <ic:InvokeCommandAction Command="{Binding PickAndUploadCommand}" />
+                    </ie:TappedEventTrigger>
+                </i:Interaction.Behaviors>
                 <StackPanel HorizontalAlignment="Center" Spacing="4">
                     <ui:FASymbolIcon Symbol="Upload" FontSize="24" HorizontalAlignment="Center" />
                     <TextBlock Text="Перетащите файлы сюда" HorizontalAlignment="Center" FontWeight="SemiBold" />

@@ -2,11 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="using:NtStreamer.Client.Core.ViewModels.Pages"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
-             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:charts="using:NtStreamer.Client.Ui.Charts"
+             xmlns:m="using:NtStreamer.Client.Ui.Models"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ServerMonitorView"
              x:DataType="vm:ServerMonitorViewModel">
@@ -143,25 +144,29 @@
                     <Border Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Загрузка CPU машины, %" />
-                            <lvc:CartesianChart x:Name="MachineCpuPlot" Height="200" />
+                            <charts:ChartHost Points="{Binding MachineCpuPoints}" Scale="Percent"
+                                              Color="{x:Static charts:AppPalette.Purple}" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Память машины, МБ" />
-                            <lvc:CartesianChart x:Name="MachineMemoryPlot" Height="200" />
+                            <charts:ChartHost Points="{Binding MachineMemoryPoints}"
+                                              Color="{x:Static charts:AppPalette.Cyan}" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="CPU приложения, %" />
-                            <lvc:CartesianChart x:Name="ProcessCpuPlot" Height="200" />
+                            <charts:ChartHost Points="{Binding ProcessCpuPoints}" Scale="Percent"
+                                              Color="{x:Static charts:AppPalette.Purple}" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Grid.Column="1" Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Память приложения, МБ" />
-                            <lvc:CartesianChart x:Name="ProcessMemoryPlot" Height="200" />
+                            <charts:ChartHost Points="{Binding ProcessMemoryPoints}"
+                                              Color="{x:Static charts:AppPalette.Cyan}" Height="200" />
                         </StackPanel>
                     </Border>
                 </controls:ResponsiveGrid>
@@ -171,7 +176,7 @@
                     <Border Classes="card">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="Сетевой трафик, Mbps" />
-                            <lvc:CartesianChart x:Name="NetworkPlot" Height="200" />
+                            <charts:ChartHost Points="{Binding NetworkPoints}" ColorMode="Network" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card">
@@ -193,7 +198,53 @@
                 </controls:ResponsiveGrid>
 
                 <TextBlock Classes="h2" Text="Видео (GPU)" Margin="0,8,0,0" />
-                <StackPanel x:Name="GpuHost" Spacing="12" />
+                <ItemsControl ItemsSource="{Binding GpuRows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="m:GpuRow">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <TextBlock Classes="caption" Text="{Binding Meta}" />
+                                    </StackPanel>
+
+                                    <controls:ResponsiveGrid ColumnSpacing="12" RowSpacing="12">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Classes="caption" Text="Видеопамять" />
+                                            <TextBlock Classes="caption" Text="{Binding MemoryText}" />
+                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding MemoryPercent}" />
+                                        </StackPanel>
+
+                                        <ItemsControl ItemsSource="{Binding Engines}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="m:GpuEngineRow">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,2">
+                                                        <TextBlock Grid.Column="0" Classes="caption"
+                                                                   VerticalAlignment="Center" Text="{Binding DisplayName}" />
+                                                        <ProgressBar Grid.Column="1" Minimum="0" Maximum="100"
+                                                                     VerticalAlignment="Center" Value="{Binding Value}"
+                                                                     Foreground="{Binding Brush}" />
+                                                        <TextBlock Grid.Column="2" Classes="caption"
+                                                                   VerticalAlignment="Center"
+                                                                   Text="{Binding Value, StringFormat='{}{0:0}%'}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:ResponsiveGrid>
+
+                                    <charts:ChartHost Points="{Binding Points}" ColorMode="Gpu"
+                                                      Scale="Percent" Height="220" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>
