@@ -7,10 +7,13 @@
     <Nullable>enable</Nullable>
     <!-- Required by [LibraryImport] (DesktopInteractionHints). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>NtStreamer.Client.Desktop</AssemblyName>
+    <RootNamespace>NtStreamer.Client.Desktop</RootNamespace>
   </PropertyGroup>
 
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\resources\icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Client.Ui\NtStreamer.Client.Ui.csproj" />
+    <ProjectReference Include="..\NtStreamer.Client.Ui\Client.Ui.csproj" />
   </ItemGroup>
 </Project>

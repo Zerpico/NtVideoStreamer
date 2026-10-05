@@ -4,6 +4,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <AssemblyName>NtStreamer.Client.Browser</AssemblyName>
+    <RootNamespace>NtStreamer.Client.Browser</RootNamespace>
   </PropertyGroup>
 
   <!-- Debug WASM runs on the IL interpreter and is several times slower than a published Release build.
@@ -18,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Client.Ui\NtStreamer.Client.Ui.csproj" />
+    <ProjectReference Include="..\NtStreamer.Client.Ui\Client.Ui.csproj" />
   </ItemGroup>
 
   <ItemGroup>

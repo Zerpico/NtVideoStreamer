@@ -5,6 +5,7 @@
     width: 100%;
     background: white;
     font-family: 'Outfit', sans-serif;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
     display: flex;
@@ -55,6 +56,70 @@
     transition: opacity 200ms, display 200ms;
     display: none;
     opacity: 0;
+}
+
+/* WASM download progress, driven by main.js via CSS variables (Blazor-style). */
+:root {
+    --wasm-load-percentage: 0%;
+    --wasm-load-percentage-text: "0%";
+}
+
+/* App name: a light-grey base with a darker fill layered on top, clipped to the load percentage
+   so the title "fills in" from grey to near-black as resources download. */
+.loading-title {
+    position: relative;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: clamp(2.25rem, 11vw, 9rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.1;
+}
+
+.loading-title-base,
+.loading-title-fill {
+    display: block;
+}
+
+/* Soft grey shadow behind the title, offset down-right so it reads as a drop shadow. */
+.loading-title-base {
+    color: #c9ced6;
+    filter: blur(1.5px);
+    transform: translate(0.08em, 0.06em);
+}
+
+/* Dark fill clipped to the current load percentage, stacked exactly over the base. */
+.loading-title-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: #1b2a4e;
+    clip-path: inset(0 calc(100% - var(--wasm-load-percentage, 0%)) 0 0);
+    transition: clip-path 150ms ease;
+}
+
+.loading-progress-text {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+    letter-spacing: 0.08em;
+    color: #9aa1ac;
+}
+
+.loading-progress-text::after {
+    content: var(--wasm-load-percentage-text, "0%");
+}
+
+@media (prefers-color-scheme: dark) {
+    .loading-title-base {
+        color: #334063;
+    }
+
+    .loading-title-fill {
+        color: #ffffff;
+    }
+
+    .loading-progress-text {
+        color: #7b8699;
+    }
 }
 
 /* MSE player: <video> positioned over the Avalonia canvas (#out) by player.js.

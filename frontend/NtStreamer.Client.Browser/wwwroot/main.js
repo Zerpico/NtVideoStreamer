@@ -7,6 +7,17 @@ if (!is_browser) throw new Error(`Expected to be running in a browser`);
 const dotnetRuntime = await dotnet
     .withDiagnosticTracing(false)
     .withApplicationArgumentsFromQuery()
+    .withModuleConfig({
+        // Drives the splash progress bar in app.css via CSS variables, mirroring how Blazor
+        // forwards --blazor-load-percentage. Fires per downloaded resource (there are many).
+        onDownloadResourceProgress: (loaded, total) => {
+            if (total <= 0) return;
+            const percentage = (loaded / total) * 100;
+            const root = globalThis.document.documentElement;
+            root.style.setProperty("--wasm-load-percentage", `${percentage}%`);
+            root.style.setProperty("--wasm-load-percentage-text", `"${Math.floor(percentage)}%"`);
+        },
+    })
     .create();
 
 // Used by BrowserNavigationPlatform.cs via [JSImport(..., "navigation")].

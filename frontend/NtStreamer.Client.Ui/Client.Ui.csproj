@@ -4,18 +4,12 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <LangVersion>latest</LangVersion>
-  </PropertyGroup>
+    <AssemblyName>NtStreamer.Client.Ui</AssemblyName>
+    <RootNamespace>NtStreamer.Client.Ui</RootNamespace>
+  </PropertyGroup>  
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <AvaloniaXaml Remove="Charts\**" />
-    <Compile Remove="Charts\**" />
-    <EmbeddedResource Remove="Charts\**" />
-    <None Remove="Charts\**" />
+    <AvaloniaResource Include="Assets\**" />    
   </ItemGroup>
 
   <ItemGroup>
@@ -32,6 +26,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Client.Core\NtStreamer.Client.Core.csproj" />
+    <ProjectReference Include="..\NtStreamer.Client.Core\Client.Core.csproj" />
   </ItemGroup>
 </Project>

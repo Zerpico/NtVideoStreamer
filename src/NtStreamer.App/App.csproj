@@ -16,7 +16,11 @@
         <PublishTrimmed>true</PublishTrimmed>
         <TrimMode>partial</TrimMode>
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-  </PropertyGroup>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <ApplicationIcon>..\..\resources\icon.ico</ApplicationIcon>
+    </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\NtStreamer.Application\Application.csproj" />
