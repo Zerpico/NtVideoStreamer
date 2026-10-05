@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Ui.Helpers;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.Models;
@@ -19,6 +20,10 @@ public sealed partial class ChannelListItem : ObservableObject
 
     public string SourceLabel => SourceConfigDisplay.GetSourceTypeLabel(_channel.Source);
 
+    public bool IsGeneratorSource => _channel.Source is GeneratorSourceConfig;
+
+    public bool IsFileSource => _channel.Source is FileSourceConfig;
+
     public string StatusText => SourceConfigDisplay.GetStatusText(_channel);
 
     public bool IsActive => _channel.Enabled && _channel.IsActive;
@@ -33,6 +38,26 @@ public sealed partial class ChannelListItem : ObservableObject
 
     public int Subscribers => _metrics?.Subscribers.Count ?? 0;
 
+    /// <summary>Кодеки дорожек одной строкой для второго ряда элемента списка (без цветовых бейджей).</summary>
+    public string CodecSummary => _channel.Tracks is { Count: > 0 }
+        ? string.Join(" · ", _channel.Tracks.Select(t => CodecDisplay.GetName(t.CodecType)))
+        : "—";
+
+    private bool _isVisible = true;
+
+    /// <summary>Фильтр поиска: скрытые элементы не удаляются из коллекции, а схлопываются.</summary>
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set
+        {
+            if (_isVisible == value)
+                return;
+            _isVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
     public string Protocols => _metrics is { SubscribersByProtocol.Count: > 0 }
         ? string.Join(", ", _metrics.SubscribersByProtocol.Select(kv => $"{kv.Key}: {kv.Value}"))
         : "-";
@@ -43,6 +68,8 @@ public sealed partial class ChannelListItem : ObservableObject
         _metrics = metrics;
         OnPropertyChanged(nameof(Path));
         OnPropertyChanged(nameof(SourceLabel));
+        OnPropertyChanged(nameof(IsGeneratorSource));
+        OnPropertyChanged(nameof(IsFileSource));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(IsStarting));
@@ -50,6 +77,7 @@ public sealed partial class ChannelListItem : ObservableObject
         OnPropertyChanged(nameof(TrackCount));
         OnPropertyChanged(nameof(Bitrate));
         OnPropertyChanged(nameof(Subscribers));
+        OnPropertyChanged(nameof(CodecSummary));
         OnPropertyChanged(nameof(Protocols));
     }
 }

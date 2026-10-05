@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <AndroidResource Include="Icon.png">
-      <Link>..\..\resources\icon.png</Link>
+      <Link>Resources\drawable\icon.png</Link>
     </AndroidResource>
   </ItemGroup>
 

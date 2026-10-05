@@ -1,9 +1,11 @@
+﻿using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.Client.Ui.Models;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
@@ -19,11 +21,19 @@ public sealed partial class ChannelsViewModel : ServerPageViewModel
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
+    private readonly IDialogService _dialogs;
+
+    public ChannelsViewModel(IDialogService dialogs) => _dialogs = dialogs;
+
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
     public partial bool IsRefreshing { get; private set; }
+
+    /// <summary>Фильтр по пути канала; пусто - показываются все.</summary>
+    [ObservableProperty]
+    public partial string? SearchText { get; set; }
 
     public ObservableCollection<ChannelListItem> Channels { get; } = new();
 
@@ -33,6 +43,61 @@ public sealed partial class ChannelsViewModel : ServerPageViewModel
     [RelayCommand]
     private void Open(ChannelListItem item) =>
         Navigation.NavigateTo<ChannelViewModel, ChannelArgs>(new ChannelArgs(item.Path));
+
+    /// <summary>Включает/выключает канал; состояние после операции подтягивает очередной опрос.</summary>
+    [RelayCommand]
+    private async Task ToggleAsync(ChannelListItem item)
+    {
+        try
+        {
+            var changed = item.Channel.Enabled
+                ? await Api.Client.DisableChannelAsync(item.Path)
+                : await Api.Client.EnableChannelAsync(item.Path);
+            if (changed)
+            {
+                Notifications.Success(item.Channel.Enabled ? "Канал выключен" : "Канал включён", item.Path);
+                await LoadAsync(CancellationToken.None, isExplicit: false);
+            }
+        }
+        catch (Exception e)
+        {
+            Notifications.Error("Не удалось изменить состояние канала", e.Message);
+        }
+    }
+
+    /// <summary>Удаляет канал после подтверждения.</summary>
+    [RelayCommand]
+    private async Task DeleteAsync(ChannelListItem item)
+    {
+        if (!await _dialogs.ConfirmAsync(
+                "Удалить канал",
+                $"Удалить канал «{item.Path}»? Источник будет остановлен.",
+                "Удалить",
+                CancellationToken.None))
+            return;
+
+        try
+        {
+            if (await Api.Client.RemoveSourceAsync(item.Path))
+            {
+                Notifications.Success("Канал удалён", item.Path);
+                Channels.Remove(item);
+            }
+        }
+        catch (Exception e)
+        {
+            Notifications.Error("Не удалось удалить канал", e.Message);
+        }
+    }
+
+    partial void OnSearchTextChanged(string? value) => ApplyFilter();
+
+    private void ApplyFilter()
+    {
+        foreach (var item in Channels)
+            item.IsVisible = string.IsNullOrWhiteSpace(SearchText)
+                          || item.Path.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+    }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
@@ -81,6 +146,8 @@ public sealed partial class ChannelsViewModel : ServerPageViewModel
                 }
                 item.Update(channel, metricsByPath.GetValueOrDefault(channel.Path));
             }
+
+            ApplyFilter();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

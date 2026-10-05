@@ -16,8 +16,11 @@
     <ApplicationIcon>..\..\resources\icon.ico</ApplicationIcon>
   </PropertyGroup>
 
+
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Markup.Xaml.Loader" PrivateAssets="All" />
+    <PackageReference Include="HotAvalonia" PrivateAssets="All" Publish="True" />
   </ItemGroup>
 
   <ItemGroup>

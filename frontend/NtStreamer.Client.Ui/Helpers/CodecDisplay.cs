@@ -1,4 +1,4 @@
-using NtStreamer.SDK.Models;
+﻿using NtStreamer.SDK.Models;
 
 namespace NtStreamer.Client.Ui.Helpers;
 
@@ -8,8 +8,8 @@ public static class CodecDisplay
     public static string GetName(CodecType codec) => codec switch
     {
         CodecType.H264 => "H.264",
-        CodecType.HEVC => "H.265 (HEVC)",
-        CodecType.VVC => "H.266 (VVC)",
+        CodecType.HEVC => "H.265",
+        CodecType.VVC => "H.266",
         CodecType.VP8 => "VP8",
         CodecType.VP9 => "VP9",
         CodecType.MPEG2VIDEO => "MPEG-2",

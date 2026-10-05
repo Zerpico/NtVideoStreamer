@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\frontend\Frontend.Shared\Frontend.Shared.csproj" />
+    <ProjectReference Include="..\..\frontend\NtStreamer.Client.Core\Client.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

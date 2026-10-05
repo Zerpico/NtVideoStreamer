@@ -17,6 +17,7 @@
         <!-- Status / badges / toasts -->
         <SolidColorBrush x:Key="AppStatusOnlineBrush" Color="#9B0F7B0F" />
         <SolidColorBrush x:Key="AppStatusOfflineBrush" Color="#9BCC0000" />
+        <SolidColorBrush x:Key="AppStatusStartingBrush" Color="#E8A33D" />
         <SolidColorBrush x:Key="AppBadgeSuccessBrush" Color="#9B0F7B0F" />
         <SolidColorBrush x:Key="AppBadgeErrorBrush" Color="#9BCC0000" />
         <SolidColorBrush x:Key="AppBadgeWarningBrush" Color="#26E8A33D" />
@@ -132,6 +133,9 @@
     <Style Selector="Ellipse.status.online">
         <Setter Property="Fill" Value="{DynamicResource AppStatusOnlineBrush}" />
     </Style>
+    <Style Selector="Ellipse.status.starting">
+        <Setter Property="Fill" Value="{DynamicResource AppStatusStartingBrush}" />
+    </Style>
 
     <!-- Badges (source/status pills) -->
     <Style Selector="Border.badge">
@@ -198,6 +202,23 @@
         <Setter Property="Padding" Value="8,6" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- Channel cards: the main area is a flat, full-width button inside the card. -->
+    <Style Selector="Border.channel-card">
+        <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="Button.row-open">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.row-open:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
     </Style>
 
     <!-- Dims the content while the navigation pane is open over it (phone layout). -->
@@ -313,5 +334,11 @@
     </Style>
     <Style Selector=".touch .page ComboBox">
         <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- The flat open area inside a channel card stays flat in touch mode. -->
+    <Style Selector=".touch .page Button.row-open">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
     </Style>
 </Styles>

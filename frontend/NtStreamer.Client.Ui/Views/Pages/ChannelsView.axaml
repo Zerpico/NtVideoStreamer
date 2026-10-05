@@ -33,6 +33,15 @@
                 </Button>
             </controls:ResponsiveHeader>
 
+            <!-- Search over the channel list; filtering is client-side. -->
+            <Grid>
+                <TextBox Text="{Binding SearchText}" PlaceholderText="Поиск канала" Padding="32,0,0,0" />
+                <ui:FASymbolIcon Symbol="Find" Margin="10,0,0,0"
+                                 HorizontalAlignment="Left" VerticalAlignment="Center"
+                                 IsHitTestVisible="False"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Grid>
+
             <Panel Classes="loading-host">
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
             </Panel>
@@ -40,6 +49,7 @@
             <TextBlock Classes="caption" Text="Каналы не настроены"
                        IsVisible="{Binding Channels.Count, Converter={StaticResource Positive}, ConverterParameter=inverse}" />
 
+            <!-- FluentUI cards: the left part opens the channel, the right part holds the actions. -->
             <ItemsControl ItemsSource="{Binding Channels}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -48,42 +58,61 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:ChannelListItem">
-                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Padding="0" Background="Transparent" BorderThickness="0"
-                                Command="{Binding #Root.((vm:ChannelsViewModel)DataContext).OpenCommand}"
-                                CommandParameter="{Binding}">
-                            <Border Classes="card">
-                                <StackPanel Spacing="8">
-                                    <Grid ColumnDefinitions="16,2*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
-                                        <Ellipse Classes="status" Classes.online="{Binding IsActive}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Path}"
-                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" />
-                                        <Border Grid.Column="2" Classes="badge">
-                                            <TextBlock Text="{Binding SourceLabel}" />
-                                        </Border>
-                                        <Border Grid.Column="3" Classes="badge"
-                                                Classes.success="{Binding IsActive}"
-                                                Classes.warning="{Binding IsStarting}"
-                                                Classes.error="{Binding IsDisabled}">
-                                            <TextBlock Text="{Binding StatusText}" />
-                                        </Border>
-                                        <TextBlock Grid.Column="4" VerticalAlignment="Center"
-                                                   Text="{Binding Bitrate}" />
-                                        <ui:FASymbolIcon Grid.Column="5" Symbol="ChevronRight"
-                                                         VerticalAlignment="Center" />
-                                    </Grid>
+                        <Border Classes="card channel-card" IsVisible="{Binding IsVisible}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
 
-                                    <WrapPanel ItemSpacing="16" LineSpacing="4">
-                                        <TextBlock Classes="caption"
-                                                   Text="{Binding TrackCount, StringFormat='треков: {0}'}" />
-                                        <TextBlock Classes="caption"
-                                                   Text="{Binding Subscribers, StringFormat='подписчиков: {0}'}" />
-                                        <TextBlock Classes="caption" Text="{Binding Protocols}" />
-                                    </WrapPanel>
+                                <!-- Main area: status dot, two text lines and the open affordance. -->
+                                <Button Grid.Column="0" Classes="row-open"
+                                        VerticalContentAlignment="Center"
+                                        Command="{Binding #Root.((vm:ChannelsViewModel)DataContext).OpenCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                        <Ellipse Grid.Column="0" Classes="status"
+                                                 Classes.online="{Binding IsActive}"
+                                                 Classes.starting="{Binding IsStarting}" />
+                                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Path}"  FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                                    <ui:FASymbolIcon Symbol="ViewAll"
+                                                                     IsVisible="{Binding IsGeneratorSource}"
+                                                                     FontSize="{DynamicResource AppCaptionFontSize}"
+                                                                     VerticalAlignment="Center" />
+                                                    <ui:FASymbolIcon Symbol="Document"
+                                                                     IsVisible="{Binding IsFileSource}"
+                                                                     FontSize="{DynamicResource AppCaptionFontSize}"
+                                                                     VerticalAlignment="Center" />
+                                                    <TextBlock Classes="caption" Text="{Binding CodecSummary}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                                            VerticalAlignment="Center">
+                                                    <ui:FASymbolIcon Symbol="View"
+                                                                     FontSize="{DynamicResource AppCaptionFontSize}" />
+                                                    <TextBlock Classes="caption" Text="{Binding Subscribers}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+
+                                <!-- Actions: enable/disable, open, delete. -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                            VerticalAlignment="Center">
+                                    <ToggleSwitch IsChecked="{Binding Channel.Enabled, Mode=OneWay}"
+                                                  OnContent="{x:Null}" OffContent="{x:Null}"
+                                                  ToolTip.Tip="Включить/выключить"
+                                                  Command="{Binding #Root.((vm:ChannelsViewModel)DataContext).ToggleCommand}"
+                                                  CommandParameter="{Binding}" />
+                                    <Button ToolTip.Tip="Удалить"
+                                            Command="{Binding #Root.((vm:ChannelsViewModel)DataContext).DeleteCommand}"
+                                            CommandParameter="{Binding}">
+                                        <ui:FASymbolIcon Symbol="Delete" />
+                                    </Button>
                                 </StackPanel>
-                            </Border>
-                        </Button>
+                            </Grid>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
