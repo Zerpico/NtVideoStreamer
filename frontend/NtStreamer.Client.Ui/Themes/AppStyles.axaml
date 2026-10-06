@@ -50,9 +50,30 @@
 
     <!-- Page layout. The font size is inherited by the whole page. -->
     <Style Selector="StackPanel.page">
-        <Setter Property="Margin" Value="24,8,24,24" />
+        <Setter Property="Margin" Value="12,8,12,24" />
         <Setter Property="Spacing" Value="16" />
         <Setter Property="TextElement.FontSize" Value="{DynamicResource AppBodyFontSize}" />
+    </Style>
+
+    <!--
+        Master-detail page (ChannelsView): the split Grid owns the page's outer margin and the gutter between
+        the columns (its ColumnSpacing); each column's content is a "page-body" stack - the page typography and
+        rhythm without a side margin, so the two panes never double the padding between them.
+    -->
+    <Style Selector="Grid.split-view">
+        <Setter Property="Margin" Value="12,8,0,24" />
+    </Style>
+    <Style Selector="StackPanel.page-body">
+        <Setter Property="Spacing" Value="16" />
+        <Setter Property="TextElement.FontSize" Value="{DynamicResource AppBodyFontSize}" />
+    </Style>
+    <!--
+        The detail column is flush with the page's right edge, so the thin overlay scrollbar would sit on top of
+        the cards. Reserve a side margin for it (same 12 the other pages get from ".page"); the list column needs
+        none because the gutter (Grid.ColumnSpacing) already keeps its scrollbar off the cards.
+    -->
+    <Style Selector="StackPanel.page-body.detail-pane">
+        <Setter Property="Margin" Value="0,0,12,0" />
     </Style>
     <Style Selector="StackPanel.page.form">
         <Setter Property="MaxWidth" Value="720" />

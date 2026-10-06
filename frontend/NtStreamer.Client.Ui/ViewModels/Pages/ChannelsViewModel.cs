@@ -51,6 +51,12 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     [ObservableProperty]
     public partial bool IsSinglePane { get; private set; }
 
+    /// <summary>
+    /// Зазор между колонками списка и детали (Grid.ColumnSpacing в ChannelsView). В одноколоночном режиме - 0,
+    /// чтобы схлопнутая колонка не оставляла пустого зазора; отступы страницы целиком несёт Grid.
+    /// </summary>
+    public double Gutter => IsSinglePane ? 0 : 24;
+
     /// <summary>Выбран ли канал (есть ли подробности справа).</summary>
     public bool HasSelection => CurrentChannel is not null;
 
@@ -157,6 +163,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
 
     partial void OnIsSinglePaneChanged(bool value)
     {
+        OnPropertyChanged(nameof(Gutter));
         OnPropertyChanged(nameof(ShowList));
         OnPropertyChanged(nameof(ShowDetails));
     }

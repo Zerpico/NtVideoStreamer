@@ -24,53 +24,55 @@
         <conv:PositiveConverter x:Key="Positive" />
     </UserControl.Resources>
 
-    <ScrollViewer>
-        <StackPanel Classes="page">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" AllowAutoHide="True">
+        <StackPanel Classes="page-body detail-pane">
+            <!--
+            <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="8">
                 <Ellipse Classes="status" Classes.online="{Binding Channel.Enabled}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Classes="h2" Text="{Binding Channel.Path}"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Button Grid.Column="2" VerticalAlignment="Center" Command="{Binding ToggleCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Stop" IsVisible="{Binding Channel.Enabled}" />
-                        <TextBlock Text="Выключить" IsVisible="{Binding Channel.Enabled}" VerticalAlignment="Center" />
-                        <ui:FASymbolIcon Symbol="Play" IsVisible="{Binding !Channel.Enabled}" />
-                        <TextBlock Text="Включить" IsVisible="{Binding !Channel.Enabled}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Grid.Column="3" VerticalAlignment="Center" Command="{Binding DeleteCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Delete" />
-                        <TextBlock Text="Удалить" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+
+                <ToggleSwitch  Grid.Column="2" IsChecked="{Binding Channel.Enabled, Mode=OneWay}"
+                               OnContent="{x:Null}" OffContent="{x:Null}"
+                               ToolTip.Tip="Включить/выключить"
+                               Command="{Binding ToggleCommand}"
+                               CommandParameter="{Binding}" />
             </Grid>
-
-            <Panel Classes="loading-host">
-                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            -->
+            <Panel Classes="loading-host" IsVisible="{Binding IsLoading}">
+                <ProgressBar IsIndeterminate="True"  />
             </Panel>
+            
+            <controls:ResponsiveGrid>
+                <Border Classes="card" IsVisible="{Binding Channel, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="title" Text="Источник" />
+                        <TextBlock Text="{Binding SourceSummary}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption" Text="{Binding TranscodingSummary, StringFormat='Транскодирование: {0}'}" TextWrapping="Wrap" />
 
-            <TextBlock Classes="caption error"
-                       Text="{Binding Error}"
-                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <WrapPanel ItemSpacing="16" LineSpacing="6">
+                            <TextBlock Text="{Binding Bitrate, StringFormat='Битрейт: {0}'}" />
+                            <TextBlock Text="{Binding SubscriberCount, StringFormat='Подписчиков: {0}'}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
 
-            <Border Classes="card" IsVisible="{Binding Channel, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <StackPanel Spacing="10">
-                    <TextBlock Classes="title" Text="Источник" />
-                    <TextBlock Text="{Binding SourceSummary}" TextWrapping="Wrap" />
-                    <TextBlock Classes="caption" Text="{Binding TranscodingSummary, StringFormat='Транскодирование: {0}'}" TextWrapping="Wrap" />
+                <Border Classes="card" IsVisible="{Binding Channel, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="title" Text="Источник" />
+                        <TextBlock Text="{Binding SourceSummary}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption" Text="{Binding TranscodingSummary, StringFormat='Транскодирование: {0}'}" TextWrapping="Wrap" />
 
-                    <WrapPanel ItemSpacing="16" LineSpacing="6">
-                        <TextBlock Text="{Binding Bitrate, StringFormat='Битрейт: {0}'}" />
-                        <TextBlock Text="{Binding SubscriberCount, StringFormat='Подписчиков: {0}'}" />
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
+                        <WrapPanel ItemSpacing="16" LineSpacing="6">
+                            <TextBlock Text="{Binding Bitrate, StringFormat='Битрейт: {0}'}" />
+                            <TextBlock Text="{Binding SubscriberCount, StringFormat='Подписчиков: {0}'}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </controls:ResponsiveGrid>
 
-            <Border Classes="card">
-                <StackPanel Spacing="10">
-                    <TextBlock Classes="title" Text="Плеер" />
-
+            <Border Classes="card" Padding="5">
+                <StackPanel Spacing="2">
                     <Border Classes="video-placeholder" Height="320" IsVisible="{Binding !PlayerSupported}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
                             <ui:FASymbolIcon Symbol="Play" FontSize="28" HorizontalAlignment="Center" />

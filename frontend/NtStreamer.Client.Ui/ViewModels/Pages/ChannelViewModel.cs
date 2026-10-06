@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -104,12 +104,14 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (await _dialogs.ConfirmAsync(
-                "Удалить канал",
-                $"Удалить канал «{Args.Path}»? Источник будет остановлен.",
-                "Удалить",
-                CancellationToken.None))
-            await DeleteConfirmedAsync();
+        /* if (await _dialogs.ConfirmAsync(
+                 "Удалить канал",
+                 $"Удалить канал «{Args.Path}»? Источник будет остановлен.",
+                 "Удалить",
+                 CancellationToken.None))
+             await DeleteConfirmedAsync();
+        */
+        Notifications.Info("Некоторый текст уведомления", "heeelo");
     }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)

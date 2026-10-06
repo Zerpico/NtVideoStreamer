@@ -26,8 +26,11 @@
         Master-detail: the list on the left, the selected channel on the right. Column widths come from
         [IsSinglePane, HasSelection]: wide layout shows both; the minimal (phone) layout collapses to a
         single column (list or detail), matching the old per-page view on Android and in narrow windows.
+        The Grid owns the page's outer margin and the gutter between the columns (ColumnSpacing, 0 in
+        single-pane so the collapsed column leaves no gap); the column contents use "page-body" and add
+        no margin of their own, so the two panes never double the side padding.
     -->
-    <Grid>
+    <Grid Classes="split-view" ColumnSpacing="{Binding Gutter}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition>
                 <ColumnDefinition.Width>
@@ -49,30 +52,15 @@
 
         <!-- ============ Master: channel list ============ -->
         <ScrollViewer Grid.Column="0" IsVisible="{Binding ShowList}">
-            <StackPanel Classes="page">
-                <controls:ResponsiveHeader>
-                    <TextBlock Classes="h2" Text="Каналы" VerticalAlignment="Center" />
-                    <Button VerticalAlignment="Center"
-                            IsEnabled="{Binding !IsRefreshing}"
-                            Command="{Binding RefreshCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ui:FASymbolIcon Symbol="Refresh" />
-                            <TextBlock Text="Обновить" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </controls:ResponsiveHeader>
+            <StackPanel Classes="page-body">
 
                 <!-- Search over the channel list; filtering is client-side. -->
                 <Grid>
-                    <TextBox Text="{Binding SearchText}" PlaceholderText="Поиск канала" Padding="32,0,0,0" />
-                    <ui:FASymbolIcon Symbol="Find" Margin="10,0,0,0"
-                                     HorizontalAlignment="Left" VerticalAlignment="Center"
-                                     IsHitTestVisible="False"
-                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBox Text="{Binding SearchText}" PlaceholderText="Поиск канала"  />
                 </Grid>
 
-                <Panel Classes="loading-host">
-                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+                <Panel Classes="loading-host" IsVisible="{Binding IsLoading}">
+                    <ProgressBar IsIndeterminate="True" />
                 </Panel>
 
                 <TextBlock Classes="caption" Text="Каналы не настроены"
@@ -152,21 +140,7 @@
         <!-- ============ Detail: selected channel or placeholder ============ -->
         <Panel Grid.Column="1" IsVisible="{Binding ShowDetails}">
             <!-- "Back to list" shown only in the single-pane (phone) layout. -->
-            <Button Classes="row-open" ZIndex="1" Margin="12,8" Padding="4"
-                    HorizontalAlignment="Left" VerticalAlignment="Top"
-                    Command="{Binding CloseDetailsCommand}"
-                    ToolTip.Tip="К списку каналов">
-                <Button.IsVisible>
-                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                        <Binding Path="IsSinglePane" />
-                        <Binding Path="HasSelection" />
-                    </MultiBinding>
-                </Button.IsVisible>
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:FASymbolIcon Symbol="ChevronLeft" />
-                    <TextBlock Text="Каналы" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+           
 
             <!-- Selected channel detail (child page view). -->
             <ContentControl Content="{Binding CurrentChannel}"
@@ -183,7 +157,7 @@
                         HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                 <ui:FASymbolIcon Symbol="Video" FontSize="40" HorizontalAlignment="Center"
                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <TextBlock Classes="caption" Text="Выберите канал в списке слева"
+                <TextBlock Classes="caption" Text="Канал не выбран"
                            HorizontalAlignment="Center" />
             </StackPanel>
         </Panel>

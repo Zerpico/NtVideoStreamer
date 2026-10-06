@@ -23,26 +23,6 @@
 
     <ScrollViewer>
         <StackPanel Classes="page">
-            <controls:ResponsiveHeader>
-                <TextBlock Classes="h2" Text="Диагностика" VerticalAlignment="Center" />
-                <Button VerticalAlignment="Center" Command="{Binding TogglePauseCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Pause" IsVisible="{Binding !IsPaused}" />
-                        <TextBlock Text="Пауза" IsVisible="{Binding !IsPaused}" VerticalAlignment="Center" />
-                        <ui:FASymbolIcon Symbol="Play" IsVisible="{Binding IsPaused}" />
-                        <TextBlock Text="Продолжить" IsVisible="{Binding IsPaused}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button VerticalAlignment="Center"
-                        IsEnabled="{Binding !IsRefreshing}"
-                        Command="{Binding RefreshCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Refresh" />
-                        <TextBlock Text="Обновить" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </controls:ResponsiveHeader>
-
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Classes.accent="{Binding IsLatencyMode}" Command="{Binding LatencyModeCommand}"
                         Content="Латентность (мс)" />
@@ -50,8 +30,8 @@
                         Content="Битрейт (Mbps)" />
             </StackPanel>
 
-            <Panel Classes="loading-host">
-                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            <Panel Classes="loading-host" IsVisible="{Binding IsLoading}">
+                <ProgressBar IsIndeterminate="True"  />
             </Panel>
 
             <StackPanel Spacing="12" IsVisible="{Binding Metrics, Converter={x:Static ObjectConverters.IsNotNull}}">
