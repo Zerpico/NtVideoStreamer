@@ -12,11 +12,12 @@ namespace NtStreamer.Client.Ui.ViewModels;
 /// timers) must run only while the page is shown: start it in <see cref="OnActivatedAsync"/> and
 /// observe the token, it is cancelled when the user leaves the page or the page is disposed.
 /// </summary>
-public abstract partial class PageViewModel : ViewModelBase, IPage, INotificationsOwner
+public abstract partial class PageViewModel : ViewModelBase, IPage
 {
     private CancellationTokenSource? _active;
     private INavigationService? _navigation;
     private INotificationCenter? _notifications;
+    private bool _initialized;
     private bool _disposed;
 
     /// <summary>True while the page is shown.</summary>
@@ -41,7 +42,25 @@ public abstract partial class PageViewModel : ViewModelBase, IPage, INotificatio
     protected INotificationCenter Notifications => _notifications ?? throw new InvalidOperationException(
         $"{GetType().Name} has no notification center yet. Use Notifications in OnActivatedAsync or in commands, not in the constructor.");
 
-    void INotificationsOwner.AttachNotifications(INotificationCenter notificationCenter) => _notifications ??= notificationCenter;
+    void IPage.Initialize(PageContext context)
+    {
+        // Kept-alive pages are shown many times but initialized once.
+        if (_initialized)
+            return;
+
+        _initialized = true;
+        _navigation = context.Navigation;
+        _notifications = context.Notifications;
+        OnInitialize(context);
+    }
+
+    /// <summary>
+    /// The navigation has attached <see cref="Navigation"/> and <see cref="Notifications"/>. Override to
+    /// read the server or the parameter from <paramref name="context"/>; runs once, before the first activation.
+    /// </summary>
+    protected virtual void OnInitialize(PageContext context)
+    {
+    }
 
     /// <summary>
     /// Called each time the page is shown. Runs on the UI thread; awaits continue on the UI thread too.
@@ -59,11 +78,7 @@ public abstract partial class PageViewModel : ViewModelBase, IPage, INotificatio
     {
     }
 
-    void IPage.OnNavigatedTo(INavigationService navigation)
-    {
-        _navigation = navigation;
-        Activate();
-    }
+    void IPage.OnNavigatedTo() => Activate();
 
     void IPage.OnNavigatedFrom() => Deactivate();
 
@@ -118,7 +133,7 @@ public abstract partial class PageViewModel : ViewModelBase, IPage, INotificatio
 /// App page opened with a parameter. A new instance is created for every navigation; <see cref="Args"/>
 /// is set before the first activation.
 /// </summary>
-public abstract class PageViewModel<TArgs> : PageViewModel, IRoutePage<TArgs>
+public abstract class PageViewModel<TArgs> : PageViewModel
     where TArgs : class, IRouteArgs<TArgs>
 {
     private TArgs? _args;
@@ -126,5 +141,9 @@ public abstract class PageViewModel<TArgs> : PageViewModel, IRoutePage<TArgs>
     protected TArgs Args => _args ?? throw new InvalidOperationException(
         $"{GetType().Name} has no parameter yet. Use Args in OnActivatedAsync, not in the constructor.");
 
-    void IRoutePage<TArgs>.SetArgs(TArgs args) => _args ??= args;
+    protected override void OnInitialize(PageContext context)
+    {
+        base.OnInitialize(context);
+        _args ??= (TArgs)context.Args!;
+    }
 }

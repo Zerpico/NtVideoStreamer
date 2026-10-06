@@ -71,9 +71,15 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
     public void NavigateTo(string key) =>
         NavigateTo(registry.FindByKey(key) ?? throw new ArgumentException($"Page '{key}' is not registered.", nameof(key)));
 
+    public void NavigateTo(string key, IRouteArgs? args)
+    {
+        var page = registry.FindByKey(key) ?? throw new ArgumentException($"Page '{key}' is not registered.", nameof(key));
+        Push(Resolve(page, args), NavigationKind.Push);
+    }
+
     public void NavigateTo(PageDescriptor page)
     {
-        if (page.HasArgs)
+        if (page.RequiresArgs)
             throw new ArgumentException($"Page '{page.Key}' requires a parameter of type {page.ArgsType!.Name}.", nameof(page));
 
         Push(Resolve(page, null), NavigationKind.Push);
@@ -82,14 +88,6 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
     public void NavigateTo<TViewModel>()
         where TViewModel : class, IPage =>
         NavigateTo(FindPage(typeof(TViewModel)));
-
-    public void NavigateTo<TViewModel, TArgs>(TArgs args)
-        where TViewModel : class, IRoutePage<TArgs>
-        where TArgs : class, IRouteArgs<TArgs>
-    {
-        ArgumentNullException.ThrowIfNull(args);
-        Push(Resolve(FindPage(typeof(TViewModel)), args), NavigationKind.Push);
-    }
 
     public void SelectServer(ServerSession server)
     {
@@ -165,16 +163,17 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
 
     /// <summary>A parameter belongs to its server; on another server the parent page is shown instead.</summary>
     private PageDescriptor WithoutArgs(PageDescriptor page) =>
-        !page.HasArgs ? page
+        !page.RequiresArgs ? page
         : page.ParentKey is { } parent ? registry.FindByKey(parent)! : registry.Root;
 
     /// <summary>Binds a page to the current server. Without a server, server pages fall back to an app page.</summary>
     private NavigationEntry Resolve(PageDescriptor page, IRouteArgs? args)
     {
-        if (page.HasArgs != args is not null)
-            throw new ArgumentException(page.HasArgs
-                ? $"Page '{page.Key}' requires a parameter of type {page.ArgsType!.Name}."
-                : $"Page '{page.Key}' does not take a parameter.");
+        if (args is null && page.RequiresArgs)
+            throw new ArgumentException($"Page '{page.Key}' requires a parameter of type {page.ArgsType!.Name}.");
+
+        if (args is not null && page.ArgsType is null)
+            throw new ArgumentException($"Page '{page.Key}' does not take a parameter.");
 
         if (args is not null && args.GetType() != page.ArgsType)
             throw new ArgumentException($"Page '{page.Key}' takes {page.ArgsType!.Name}, not {args.GetType().Name}.");
@@ -202,6 +201,20 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
 
     private void Show(NavigationEntry entry, NavigationKind kind)
     {
+        // Master page re-route: the same page of the same server, only the parameter changed.
+        // Keep the view model (and its polling) and move the selection instead of re-creating the page.
+        if (_current is { } reentry && reentry.Page == entry.Page && reentry.Server == entry.Server
+            && CurrentPage is IReroutablePage reroutable)
+        {
+            _current = entry;
+            CurrentDescriptor = entry.Page;
+            reroutable.OnRouteChanged(entry.Args);
+            NotifyHistoryChanged();
+            UpdateTitle();
+            platform.OnNavigated(entry.Path, kind);
+            return;
+        }
+
         var previous = _current;
         var previousPage = CurrentPage;
         var page = CreatePage(entry);
@@ -220,7 +233,7 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
         CurrentDescriptor = entry.Page;
         NotifyHistoryChanged();
 
-        page.OnNavigatedTo(this);
+        page.OnNavigatedTo();
 
         // Subscribed after activation: a title set synchronously there is picked up by UpdateTitle below.
         page.PropertyChanged += OnPageTitleChanged;
@@ -237,20 +250,17 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
         // Server pages come from the server scope, app pages from the root container (see PageRegistrationBuilder).
         var page = entry.Page.CreatePage(entry.Server?.Services ?? services, entry.Args);
 
-        if (page is INotificationsOwner notificationsOwner)
-            notificationsOwner.AttachNotifications(services.GetRequiredService<INotificationCenter>());
+        page.Initialize(new PageContext(
+            this,
+            services.GetRequiredService<INotificationCenter>(),
+            entry.Server?.Services.GetRequiredService<ServerApi>(),
+            entry.Args));
 
-        if (entry.Server is { } server)
+        if (entry.Server is { } server && entry.Page.KeepAlive)
         {
-            if (page is IServerBound serverBound)
-                serverBound.AttachServer(server.Services.GetRequiredService<ServerApi>());
-
-            if (entry.Page.KeepAlive)
-            {
-                if (!_serverPages.TryGetValue(server, out var pages))
-                    _serverPages[server] = pages = new HashSet<IPage>(ReferenceEqualityComparer.Instance);
-                pages.Add(page);
-            }
+            if (!_serverPages.TryGetValue(server, out var pages))
+                _serverPages[server] = pages = new HashSet<IPage>(ReferenceEqualityComparer.Instance);
+            pages.Add(page);
         }
 
         return page;

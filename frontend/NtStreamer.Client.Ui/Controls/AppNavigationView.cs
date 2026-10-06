@@ -45,7 +45,11 @@ public class AppNavigationView : FANavigationView
 
     public AppNavigationView()
     {
-        DisplayModeChanged += (_, _) => UpdateOverlay(IsPaneOpen);
+        DisplayModeChanged += (_, _) =>
+        {
+            UpdateOverlay(IsPaneOpen);
+            ShellOverlayState?.SetNavigationMinimal(IsMinimalMode);
+        };
         PaneOpening += (_, _) => UpdateOverlay(isPaneOpen: true);
         PaneClosing += (_, _) => UpdateOverlay(isPaneOpen: false);
         ItemInvoked += OnItemInvoked;
@@ -90,7 +94,10 @@ public class AppNavigationView : FANavigationView
         if (change.Property == NavigationProperty && _topLevel is not null)
             Subscribe(change.GetNewValue<INavigationService?>());
         else if (change.Property == ShellOverlayStateProperty)
+        {
             UpdateOverlay(IsPaneOpen);
+            ShellOverlayState?.SetNavigationMinimal(IsMinimalMode);
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -103,6 +110,7 @@ public class AppNavigationView : FANavigationView
 
         Subscribe(Navigation);
         UpdateOverlay(IsPaneOpen);
+        ShellOverlayState?.SetNavigationMinimal(IsMinimalMode);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

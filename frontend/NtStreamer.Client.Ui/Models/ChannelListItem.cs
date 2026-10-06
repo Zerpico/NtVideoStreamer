@@ -58,6 +58,21 @@ public sealed partial class ChannelListItem : ObservableObject
         }
     }
 
+    private bool _isSelected;
+
+    /// <summary>Выбран ли этот канал в мастер-режиме (подсветка строки списка).</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value)
+                return;
+            _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
     public string Protocols => _metrics is { SubscribersByProtocol.Count: > 0 }
         ? string.Join(", ", _metrics.SubscribersByProtocol.Select(kv => $"{kv.Key}: {kv.Value}"))
         : "-";

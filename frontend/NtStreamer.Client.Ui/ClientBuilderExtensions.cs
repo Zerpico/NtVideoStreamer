@@ -39,8 +39,7 @@ public static class ClientBuilderExtensions
         // Server or app page is decided by the view model base class, lifetime by keepAlive (see PageRegistrationBuilder).
         services.AddPages(pages => pages
             .AddPage<DashboardViewModel, DashboardView>(DashboardViewModel.PageKey, "Dashboard", path: "/")
-            .AddPage<ChannelsViewModel, ChannelsView>(ChannelsViewModel.PageKey, "Channels")
-            .AddPageWithArgs<ChannelViewModel, ChannelView, ChannelArgs>(ChannelViewModel.PageKey, "Channel", path: "/channels", parent: ChannelsViewModel.PageKey)
+            .AddMasterPage<ChannelsViewModel, ChannelsView, ChannelArgs>(ChannelsViewModel.PageKey, "Channels")
             .AddPage<StorageViewModel, StorageView>(StorageViewModel.PageKey, "Storage")
             .AddPage<ServerMonitorViewModel, ServerMonitorView>(ServerMonitorViewModel.PageKey, "Server Monitor")
             .AddPage<DiagnosticsViewModel, DiagnosticsView>(DiagnosticsViewModel.PageKey, "Diagnostics")

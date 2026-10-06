@@ -7,6 +7,7 @@ namespace NtStreamer.Client.Core.Abstractions;
 /// View model of a page as seen by the navigation; implemented by PageViewModel.
 /// Pages stay alive while hidden and the same page may be open for several servers, so polling and
 /// subscriptions should run only between <see cref="OnNavigatedTo"/> and <see cref="OnNavigatedFrom"/>.
+/// The navigation attaches everything the page needs once through <see cref="Initialize"/>.
 /// </summary>
 /// <remarks>
 /// <see cref="IDisposable.Dispose"/> is called by the navigation when a page that is not kept alive is left;
@@ -20,8 +21,14 @@ public interface IPage : INotifyPropertyChanged, IDisposable
     /// </summary>
     string? Title { get; }
 
+    /// <summary>
+    /// Attaches the navigation, notifications, server and parameter. Called once, before the page is
+    /// shown for the first time (a kept-alive page is initialized once, not on every visit).
+    /// </summary>
+    void Initialize(PageContext context);
+
     /// <summary>Called each time the page is shown.</summary>
-    void OnNavigatedTo(INavigationService navigation);
+    void OnNavigatedTo();
 
     /// <summary>Called each time the page is left.</summary>
     void OnNavigatedFrom();

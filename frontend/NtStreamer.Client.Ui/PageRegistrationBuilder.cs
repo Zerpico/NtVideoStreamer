@@ -82,7 +82,7 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
         string title,
         string path,
         string? parent = null)
-        where TViewModel : PageViewModel, IRoutePage<TArgs>
+        where TViewModel : PageViewModel
         where TView : Control, new()
         where TArgs : class, IRouteArgs<TArgs> =>
         Add<TViewModel, TView>(new PageDescriptor<TViewModel, TArgs>
@@ -95,6 +95,42 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
             KeepAlive = false,
             ParentKey = parent,
         });
+
+    /// <summary>
+    /// Мастер-страница с опциональным параметром (список каналов: "/channels" без выбора, "/channels/42" с ним).
+    /// View model сохраняется между заходами (keepAlive), параметр меняется на месте через
+    /// <see cref="IReroutablePage.OnRouteChanged"/>, а не пересозданием страницы.
+    /// </summary>
+    /// <param name="key">Уникальный ключ страницы. По нему же выбирается иконка в меню (MainView.axaml).</param>
+    /// <param name="title">Заголовок в меню и в шапке страницы (view model может заменить его, см. <see cref="IPage.Title"/>).</param>
+    /// <param name="placement">Где страница показана в меню.</param>
+    /// <param name="path">URL без параметра; по умолчанию "/{key}".</param>
+    public PageRegistrationBuilder AddMasterPage<[DynamicallyAccessedMembers(Constructors)] TViewModel, TView, TArgs>(
+        string key,
+        string title,
+        MenuPlacement placement = MenuPlacement.Main,
+        string? path = null)
+        where TViewModel : PageViewModel, IReroutablePage
+        where TView : Control, new()
+        where TArgs : class, IRouteArgs<TArgs>
+    {
+        var scope = GetScope<TViewModel>();
+
+        if (scope == PageScope.Server)
+            services.AddScoped<TViewModel>();
+        else
+            services.AddSingleton<TViewModel>();
+
+        return Add<TViewModel, TView>(new MasterPageDescriptor<TViewModel, TArgs>
+        {
+            Key = key,
+            Title = title,
+            Path = RoutePath.Normalize(path ?? "/" + key),
+            Placement = placement,
+            Scope = scope,
+            KeepAlive = true,
+        });
+    }
 
     /// <summary>Серверная страница — та, чья view model работает с сервером (наследник <see cref="ServerPageViewModel"/>).</summary>
     private static PageScope GetScope<TViewModel>() =>

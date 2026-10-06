@@ -28,10 +28,10 @@ public sealed class PageRegistry
         foreach (var page in Pages.Where(p => p.ParentKey is not null && !_byKey.ContainsKey(p.ParentKey)))
             throw new InvalidOperationException($"Parent page '{page.ParentKey}' of '{page.Key}' is not registered.");
 
-        Root = Pages.FirstOrDefault(p => p.Path == "/" && !p.HasArgs)
-               ?? Pages.FirstOrDefault(p => !p.HasArgs)
-               ?? throw new InvalidOperationException("At least one page without a parameter is required.");
-        NoServerPage = Pages.FirstOrDefault(p => p.Scope == PageScope.App && !p.HasArgs);
+        Root = Pages.FirstOrDefault(p => p.Path == "/" && !p.RequiresArgs)
+               ?? Pages.FirstOrDefault(p => !p.RequiresArgs)
+               ?? throw new InvalidOperationException("At least one page without a required parameter is required.");
+        NoServerPage = Pages.FirstOrDefault(p => p.Scope == PageScope.App && !p.RequiresArgs);
     }
 
     public IReadOnlyList<PageDescriptor> Pages { get; }
@@ -51,8 +51,8 @@ public sealed class PageRegistry
         if (normalized == "/")
             return new PageRoute(Root, null);
 
-        // "/channels" is the channel list, not the channel page registered on the same path.
-        var exact = Pages.FirstOrDefault(p => !p.HasArgs && normalized.Equals(p.Path, StringComparison.OrdinalIgnoreCase));
+        // A page shown without a parameter ("/channels": a parameterless page or a master page with no selection).
+        var exact = Pages.FirstOrDefault(p => !p.RequiresArgs && normalized.Equals(p.Path, StringComparison.OrdinalIgnoreCase));
         if (exact is not null)
             return new PageRoute(exact, null);
 
@@ -73,7 +73,7 @@ public sealed class PageRegistry
 
         // Unknown sub-paths ("/channels/abc/def", an invalid id) resolve to the closest page.
         var closest = Pages
-            .Where(p => !p.HasArgs && p.Path != "/" && normalized.StartsWith(p.Path + "/", StringComparison.OrdinalIgnoreCase))
+            .Where(p => !p.RequiresArgs && p.Path != "/" && normalized.StartsWith(p.Path + "/", StringComparison.OrdinalIgnoreCase))
             .MaxBy(p => p.Path.Length);
         return closest is null ? null : new PageRoute(closest, null);
     }

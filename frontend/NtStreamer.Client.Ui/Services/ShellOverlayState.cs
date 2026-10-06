@@ -13,7 +13,13 @@ public sealed class ShellOverlayState
     /// <summary>True while the minimal-mode navigation pane is open over the content.</summary>
     public bool IsNavigationPaneOpen { get; private set; }
 
-    /// <summary>Raised on the UI thread when <see cref="IsNavigationPaneOpen"/> changes.</summary>
+    /// <summary>
+    /// True while the navigation view is in the minimal (phone) layout: the menu is a hamburger over the
+    /// content. Master pages use it to collapse into a single pane (list or detail), as on Android.
+    /// </summary>
+    public bool IsNavigationMinimal { get; private set; }
+
+    /// <summary>Raised on the UI thread when <see cref="IsNavigationPaneOpen"/> or <see cref="IsNavigationMinimal"/> changes.</summary>
     public event EventHandler? Changed;
 
     /// <summary>
@@ -29,6 +35,16 @@ public sealed class ShellOverlayState
             return;
 
         IsNavigationPaneOpen = open;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Called by the navigation view when its display mode enters or leaves the minimal layout.</summary>
+    public void SetNavigationMinimal(bool minimal)
+    {
+        if (IsNavigationMinimal == minimal)
+            return;
+
+        IsNavigationMinimal = minimal;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

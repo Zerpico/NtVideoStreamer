@@ -39,14 +39,15 @@ public interface INavigationService : INotifyPropertyChanged
     /// <inheritdoc cref="NavigateTo(PageDescriptor)"/>
     void NavigateTo(string key);
 
+    /// <summary>
+    /// Opens a page by key, optionally with a parameter. Used by a master page to move its selection
+    /// (<c>NavigateTo(ChannelsViewModel.PageKey, new ChannelArgs("42"))</c>, or <c>null</c> to clear it).
+    /// </summary>
+    void NavigateTo(string key, IRouteArgs? args);
+
     /// <inheritdoc cref="NavigateTo(PageDescriptor)"/>
     void NavigateTo<TViewModel>()
         where TViewModel : class, IPage;
-
-    /// <summary>Opens a page with a parameter, e.g. <c>NavigateTo&lt;ChannelViewModel, ChannelArgs&gt;(new("42"))</c>.</summary>
-    void NavigateTo<TViewModel, TArgs>(TArgs args)
-        where TViewModel : class, IRoutePage<TArgs>
-        where TArgs : class, IRouteArgs<TArgs>;
 
     /// <summary>
     /// Switches to another server: a server page is reopened for the new server (a page with a parameter is

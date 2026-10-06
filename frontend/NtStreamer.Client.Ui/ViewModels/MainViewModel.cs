@@ -100,6 +100,8 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (page != Navigation.CurrentDescriptor)
             Navigation.NavigateTo(page);
+        else if (page.HasArgs && ShellOverlayState.IsNavigationMinimal)
+            Navigation.NavigateTo(page.Key, null);
     }
 
     private void OnNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)

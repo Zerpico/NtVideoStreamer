@@ -39,6 +39,13 @@ public abstract class PageDescriptor
     public bool HasArgs => ArgsType is not null;
 
     /// <summary>
+    /// True: the page cannot be shown without a parameter (a classic parameter page, always re-created).
+    /// False: the page is reachable without one — a page that takes no parameter, or a master page whose
+    /// parameter is optional (<see cref="IReroutablePage"/>).
+    /// </summary>
+    public virtual bool RequiresArgs => false;
+
+    /// <summary>
     /// Creates (or, for kept-alive pages, resolves) the view model and passes it the parameter.
     /// <paramref name="services"/> is the server scope for server pages and the root container for app pages.
     /// </summary>
@@ -54,21 +61,22 @@ public abstract class PageDescriptor
 /// </summary>
 public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel, TArgs>
     : PageDescriptor
-    where TViewModel : class, IRoutePage<TArgs>
+    where TViewModel : class, IPage
     where TArgs : class, IRouteArgs<TArgs>
 {
     public override Type ViewModelType => typeof(TViewModel);
 
     public override Type ArgsType => typeof(TArgs);
 
+    public override bool RequiresArgs => true;
+
+    // The parameter reaches the page through PageContext (see NavigationService.CreatePage), not here.
     public override IPage CreatePage(IServiceProvider services, IRouteArgs? args)
     {
-        if (args is not TArgs pageArgs)
+        if (args is not TArgs)
             throw new ArgumentException($"Page '{Key}' takes {typeof(TArgs).Name}, not {args?.GetType().Name ?? "null"}.", nameof(args));
 
-        var page = ActivatorUtilities.CreateInstance<TViewModel>(services);
-        page.SetArgs(pageArgs);
-        return page;
+        return ActivatorUtilities.CreateInstance<TViewModel>(services);
     }
 
     public override IRouteArgs? ParseArgs(string route) => TArgs.FromRoute(route);
@@ -88,4 +96,32 @@ public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccess
         KeepAlive
             ? services.GetRequiredService<TViewModel>()
             : ActivatorUtilities.CreateInstance<TViewModel>(services);
+}
+
+/// <summary>
+/// Master page with an optional parameter (the channel list: "/channels" with no selection, "/channels/42"
+/// with one). Kept alive like a parameterless page; the navigation changes the parameter in place via
+/// <see cref="IReroutablePage.OnRouteChanged"/> instead of re-creating the view model.
+/// </summary>
+public sealed class MasterPageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel, TArgs>
+    : PageDescriptor
+    where TViewModel : class, IReroutablePage
+    where TArgs : class, IRouteArgs<TArgs>
+{
+    public override Type ViewModelType => typeof(TViewModel);
+
+    public override Type ArgsType => typeof(TArgs);
+
+    // Optional parameter: reachable both with and without one.
+    public override bool RequiresArgs => false;
+
+    public override IPage CreatePage(IServiceProvider services, IRouteArgs? args)
+    {
+        // Kept alive: one instance per server scope, owned by the container (like other keep-alive pages).
+        var page = services.GetRequiredService<TViewModel>();
+        page.OnRouteChanged(args);
+        return page;
+    }
+
+    public override IRouteArgs? ParseArgs(string route) => TArgs.FromRoute(route);
 }
