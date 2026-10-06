@@ -9,6 +9,8 @@ namespace NtStreamer.Client.Core.Services;
 public sealed class PageRegistry
 {
     private readonly Dictionary<string, PageDescriptor> _byKey = new(StringComparer.OrdinalIgnoreCase);
+
+    // Guards against two pages sharing one view model type; see the constructor.
     private readonly Dictionary<Type, PageDescriptor> _byViewModel = new();
 
     public PageRegistry(IEnumerable<PageDescriptor> pages)
@@ -41,8 +43,6 @@ public sealed class PageRegistry
     public PageDescriptor? NoServerPage { get; }
 
     public PageDescriptor? FindByKey(string key) => _byKey.GetValueOrDefault(key);
-
-    public PageDescriptor? FindByViewModel(Type viewModelType) => _byViewModel.GetValueOrDefault(viewModelType);
 
     public PageRoute? FindByPath(string? path)
     {

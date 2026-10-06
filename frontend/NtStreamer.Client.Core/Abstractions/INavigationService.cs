@@ -45,10 +45,6 @@ public interface INavigationService : INotifyPropertyChanged
     /// </summary>
     void NavigateTo(string key, IRouteArgs? args);
 
-    /// <inheritdoc cref="NavigateTo(PageDescriptor)"/>
-    void NavigateTo<TViewModel>()
-        where TViewModel : class, IPage;
-
     /// <summary>
     /// Switches to another server: a server page is reopened for the new server (a page with a parameter is
     /// replaced by its parent page, the parameter belongs to the previous server), an app page is replaced by

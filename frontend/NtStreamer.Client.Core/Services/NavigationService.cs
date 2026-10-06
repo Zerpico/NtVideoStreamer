@@ -85,10 +85,6 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
         Push(Resolve(page, null), NavigationKind.Push);
     }
 
-    public void NavigateTo<TViewModel>()
-        where TViewModel : class, IPage =>
-        NavigateTo(FindPage(typeof(TViewModel)));
-
     public void SelectServer(ServerSession server)
     {
         var isOnServerPage = CurrentDescriptor is { Scope: PageScope.Server };
@@ -156,10 +152,6 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
                 PageClosed?.Invoke(this, page);
         }
     }
-
-    private PageDescriptor FindPage(Type viewModelType) =>
-        registry.FindByViewModel(viewModelType)
-        ?? throw new ArgumentException($"No page is registered for {viewModelType.Name}.");
 
     /// <summary>A parameter belongs to its server; on another server the parent page is shown instead.</summary>
     private PageDescriptor WithoutArgs(PageDescriptor page) =>
