@@ -161,14 +161,7 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
     /// <summary>Binds a page to the current server. Without a server, server pages fall back to an app page.</summary>
     private NavigationEntry Resolve(PageDescriptor page, IRouteArgs? args)
     {
-        if (args is null && page.RequiresArgs)
-            throw new ArgumentException($"Page '{page.Key}' requires a parameter of type {page.ArgsType!.Name}.");
-
-        if (args is not null && page.ArgsType is null)
-            throw new ArgumentException($"Page '{page.Key}' does not take a parameter.");
-
-        if (args is not null && args.GetType() != page.ArgsType)
-            throw new ArgumentException($"Page '{page.Key}' takes {page.ArgsType!.Name}, not {args.GetType().Name}.");
+        ValidateArgs(page, args);
 
         if (page.Scope == PageScope.App)
             return new NavigationEntry(page, null, args);
@@ -176,10 +169,27 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
         if (CurrentServer is { } server)
             return new NavigationEntry(page, server, args);
 
-        return new NavigationEntry(
-            registry.NoServerPage ?? throw new InvalidOperationException("No server is selected and no app page is registered."),
-            null,
-            null);
+        // A server page but no server yet: fall back to an app page without a parameter.
+        var fallback = registry.NoServerPage ??
+            throw new InvalidOperationException("No server is selected and no app page is registered.");
+        return new NavigationEntry(fallback, null, null);
+    }
+
+    /// <summary>Checks that the parameter matches the page: present if required, otherwise absent or of the declared type.</summary>
+    private static void ValidateArgs(PageDescriptor page, IRouteArgs? args)
+    {
+        if (args is null)
+        {
+            if (page.RequiresArgs)
+                throw new ArgumentException($"Page '{page.Key}' requires a parameter of type {page.ArgsType!.Name}.");
+            return;
+        }
+
+        if (page.ArgsType is null)
+            throw new ArgumentException($"Page '{page.Key}' does not take a parameter.");
+
+        if (args.GetType() != page.ArgsType)
+            throw new ArgumentException($"Page '{page.Key}' takes {page.ArgsType.Name}, not {args.GetType().Name}.");
     }
 
     private void Push(NavigationEntry entry, NavigationKind kind)
