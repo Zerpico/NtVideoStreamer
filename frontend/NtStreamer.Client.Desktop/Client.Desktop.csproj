@@ -19,8 +19,8 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Markup.Xaml.Loader" PrivateAssets="All" />
-    <PackageReference Include="HotAvalonia" PrivateAssets="All" Publish="True" />
+    <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Markup.Xaml.Loader" PrivateAssets="All" />
+    <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="HotAvalonia" PrivateAssets="All" Publish="True" />
   </ItemGroup>
 
   <ItemGroup>

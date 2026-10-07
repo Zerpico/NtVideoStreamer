@@ -52,7 +52,7 @@
 
         <!-- ============ Master: channel list ============ -->
         <ScrollViewer Grid.Column="0" IsVisible="{Binding ShowList}">
-            <StackPanel Classes="page-body">
+            <StackPanel Classes="page-body detail-pane">
 
                 <!-- Search over the channel list; filtering is client-side. -->
                 <Grid>
