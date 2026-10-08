@@ -44,7 +44,8 @@
                 </Border>
 
                 <!-- ТРЕКИ -->
-                <Border Classes="card" IsVisible="{Binding HasDetails}" Padding="0">
+                <StackPanel IsVisible="{Binding HasTracks}">
+                <Border Classes="card" Padding="0">
                     <StackPanel Grid.IsSharedSizeScope="True">
                         <ItemsControl ItemsSource="{Binding Details.Tracks}">
                             <ItemsControl.ItemTemplate>
@@ -70,6 +71,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
+                </StackPanel>
             </controls:ResponsiveGrid>
 
             <!-- ИСТОЧНИК -->

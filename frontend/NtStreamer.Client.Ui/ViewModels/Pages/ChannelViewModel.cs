@@ -47,9 +47,11 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     /// <summary>Готовый к отображению снимок канала; null, пока не загружен.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetails))]
+    [NotifyPropertyChangedFor(nameof(HasTracks))]
     public partial ChannelDetails? Details { get; private set; }
 
     public bool HasDetails => Details is not null;
+    public bool HasTracks => Details != null && Details.Tracks.Any();
 
     /// <summary>Выбранный платформенным плеером источник; null - потока нет или плеер не поддерживается.</summary>
     [ObservableProperty]
