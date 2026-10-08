@@ -18,8 +18,7 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
     /// <summary>Режим графиков пайплайна (задаёт VM); меняется переключателем на странице.</summary>
     public ChartMode Mode { get; internal set; } = ChartMode.Latency;
 
-    [ObservableProperty]
-    public partial bool IsExpanded { get; set; }
+    [ObservableProperty] public partial bool IsExpanded { get; set; }
 
     public ChannelMetricsResponse Metrics => _metrics;
 
@@ -60,27 +59,34 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
         OnPropertyChanged(nameof(Mode));
     }
 
-    private static PipelineTrackRow BuildTrack(TrackMetricsResponse track) =>
-        new(
+    private static PipelineTrackRow BuildTrack(TrackMetricsResponse track)
+    {
+        return new PipelineTrackRow(
             track.TrackIndex,
             track.MediaType,
             TypeLabel(track),
-            CodecDisplay.GetName(track.Codec),
+            track.Codec,
             Details(track),
             track.Stages.Sum(s => s.Errors));
+    }
 
-    private static string TypeLabel(TrackMetricsResponse track) => track switch
+    private static string TypeLabel(TrackMetricsResponse track)
     {
-        VideoTrackMetricsResponse => "Видео",
-        AudioTrackMetricsResponse => "Аудио",
-        GenericTrackMetricsResponse => "Трек",
-        _ => "Трек",
-    };
+        return track switch
+        {
+            VideoTrackMetricsResponse => "Видео",
+            AudioTrackMetricsResponse => "Аудио",
+            _ => "Трек"
+        };
+    }
 
-    private static string Details(TrackMetricsResponse track) => track switch
+    private static string Details(TrackMetricsResponse track)
     {
-        VideoTrackMetricsResponse v => $"{v.Width}×{v.Height}" + (v.FrameRate > 0 ? $" @ {v.FrameRate:0.##} fps" : ""),
-        AudioTrackMetricsResponse a => $"{a.SampleRate} Гц, {a.Channels} кан.",
-        _ => "",
-    };
+        return track switch
+        {
+            VideoTrackMetricsResponse v => FormatHelpers.FormatVideoDetails(v.Width, v.Height, v.FrameRate),
+            AudioTrackMetricsResponse a => FormatHelpers.FormatAudioDetails(a.SampleRate, a.Channels),
+            _ => ""
+        };
+    }
 }

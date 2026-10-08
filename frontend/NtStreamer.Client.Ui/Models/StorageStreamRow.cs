@@ -6,7 +6,7 @@ namespace NtStreamer.Client.Ui.Models;
 public sealed record StorageStreamRow(
     MediaType MediaType,
     string Type,
-    string Codec,
+    CodecType Codec,
     string Details,
     string Bitrate,
     string Duration);

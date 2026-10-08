@@ -6,7 +6,7 @@ namespace NtStreamer.Client.Ui.Models;
 public enum ChartMode
 {
     Latency,
-    Bitrate,
+    Bitrate
 }
 
 /// <summary>Трек канала: тип/кодек/параметры для карточки пайплайна.</summary>
@@ -14,6 +14,6 @@ public sealed record PipelineTrackRow(
     int TrackIndex,
     MediaType MediaType,
     string Type,
-    string Codec,
+    CodecType Codec,
     string Details,
     long Errors);

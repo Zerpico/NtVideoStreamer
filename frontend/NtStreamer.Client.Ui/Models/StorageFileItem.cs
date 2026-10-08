@@ -10,7 +10,10 @@ public sealed partial class StorageFileItem : ObservableObject
 {
     private UploadFileResponse _file = null!;
 
-    public StorageFileItem(UploadFileResponse file) => Update(file);
+    public StorageFileItem(UploadFileResponse file)
+    {
+        Update(file);
+    }
 
     /// <summary>Развёрнута ли карточка файла (деталями дорожек управляет страница).</summary>
     [ObservableProperty]
@@ -44,18 +47,21 @@ public sealed partial class StorageFileItem : ObservableObject
         .Select(s => new StorageStreamRow(
             MediaTypeOf(s),
             TypeLabel(s),
-            string.IsNullOrWhiteSpace(s.Codec) ? "-" : s.Codec,
+            s.Codec,
             Details(s),
             FormatHelpers.FormatBitrate(s.BitRate),
             FormatHelpers.FormatDuration(s.DurationMs)))
         .ToArray() ?? [];
 
-    private static MediaType MediaTypeOf(MediaStreamInfoResponse stream) => stream switch
+    private static MediaType MediaTypeOf(MediaStreamInfoResponse stream)
     {
-        VideoStreamInfoResponse => MediaType.Video,
-        AudioStreamInfoResponse => MediaType.Audio,
-        _ => MediaType.None,
-    };
+        return stream switch
+        {
+            VideoStreamInfoResponse => MediaType.Video,
+            AudioStreamInfoResponse => MediaType.Audio,
+            _ => MediaType.None
+        };
+    }
 
     public void Update(UploadFileResponse file)
     {
@@ -73,17 +79,23 @@ public sealed partial class StorageFileItem : ObservableObject
         OnPropertyChanged(nameof(Streams));
     }
 
-    private static string TypeLabel(MediaStreamInfoResponse stream) => stream switch
+    private static string TypeLabel(MediaStreamInfoResponse stream)
     {
-        VideoStreamInfoResponse => "Видео",
-        AudioStreamInfoResponse => "Аудио",
-        _ => "Дорожка",
-    };
+        return stream switch
+        {
+            VideoStreamInfoResponse => "Видео",
+            AudioStreamInfoResponse => "Аудио",
+            _ => "Дорожка"
+        };
+    }
 
-    private static string Details(MediaStreamInfoResponse stream) => stream switch
+    private static string Details(MediaStreamInfoResponse stream)
     {
-        VideoStreamInfoResponse v => $"{v.Width}×{v.Height}" + (v.Fps > 0 ? $" @ {v.Fps:0.##} fps" : ""),
-        AudioStreamInfoResponse a => $"{a.SampleRate} Гц, {a.Channels} кан.",
-        _ => "",
-    };
+        return stream switch
+        {
+            VideoStreamInfoResponse v => FormatHelpers.FormatVideoDetails(v.Width, v.Height, v.Fps),
+            AudioStreamInfoResponse a => FormatHelpers.FormatAudioDetails(a.SampleRate, a.Channels),
+            _ => ""
+        };
+    }
 }

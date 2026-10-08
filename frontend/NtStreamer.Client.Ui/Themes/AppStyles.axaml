@@ -224,6 +224,46 @@
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
     </Style>
+    <!-- Header row of a Grid+ItemsControl table: horizontal padding matches Border.table-row (8) so
+         the columns align under a shared-size scope. -->
+    <Style Selector="Grid.table-head">
+        <Setter Property="Margin" Value="8,0" />
+    </Style>
+
+    <!-- Rich key/value table (channel source): shaded label column, zebra separators, tinted value
+         segments by kind (strong name/codec, muted params, video/audio colour). -->
+    <Style Selector="Grid.detail-row">
+        <Setter Property="MinHeight" Value="38" />
+    </Style>
+    <Style Selector="Border.detail-label">
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,1,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.detail-label TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Border.detail-value">
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="TextBlock.span-strong">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.span-muted">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.span-video">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackVideoTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.span-audio">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackAudioTextBrush}" />
+    </Style>
 
     <!-- Channel cards: the main area is a flat, full-width button inside the card. -->
     <Style Selector="Border.channel-card">

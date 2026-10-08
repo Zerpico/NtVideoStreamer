@@ -40,7 +40,7 @@ public sealed partial class ChannelListItem : ObservableObject
 
     /// <summary>Кодеки дорожек одной строкой для второго ряда элемента списка (без цветовых бейджей).</summary>
     public string CodecSummary => _channel.Tracks is { Count: > 0 }
-        ? string.Join(" · ", _channel.Tracks.Select(t => CodecDisplay.GetName(t.CodecType)))
+        ? string.Join(" · ", _channel.Tracks.Select(t => t.CodecType))
         : "—";
 
     private bool _isVisible = true;
@@ -52,7 +52,10 @@ public sealed partial class ChannelListItem : ObservableObject
         set
         {
             if (_isVisible == value)
+            {
                 return;
+            }
+
             _isVisible = value;
             OnPropertyChanged();
         }
@@ -67,7 +70,10 @@ public sealed partial class ChannelListItem : ObservableObject
         set
         {
             if (_isSelected == value)
+            {
                 return;
+            }
+
             _isSelected = value;
             OnPropertyChanged();
         }

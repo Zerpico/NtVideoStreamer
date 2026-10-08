@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
+﻿using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -45,7 +43,9 @@ public sealed class DiagnosticsChannelCharts : UserControl
         base.OnPropertyChanged(change);
 
         if (change.Property == RowProperty)
+        {
             Attach(change.GetNewValue<DiagnosticsChannelRow?>());
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -56,8 +56,11 @@ public sealed class DiagnosticsChannelCharts : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        foreach (var view in _views)
+        foreach (TrackView view in _views)
+        {
             ChartRenderer.Clear(view.Plot);
+        }
+
         Detach();
         base.OnDetachedFromVisualTree(e);
     }
@@ -65,19 +68,27 @@ public sealed class DiagnosticsChannelCharts : UserControl
     private void Attach(DiagnosticsChannelRow? row)
     {
         if (ReferenceEquals(_row, row))
+        {
             return;
+        }
 
         Detach();
         _row = row;
         if (_row is not null)
+        {
             _row.PropertyChanged += OnRowChanged;
+        }
+
         Update();
     }
 
     private void Detach()
     {
         if (_row is not null)
+        {
             _row.PropertyChanged -= OnRowChanged;
+        }
+
         _row = null;
     }
 
@@ -86,7 +97,9 @@ public sealed class DiagnosticsChannelCharts : UserControl
         if (e.PropertyName is nameof(DiagnosticsChannelRow.Tracks)
             or nameof(DiagnosticsChannelRow.Mode)
             or nameof(DiagnosticsChannelRow.IsExpanded))
+        {
             Update();
+        }
     }
 
     private void Update()
@@ -97,7 +110,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
             return;
         }
 
-        var tracks = _row.Tracks;
+        IReadOnlyList<PipelineTrackRow> tracks = _row.Tracks;
         var signature = string.Join(",", tracks.Select(t => t.TrackIndex));
         if (signature != _structure)
         {
@@ -110,18 +123,22 @@ public sealed class DiagnosticsChannelCharts : UserControl
         if (_renderedMode != _row.Mode)
         {
             _renderedMode = _row.Mode;
-            foreach (var view in _views)
+            foreach (TrackView view in _views)
+            {
                 ChartRenderer.Reset(view.Plot);
+            }
         }
 
-        foreach (var view in _views)
+        foreach (TrackView view in _views)
         {
-            var track = tracks.FirstOrDefault(t => t.TrackIndex == view.TrackIndex);
+            PipelineTrackRow? track = tracks.FirstOrDefault(t => t.TrackIndex == view.TrackIndex);
             if (track is null)
+            {
                 continue;
+            }
 
             view.Type.Text = track.Type;
-            view.Codec.Text = track.Codec;
+            view.Codec.Text = track.Codec.ToString();
             view.Details.Text = track.Details;
             view.Errors.Text = track.Errors > 0 ? $"ошибки: {track.Errors}" : "";
             view.Errors.IsVisible = track.Errors > 0;
@@ -133,10 +150,14 @@ public sealed class DiagnosticsChannelCharts : UserControl
     private void ClearStructure()
     {
         if (_views.Count == 0 && _structure.Length == 0)
+        {
             return;
+        }
 
-        foreach (var view in _views)
+        foreach (TrackView view in _views)
+        {
             ChartRenderer.Clear(view.Plot);
+        }
 
         _root.Children.Clear();
         _views.Clear();
@@ -149,7 +170,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
         _root.Children.Clear();
         _views.Clear();
 
-        foreach (var track in tracks)
+        foreach (PipelineTrackRow track in tracks)
         {
             var type = new TextBlock { FontWeight = FontWeight.SemiBold };
             var typeBadge = new Border();
@@ -157,15 +178,13 @@ public sealed class DiagnosticsChannelCharts : UserControl
             typeBadge.Classes.Add(TrackTypeVisual.ClassOf(track.MediaType));
             typeBadge.Child = type;
 
-            var codec = Caption("");
-            var details = Caption("");
-            var errors = Caption("");
+            TextBlock codec = Caption("");
+            TextBlock details = Caption("");
+            TextBlock errors = Caption("");
 
             var header = new StackPanel
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
+                Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center
             };
             header.Children.Add(typeBadge);
             header.Children.Add(codec);
@@ -186,7 +205,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
                 Codec = codec,
                 Details = details,
                 Errors = errors,
-                Plot = plot,
+                Plot = plot
             });
         }
     }
@@ -194,9 +213,11 @@ public sealed class DiagnosticsChannelCharts : UserControl
     private void RenderTrack(TrackView view, PipelineTrackRow track)
     {
         if (_row?.History is not { } history)
+        {
             return;
+        }
 
-        var data = _row.Mode == ChartMode.Latency
+        IReadOnlyList<ChartPoint> data = _row.Mode == ChartMode.Latency
             ? history.TrackStageLatency(_row.Path, track.TrackIndex)
             : history.TrackStageBitrate(_row.Path, track.TrackIndex);
 

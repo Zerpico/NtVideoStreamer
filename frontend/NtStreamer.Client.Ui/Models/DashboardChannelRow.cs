@@ -14,7 +14,7 @@ public sealed record DashboardChannelRow(ChannelInfoResponse Channel, ChannelMet
     public string SourceDetail => Channel.Source switch
     {
         FileSourceConfig f => PathFilename(f.FilePath),
-        GeneratorSourceConfig g => $"{g.Width}×{g.Height} @ {g.Fps} fps",
+        GeneratorSourceConfig g => FormatHelpers.FormatVideoDetails(g.Width, g.Height, g.Fps),
         _ => "-"
     };
 

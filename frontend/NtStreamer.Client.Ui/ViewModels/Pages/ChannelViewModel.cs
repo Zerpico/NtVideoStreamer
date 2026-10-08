@@ -14,9 +14,9 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 /// <summary>
-/// Страница канала: источник, дорожки, метрики (битрейт/подписчики, поллинг 3 с) и внешние ссылки
-/// воспроизведения. Плеер на страницу добавляется в UI. Переключение вкл/выкл и удаление канала
-/// с подтверждением.
+/// Страница канала: плеер, дорожки, подробности источника и подписчики. При открытии показывает
+/// анимацию загрузки (<see cref="IsLoading"/>), собирает снимок канала в <see cref="Details"/> и
+/// дальше раз в 3 с обновляет его без анимации. Переключение вкл/выкл и удаление канала.
 /// </summary>
 public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 {
@@ -44,20 +44,22 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     /// <summary>Есть ли на этой платформе плеер (иначе показывается заглушка).</summary>
     public bool PlayerSupported => _playerFactory.SupportedTransports.Count > 0;
 
+    /// <summary>Анимация загрузки: показывается только пока нет первого снимка.</summary>
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
 
+    /// <summary>Готовый к отображению снимок канала; null, пока не загружен.</summary>
     [ObservableProperty]
-    public partial ChannelInfoResponse? Channel { get; private set; }
+    [NotifyPropertyChangedFor(nameof(HasDetails))]
+    public partial ChannelDetails? Details { get; private set; }
 
-    [ObservableProperty]
-    public partial string Bitrate { get; private set; } = "-";
+    public bool HasDetails => Details is not null;
 
-    [ObservableProperty]
-    public partial int SubscriberCount { get; private set; }
+    [ObservableProperty] public partial bool Enabled { get; private set; }
 
-    [ObservableProperty]
-    public partial IReadOnlyList<SubscriberMetricsResponse> Subscribers { get; private set; } = [];
+    [ObservableProperty] public partial string Bitrate { get; private set; } = "-";
+
+    [ObservableProperty] public partial int SubscriberCount { get; private set; }
 
     /// <summary>Внешние ссылки воспроизведения (RTSP и т.п.).</summary>
     [ObservableProperty]
@@ -67,31 +69,24 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     [ObservableProperty]
     public partial PlayerSource? Player { get; private set; }
 
-    /// <summary>Подпись источника: файл хранилища (имя, размер) или генератор.</summary>
-    [ObservableProperty]
-    public partial string SourceSummary { get; private set; } = "-";
-
-    /// <summary>Подпись транскодирования источника.</summary>
-    [ObservableProperty]
-    public partial string TranscodingSummary { get; private set; } = "-";
-
-    public bool IsEnabled => Channel?.Enabled ?? false;
-
     [RelayCommand]
-    private async Task RefreshAsync() => await LoadAsync(CancellationToken.None, isExplicit: true);
+    private async Task RefreshAsync()
+    {
+        await LoadAsync(CancellationToken.None, true);
+    }
 
     [RelayCommand]
     private async Task ToggleAsync()
     {
         try
         {
-            var changed = Channel?.Enabled == true
+            var changed = Enabled
                 ? await Api.Client.DisableChannelAsync(Args.Path)
                 : await Api.Client.EnableChannelAsync(Args.Path);
             if (changed)
             {
-                Notifications.Success(Channel?.Enabled == true ? "Канал выключен" : "Канал включён", Args.Path);
-                await LoadChannelAsync(CancellationToken.None);
+                Notifications.Success(Enabled ? "Канал выключен" : "Канал включён", Args.Path);
+                await LoadAsync(CancellationToken.None, true);
             }
         }
         catch (Exception e)
@@ -104,129 +99,135 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        /* if (await _dialogs.ConfirmAsync(
-                 "Удалить канал",
-                 $"Удалить канал «{Args.Path}»? Источник будет остановлен.",
-                 "Удалить",
-                 CancellationToken.None))
-             await DeleteConfirmedAsync();
-        */
-        Notifications.Info("Некоторый текст уведомления", "heeelo");
+        if (await _dialogs.ConfirmAsync(
+                "Удалить канал",
+                $"Удалить канал «{Args.Path}»? Источник будет остановлен.",
+                "Удалить",
+                CancellationToken.None))
+        {
+            await DeleteConfirmedAsync();
+        }
     }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
-        Title = Args.Path;
-        await LoadAsync(cancellationToken, isExplicit: true);
+        await LoadAsync(cancellationToken, false);
 
         using var timer = new PeriodicTimer(PollInterval);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken))
-                await LoadMetricsAsync(cancellationToken);
+            {
+                await LoadAsync(cancellationToken, false);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
     }
 
+    /// <summary>
+    /// Загружает снимок канала и метрики и собирает <see cref="Details"/>. Анимацию загрузки показывает
+    /// только пока снимка ещё нет (первый запуск) или по явному обновлению; фоновый поллинг обновляет
+    /// данные молча. Громкая ошибка - только по явному действию пользователя.
+    /// </summary>
     private async Task LoadAsync(CancellationToken ct, bool isExplicit)
     {
-        IsLoading = true;
+        var showLoading = isExplicit || Details is null;
+        if (showLoading)
+        {
+            IsLoading = true;
+        }
+
         try
         {
-            await LoadChannelAsync(ct);
-
-            var channel = Channel;
-            if (channel is null)
+            ChannelInfoResponse? channel = await Api.Client.GetChannelAsync(Args.Path, ct);
+            if (ct.IsCancellationRequested)
             {
-                Error = "Канал не найден";
-                Notifications.Error("Канал не найден", Args.Path);
                 return;
             }
 
-            var metrics = await Api.Client.GetChannelMetricsAsync(Args.Path, ct);
-            if (ct.IsCancellationRequested)
-                return;
-            ApplyMetrics(metrics);
+            if (channel is null)
+            {
+                Details = null;
+                Error = "Канал не найден";
+                if (isExplicit)
+                {
+                    Notifications.Error("Канал не найден", Args.Path);
+                }
 
-            if (isExplicit)
+                return;
+            }
+
+            ChannelMetricsResponse? metrics = await Api.Client.GetChannelMetricsAsync(Args.Path, ct);
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await ApplySnapshotAsync(channel, metrics, ct);
+
+            // Ссылки воспроизведения не меняются по ходу поллинга - собираем их один раз.
+            if (Links.Count == 0)
+            {
                 await LoadLinksAsync(ct);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
         catch (Exception e)
         {
-            // Тихий сбой поллинга; громкая ошибка - только по явному действию пользователя.
             if (isExplicit)
+            {
                 Notifications.Error("Не удалось загрузить канал", e.Message);
+            }
         }
         finally
         {
-            IsLoading = false;
+            if (showLoading)
+            {
+                IsLoading = false;
+            }
         }
     }
 
-    private async Task LoadChannelAsync(CancellationToken ct)
+    private async Task ApplySnapshotAsync(ChannelInfoResponse channel, ChannelMetricsResponse? metrics,
+        CancellationToken ct)
     {
-        var channel = await Api.Client.GetChannelAsync(Args.Path, ct);
-        if (channel is null)
-        {
-            Channel = null;
-            SourceSummary = "-";
-            TranscodingSummary = "-";
-            return;
-        }
+        var tracks = (channel.Tracks ?? []).Select(TrackRow.From).ToList();
+        var bitrate = FormatHelpers.FormatBitrate(metrics?.TotalBitrate ?? 0);
+        IReadOnlyList<SourceRow> sourceRows = await BuildSourceRowsAsync(channel, bitrate, ct);
+        IReadOnlyList<SubscriberMetricsResponse> subscribers = metrics?.Subscribers ?? [];
 
-        Channel = channel;
+        Details = new ChannelDetails(tracks, sourceRows, subscribers);
+        Enabled = channel.Enabled;
+        Bitrate = bitrate;
+        SubscriberCount = subscribers.Count;
         Error = null;
-        SourceSummary = await SourceSummaryAsync(channel, ct);
-        TranscodingSummary = BuildTranscodingSummary(channel.Source);
         Title = channel.Path;
-    }
-
-    private async Task LoadMetricsAsync(CancellationToken ct)
-    {
-        try
-        {
-            ApplyMetrics(await Api.Client.GetChannelMetricsAsync(Args.Path, ct));
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (Exception)
-        {
-            // Тихий сбой поллинга метрик.
-        }
-    }
-
-    private void ApplyMetrics(ChannelMetricsResponse? metrics)
-    {
-        if (metrics is null)
-            return;
-
-        Bitrate = FormatHelpers.FormatBitrate(metrics.TotalBitrate);
-        SubscriberCount = metrics.Subscribers.Count;
-        Subscribers = metrics.Subscribers;
     }
 
     private async Task LoadLinksAsync(CancellationToken ct)
     {
-        var options = await Api.Client.GetPlaybackOptionsAsync(Args.Path, ct);
-        var endpoints = await Api.Client.GetServerEndpointsAsync(ct);
+        PlaybackOptionsResponse? options = await Api.Client.GetPlaybackOptionsAsync(Args.Path, ct);
+        ServerEndpointsResponse endpoints = await Api.Client.GetServerEndpointsAsync(ct);
 
         var links = new List<ChannelLink>();
         if (options is not null)
         {
-            foreach (var option in options.Options)
+            foreach (PlaybackOptionResponse option in options.Options)
             {
                 if (option.Transport == StreamTransport.Ws)
+                {
                     continue;
+                }
 
-                var protocol = endpoints.Protocols.FirstOrDefault(p => p.Name == option.Transport);
+                ServerProtocolResponse? protocol = endpoints.Protocols.FirstOrDefault(p => p.Name == option.Transport);
                 if (protocol is null || string.IsNullOrEmpty(protocol.Scheme))
+                {
                     continue;
+                }
 
                 links.Add(new ChannelLink(
                     option.Transport,
@@ -234,31 +235,52 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
                     $"{protocol.Scheme}://{endpoints.Host}:{protocol.Port}{option.Path}"));
             }
         }
+
         Links = links;
 
         // Плеер сам выбирает из всех кандидатов (включая MSE/Ws) тот, что умеет его платформа.
         Player = _playerFactory.Select(PlaybackSourceBuilder.Build(options, endpoints));
     }
 
-    private async Task<string> SourceSummaryAsync(ChannelInfoResponse channel, CancellationToken ct)
+    /// <summary>
+    /// Подробности источника построчно: тип, сам источник (имя + его дорожки), средний битрейт и
+    /// параметры транскодирования. Строка «Источник» имеет единый вид для любого типа: заголовок
+    /// (имя файла / паттерн генератора / имя камеры) и по строке на каждую исходную дорожку с
+    /// цветным кодеком и приглушёнными деталями (см. <see cref="SourceRow"/>).
+    /// </summary>
+    private async Task<IReadOnlyList<SourceRow>> BuildSourceRowsAsync(
+        ChannelInfoResponse channel, string bitrate, CancellationToken ct)
     {
-        return channel.Source switch
+        var rows = new List<SourceRow>
         {
-            FileSourceConfig f => await FileSourceSummaryAsync(f, ct),
-            GeneratorSourceConfig g =>
-                $"Генератор · {g.Width}×{g.Height} @ {g.Fps} fps · {SourceConfigDisplay.GetPatternLabel(g.Pattern)}",
-            _ => "-"
+            SourceRow.Text("Тип источника", SourceConfigDisplay.GetSourceTypeLabel(channel.Source)),
+            await BuildSourceRowAsync(channel.Source, ct),
+            SourceRow.Text("Битрейт", bitrate),
+            BuildTranscodingRow((channel.Source as FileSourceConfig)?.Transcoding)
+        };
+        return rows;
+    }
+
+    private async Task<SourceRow> BuildSourceRowAsync(SourceConfig? source, CancellationToken ct)
+    {
+        return source switch
+        {
+            FileSourceConfig file => await FileRowAsync(file, ct),
+            GeneratorSourceConfig generator => new SourceRow("Источник", BuildGeneratorLines(generator)),
+            _ => new SourceRow("Источник", [new ValueLine([new CellSpan("-", CellTone.Muted)])])
         };
     }
 
-    private async Task<string> FileSourceSummaryAsync(FileSourceConfig source, CancellationToken ct)
+    private async Task<SourceRow> FileRowAsync(FileSourceConfig source, CancellationToken ct)
     {
         if (source.StorageFileId is { } id)
         {
             try
             {
                 if (await Api.Client.GetStorageFileAsync(id, ct) is { } file)
-                    return $"Файл хранилища · {file.Filename} · {FormatHelpers.FormatBytes(file.Length)}";
+                {
+                    return new SourceRow("Источник", BuildFileLines(file));
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -269,35 +291,126 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
                 // Файл могли удалить; показываем путь из конфигурации.
             }
         }
-        return string.IsNullOrWhiteSpace(source.FilePath) ? "Файл" : $"Файл · {source.FilePath}";
+
+        var path = string.IsNullOrWhiteSpace(source.FilePath) ? "-" : source.FilePath;
+        return new SourceRow("Источник", [TitleLine(path)]);
     }
 
-    private static string BuildTranscodingSummary(SourceConfig? source)
+    private static IReadOnlyList<ValueLine> BuildFileLines(UploadFileResponse file)
     {
-        if (source is not FileSourceConfig file || file.Transcoding is null)
-            return "без транскодирования";
-
-        var parts = new List<string>();
-        if (file.Transcoding.Video is { } video)
+        var summary = new List<string>();
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
         {
-            var spec = CodecDisplay.GetName(video.Codec);
+            summary.Add(file.MediaInfo!.Format);
+        }
+
+        summary.Add(!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate)
+            ? file.MediaInfo!.Bitrate
+            : FormatHelpers.FormatBytes(file.Length));
+        if (file.MediaInfo is { DurationMs: > 0 })
+        {
+            summary.Add(FormatHelpers.FormatDuration(file.MediaInfo.DurationMs));
+        }
+
+        var lines = new List<ValueLine> { TitleLine(file.Filename, string.Join(" · ", summary)) };
+        if (file.MediaInfo is { Streams.Count: > 0 } info)
+        {
+            lines.AddRange(info.Streams.Select(TrackLine));
+        }
+
+        return lines;
+    }
+
+    private static IReadOnlyList<ValueLine> BuildGeneratorLines(GeneratorSourceConfig generator)
+    {
+        var codec = generator.VideoCodec is { } c ? c.ToString() : "raw";
+        return
+        [
+            TitleLine(SourceConfigDisplay.GetPatternLabel(generator.Pattern)),
+            TrackLine(CellTone.Video, codec,
+                FormatHelpers.FormatResolution(generator.Width, generator.Height), FormatHelpers.FormatFrameRate(generator.Fps))
+        ];
+    }
+
+    private static SourceRow BuildTranscodingRow(TranscodingConfig? transcoding)
+    {
+        if (transcoding?.Video is null && transcoding?.Audio is null)
+        {
+            return new SourceRow("Перекодирование", [new ValueLine([new CellSpan("нет", CellTone.Muted)])]);
+        }
+
+        var lines = new List<ValueLine>();
+        if (transcoding.Video is { } video)
+        {
+            var details = new List<string>();
             if (video.Width is > 0 && video.Height is > 0)
-                spec += $" {video.Width}×{video.Height}";
-            if (video.Bitrate is > 0)
-                spec += $" {FormatHelpers.FormatBitrate(video.Bitrate.Value)}";
-            parts.Add(spec);
-        }
-        if (file.Transcoding.Audio is { } audio)
-        {
-            var spec = CodecDisplay.GetName(audio.Codec);
-            if (audio.Bitrate is > 0)
-                spec += $" {FormatHelpers.FormatBitrate(audio.Bitrate.Value)}";
-            parts.Add(spec);
-        }
-        if (file.Transcoding.Filters is { Count: > 0 } filters)
-            parts.Add($"{filters.Count} фильтр(а)");
+            {
+                details.Add(FormatHelpers.FormatResolution(video.Width.Value, video.Height.Value));
+            }
 
-        return parts.Count > 0 ? string.Join(" · ", parts) : "без транскодирования";
+            if (video.Bitrate is > 0)
+            {
+                details.Add(FormatHelpers.FormatBitrate(video.Bitrate.Value));
+            }
+
+            lines.Add(TrackLine(CellTone.Video, video.Codec.ToString(), [.. details]));
+        }
+
+        if (transcoding.Audio is { } audio)
+        {
+            var details = new List<string> { FormatHelpers.FormatSampleRate(audio.SampleRate), FormatHelpers.FormatChannels(audio.Channels) };
+            if (audio.Bitrate is > 0)
+            {
+                details.Add(FormatHelpers.FormatBitrate(audio.Bitrate.Value));
+            }
+
+            lines.Add(TrackLine(CellTone.Audio, audio.Codec.ToString(), [.. details]));
+        }
+
+        if (transcoding.Filters is { Count: > 0 } filters)
+        {
+            lines.Add(new ValueLine([new CellSpan($"+{filters.Count} фильтр(а)", CellTone.Muted)]));
+        }
+
+        return new SourceRow("Перекодирование", lines);
+    }
+
+    /// <summary>Заголовочная строка значения: жирное имя и, опционально, приглушённое описание справа.</summary>
+    private static ValueLine TitleLine(string name, string? summary = null)
+    {
+        var spans = new List<CellSpan> { new(name, CellTone.Strong) };
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            spans.Add(new CellSpan(summary, CellTone.Muted));
+        }
+
+        return new ValueLine(spans);
+    }
+
+    /// <summary>Строка одной дорожки источника: цветной кодек (видео/аудио) и приглушённые детали.</summary>
+    private static ValueLine TrackLine(CellTone tone, string codec, params string[] details)
+    {
+        var spans = new List<CellSpan> { new(codec, tone) };
+        var shown = details.Where(d => !string.IsNullOrEmpty(d)).ToArray();
+        if (shown.Length > 0)
+        {
+            spans.Add(new CellSpan(string.Join(", ", shown), CellTone.Muted));
+        }
+
+        return new ValueLine(spans);
+    }
+
+    /// <summary>Строка исходной дорожки файла: кодек с цветом по типу и детали (разрешение/fps или частота/каналы).</summary>
+    private static ValueLine TrackLine(MediaStreamInfoResponse stream)
+    {
+        return stream switch
+        {
+            VideoStreamInfoResponse v => TrackLine(CellTone.Video, v.Codec.ToString(),
+                FormatHelpers.FormatResolution(v.Width, v.Height), FormatHelpers.FormatFrameRate(v.Fps)),
+            AudioStreamInfoResponse a => TrackLine(CellTone.Audio, a.Codec.ToString(),
+                FormatHelpers.FormatSampleRate(a.SampleRate), FormatHelpers.FormatChannels(a.Channels)),
+            _ => new ValueLine([new CellSpan(stream.Codec.ToString(), CellTone.Muted)])
+        };
     }
 
     private async Task DeleteConfirmedAsync()
@@ -321,8 +434,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     {
         // Drop the snapshot while the page is hidden; it is reloaded on return. Clearing the source
         // makes VideoPlayer close the platform session (releases the subscriber slot).
-        Channel = null;
-        Subscribers = [];
+        Details = null;
         Links = [];
         Player = null;
     }
