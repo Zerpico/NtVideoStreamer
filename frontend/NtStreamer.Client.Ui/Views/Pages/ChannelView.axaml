@@ -25,8 +25,9 @@
                 <ProgressBar IsIndeterminate="True" />
             </Panel>
 
+            <!-- ПЛЕЕР -->
             <controls:ResponsiveGrid>
-                <Border Classes="card" Padding="5">
+                <Border Classes="card" Padding="3">
                     <StackPanel Spacing="2">
                         <Border Classes="video-placeholder" Height="320" IsVisible="{Binding !PlayerSupported}">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
@@ -42,37 +43,28 @@
                     </StackPanel>
                 </Border>
 
-                <Border Classes="card" IsVisible="{Binding HasDetails}">
-                    <StackPanel Spacing="10" Grid.IsSharedSizeScope="True">
-                        <TextBlock Classes="title" Text="Треки" />
-                        <Grid Classes="table-head" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="TrackNum" />
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="TrackCodec" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Classes="table-header" Text="№" />
-                            <TextBlock Grid.Column="1" Classes="table-header" Text="Кодек" />
-                            <TextBlock Grid.Column="2" Classes="table-header" Text="Детали" />
-                        </Grid>
+                <!-- ТРЕКИ -->
+                <Border Classes="card" IsVisible="{Binding HasDetails}" Padding="0">
+                    <StackPanel Grid.IsSharedSizeScope="True">
                         <ItemsControl ItemsSource="{Binding Details.Tracks}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:TrackRow">
-                                    <Border Classes="table-row">
-                                        <Grid ColumnSpacing="10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="TrackNum" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="TrackCodec" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Index}"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Codec}"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Details}"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Border>
+                                    <Grid Classes="detail-row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="TrackLabel" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="3*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Classes="detail-label">
+                                            <TextBlock Text="{Binding Index}" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border Grid.Column="1" Classes="detail-value">
+                                            <TextBlock Text="{Binding Codec}" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border Grid.Column="2" Classes="detail-value">
+                                            <TextBlock Text="{Binding Details}" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -80,6 +72,7 @@
                 </Border>
             </controls:ResponsiveGrid>
 
+            <!-- ИСТОЧНИК -->
             <Border Classes="card" IsVisible="{Binding HasDetails}" Padding="0">
                 <StackPanel Grid.IsSharedSizeScope="True">
                     <ItemsControl ItemsSource="{Binding Details.SourceRows}">
@@ -111,7 +104,8 @@
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="models:CellSpan">
                                                                 <TextBlock Text="{Binding Text}" Margin="0,0,6,0"
-                                                                           TextWrapping="Wrap" VerticalAlignment="Center"
+                                                                           TextWrapping="Wrap"
+                                                                           VerticalAlignment="Center"
                                                                            Classes.span-strong="{Binding IsStrong}"
                                                                            Classes.span-muted="{Binding IsMuted}"
                                                                            Classes.span-video="{Binding IsVideo}"

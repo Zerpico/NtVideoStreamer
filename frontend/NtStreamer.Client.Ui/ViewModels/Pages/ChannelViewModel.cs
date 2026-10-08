@@ -197,15 +197,13 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     private static IReadOnlyList<ValueLine> BuildFileLines(UploadFileResponse file)
     {
-        var summary = new List<string>();
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
+        var summary = new List<string>
         {
-            summary.Add(file.MediaInfo!.Format);
-        }
+            !string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate)
+                ? file.MediaInfo!.Bitrate
+                : FormatHelpers.FormatBytes(file.Length)
+        };
 
-        summary.Add(!string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate)
-            ? file.MediaInfo!.Bitrate
-            : FormatHelpers.FormatBytes(file.Length));
         if (file.MediaInfo is { DurationMs: > 0 })
         {
             summary.Add(FormatHelpers.FormatDuration(file.MediaInfo.DurationMs));
@@ -227,7 +225,8 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         [
             TitleLine(SourceConfigDisplay.GetPatternLabel(generator.Pattern)),
             TrackLine(CellTone.Video, codec,
-                FormatHelpers.FormatResolution(generator.Width, generator.Height), FormatHelpers.FormatFrameRate(generator.Fps))
+                FormatHelpers.FormatResolution(generator.Width, generator.Height),
+                FormatHelpers.FormatFrameRate(generator.Fps))
         ];
     }
 
@@ -257,7 +256,10 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
         if (transcoding.Audio is { } audio)
         {
-            var details = new List<string> { FormatHelpers.FormatSampleRate(audio.SampleRate), FormatHelpers.FormatChannels(audio.Channels) };
+            var details = new List<string>
+            {
+                FormatHelpers.FormatSampleRate(audio.SampleRate), FormatHelpers.FormatChannels(audio.Channels)
+            };
             if (audio.Bitrate is > 0)
             {
                 details.Add(FormatHelpers.FormatBitrate(audio.Bitrate.Value));
