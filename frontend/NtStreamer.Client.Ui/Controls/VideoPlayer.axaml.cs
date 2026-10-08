@@ -5,8 +5,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Playback;
+using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Services;
 
 namespace NtStreamer.Client.Ui.Controls;

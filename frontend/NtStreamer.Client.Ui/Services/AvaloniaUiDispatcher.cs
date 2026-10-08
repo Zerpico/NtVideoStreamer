@@ -1,5 +1,4 @@
-﻿using System;
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using NtStreamer.Client.Core.Abstractions;
 
 namespace NtStreamer.Client.Ui.Services;

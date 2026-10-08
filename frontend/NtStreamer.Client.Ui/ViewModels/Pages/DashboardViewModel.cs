@@ -1,12 +1,7 @@
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NtStreamer.Client.Ui.Helpers;
-using NtStreamer.Client.Ui.Models;
-using NtStreamer.SDK.Models;
-using NtStreamer.SDK.Models.Responses;
+using NtStreamer.Client.Core.Helpers;
+using NtStreamer.Client.Core.Models.Channels;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 

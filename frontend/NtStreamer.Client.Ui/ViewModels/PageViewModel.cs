@@ -1,7 +1,4 @@
-﻿using System;
-using System.Diagnostics;
-using System.Threading;
-using System.Threading.Tasks;
+﻿using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Abstractions;
 
@@ -12,7 +9,7 @@ namespace NtStreamer.Client.Ui.ViewModels;
 /// timers) must run only while the page is shown: start it in <see cref="OnActivatedAsync"/> and
 /// observe the token, it is cancelled when the user leaves the page or the page is disposed.
 /// </summary>
-public abstract partial class PageViewModel : ViewModelBase, IPage
+public abstract partial class PageViewModel : ObservableObject, IPage
 {
     private CancellationTokenSource? _active;
     private INavigationService? _navigation;
@@ -67,6 +64,24 @@ public abstract partial class PageViewModel : ViewModelBase, IPage
     /// The token is cancelled when the page is left; cancellation exceptions are ignored.
     /// </summary>
     protected virtual Task OnActivatedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Runs <paramref name="tick"/> every <paramref name="interval"/> until the page is left. Await it at the
+    /// end of <see cref="OnActivatedAsync"/> with the activation token, after the first load.
+    /// </summary>
+    protected static async Task PollAsync(TimeSpan interval, Func<CancellationToken, Task> tick,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+                await tick(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
 
     /// <summary>Called when the page is left, after the activation token has been cancelled.</summary>
     protected virtual void OnDeactivated()

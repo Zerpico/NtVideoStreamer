@@ -1,9 +1,7 @@
-using System;
-using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
-using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Ui.Themes;
 
 namespace NtStreamer.Client.Ui.Services;
@@ -41,9 +39,11 @@ public sealed class InteractionModeService
         set
         {
             if (field == value)
+            {
                 return;
+            }
 
-            var previous = Mode;
+            InteractionMode previous = Mode;
             field = value;
             OnModeChanged(previous);
         }
@@ -72,7 +72,10 @@ public sealed class InteractionModeService
         root.AttachedToVisualTree += (_, _) =>
         {
             if (!_roots.Contains(root))
+            {
                 _roots.Add(root);
+            }
+
             root.Classes.Set(TouchClass, Mode == InteractionMode.Touch);
         };
 
@@ -82,9 +85,11 @@ public sealed class InteractionModeService
     private void SetDetected(InteractionMode mode)
     {
         if (_detected == mode)
+        {
             return;
+        }
 
-        var previous = Mode;
+        InteractionMode previous = Mode;
         _detected = mode;
         OnModeChanged(previous);
     }
@@ -92,7 +97,9 @@ public sealed class InteractionModeService
     private void OnModeChanged(InteractionMode previous)
     {
         if (Mode == previous)
+        {
             return;
+        }
 
         Apply();
         ModeChanged?.Invoke(this, EventArgs.Empty);
@@ -104,12 +111,14 @@ public sealed class InteractionModeService
 
         if (_app is not null)
         {
-            var merged = _app.Resources.MergedDictionaries;
+            IList<IResourceProvider> merged = _app.Resources.MergedDictionaries;
             if (isTouch)
             {
                 _touchResources ??= new TouchResources();
                 if (!merged.Contains(_touchResources))
+                {
                     merged.Add(_touchResources);
+                }
             }
             else if (_touchResources is not null)
             {
@@ -117,7 +126,9 @@ public sealed class InteractionModeService
             }
         }
 
-        foreach (var root in _roots)
+        foreach (Control root in _roots)
+        {
             root.Classes.Set(TouchClass, isTouch);
+        }
     }
 }

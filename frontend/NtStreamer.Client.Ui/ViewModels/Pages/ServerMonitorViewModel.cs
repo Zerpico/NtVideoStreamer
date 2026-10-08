@@ -1,11 +1,7 @@
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Metrics;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
@@ -67,19 +63,9 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
         await LoadAsync(cancellationToken, isExplicit: false);
-
-        using var timer = new PeriodicTimer(PollInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                if (!IsPaused)
-                    await LoadAsync(cancellationToken, isExplicit: false);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
+        await PollAsync(PollInterval,
+            ct => IsPaused ? Task.CompletedTask : LoadAsync(ct, isExplicit: false),
+            cancellationToken);
     }
 
     private async Task LoadAsync(CancellationToken ct, bool isExplicit)

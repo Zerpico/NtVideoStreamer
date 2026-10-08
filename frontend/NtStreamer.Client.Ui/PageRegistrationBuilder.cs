@@ -6,8 +6,8 @@ using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Core.Models.Navigation;
 using NtStreamer.Client.Core.Services;
+using NtStreamer.Client.Ui.Controls;
 using NtStreamer.Client.Ui.ViewModels;
-using NtStreamer.Client.Ui.Templates;
 
 namespace NtStreamer.Client.Ui;
 
@@ -17,11 +17,11 @@ namespace NtStreamer.Client.Ui;
 /// <remarks>
 /// <list type="bullet">
 /// <item>
-/// <see cref="ServerPageViewModel"/> — серверная страница (<see cref="PageScope.Server"/>). Показывает данные выбранного
+/// <see cref="ServerPageViewModel"/> - серверная страница (<see cref="PageScope.Server"/>). Показывает данные выбранного
 /// сервера, view model создаётся из DI scope этого сервера (<see cref="ServerSession"/>) и получает его <see cref="ServerApi"/>.
 /// </item>
 /// <item>
-/// <see cref="PageViewModel"/> — страница приложения (<see cref="PageScope.App"/>): список серверов, настройки.
+/// <see cref="PageViewModel"/> - страница приложения (<see cref="PageScope.App"/>): список серверов, настройки.
 /// View model создаётся из корневого контейнера.
 /// </item>
 /// </list>
@@ -39,8 +39,8 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
     /// <param name="placement">Где страница показана в меню.</param>
     /// <param name="path">URL страницы; по умолчанию "/{key}".</param>
     /// <param name="keepAlive">
-    /// true — view model и view сохраняются между заходами (состояние, прокрутка, мгновенный возврат).
-    /// false — создаются заново при каждом заходе и освобождаются при уходе (тяжёлые или редкие страницы).
+    /// true - view model и view сохраняются между заходами (состояние, прокрутка, мгновенный возврат).
+    /// false - создаются заново при каждом заходе и освобождаются при уходе (тяжёлые или редкие страницы).
     /// </param>
     public PageRegistrationBuilder AddPage<[DynamicallyAccessedMembers(Constructors)] TViewModel, TView>(
         string key,
@@ -51,12 +51,16 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
         where TViewModel : PageViewModel
         where TView : Control, new()
     {
-        var scope = GetScope<TViewModel>();
+        PageScope scope = GetScope<TViewModel>();
 
         if (keepAlive && scope == PageScope.Server)
+        {
             services.AddScoped<TViewModel>();
+        }
         else if (keepAlive)
+        {
             services.AddSingleton<TViewModel>();
+        }
 
         return Add<TViewModel, TView>(new PageDescriptor<TViewModel>
         {
@@ -65,7 +69,7 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
             Path = RoutePath.Normalize(path ?? "/" + key),
             Placement = placement,
             Scope = scope,
-            KeepAlive = keepAlive,
+            KeepAlive = keepAlive
         });
     }
 
@@ -84,8 +88,9 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
         string? parent = null)
         where TViewModel : PageViewModel
         where TView : Control, new()
-        where TArgs : class, IRouteArgs<TArgs> =>
-        Add<TViewModel, TView>(new PageDescriptor<TViewModel, TArgs>
+        where TArgs : class, IRouteArgs<TArgs>
+    {
+        return Add<TViewModel, TView>(new PageDescriptor<TViewModel, TArgs>
         {
             Key = key,
             Title = title,
@@ -93,8 +98,9 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
             Placement = MenuPlacement.Hidden,
             Scope = GetScope<TViewModel>(),
             KeepAlive = false,
-            ParentKey = parent,
+            ParentKey = parent
         });
+    }
 
     /// <summary>
     /// Мастер-страница с опциональным параметром (список каналов: "/channels" без выбора, "/channels/42" с ним).
@@ -114,12 +120,16 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
         where TView : Control, new()
         where TArgs : class, IRouteArgs<TArgs>
     {
-        var scope = GetScope<TViewModel>();
+        PageScope scope = GetScope<TViewModel>();
 
         if (scope == PageScope.Server)
+        {
             services.AddScoped<TViewModel>();
+        }
         else
+        {
             services.AddSingleton<TViewModel>();
+        }
 
         return Add<TViewModel, TView>(new MasterPageDescriptor<TViewModel, TArgs>
         {
@@ -128,13 +138,15 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
             Path = RoutePath.Normalize(path ?? "/" + key),
             Placement = placement,
             Scope = scope,
-            KeepAlive = true,
+            KeepAlive = true
         });
     }
 
-    /// <summary>Серверная страница — та, чья view model работает с сервером (наследник <see cref="ServerPageViewModel"/>).</summary>
-    private static PageScope GetScope<TViewModel>() =>
-        typeof(TViewModel).IsAssignableTo(typeof(ServerPageViewModel)) ? PageScope.Server : PageScope.App;
+    /// <summary>Серверная страница - та, чья view model работает с сервером (наследник <see cref="ServerPageViewModel"/>).</summary>
+    private static PageScope GetScope<TViewModel>()
+    {
+        return typeof(TViewModel).IsAssignableTo(typeof(ServerPageViewModel)) ? PageScope.Server : PageScope.App;
+    }
 
     private PageRegistrationBuilder Add<TViewModel, TView>(PageDescriptor page)
         where TView : Control, new()

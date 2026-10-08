@@ -7,8 +7,8 @@
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
-             xmlns:m="using:NtStreamer.Client.Ui.Models" 
-             xmlns:charts="clr-namespace:NtStreamer.Client.Ui.Helpers"
+             xmlns:m="using:NtStreamer.Client.Core.Models.Metrics" 
+             xmlns:charts="using:NtStreamer.Client.Core.Helpers"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ServerMonitorView"
              x:DataType="vm:ServerMonitorViewModel">
@@ -20,6 +20,7 @@
         <conv:BytesConverter x:Key="Bytes" />
         <conv:MhzConverter x:Key="Mhz" />
         <conv:UptimeConverter x:Key="Uptime" />
+        <conv:HexBrushConverter x:Key="HexBrush" />
     </UserControl.Resources>
 
     <ScrollViewer>
@@ -229,7 +230,7 @@
                                                                    VerticalAlignment="Center" Text="{Binding DisplayName}" />
                                                         <ProgressBar Grid.Column="1" Minimum="0" Maximum="100"
                                                                      VerticalAlignment="Center" Value="{Binding Value}"
-                                                                     Foreground="{Binding Brush}" />
+                                                                     Foreground="{Binding Color, Converter={StaticResource HexBrush}}" />
                                                         <TextBlock Grid.Column="2" Classes="caption"
                                                                    VerticalAlignment="Center"
                                                                    Text="{Binding Value, StringFormat='{}{0:0}%'}" />

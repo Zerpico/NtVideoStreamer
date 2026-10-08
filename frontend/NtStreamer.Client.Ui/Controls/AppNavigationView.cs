@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using FluentAvalonia.UI.Controls;
 using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Services;
 
 namespace NtStreamer.Client.Ui.Controls;

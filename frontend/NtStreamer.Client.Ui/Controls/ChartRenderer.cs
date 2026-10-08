@@ -6,7 +6,7 @@ using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Avalonia;
 using LiveChartsCore.SkiaSharpView.Painting;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Metrics;
 using SkiaSharp;
 
 namespace NtStreamer.Client.Ui.Controls;
@@ -122,7 +122,8 @@ public static class ChartRenderer
     }
 
     /// <summary>
-    /// Remove all chart content. Call when the chart is hidden for good to release the rendered points;
+    /// Remove all chart content. Call when the chart is hidden for good to release the rendered points,
+    /// or when it switches what it shows (e.g. latency → bitrate) so the old scale does not linger;
     /// the next <see cref="Render"/> rebuilds everything from the history.
     /// </summary>
     public static void Clear(CartesianChart chart)
@@ -141,12 +142,6 @@ public static class ChartRenderer
             state.YAxis.MaxLimit = null;
         }
     }
-
-    /// <summary>
-    /// Force the chart to be rebuilt on the next render. Use when the chart switches what it shows
-    /// (e.g. latency → bitrate) so the old scale does not linger.
-    /// </summary>
-    public static void Reset(CartesianChart chart) => Clear(chart);
 
     private static void EnsureInitialized(CartesianChart chart, State state)
     {

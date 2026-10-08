@@ -1,13 +1,9 @@
-﻿using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Core.Helpers;
+using NtStreamer.Client.Core.Models.Channels;
+using NtStreamer.Client.Core.Models.Playback;
+using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Helpers;
-using NtStreamer.Client.Ui.Models;
-using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
@@ -16,7 +12,7 @@ namespace NtStreamer.Client.Ui.ViewModels.Pages;
 /// <summary>
 /// Страница канала: плеер, дорожки, подробности источника и подписчики. При открытии показывает
 /// анимацию загрузки (<see cref="IsLoading"/>), собирает снимок канала в <see cref="Details"/> и
-/// дальше раз в 3 с обновляет его без анимации. Переключение вкл/выкл и удаление канала.
+/// дальше раз в 3 с обновляет его без анимации.
 /// </summary>
 public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 {
@@ -25,12 +21,12 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
 
-    private readonly IDialogService _dialogs;
     private readonly IPlayerFactory _playerFactory;
 
-    public ChannelViewModel(IDialogService dialogs, IPlayerFactory playerFactory, ShellOverlayState shellState)
+    private bool _playerSelected;
+
+    public ChannelViewModel(IPlayerFactory playerFactory, ShellOverlayState shellState)
     {
-        _dialogs = dialogs;
         _playerFactory = playerFactory;
         ShellOverlayState = shellState;
     }
@@ -55,85 +51,23 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     public bool HasDetails => Details is not null;
 
-    [ObservableProperty] public partial bool Enabled { get; private set; }
-
-    [ObservableProperty] public partial string Bitrate { get; private set; } = "-";
-
-    [ObservableProperty] public partial int SubscriberCount { get; private set; }
-
-    /// <summary>Внешние ссылки воспроизведения (RTSP и т.п.).</summary>
-    [ObservableProperty]
-    public partial IReadOnlyList<ChannelLink> Links { get; private set; } = [];
-
     /// <summary>Выбранный платформенным плеером источник; null - потока нет или плеер не поддерживается.</summary>
     [ObservableProperty]
     public partial PlayerSource? Player { get; private set; }
 
-    [RelayCommand]
-    private async Task RefreshAsync()
-    {
-        await LoadAsync(CancellationToken.None, true);
-    }
-
-    [RelayCommand]
-    private async Task ToggleAsync()
-    {
-        try
-        {
-            var changed = Enabled
-                ? await Api.Client.DisableChannelAsync(Args.Path)
-                : await Api.Client.EnableChannelAsync(Args.Path);
-            if (changed)
-            {
-                Notifications.Success(Enabled ? "Канал выключен" : "Канал включён", Args.Path);
-                await LoadAsync(CancellationToken.None, true);
-            }
-        }
-        catch (Exception e)
-        {
-            Notifications.Error("Не удалось изменить состояние канала", e.Message);
-        }
-    }
-
-    /// <summary>Delete the channel after the user confirms it in a dialog.</summary>
-    [RelayCommand]
-    private async Task DeleteAsync()
-    {
-        if (await _dialogs.ConfirmAsync(
-                "Удалить канал",
-                $"Удалить канал «{Args.Path}»? Источник будет остановлен.",
-                "Удалить",
-                CancellationToken.None))
-        {
-            await DeleteConfirmedAsync();
-        }
-    }
-
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
-        await LoadAsync(cancellationToken, false);
-
-        using var timer = new PeriodicTimer(PollInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                await LoadAsync(cancellationToken, false);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
+        await LoadAsync(cancellationToken);
+        await PollAsync(PollInterval, LoadAsync, cancellationToken);
     }
 
     /// <summary>
     /// Загружает снимок канала и метрики и собирает <see cref="Details"/>. Анимацию загрузки показывает
-    /// только пока снимка ещё нет (первый запуск) или по явному обновлению; фоновый поллинг обновляет
-    /// данные молча. Громкая ошибка - только по явному действию пользователя.
+    /// только пока снимка ещё нет (первый запуск); фоновый поллинг обновляет данные молча.
     /// </summary>
-    private async Task LoadAsync(CancellationToken ct, bool isExplicit)
+    private async Task LoadAsync(CancellationToken ct)
     {
-        var showLoading = isExplicit || Details is null;
+        var showLoading = Details is null;
         if (showLoading)
         {
             IsLoading = true;
@@ -151,11 +85,6 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
             {
                 Details = null;
                 Error = "Канал не найден";
-                if (isExplicit)
-                {
-                    Notifications.Error("Канал не найден", Args.Path);
-                }
-
                 return;
             }
 
@@ -167,21 +96,18 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
             await ApplySnapshotAsync(channel, metrics, ct);
 
-            // Ссылки воспроизведения не меняются по ходу поллинга - собираем их один раз.
-            if (Links.Count == 0)
+            // Источник воспроизведения не меняется по ходу поллинга - выбираем его один раз.
+            if (!_playerSelected)
             {
-                await LoadLinksAsync(ct);
+                await SelectPlayerAsync(ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            if (isExplicit)
-            {
-                Notifications.Error("Не удалось загрузить канал", e.Message);
-            }
+            // Тихий сбой поллинга: следующий тик попробует снова.
         }
         finally
         {
@@ -201,45 +127,18 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         IReadOnlyList<SubscriberMetricsResponse> subscribers = metrics?.Subscribers ?? [];
 
         Details = new ChannelDetails(tracks, sourceRows, subscribers);
-        Enabled = channel.Enabled;
-        Bitrate = bitrate;
-        SubscriberCount = subscribers.Count;
         Error = null;
         Title = channel.Path;
     }
 
-    private async Task LoadLinksAsync(CancellationToken ct)
+    private async Task SelectPlayerAsync(CancellationToken ct)
     {
         PlaybackOptionsResponse? options = await Api.Client.GetPlaybackOptionsAsync(Args.Path, ct);
         ServerEndpointsResponse endpoints = await Api.Client.GetServerEndpointsAsync(ct);
 
-        var links = new List<ChannelLink>();
-        if (options is not null)
-        {
-            foreach (PlaybackOptionResponse option in options.Options)
-            {
-                if (option.Transport == StreamTransport.Ws)
-                {
-                    continue;
-                }
-
-                ServerProtocolResponse? protocol = endpoints.Protocols.FirstOrDefault(p => p.Name == option.Transport);
-                if (protocol is null || string.IsNullOrEmpty(protocol.Scheme))
-                {
-                    continue;
-                }
-
-                links.Add(new ChannelLink(
-                    option.Transport,
-                    option.Transport.ToString().ToUpperInvariant(),
-                    $"{protocol.Scheme}://{endpoints.Host}:{protocol.Port}{option.Path}"));
-            }
-        }
-
-        Links = links;
-
         // Плеер сам выбирает из всех кандидатов (включая MSE/Ws) тот, что умеет его платформа.
         Player = _playerFactory.Select(PlaybackSourceBuilder.Build(options, endpoints));
+        _playerSelected = true;
     }
 
     /// <summary>
@@ -413,29 +312,12 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         };
     }
 
-    private async Task DeleteConfirmedAsync()
-    {
-        try
-        {
-            var removed = await Api.Client.RemoveSourceAsync(Args.Path);
-            if (removed)
-            {
-                Notifications.Success("Канал удалён", Args.Path);
-                Navigation.NavigateTo(ChannelsViewModel.PageKey);
-            }
-        }
-        catch (Exception e)
-        {
-            Notifications.Error("Не удалось удалить канал", e.Message);
-        }
-    }
-
     protected override void OnDeactivated()
     {
         // Drop the snapshot while the page is hidden; it is reloaded on return. Clearing the source
         // makes VideoPlayer close the platform session (releases the subscriber slot).
         Details = null;
-        Links = [];
         Player = null;
+        _playerSelected = false;
     }
 }

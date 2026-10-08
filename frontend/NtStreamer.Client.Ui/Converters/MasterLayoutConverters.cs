@@ -9,7 +9,7 @@ namespace NtStreamer.Client.Ui.Converters;
 
 /// <summary>
 /// Ширина колонки мастер-детали из [IsSinglePane, HasSelection]. Параметр "list" или "detail" выбирает колонку.
-/// Двухколоночный режим: список — фиксированная ширина, деталь — остаток. Одноколоночный (телефонный):
+/// Двухколоночный режим: список - фиксированная ширина, деталь - остаток. Одноколоночный (телефонный):
 /// одна колонка занимает всё, другая схлопывается в 0 (её содержимое к тому же скрыто).
 /// </summary>
 public sealed class MasterColumnWidthConverter : IMultiValueConverter
@@ -24,7 +24,9 @@ public sealed class MasterColumnWidthConverter : IMultiValueConverter
         var isList = parameter as string == "list";
 
         if (!singlePane)
+        {
             return isList ? new GridLength(ListWidth) : new GridLength(1, GridUnitType.Star);
+        }
 
         // Одна колонка: показываем деталь при выборе, иначе список; вторая колонка схлопнута.
         var visible = isList ? !hasSelection : hasSelection;

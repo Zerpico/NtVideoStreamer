@@ -1,7 +1,7 @@
 using System;
 using System.ComponentModel;
 using Avalonia.Controls;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Playback;
 
 namespace NtStreamer.Client.Ui.Abstractions;
 

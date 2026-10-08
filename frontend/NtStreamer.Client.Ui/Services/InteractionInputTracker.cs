@@ -1,9 +1,8 @@
-using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models;
 
 namespace NtStreamer.Client.Ui.Services;
 
@@ -29,12 +28,14 @@ internal sealed class InteractionInputTracker
         _getMode = getMode;
         _report = report;
 
-        root.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
-        root.AddHandler(InputElement.PointerMovedEvent, OnPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        root.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel, true);
+        root.AddHandler(InputElement.PointerMovedEvent, OnPointerMoved, RoutingStrategies.Tunnel, true);
     }
 
-    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e) =>
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
         _report(e.Pointer.Type == PointerType.Mouse ? InteractionMode.Pointer : InteractionMode.Touch);
+    }
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
@@ -44,13 +45,15 @@ internal sealed class InteractionInputTracker
             return;
         }
 
-        var point = e.GetCurrentPoint(_root);
+        PointerPoint point = e.GetCurrentPoint(_root);
         if (point.Properties.IsLeftButtonPressed || point.Properties.IsRightButtonPressed)
+        {
             return;
+        }
 
         if (_lastMousePosition is { } last)
         {
-            var delta = point.Position - last;
+            Point delta = point.Position - last;
             _mouseDistance += Math.Sqrt(delta.X * delta.X + delta.Y * delta.Y);
         }
 

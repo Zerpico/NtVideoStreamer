@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Playback;
 using NtStreamer.SDK.Models;
 
 namespace NtStreamer.Client.Browser;

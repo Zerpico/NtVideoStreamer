@@ -1,19 +1,17 @@
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NtStreamer.Client.Core;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Core.Models.Navigation;
 using NtStreamer.Client.Core.Services;
-using NtStreamer.Client.Ui.Services;
 using NtStreamer.Client.Ui.ViewModels.Pages;
 
 namespace NtStreamer.Client.Ui.ViewModels;
 
-public sealed partial class MainViewModel : ViewModelBase
+public sealed partial class MainViewModel : ObservableObject
 {
     private readonly PageRegistry _registry;
     private readonly IUiDispatcher _dispatcher;

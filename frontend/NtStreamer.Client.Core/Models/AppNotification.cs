@@ -43,8 +43,6 @@ public sealed partial class AppNotification : ObservableObject
     public TimeSpan Duration { get; }
 
     /// <summary>Level flags for the overlay style classes (toastSuccess, toastWarning, ...).</summary>
-    public bool IsInfo => Level == NotificationLevel.Info;
-
     public bool IsSuccess => Level == NotificationLevel.Success;
 
     public bool IsWarning => Level == NotificationLevel.Warning;

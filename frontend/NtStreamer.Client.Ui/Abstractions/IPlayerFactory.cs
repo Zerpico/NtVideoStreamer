@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Playback;
 using NtStreamer.SDK.Models;
 
 namespace NtStreamer.Client.Ui.Abstractions;

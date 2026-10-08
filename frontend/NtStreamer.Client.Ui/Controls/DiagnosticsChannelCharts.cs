@@ -3,10 +3,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Metrics;
 using LiveChartsCore.SkiaSharpView.Avalonia;
 using NtStreamer.Client.Ui.Converters;
-using NtStreamer.Client.Ui.Helpers;
+using NtStreamer.Client.Core.Helpers;
 
 namespace NtStreamer.Client.Ui.Controls;
 
@@ -125,7 +125,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
             _renderedMode = _row.Mode;
             foreach (TrackView view in _views)
             {
-                ChartRenderer.Reset(view.Plot);
+                ChartRenderer.Clear(view.Plot);
             }
         }
 

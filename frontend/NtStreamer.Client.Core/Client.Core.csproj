@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    UI-independent infrastructure of the client: navigation and server sessions.
+    UI-independent part of the client: navigation, server sessions, page models, platform abstractions and formatting helpers.
     Must not reference Avalonia or presentation: the UI project (NtStreamer.Client.Ui) depends on this one, not the other way round.
   -->
   <PropertyGroup>

@@ -2,8 +2,8 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using LiveChartsCore.SkiaSharpView.Avalonia;
-using NtStreamer.Client.Ui.Helpers;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Helpers;
+using NtStreamer.Client.Core.Models.Metrics;
 
 namespace NtStreamer.Client.Ui.Controls;
 

@@ -7,8 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui;
-using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Ui.Services;
 using UIKit;
 

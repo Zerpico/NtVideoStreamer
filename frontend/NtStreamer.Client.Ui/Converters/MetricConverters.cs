@@ -1,7 +1,9 @@
 using System;
 using System.Globalization;
 using Avalonia.Data.Converters;
-using NtStreamer.Client.Ui.Helpers;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using NtStreamer.Client.Core.Helpers;
 
 namespace NtStreamer.Client.Ui.Converters;
 
@@ -42,6 +44,16 @@ public sealed class BitrateConverter : IValueConverter
 {
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is double bps ? FormatHelpers.FormatBitrate(bps) : "-";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Hex-цвет из палитр Core (<see cref="GpuPalette"/> и др.) → кисть.</summary>
+public sealed class HexBrushConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string hex && Color.TryParse(hex, out var color) ? new ImmutableSolidColorBrush(color) : null;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

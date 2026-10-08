@@ -1,15 +1,10 @@
-using System;
 using System.Collections.ObjectModel;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Core.Models.Storage;
 using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models.Responses;
 
@@ -42,8 +37,7 @@ public sealed partial class StorageViewModel : ServerPageViewModel
         _dialogs = dialogs;
     }
 
-    [ObservableProperty]
-    public partial bool IsLoading { get; private set; }
+    [ObservableProperty] public partial bool IsLoading { get; private set; }
 
     /// <summary>True while files are dragged over the page; highlights the drop zone.</summary>
     [ObservableProperty]
@@ -59,7 +53,10 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     public partial StorageFileItem? Expanded { get; private set; }
 
     [RelayCommand]
-    private async Task RefreshAsync() => await LoadAsync(CancellationToken.None);
+    private async Task RefreshAsync()
+    {
+        await LoadAsync(CancellationToken.None);
+    }
 
     [RelayCommand]
     private void ToggleExpand(StorageFileItem item)
@@ -72,7 +69,10 @@ public sealed partial class StorageViewModel : ServerPageViewModel
         else
         {
             if (Expanded is { } previous)
+            {
                 previous.IsExpanded = false;
+            }
+
             item.IsExpanded = true;
             Expanded = item;
         }
@@ -87,7 +87,9 @@ public sealed partial class StorageViewModel : ServerPageViewModel
                 $"Удалить файл «{item.Name}»? Действие необратимо.",
                 "Удалить",
                 CancellationToken.None))
+        {
             await DeleteConfirmedAsync(item);
+        }
     }
 
     /// <summary>Open the file picker and queue the selected files for upload.</summary>
@@ -96,8 +98,10 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     {
         try
         {
-            foreach (var file in await _picker.PickMultipleAsync(CancellationToken.None))
+            foreach (PickedFile file in await _picker.PickMultipleAsync(CancellationToken.None))
+            {
                 EnqueueUpload(file.Name, file.Length, file.OpenAsync);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -133,11 +137,13 @@ public sealed partial class StorageViewModel : ServerPageViewModel
         e.Handled = true;
         IsDropActive = false;
 
-        var files = e.DataTransfer.TryGetFiles();
+        IStorageItem[]? files = e.DataTransfer.TryGetFiles();
         if (files is null)
+        {
             return;
+        }
 
-        foreach (var file in files.OfType<IStorageFile>())
+        foreach (IStorageFile file in files.OfType<IStorageFile>())
         {
             var picked = AvaloniaFilePicker.ToPickedFile(file);
             EnqueueUpload(picked.Name, picked.Length, picked.OpenAsync);
@@ -153,13 +159,18 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     }
 
     [RelayCommand]
-    private void CancelUpload(StorageUploadItem item) => item.RequestCancel();
+    private void CancelUpload(StorageUploadItem item)
+    {
+        item.RequestCancel();
+    }
 
     [RelayCommand]
     private void RetryUpload(StorageUploadItem item)
     {
         if (item.IsActive)
+        {
             return;
+        }
 
         item.MarkQueued();
         _ = RunUploadAsync(item);
@@ -175,13 +186,15 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     [RelayCommand]
     private void ClearFinishedUploads()
     {
-        foreach (var item in Uploads.Where(u => u.IsFinished).ToArray())
+        foreach (StorageUploadItem item in Uploads.Where(u => u.IsFinished).ToArray())
+        {
             Uploads.Remove(item);
+        }
     }
 
     private async Task RunUploadAsync(StorageUploadItem item)
     {
-        var ct = item.Cancellation.Token;
+        CancellationToken ct = item.Cancellation.Token;
         var acquired = false;
 
         try
@@ -191,13 +204,16 @@ public sealed partial class StorageViewModel : ServerPageViewModel
 
             item.MarkRunning();
 
-            await using var stream = await item.OpenAsync(ct);
+            await using Stream stream = await item.OpenAsync(ct);
             if (item.Length <= 0 && stream.CanSeek)
+            {
                 item.Length = stream.Length;
+            }
 
             // Created on the UI thread, so its callbacks run on the UI thread too.
             var progress = new Progress<double>(item.ReportProgress);
-            var uploaded = await Api.Client.UploadStorageFileAsync(item.Name, stream, item.Length, progress, ct);
+            UploadFileResponse uploaded =
+                await Api.Client.UploadStorageFileAsync(item.Name, stream, item.Length, progress, ct);
 
             item.MarkCompleted();
             MergeUploadedFile(uploaded);
@@ -217,7 +233,9 @@ public sealed partial class StorageViewModel : ServerPageViewModel
         finally
         {
             if (acquired)
+            {
                 _uploadGate.Release();
+            }
         }
     }
 
@@ -232,41 +250,61 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     private void MergeUploadedFile(UploadFileResponse uploaded)
     {
         if (Files.FirstOrDefault(f => f.Id == uploaded.Id) is { } existing)
+        {
             existing.Update(uploaded);
+        }
         else
+        {
             Files.Insert(0, new StorageFileItem(uploaded));
+        }
 
-        var target = Files.First(f => f.Id == uploaded.Id);
+        StorageFileItem target = Files.First(f => f.Id == uploaded.Id);
         if (Expanded is { } previous)
+        {
             previous.IsExpanded = false;
+        }
+
         target.IsExpanded = true;
         Expanded = target;
     }
 
-    protected override async Task OnActivatedAsync(CancellationToken cancellationToken) => await LoadAsync(cancellationToken);
+    protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
+    {
+        await LoadAsync(cancellationToken);
+    }
 
     private async Task LoadAsync(CancellationToken ct)
     {
         IsLoading = true;
         try
         {
-            var files = await Api.Client.GetStorageFilesAsync(ct);
+            IReadOnlyList<UploadFileResponse> files = await Api.Client.GetStorageFilesAsync(ct);
 
             var byId = files.ToDictionary(f => f.Id);
-            foreach (var item in Files.ToArray())
+            foreach (StorageFileItem item in Files.ToArray())
+            {
                 if (!byId.ContainsKey(item.Id))
+                {
                     Files.Remove(item);
+                }
+            }
 
-            foreach (var file in files)
+            foreach (UploadFileResponse file in files)
             {
                 if (Files.FirstOrDefault(f => f.Id == file.Id) is { } existing)
+                {
                     existing.Update(file);
+                }
                 else
+                {
                     Files.Add(new StorageFileItem(file));
+                }
             }
 
             if (Expanded is { } expanded && !Files.Contains(expanded))
+            {
                 Expanded = null;
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -290,7 +328,10 @@ public sealed partial class StorageViewModel : ServerPageViewModel
             {
                 Files.Remove(item);
                 if (Expanded == item)
+                {
                     Expanded = null;
+                }
+
                 Notifications.Success("Файл удалён", item.Name);
             }
         }

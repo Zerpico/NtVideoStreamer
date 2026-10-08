@@ -5,9 +5,9 @@ using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Ui.Controls;
 using NtStreamer.Client.Ui.ViewModels;
 using NtStreamer.Client.Ui.Services;
-using NtStreamer.Client.Ui.Templates;
 using NtStreamer.Client.Ui.Views;
 
 namespace NtStreamer.Client.Ui;
@@ -32,7 +32,9 @@ public partial class App : Application
 #if DEBUG
         // Developer tools add noticeable overhead in WASM and are not usable there anyway.
         if (!OperatingSystem.IsBrowser())
+        {
             this.AttachDeveloperTools();
+        }
 #endif
     }
 
@@ -43,18 +45,18 @@ public partial class App : Application
         DataTemplates.Add(Services.GetRequiredService<PageViewTemplate>());
 
         // Touch resources are partly used as StaticResource by FluentAvalonia: applied before any view is created.
-        var interaction = Services.GetRequiredService<InteractionModeService>();
+        InteractionModeService interaction = Services.GetRequiredService<InteractionModeService>();
         interaction.Initialize(this);
 
         Services.GetRequiredService<INavigationService>().Start();
 
-        var mainViewModel = Services.GetRequiredService<MainViewModel>();
-        var rootProvider = Services.GetRequiredService<RootProvider>();
+        MainViewModel mainViewModel = Services.GetRequiredService<MainViewModel>();
+        RootProvider rootProvider = Services.GetRequiredService<RootProvider>();
 
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
-                var window = interaction.Track(new MainWindow { DataContext = mainViewModel });
+                MainWindow window = interaction.Track(new MainWindow { DataContext = mainViewModel });
                 rootProvider.Root = window;
                 desktop.MainWindow = window;
                 break;
@@ -62,13 +64,13 @@ public partial class App : Application
                 // Android may create several activities during the app lifetime, each with its own view.
                 activity.MainViewFactory = () =>
                 {
-                    var view = interaction.Track(new MainView { DataContext = mainViewModel });
+                    MainView view = interaction.Track(new MainView { DataContext = mainViewModel });
                     rootProvider.Root = view;
                     return view;
                 };
                 break;
             case ISingleViewApplicationLifetime singleView:
-                var single = interaction.Track(new MainView { DataContext = mainViewModel });
+                MainView single = interaction.Track(new MainView { DataContext = mainViewModel });
                 rootProvider.Root = single;
                 singleView.MainView = single;
                 break;
@@ -80,7 +82,10 @@ public partial class App : Application
     private IServiceProvider BuildServices()
     {
         if (ConfigurePlatformServices is null)
-            throw new InvalidOperationException("Platform services are not registered. Call AppBuilder.UsePlatformServices(...) in the head project.");
+        {
+            throw new InvalidOperationException(
+                "Platform services are not registered. Call AppBuilder.UsePlatformServices(...) in the head project.");
+        }
 
         var services = new ServiceCollection();
         ConfigurePlatformServices(services);
@@ -90,8 +95,7 @@ public partial class App : Application
         {
 #if DEBUG
             // Catches a singleton that depends on a server-scoped service and registrations that cannot be resolved.
-            ValidateScopes = true,
-            ValidateOnBuild = true,
+            ValidateScopes = true, ValidateOnBuild = true,
 #endif
         });
     }

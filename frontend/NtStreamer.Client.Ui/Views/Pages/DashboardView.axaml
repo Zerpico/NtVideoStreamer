@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
-             xmlns:m="using:NtStreamer.Client.Ui.Models"
+             xmlns:m="using:NtStreamer.Client.Core.Models.Channels"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"

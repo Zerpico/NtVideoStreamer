@@ -5,8 +5,8 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using NtStreamer.Client.Core.Abstractions;
-using NtStreamer.Client.Ui.Models;
-using NtStreamer.Client.Ui.Player;
+using NtStreamer.Client.Ui.Controls;
+using NtStreamer.Client.Core.Models.Playback;
 
 namespace NtStreamer.Client.Browser;
 
@@ -29,7 +29,10 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
 
     public override bool UsesPlatformFullscreen => true;
 
-    protected override Control CreateView() => new BrowserPlayerSurface(this);
+    protected override Control CreateView()
+    {
+        return new BrowserPlayerSurface(this);
+    }
 
     /// <summary>Opens the WebSocket and applies the initial volume/mute; called right after construction.</summary>
     internal void Start()
@@ -43,16 +46,27 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
     internal void UpdateBounds(Visual view)
     {
         if (TopLevel.GetTopLevel(view) is not { } top)
+        {
             return;
+        }
+
         if (view.TranslatePoint(default, top) is not { } origin)
+        {
             return;
+        }
 
         SetBounds(_handle, origin.X, origin.Y, view.Bounds.Width, view.Bounds.Height);
     }
 
-    protected override void OnPlay() => Play(_handle);
+    protected override void OnPlay()
+    {
+        Play(_handle);
+    }
 
-    protected override void OnPause() => Pause(_handle);
+    protected override void OnPause()
+    {
+        Pause(_handle);
+    }
 
     protected override void OnReconnect()
     {
@@ -64,16 +78,27 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
     {
         // Leaving the page while fullscreen must also leave the browser fullscreen mode.
         if (IsFullscreen)
+        {
             ToggleFullscreen(_handle);
+        }
 
         Close(_handle);
     }
 
-    protected override void OnVolumeChanged(double volume) => SetVolume(_handle, volume);
+    protected override void OnVolumeChanged(double volume)
+    {
+        SetVolume(_handle, volume);
+    }
 
-    protected override void OnMuteChanged(bool muted) => SetMuted(_handle, muted);
+    protected override void OnMuteChanged(bool muted)
+    {
+        SetMuted(_handle, muted);
+    }
 
-    protected override void OnToggleFullscreen() => ToggleFullscreen(_handle);
+    protected override void OnToggleFullscreen()
+    {
+        ToggleFullscreen(_handle);
+    }
 
     private void OnState(int handle, string state)
     {
@@ -93,8 +118,12 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
 
         if (state.StartsWith("volume:", StringComparison.Ordinal))
         {
-            if (double.TryParse(state.AsSpan("volume:".Length), NumberStyles.Float, CultureInfo.InvariantCulture, out var volume))
+            if (double.TryParse(state.AsSpan("volume:".Length), NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out var volume))
+            {
                 OnUiThread(() => ReportVolume(volume));
+            }
+
             return;
         }
 
@@ -122,7 +151,8 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
     }
 
     [JSImport("create", "player")]
-    private static partial int Create([JSMarshalAs<JSType.Function<JSType.Number, JSType.String>>] Action<int, string> onState);
+    private static partial int Create(
+        [JSMarshalAs<JSType.Function<JSType.Number, JSType.String>>] Action<int, string> onState);
 
     [JSImport("open", "player")]
     private static partial void Open(int handle, string url);

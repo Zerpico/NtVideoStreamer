@@ -15,8 +15,7 @@ internal sealed record WindowsVideoController(
     uint? DeviceId);
 
 /// <summary>
-/// Читает инфу о видеоконтроллерах через SetupAPI/CfgMgr32 (PnP), без WMI и COM —
-/// совместимо с NativeAOT.
+/// Читает инфу о видеоконтроллерах через SetupAPI/CfgMgr32 (PnP), без WMI и COM совместимо с NativeAOT.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class WindowsVideoControllerQuery
@@ -31,20 +30,21 @@ internal static class WindowsVideoControllerQuery
 
         try
         {
-            using var devices = SetupAPI.SetupDiGetClassDevs(
+            using SetupAPI.SafeHDEVINFO devices = SetupAPI.SetupDiGetClassDevs(
                 SetupAPI.GUID_DEVCLASS_DISPLAY, null, default, SetupAPI.DIGCF.DIGCF_PRESENT);
             if (devices.IsInvalid)
-                return result;
-
-            for (uint index = 0; ; index++)
             {
-                var data = new SetupAPI.SP_DEVINFO_DATA
-                {
-                    cbSize = (uint)Marshal.SizeOf<SetupAPI.SP_DEVINFO_DATA>()
-                };
+                return result;
+            }
+
+            for (uint index = 0;; index++)
+            {
+                var data = new SetupAPI.SP_DEVINFO_DATA { cbSize = (uint)Marshal.SizeOf<SetupAPI.SP_DEVINFO_DATA>() };
 
                 if (!SetupAPI.SetupDiEnumDeviceInfo(devices, index, ref data))
+                {
                     break;
+                }
 
                 var name = GetString(devices, data, SetupAPI.DEVPKEY_Device_FriendlyName)
                            ?? GetString(devices, data, SetupAPI.DEVPKEY_Device_DeviceDesc)
@@ -52,7 +52,7 @@ internal static class WindowsVideoControllerQuery
 
                 var driverVersion = GetString(devices, data, SetupAPI.DEVPKEY_Device_DriverVersion);
 
-                // HardwareIds — список; первый, где есть PCI VEN_/DEV_
+                // HardwareIds список; первый, где есть PCI VEN_/DEV_
                 var hardwareIds = GetStrings(devices, data, SetupAPI.DEVPKEY_Device_HardwareIds);
                 var pnpId = hardwareIds?.FirstOrDefault(id => PnpIdRegex.IsMatch(id))
                             ?? hardwareIds?.FirstOrDefault();
@@ -61,7 +61,7 @@ internal static class WindowsVideoControllerQuery
                 uint? deviceId = null;
                 if (pnpId is not null)
                 {
-                    var match = PnpIdRegex.Match(pnpId);
+                    Match match = PnpIdRegex.Match(pnpId);
                     if (match.Success)
                     {
                         vendorId = Convert.ToUInt32(match.Groups[1].Value, 16);
@@ -80,15 +80,21 @@ internal static class WindowsVideoControllerQuery
         return result;
     }
 
-    private static string? GetString(SetupAPI.SafeHDEVINFO devices, in SetupAPI.SP_DEVINFO_DATA data, SetupAPI.DEVPROPKEY key)
-        => SetupAPI.SetupDiGetDeviceProperty(devices, data, key, out var value) && value is string s
+    private static string? GetString(SetupAPI.SafeHDEVINFO devices, in SetupAPI.SP_DEVINFO_DATA data,
+        SetupAPI.DEVPROPKEY key)
+    {
+        return SetupAPI.SetupDiGetDeviceProperty(devices, data, key, out var value) && value is string s
             ? s
             : null;
+    }
 
-    private static string[]? GetStrings(SetupAPI.SafeHDEVINFO devices, in SetupAPI.SP_DEVINFO_DATA data, SetupAPI.DEVPROPKEY key)
+    private static string[]? GetStrings(SetupAPI.SafeHDEVINFO devices, in SetupAPI.SP_DEVINFO_DATA data,
+        SetupAPI.DEVPROPKEY key)
     {
         if (!SetupAPI.SetupDiGetDeviceProperty(devices, data, key, out var value))
+        {
             return null;
+        }
 
         return value switch
         {

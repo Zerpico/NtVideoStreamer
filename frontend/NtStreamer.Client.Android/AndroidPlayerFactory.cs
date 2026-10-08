@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Playback;
+using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models;
 

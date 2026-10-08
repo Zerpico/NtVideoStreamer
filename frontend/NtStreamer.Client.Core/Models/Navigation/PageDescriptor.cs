@@ -40,7 +40,7 @@ public abstract class PageDescriptor
 
     /// <summary>
     /// True: the page cannot be shown without a parameter (a classic parameter page, always re-created).
-    /// False: the page is reachable without one — a page that takes no parameter, or a master page whose
+    /// False: the page is reachable without one - a page that takes no parameter, or a master page whose
     /// parameter is optional (<see cref="IReroutablePage"/>).
     /// </summary>
     public virtual bool RequiresArgs => false;
@@ -52,14 +52,18 @@ public abstract class PageDescriptor
     public abstract IPage CreatePage(IServiceProvider services, IRouteArgs? args);
 
     /// <summary>Restores the parameter from the URL segment. Null if the segment is not valid or the page takes no parameter.</summary>
-    public virtual IRouteArgs? ParseArgs(string route) => null;
+    public virtual IRouteArgs? ParseArgs(string route)
+    {
+        return null;
+    }
 }
 
 /// <summary>
 /// Page with a parameter, e.g. a channel. A new view model is created on every navigation (not registered in DI)
 /// and disposed by the navigation when the page is left.
 /// </summary>
-public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel, TArgs>
+public sealed class PageDescriptor<
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel, TArgs>
     : PageDescriptor
     where TViewModel : class, IPage
     where TArgs : class, IRouteArgs<TArgs>
@@ -74,16 +78,23 @@ public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccess
     public override IPage CreatePage(IServiceProvider services, IRouteArgs? args)
     {
         if (args is not TArgs)
-            throw new ArgumentException($"Page '{Key}' takes {typeof(TArgs).Name}, not {args?.GetType().Name ?? "null"}.", nameof(args));
+        {
+            throw new ArgumentException(
+                $"Page '{Key}' takes {typeof(TArgs).Name}, not {args?.GetType().Name ?? "null"}.", nameof(args));
+        }
 
         return ActivatorUtilities.CreateInstance<TViewModel>(services);
     }
 
-    public override IRouteArgs? ParseArgs(string route) => TArgs.FromRoute(route);
+    public override IRouteArgs? ParseArgs(string route)
+    {
+        return TArgs.FromRoute(route);
+    }
 }
 
 /// <summary>Page without a parameter (menu items).</summary>
-public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel>
+public sealed class PageDescriptor<
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel>
     : PageDescriptor
     where TViewModel : class, IPage
 {
@@ -92,10 +103,12 @@ public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccess
     // Kept-alive view models are registered in DI by PageRegistrationBuilder (Scoped or Singleton), the container owns them.
     // The others are not registered, so that the container does not hold disposable instances until its scope ends;
     // the navigation disposes them when the page is left.
-    public override IPage CreatePage(IServiceProvider services, IRouteArgs? args) =>
-        KeepAlive
+    public override IPage CreatePage(IServiceProvider services, IRouteArgs? args)
+    {
+        return KeepAlive
             ? services.GetRequiredService<TViewModel>()
             : ActivatorUtilities.CreateInstance<TViewModel>(services);
+    }
 }
 
 /// <summary>
@@ -103,7 +116,8 @@ public sealed class PageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccess
 /// with one). Kept alive like a parameterless page; the navigation changes the parameter in place via
 /// <see cref="IReroutablePage.OnRouteChanged"/> instead of re-creating the view model.
 /// </summary>
-public sealed class MasterPageDescriptor<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel, TArgs>
+public sealed class MasterPageDescriptor<
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel, TArgs>
     : PageDescriptor
     where TViewModel : class, IReroutablePage
     where TArgs : class, IRouteArgs<TArgs>
@@ -118,10 +132,13 @@ public sealed class MasterPageDescriptor<[DynamicallyAccessedMembers(Dynamically
     public override IPage CreatePage(IServiceProvider services, IRouteArgs? args)
     {
         // Kept alive: one instance per server scope, owned by the container (like other keep-alive pages).
-        var page = services.GetRequiredService<TViewModel>();
+        TViewModel page = services.GetRequiredService<TViewModel>();
         page.OnRouteChanged(args);
         return page;
     }
 
-    public override IRouteArgs? ParseArgs(string route) => TArgs.FromRoute(route);
+    public override IRouteArgs? ParseArgs(string route)
+    {
+        return TArgs.FromRoute(route);
+    }
 }

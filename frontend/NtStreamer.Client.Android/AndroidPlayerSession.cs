@@ -6,14 +6,16 @@ using Android.Widget;
 using AndroidX.Media3.Common;
 using AndroidX.Media3.ExoPlayer;
 using AndroidX.Media3.ExoPlayer.Rtsp;
+using AndroidX.Media3.ExoPlayer.Source;
 using AndroidX.Media3.UI;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using NtStreamer.Client.Core.Abstractions;
-using NtStreamer.Client.Ui.Models;
-using NtStreamer.Client.Ui.Player;
+using NtStreamer.Client.Ui.Controls;
+using NtStreamer.Client.Core.Models.Playback;
+using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Services;
 
 namespace NtStreamer.Client.Android;
@@ -43,7 +45,8 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     private Rect? _viewport;
     private (int L, int T, int R, int B)? _appliedClip;
 
-    public AndroidPlayerSession(IUiDispatcher dispatcher, PlayerSource source, ShellOverlayState shellState) : base(dispatcher)
+    public AndroidPlayerSession(IUiDispatcher dispatcher, PlayerSource source, ShellOverlayState shellState) :
+        base(dispatcher)
     {
         _source = source;
         _shellState = shellState;
@@ -67,10 +70,10 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     /// <summary>Builds the native view tree (PlayerView + our controls); called on the Android main thread.</summary>
     internal View CreateNativeView(Context context)
     {
-        var inflater = LayoutInflater.From(context)
-                       ?? throw new InvalidOperationException("LayoutInflater недоступен");
-        var root = inflater.Inflate(Resource.Layout.nt_player_view, null)
-                   ?? throw new InvalidOperationException("Не удалось создать PlayerView");
+        LayoutInflater inflater = LayoutInflater.From(context)
+                                  ?? throw new InvalidOperationException("LayoutInflater недоступен");
+        View root = inflater.Inflate(Resource.Layout.nt_player_view, null)
+                    ?? throw new InvalidOperationException("Не удалось создать PlayerView");
 
         _nativeRoot = root;
         _playerView = root.FindViewById<PlayerView>(Resource.Id.nt_player_view);
@@ -86,9 +89,14 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         }
 
         if (_reconnectButton is not null)
+        {
             _reconnectButton.Click += (_, _) => Reconnect();
+        }
+
         if (_fullscreenButton is not null)
+        {
             _fullscreenButton.Click += (_, _) => ToggleFullscreen();
+        }
 
         UpdateFullscreenIcon();
         UpdateStatus();
@@ -102,8 +110,8 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     {
         if (_player is null)
         {
-            var player = new ExoPlayerBuilder(context).Build()
-                         ?? throw new InvalidOperationException("Не удалось создать ExoPlayer");
+            IExoPlayer player = new ExoPlayerBuilder(context).Build()
+                                ?? throw new InvalidOperationException("Не удалось создать ExoPlayer");
             _player = player;
 
             ApplySource();
@@ -116,7 +124,9 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         }
 
         if (_playerView is not null)
+        {
             _playerView.Player = _player;
+        }
     }
 
     protected override void OnPlay()
@@ -153,30 +163,43 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
             _host.EffectiveViewportChanged -= OnEffectiveViewportChanged;
             _host.LayoutUpdated -= OnHostLayoutUpdated;
         }
+
         _stateTimer.Stop();
         if (_playerView is not null)
+        {
             _playerView.Player = null;
+        }
+
         _player?.Release();
         _player = null;
 
         // Clear immersive fullscreen so the next page is not stuck without system bars.
-        var activity = MainActivity.Current;
+        MainActivity? activity = MainActivity.Current;
         if (IsFullscreen && activity?.Window is { } window)
+        {
             window.ClearFlags(WindowManagerFlags.Fullscreen);
+        }
+
         IsFullscreen = false;
     }
 
     protected override void OnToggleFullscreen()
     {
-        var activity = MainActivity.Current;
+        MainActivity? activity = MainActivity.Current;
         if (activity?.Window is not { } window)
+        {
             return;
+        }
 
         var fullscreen = !IsFullscreen;
         if (fullscreen)
+        {
             window.AddFlags(WindowManagerFlags.Fullscreen);
+        }
         else
+        {
             window.ClearFlags(WindowManagerFlags.Fullscreen);
+        }
 
         IsFullscreen = fullscreen;
     }
@@ -197,7 +220,9 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     private void UpdateFullscreenIcon()
     {
         if (_fullscreenButton is null)
+        {
             return;
+        }
 
         _fullscreenButton.SetImageResource(
             IsFullscreen ? Resource.Drawable.nt_fullscreen_exit : Resource.Drawable.nt_fullscreen);
@@ -206,7 +231,9 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     private void UpdateStatus()
     {
         if (_statusText is not null)
+        {
             _statusText.Text = StatusText;
+        }
     }
 
     /// <summary>
@@ -216,7 +243,10 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     /// effective viewport crops the video exactly the way the surrounding Avalonia content is cropped.
     /// Audio keeps playing; only the drawn portion changes.
     /// </summary>
-    private void OnShellStateChanged(object? sender, EventArgs e) => UpdateNativeClip();
+    private void OnShellStateChanged(object? sender, EventArgs e)
+    {
+        UpdateNativeClip();
+    }
 
     private void OnEffectiveViewportChanged(object? sender, EffectiveViewportChangedEventArgs e)
     {
@@ -226,17 +256,24 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
 
     // Repositions the native view inside the current layout pass (transforms are up to date) instead
     // of letting NativeControlHost do it at AfterRender, which would trail the scroll by one frame.
-    private void OnHostLayoutUpdated(object? sender, EventArgs e) => _host?.TryUpdateNativeControlPosition();
+    private void OnHostLayoutUpdated(object? sender, EventArgs e)
+    {
+        _host?.TryUpdateNativeControlPosition();
+    }
 
     private void UpdateNativeClip()
     {
-        var root = _nativeRoot;
+        View? root = _nativeRoot;
         if (root is null)
+        {
             return;
+        }
 
-        var clip = ComputeClipBounds();
+        (int L, int T, int R, int B)? clip = ComputeClipBounds();
         if (clip == _appliedClip)
+        {
             return;
+        }
 
         _appliedClip = clip;
         root.ClipBounds = clip is { } c ? new global::Android.Graphics.Rect(c.L, c.T, c.R, c.B) : null;
@@ -246,24 +283,32 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     {
         // Navigation pane is drawn by Avalonia above the video: clip the video away entirely.
         if (_shellState.IsNavigationPaneOpen)
+        {
             return (0, 0, 0, 0);
+        }
 
         // Unknown viewport (not yet laid out, or fullscreen without a clipping ancestor): no clip.
         if (_viewport is not { } viewport || _host is null)
+        {
             return null;
+        }
 
-        var size = _host.Bounds.Size;
+        Size size = _host.Bounds.Size;
         var left = Math.Max(0, (int)Math.Floor(viewport.X));
         var top = Math.Max(0, (int)Math.Floor(viewport.Y));
         var right = Math.Min((int)Math.Ceiling(size.Width), (int)Math.Ceiling(viewport.Right));
         var bottom = Math.Min((int)Math.Ceiling(size.Height), (int)Math.Ceiling(viewport.Bottom));
 
         if (right <= left || bottom <= top)
+        {
             return (0, 0, 0, 0);
+        }
 
         // Fully visible: no clip needed.
         if (left <= 0 && top <= 0 && right >= size.Width && bottom >= size.Height)
+        {
             return null;
+        }
 
         return (left, top, right, bottom);
     }
@@ -271,19 +316,23 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
     private void ApplySource()
     {
         if (_player is null)
+        {
             return;
+        }
 
         var factory = new RtspMediaSource.Factory();
         factory.SetForceUseRtpTcp(true);
-        var source = factory.CreateMediaSource(MediaItem.FromUri(_source.Url));
+        IMediaSource? source = factory.CreateMediaSource(MediaItem.FromUri(_source.Url));
         _player.SetMediaSource(source);
     }
 
     private void PollState()
     {
-        var player = _player;
+        IExoPlayer? player = _player;
         if (player is null)
+        {
             return;
+        }
 
         if (player.PlayerError is { } error)
         {
@@ -292,10 +341,16 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
         }
 
         if (player.IsPlaying)
+        {
             ReportPlaying();
+        }
         else if (!player.PlayWhenReady)
+        {
             ReportPaused();
+        }
         else
+        {
             ReportConnecting();
+        }
     }
 }

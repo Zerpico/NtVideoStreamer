@@ -1,5 +1,4 @@
-﻿using System;
-using NtStreamer.Client.Core.Abstractions;
+﻿using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Core.Services;
 

@@ -1,21 +1,17 @@
-﻿using System;
-using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
-using NtStreamer.Client.Ui.Abstractions;
-using NtStreamer.Client.Ui.Models;
-using NtStreamer.Client.Ui.Services;
+using NtStreamer.Client.Core.Models.Channels;
+using NtStreamer.Client.Core.Services;
+using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 /// <summary>
 /// Мастер-страница каналов: слева список (карточка с путём, источником, статусом и метриками),
-/// справа — подробности выбранного канала (дочерняя <see cref="ChannelViewModel"/>). Выбор канала
+/// справа - подробности выбранного канала (дочерняя <see cref="ChannelViewModel"/>). Выбор канала
 /// меняет маршрут "/channels/{path}", поэтому работает адресная строка и история браузера.
 /// В минимальном (телефонном) режиме меню страница схлопывается в одну колонку: список либо, если
 /// канал выбран, его подробности. Снимок списка + метрики обновляются раз в 5 с.
@@ -66,11 +62,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     /// <summary>Видны ли подробности: всегда в двухколоночном режиме, в одноколоночном - когда канал выбран.</summary>
     public bool ShowDetails => !IsSinglePane || HasSelection;
 
-    [ObservableProperty]
-    public partial bool IsLoading { get; private set; }
-
-    [ObservableProperty]
-    public partial bool IsRefreshing { get; private set; }
+    [ObservableProperty] public partial bool IsLoading { get; private set; }
 
     /// <summary>Фильтр по пути канала; пусто - показываются все.</summary>
     [ObservableProperty]
@@ -86,16 +78,12 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
 
     public ObservableCollection<ChannelListItem> Channels { get; } = new();
 
-    [RelayCommand]
-    private async Task RefreshAsync() => await LoadAsync(CancellationToken.None, isExplicit: true);
-
     /// <summary>Открывает канал: меняет маршрут, подробности подтягивает <see cref="OnRouteChanged"/>.</summary>
     [RelayCommand]
-    private void Open(ChannelListItem item) => Navigation.NavigateTo(PageKey, new ChannelArgs(item.Path));
-
-    /// <summary>Возврат к списку в минимальном режиме: сбрасывает выбор (маршрут "/channels").</summary>
-    [RelayCommand]
-    private void CloseDetails() => Navigation.NavigateTo(PageKey, null);
+    private void Open(ChannelListItem item)
+    {
+        Navigation.NavigateTo(PageKey, new ChannelArgs(item.Path));
+    }
 
     /// <summary>Включает/выключает канал; состояние после операции подтягивает очередной опрос.</summary>
     [RelayCommand]
@@ -109,7 +97,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
             if (changed)
             {
                 Notifications.Success(item.Channel.Enabled ? "Канал выключен" : "Канал включён", item.Path);
-                await LoadAsync(CancellationToken.None, isExplicit: false);
+                await LoadAsync(CancellationToken.None);
             }
         }
         catch (Exception e)
@@ -127,7 +115,9 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
                 $"Удалить канал «{item.Path}»? Источник будет остановлен.",
                 "Удалить",
                 CancellationToken.None))
+        {
             return;
+        }
 
         try
         {
@@ -136,7 +126,9 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
                 Notifications.Success("Канал удалён", item.Path);
                 Channels.Remove(item);
                 if (SelectedPath == item.Path)
+                {
                     Navigation.NavigateTo(PageKey, null);
+                }
             }
         }
         catch (Exception e)
@@ -152,7 +144,10 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         ApplySelection();
     }
 
-    partial void OnSearchTextChanged(string? value) => ApplyFilter();
+    partial void OnSearchTextChanged(string? value)
+    {
+        ApplyFilter();
+    }
 
     partial void OnCurrentChannelChanged(ChannelViewModel? value)
     {
@@ -168,19 +163,26 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         OnPropertyChanged(nameof(ShowDetails));
     }
 
-    private void OnShellChanged(object? sender, EventArgs e) => IsSinglePane = ShellOverlayState.IsNavigationMinimal;
+    private void OnShellChanged(object? sender, EventArgs e)
+    {
+        IsSinglePane = ShellOverlayState.IsNavigationMinimal;
+    }
 
     private void ApplyFilter()
     {
-        foreach (var item in Channels)
+        foreach (ChannelListItem item in Channels)
+        {
             item.IsVisible = string.IsNullOrWhiteSpace(SearchText)
-                          || item.Path.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+                             || item.Path.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private void ApplySelectionFlags()
     {
-        foreach (var item in Channels)
+        foreach (ChannelListItem item in Channels)
+        {
             item.IsSelected = item.Path == SelectedPath;
+        }
     }
 
     /// <summary>
@@ -191,7 +193,9 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     private void ApplySelection()
     {
         if (!IsActive)
+        {
             return;
+        }
 
         if (_currentPath == SelectedPath)
         {
@@ -205,13 +209,14 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
             previous.Dispose();
             CurrentChannel = null;
         }
+
         _currentPath = SelectedPath;
 
         if (SelectedPath is { } path)
         {
             // Дочерняя страница создаётся из scope сервера и связывается тем же контекстом, что навигация
             // передаёт обычным страницам (навигация, уведомления, сервер, параметр), затем активируется.
-            var child = ActivatorUtilities.CreateInstance<ChannelViewModel>(_services);
+            ChannelViewModel child = ActivatorUtilities.CreateInstance<ChannelViewModel>(_services);
             ((IPage)child).Initialize(new PageContext(Navigation, Notifications, Api, new ChannelArgs(path)));
             ((IPage)child).OnNavigatedTo();
             CurrentChannel = child;
@@ -222,50 +227,50 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
-        await LoadAsync(cancellationToken, isExplicit: false);
+        await LoadAsync(cancellationToken);
         ApplySelection();
-
-        using var timer = new PeriodicTimer(PollInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-                await LoadAsync(cancellationToken, isExplicit: false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
+        await PollAsync(PollInterval, LoadAsync, cancellationToken);
     }
 
-    private async Task LoadAsync(CancellationToken ct, bool isExplicit)
+    private async Task LoadAsync(CancellationToken ct)
     {
         // Do not flash the loading bar on background polls; it shifts the whole page.
-        IsLoading = isExplicit || Channels.Count == 0;
-        if (isExplicit)
-            IsRefreshing = true;
+        IsLoading = Channels.Count == 0;
+
         try
         {
-            var channels = await Api.Client.GetChannelsAsync(ct);
-            var metrics = await Api.Client.GetServerMetricsAsync(ct);
+            IReadOnlyList<ChannelInfoResponse> channels = await Api.Client.GetChannelsAsync(ct);
+            ServerMetricsResponse metrics = await Api.Client.GetServerMetricsAsync(ct);
             if (ct.IsCancellationRequested)
+            {
                 return;
+            }
+
             var metricsByPath = metrics.Channels.ToDictionary(c => c.ChannelPath);
 
             var alive = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var channel in channels)
-                alive.Add(channel.Path);
-
-            for (int i = Channels.Count - 1; i >= 0; i--)
-                if (!alive.Contains(Channels[i].Path))
-                    Channels.RemoveAt(i);
-
-            foreach (var channel in channels)
+            foreach (ChannelInfoResponse channel in channels)
             {
-                var item = Channels.FirstOrDefault(c => c.Path == channel.Path);
+                alive.Add(channel.Path);
+            }
+
+            for (var i = Channels.Count - 1; i >= 0; i--)
+            {
+                if (!alive.Contains(Channels[i].Path))
+                {
+                    Channels.RemoveAt(i);
+                }
+            }
+
+            foreach (ChannelInfoResponse channel in channels)
+            {
+                ChannelListItem? item = Channels.FirstOrDefault(c => c.Path == channel.Path);
                 if (item is null)
                 {
                     item = new ChannelListItem();
                     Channels.Add(item);
                 }
+
                 item.Update(channel, metricsByPath.GetValueOrDefault(channel.Path));
             }
 
@@ -275,16 +280,13 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            // Тихий сбой поллинга; громкая ошибка - только по явному действию пользователя.
-            if (isExplicit)
-                Notifications.Error("Не удалось загрузить список каналов", e.Message);
+            // Тихий сбой поллинга: следующий тик попробует снова.
         }
         finally
         {
             IsLoading = false;
-            IsRefreshing = false;
         }
     }
 
@@ -296,9 +298,13 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
             child.Dispose();
             CurrentChannel = null;
         }
+
         _currentPath = null;
         Channels.Clear();
     }
 
-    protected override void OnDisposed() => ShellOverlayState.Changed -= OnShellChanged;
+    protected override void OnDisposed()
+    {
+        ShellOverlayState.Changed -= OnShellChanged;
+    }
 }

@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
              xmlns:resp="using:NtStreamer.SDK.Models.Responses"
-             xmlns:models="using:NtStreamer.Client.Ui.Models"
+             xmlns:models="using:NtStreamer.Client.Core.Models.Channels"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              xmlns:ui="using:FluentAvalonia.UI.Controls"

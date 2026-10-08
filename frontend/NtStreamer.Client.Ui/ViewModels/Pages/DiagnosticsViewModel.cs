@@ -1,10 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NtStreamer.Client.Ui.Models;
+using NtStreamer.Client.Core.Models.Metrics;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
@@ -12,7 +9,7 @@ namespace NtStreamer.Client.Ui.ViewModels.Pages;
 /// <summary>
 /// Диагностика: метрики сервера (битрейт, подписчики) с поллингом раз в секунду и история для
 /// графиков, плюс разворачиваемые карточки каналов с пайплайном (битрейт/латентность по стадиям)
-/// и таблицей подписчиков. Пауза останавливает поллинг, история не растёт.
+/// и таблицей подписчиков.
 /// </summary>
 public sealed partial class DiagnosticsViewModel : ServerPageViewModel
 {
@@ -39,13 +36,6 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
-    public partial bool IsRefreshing { get; private set; }
-
-    /// <summary>Пауза поллинга.</summary>
-    [ObservableProperty]
-    public partial bool IsPaused { get; private set; }
-
-    [ObservableProperty]
     public partial ServerMetricsResponse? Metrics { get; private set; }
 
     /// <summary>История серверных метрик: битрейт/подписчики и стадии пайплайна каналов.</summary>
@@ -60,12 +50,6 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
     public ObservableCollection<DiagnosticsChannelRow> Rows { get; } = new();
 
     [RelayCommand]
-    private void TogglePause() => IsPaused = !IsPaused;
-
-    [RelayCommand]
-    private async Task RefreshAsync() => await LoadAsync(CancellationToken.None, isExplicit: true);
-
-    [RelayCommand]
     private void LatencyMode() => SetMode(ChartMode.Latency);
 
     [RelayCommand]
@@ -76,28 +60,14 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
-        await LoadAsync(cancellationToken, isExplicit: false);
-
-        using var timer = new PeriodicTimer(PollInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                if (!IsPaused)
-                    await LoadAsync(cancellationToken, isExplicit: false);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
+        await LoadAsync(cancellationToken);
+        await PollAsync(PollInterval, LoadAsync, cancellationToken);
     }
 
-    private async Task LoadAsync(CancellationToken ct, bool isExplicit)
+    private async Task LoadAsync(CancellationToken ct)
     {
         // Do not flash the loading bar on background polls; it shifts the whole page.
-        IsLoading = isExplicit || Metrics is null;
-        if (isExplicit)
-            IsRefreshing = true;
+        IsLoading = Metrics is null;
         try
         {
             var metrics = await Api.Client.GetServerMetricsAsync(ct);
@@ -112,16 +82,13 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            // Тихий сбой поллинга; громкая ошибка - только по явному действию пользователя.
-            if (isExplicit)
-                Notifications.Error("Не удалось обновить метрики", e.Message);
+            // Тихий сбой поллинга: следующий тик попробует снова.
         }
         finally
         {
             IsLoading = false;
-            IsRefreshing = false;
         }
     }
 
@@ -159,11 +126,8 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
             var row = Rows.FirstOrDefault(r => r.Path == channel.ChannelPath);
             if (row is null)
             {
-                row = new DiagnosticsChannelRow
-                {
-                    History = History,
-                    Mode = Mode,
-                };
+                row = new DiagnosticsChannelRow { History = History };
+                row.UpdateMode(Mode);
                 Rows.Add(row);
             }
             row.Update(channel);

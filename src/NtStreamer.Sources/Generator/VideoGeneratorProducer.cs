@@ -54,15 +54,17 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         _codecType = config.VideoCodec ?? CodecType.H264;
 
         if (Array.IndexOf(SupportedCodecs, _codecType) < 0)
+        {
             throw new ArgumentException(
                 $"Unsupported video codec '{_codecType}' for generator. " +
                 $"Supported: {string.Join(", ", SupportedCodecs)}");
+        }
 
         Path = _config.Path.Trim('/').Trim('\\');
         _encoderBuilder = encoderBuilder;
         _logger = logger ?? NullLogger<VideoGeneratorProducer>.Instance;
 
-        var videoTrack = CreateTrack(_codecType);
+        MediaTrack videoTrack = CreateTrack(_codecType);
         Tracks = new MediaTrack[] { videoTrack };
     }
 
@@ -76,7 +78,8 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         _channel = channel;
         _generator = new VideoRealTimeGenerator(
             _encoderBuilder.CreateVideoEncoder(_codecType, _config.Width, _config.Height, _config.Fps),
-            _config.Pattern);
+            _config.Pattern,
+            _logger);
 
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _runTask = Task.Factory.StartNew(
@@ -94,8 +97,8 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        var generator = _generator!;
-        var channel = _channel!;
+        VideoRealTimeGenerator generator = _generator!;
+        IPublishingChannel channel = _channel!;
         long published = 0;
 
         try
@@ -103,7 +106,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
             while (!ct.IsCancellationRequested)
             {
                 PooledMediaPacket? pkt;
-                long encodeStart = Stopwatch.GetTimestamp();
+                var encodeStart = Stopwatch.GetTimestamp();
                 try
                 {
                     pkt = generator.GetNextPacket();
@@ -115,7 +118,9 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 }
 
                 if (pkt == null)
+                {
                     continue;
+                }
 
                 pkt.StreamIndex = VideoTrackIndex;
 
@@ -132,7 +137,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
                 channel.Publish(pkt);
 
-                if ((++published % 100) == 0)
+                if (++published % 100 == 0)
                 {
                     _logger.LogDebug("Generator '{Path}' published {Count} packets", Path, published);
                 }
@@ -150,13 +155,17 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     async Task IMediaProducer.StopAsync(CancellationToken cancellationToken)
     {
         try
-        { _runCts?.Cancel(); }
+        {
+            _runCts?.Cancel();
+        }
         catch (ObjectDisposedException) { }
 
         if (_runTask != null)
         {
             try
-            { await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            {
+                await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _logger.LogWarning(ex, "Generator stop wait failed"); }
         }
