@@ -156,7 +156,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
             {
                 AVMediaType.AVMEDIA_TYPE_VIDEO => new VideoStreamInfo()
                 {
-                    Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
+                    Codec = stream->codecpar->codec_id.ToCodecType(),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
                     Fps = VideoStream.GuessFps(stream),
@@ -165,7 +165,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 },
                 AVMediaType.AVMEDIA_TYPE_AUDIO => new AudioStreamInfo()
                 {
-                    Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
+                    Codec = stream->codecpar->codec_id.ToCodecType(),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
                     SampleRate = stream->codecpar->sample_rate,
@@ -173,7 +173,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 },
                 _ => new MediaStreamInfo()
                 {
-                    Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
+                    Codec = stream->codecpar->codec_id.ToCodecType(),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
                 }

@@ -41,7 +41,7 @@ internal static class DtoMapper
         {
             StoredVideoStreamInfo video => new VideoStreamInfoResponse
             {
-                Codec = video.Codec,
+                Codec = ToSdkCodecType(video.Codec),
                 BitRate = video.BitRate,
                 DurationMs = video.DurationMs,
                 Width = video.Width,
@@ -50,7 +50,7 @@ internal static class DtoMapper
             },
             StoredAudioStreamInfo audio => new AudioStreamInfoResponse
             {
-                Codec = audio.Codec,
+                Codec = ToSdkCodecType(audio.Codec),
                 BitRate = audio.BitRate,
                 DurationMs = audio.DurationMs,
                 SampleRate = audio.SampleRate,
@@ -58,7 +58,7 @@ internal static class DtoMapper
             },
             _ => new GenericStreamInfoResponse
             {
-                Codec = stream.Codec,
+                Codec = ToSdkCodecType(stream.Codec),
                 BitRate = stream.BitRate,
                 DurationMs = stream.DurationMs
             }

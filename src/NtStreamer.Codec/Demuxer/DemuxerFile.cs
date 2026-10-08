@@ -166,7 +166,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         var parameterSets = GetAnnexBParameterSets(stream.StreamIndex);
 
                         mediaTracks.Add(TrackFactory.CreateVideoTrack(
-                            Convert(stream.CodecId), stream.StreamIndex, $"trackID={stream.StreamIndex}", width: videoStream.Width, height: videoStream.Height, fps: videoStream.Fps, parameterSets: parameterSets));
+                            stream.CodecId.ToCodecType(), stream.StreamIndex, $"trackID={stream.StreamIndex}", width: videoStream.Width, height: videoStream.Height, fps: videoStream.Fps, parameterSets: parameterSets));
                     }
                     break;
                 case AVCodecID.AV_CODEC_ID_AAC when stream is AudioStream audioStream:
@@ -384,7 +384,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                         var data = new ReadOnlySpan<byte>(_filteredPacket->data, _filteredPacket->size);
                         var isKey = IsKeyframe(codec, data, (_filteredPacket->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0, _filteredPacket->pts);
                         var readPacket = PooledMediaPacket.Create(data,
-                            Convert(codec), _filteredPacket->stream_index, ts, isKey);
+                            codec.ToCodecType(), _filteredPacket->stream_index, ts, isKey);
                         readPacket.DecodeTimestamp = DecodeTimestamp(_filteredPacket->stream_index, _filteredPacket->dts);
 
                         ffmpeg.av_packet_unref(_filteredPacket);
@@ -401,7 +401,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     var data = new ReadOnlySpan<byte>(_packet->data, _packet->size);
                     var isKey = IsKeyframe(codec, data, (_packet->flags & ffmpeg.AV_PKT_FLAG_KEY) > 0, _packet->pts);
                     var readPacket = PooledMediaPacket.Create(data,
-                        Convert(codec), _packet->stream_index, ts, isKey);
+                        codec.ToCodecType(), _packet->stream_index, ts, isKey);
                     readPacket.DecodeTimestamp = DecodeTimestamp(_packet->stream_index, _packet->dts);
 
                     ffmpeg.av_packet_unref(_packet);
@@ -495,35 +495,4 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
         return 0; // factory defaults to G726-32
     }
 
-    private CodecType Convert(AVCodecID codec)
-    {
-        return codec switch
-        {
-            AVCodecID.AV_CODEC_ID_H264 => CodecType.H264,
-            AVCodecID.AV_CODEC_ID_HEVC => CodecType.HEVC,
-            AVCodecID.AV_CODEC_ID_VVC => CodecType.VVC,
-            AVCodecID.AV_CODEC_ID_VP8 => CodecType.VP8,
-            AVCodecID.AV_CODEC_ID_VP9 => CodecType.VP9,
-            AVCodecID.AV_CODEC_ID_MPEG2VIDEO => CodecType.MPEG2VIDEO,
-            AVCodecID.AV_CODEC_ID_MPEG4 => CodecType.MPEG4,
-            AVCodecID.AV_CODEC_ID_MJPEG => CodecType.MJPEG,
-            AVCodecID.AV_CODEC_ID_AAC => CodecType.AAC,
-            AVCodecID.AV_CODEC_ID_MP3 => CodecType.MP3,
-            AVCodecID.AV_CODEC_ID_MP2 => CodecType.MP2,
-            AVCodecID.AV_CODEC_ID_OPUS => CodecType.OPUS,
-            AVCodecID.AV_CODEC_ID_VORBIS => CodecType.VORBIS,
-            AVCodecID.AV_CODEC_ID_PCM_ALAW => CodecType.PCM_ALAW,
-            AVCodecID.AV_CODEC_ID_PCM_MULAW => CodecType.PCM_MULAW,
-            AVCodecID.AV_CODEC_ID_ADPCM_G722 => CodecType.ADPCM_G722,
-            AVCodecID.AV_CODEC_ID_ADPCM_G726 => CodecType.ADPCM_G726,
-            AVCodecID.AV_CODEC_ID_ADPCM_G726LE => CodecType.ADPCM_G726LE,
-            AVCodecID.AV_CODEC_ID_GSM => CodecType.GSM,
-            AVCodecID.AV_CODEC_ID_PCM_S16LE => CodecType.PCM_S16LE,
-            AVCodecID.AV_CODEC_ID_PCM_S16BE => CodecType.PCM_S16BE,
-            AVCodecID.AV_CODEC_ID_MOV_TEXT => CodecType.MOV_TEXT,
-            AVCodecID.AV_CODEC_ID_SUBRIP => CodecType.SUBRIP,
-            AVCodecID.AV_CODEC_ID_WEBVTT => CodecType.WEBVTT,
-            _ => CodecType.NONE
-        };
-    }
 }

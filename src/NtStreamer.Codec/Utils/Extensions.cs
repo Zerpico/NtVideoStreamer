@@ -79,14 +79,6 @@ internal static class Extensions
     };
 
     /// <summary>
-    /// Отображает CodecType пайплайна в FFmpeg AVCodecID. Числовые значения CodecType намеренно совпадают с AVCodecID
-    /// </summary>
-    public static AVCodecID ToAvCodecId(this CodecType codecType) => (AVCodecID)(int)codecType;
-
-    /// <summary>Отображает FFmpeg AVCodecID в CodecType пайплайна.</summary>
-    public static CodecType ToCodecType(this AVCodecID codecId) => (CodecType)(int)codecId;
-
-    /// <summary>
     /// Логирует hw frames pool, привязанный к codec-контексту. Сравнение ctx-указателя
     /// декодера и энкодера показывает, переиспользуется ли пул (без копии между устройствами).
     /// Разные указатели у QSV обычно дают "Error submitting the frame for encoding"

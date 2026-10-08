@@ -56,8 +56,8 @@ public sealed class MediaInfoResponse
 [JsonDerivedType(typeof(GenericStreamInfoResponse), typeDiscriminator: "generic")]
 public abstract class MediaStreamInfoResponse
 {
-    /// <summary> Имя кодека дорожки: h264, aac и т.п </summary>
-    public string Codec { get; set; } = "";
+    /// <summary> Кодек дорожки </summary>
+    public CodecType Codec { get; set; }
 
     /// <summary> Бит/с; 0, если контейнер не сообщает </summary>
     public long BitRate { get; set; }

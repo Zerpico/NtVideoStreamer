@@ -15,7 +15,7 @@ public class MediaFileInfo
 public class MediaStreamInfo
 {
     public long BitRate { get; init; }
-    public string Codec { get; init; } = string.Empty;
+    public CodecType Codec { get; init; }
     public TimeSpan Duration { get; init; }
 }
 

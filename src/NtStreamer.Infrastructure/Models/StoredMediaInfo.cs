@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Infrastructure.Models;
 
@@ -17,7 +18,7 @@ public sealed class StoredMediaInfo
 public class StoredMediaStreamInfo
 {
     public long BitRate { get; init; }
-    public string Codec { get; init; } = string.Empty;
+    public CodecType Codec { get; init; }
     public long DurationMs { get; init; }
 }
 
