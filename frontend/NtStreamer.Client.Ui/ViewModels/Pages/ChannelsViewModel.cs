@@ -78,6 +78,13 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
 
     public ObservableCollection<ChannelListItem> Channels { get; } = new();
 
+    /// <summary>Открывает мастер нового канала: отдельный маршрут <c>/channels/new</c>, вне списка.</summary>
+    [RelayCommand]
+    private void Create()
+    {
+        Navigation.NavigateTo(ChannelWizard.NewChannelViewModel.PageKey);
+    }
+
     /// <summary>Открывает канал: меняет маршрут, подробности подтягивает <see cref="OnRouteChanged"/>.</summary>
     [RelayCommand]
     private void Open(ChannelListItem item)

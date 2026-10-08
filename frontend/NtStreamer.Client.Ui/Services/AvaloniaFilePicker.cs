@@ -6,7 +6,22 @@ namespace NtStreamer.Client.Ui.Services;
 /// <summary>File picker on top of <see cref="TopLevel.StorageProvider"/>.</summary>
 internal sealed class AvaloniaFilePicker(RootProvider roots) : IFilePicker
 {
-    public async Task<IReadOnlyList<PickedFile>> PickMultipleAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<PickedFile>> PickMultipleAsync(CancellationToken cancellationToken)
+    {
+        return PickAsync("Выберите файлы для загрузки", allowMultiple: true);
+    }
+
+    public async Task<PickedFile?> PickSingleAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PickedFile> files = await PickAsync("Выберите файл", allowMultiple: false);
+        return files.Count > 0 ? files[0] : null;
+    }
+
+    /// <summary>
+    /// The platform provider takes no cancellation token of its own: the dialog is modal and the caller
+    /// cannot abandon it halfway, so <c>cancellationToken</c> only keeps the abstraction's signature.
+    /// </summary>
+    private async Task<IReadOnlyList<PickedFile>> PickAsync(string title, bool allowMultiple)
     {
         IStorageProvider storage = roots.Current?.StorageProvider
                                    ?? throw new InvalidOperationException(
@@ -14,7 +29,7 @@ internal sealed class AvaloniaFilePicker(RootProvider roots) : IFilePicker
 
         IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Выберите файлы для загрузки", AllowMultiple = true
+            Title = title, AllowMultiple = allowMultiple
         });
 
         return files.OfType<IStorageFile>().Select(ToPickedFile).ToArray();

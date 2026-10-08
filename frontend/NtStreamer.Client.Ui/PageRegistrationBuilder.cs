@@ -42,12 +42,17 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
     /// true - view model и view сохраняются между заходами (состояние, прокрутка, мгновенный возврат).
     /// false - создаются заново при каждом заходе и освобождаются при уходе (тяжёлые или редкие страницы).
     /// </param>
+    /// <param name="parent">
+    /// Ключ пункта меню, подсвеченного на этой странице. Нужен страницам вне меню, которые продолжаются
+    /// раздела: мастер канала подсвечивает «Channels». Валидируется при построении реестра.
+    /// </param>
     public PageRegistrationBuilder AddPage<[DynamicallyAccessedMembers(Constructors)] TViewModel, TView>(
         string key,
         string title,
         MenuPlacement placement = MenuPlacement.Main,
         string? path = null,
-        bool keepAlive = true)
+        bool keepAlive = true,
+        string? parent = null)
         where TViewModel : PageViewModel
         where TView : Control, new()
     {
@@ -69,7 +74,8 @@ public sealed class PageRegistrationBuilder(IServiceCollection services)
             Path = RoutePath.Normalize(path ?? "/" + key),
             Placement = placement,
             Scope = scope,
-            KeepAlive = keepAlive
+            KeepAlive = keepAlive,
+            ParentKey = parent
         });
     }
 

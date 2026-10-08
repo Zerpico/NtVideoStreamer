@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.Client.Core.Services;
 using NtStreamer.SDK.Serialization;
 
@@ -18,6 +19,7 @@ public static class CoreServiceCollectionExtensions
         services.AddNavigation();
         services.AddServers();
         services.TryAddSingleton<INotificationCenter, NotificationCenter>();
+        services.TryAddSingleton<ISourceTypeCatalog, SourceTypeCatalog>();
         return services;
     }
 

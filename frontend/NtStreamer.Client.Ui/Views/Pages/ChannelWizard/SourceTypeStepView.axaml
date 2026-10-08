@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:m="using:NtStreamer.Client.Core.Models.Channels"
+             xmlns:wiz="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="300"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.SourceTypeStepView"
+             x:DataType="wiz:SourceTypeStepViewModel">
+    <Design.DataContext>
+        <wiz:SourceTypeStepViewModel />
+    </Design.DataContext>
+
+    <!--
+        Список типов источника карточками: стоковый ListBox с шаблонным элементом, а не набор
+        радиокнопок - выбор один из нескольких, и список даёт это вместе с клавиатурой, touch
+        и подсветкой. Каталог (ISourceTypeCatalog) держит порядок и подпись, поэтому новый тип
+        источника появляется здесь сам.
+    -->
+    <StackPanel Spacing="4">
+        <TextBlock Classes="caption" Text="Откуда брать видео для канала" />
+
+        <ListBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}"
+                 Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerTheme>
+                <ControlTheme TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </ControlTheme>
+            </ListBox.ItemContainerTheme>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="m:SourceTypeOption">
+                    <StackPanel Spacing="2" Margin="0,4">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <TextBlock Classes="caption" Text="{Binding Description}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock Classes="caption error" Text="{Binding Errors[Selected]}"
+                   IsVisible="{Binding Errors.HasErrors}" />
+    </StackPanel>
+</UserControl>

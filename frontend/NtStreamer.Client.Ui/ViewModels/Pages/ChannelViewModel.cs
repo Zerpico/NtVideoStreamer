@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Helpers;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.Client.Core.Models.Playback;
@@ -22,6 +22,10 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
 
     private readonly IPlayerFactory _playerFactory;
+
+    // Кэш описания файла источника: id последнего запроса и его результат (null - файла нет или он удалён).
+    private Guid _fileId;
+    private UploadFileResponse? _sourceFile;
 
     private bool _playerSelected;
 
@@ -124,8 +128,11 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         CancellationToken ct)
     {
         var tracks = (channel.Tracks ?? []).Select(TrackRow.From).ToList();
-        var bitrate = FormatHelpers.FormatBitrate(metrics?.TotalBitrate ?? 0);
-        IReadOnlyList<SourceRow> sourceRows = await BuildSourceRowsAsync(channel, bitrate, ct);
+        string bitrate = FormatHelpers.FormatBitrate(metrics?.TotalBitrate ?? 0);
+
+        // Строки источника собирает общий с мастером канала код: файл резолвим отдельно (см. ниже).
+        UploadFileResponse? file = await ResolveSourceFileAsync(channel.Source, ct);
+        IReadOnlyList<SourceRow> sourceRows = ChannelConfigSummary.Build(channel.Source, file, bitrate);
         IReadOnlyList<SubscriberMetricsResponse> subscribers = metrics?.Subscribers ?? [];
 
         Details = new ChannelDetails(tracks, sourceRows, subscribers);
@@ -144,176 +151,41 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     }
 
     /// <summary>
-    /// Подробности источника построчно: тип, сам источник (имя + его дорожки), средний битрейт и
-    /// параметры транскодирования. Строка «Источник» имеет единый вид для любого типа: заголовок
-    /// (имя файла / паттерн генератора / имя камеры) и по строке на каждую исходную дорожку с
-    /// цветным кодеком и приглушёнными деталями (см. <see cref="SourceRow"/>).
+    /// Снимок файла источника из медиахранилища: <see cref="ChannelConfigSummary"/> умеет описать только
+    /// то, что знает хранилище, а конфиг канала содержит лишь <see cref="FileSourceConfig.StorageFileId"/>.
+    /// Резолв кэшируется по идентификатору - поллинг канала идёт каждые 3 с, и каждый раз тянуть файл
+    /// через сеть незачем. Удалённый файл тоже остаётся в кэше как null, чтобы не спрашивать его снова.
     /// </summary>
-    private async Task<IReadOnlyList<SourceRow>> BuildSourceRowsAsync(
-        ChannelInfoResponse channel, string bitrate, CancellationToken ct)
+    private async Task<UploadFileResponse?> ResolveSourceFileAsync(SourceConfig? source, CancellationToken ct)
     {
-        var rows = new List<SourceRow>
+        Guid? id = (source as FileSourceConfig)?.StorageFileId;
+        if (id is null)
         {
-            SourceRow.Text("Тип источника", SourceConfigDisplay.GetSourceTypeLabel(channel.Source)),
-            await BuildSourceRowAsync(channel.Source, ct),
-            SourceRow.Text("Битрейт", bitrate),
-            BuildTranscodingRow((channel.Source as FileSourceConfig)?.Transcoding)
-        };
-        return rows;
-    }
-
-    private async Task<SourceRow> BuildSourceRowAsync(SourceConfig? source, CancellationToken ct)
-    {
-        return source switch
-        {
-            FileSourceConfig file => await FileRowAsync(file, ct),
-            GeneratorSourceConfig generator => new SourceRow("Источник", BuildGeneratorLines(generator)),
-            _ => new SourceRow("Источник", [new ValueLine([new CellSpan("-", CellTone.Muted)])])
-        };
-    }
-
-    private async Task<SourceRow> FileRowAsync(FileSourceConfig source, CancellationToken ct)
-    {
-        if (source.StorageFileId is { } id)
-        {
-            try
-            {
-                if (await Api.Client.GetStorageFileAsync(id, ct) is { } file)
-                {
-                    return new SourceRow("Источник", BuildFileLines(file));
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception)
-            {
-                // Файл могли удалить; показываем путь из конфигурации.
-            }
+            _fileId = Guid.Empty;
+            return _sourceFile = null;
         }
 
-        var path = string.IsNullOrWhiteSpace(source.FilePath) ? "-" : source.FilePath;
-        return new SourceRow("Источник", [TitleLine(path)]);
-    }
-
-    private static IReadOnlyList<ValueLine> BuildFileLines(UploadFileResponse file)
-    {
-        var summary = new List<string>
+        if (id == _fileId)
         {
-            !string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate)
-                ? file.MediaInfo!.Bitrate
-                : FormatHelpers.FormatBytes(file.Length)
-        };
-
-        if (file.MediaInfo is { DurationMs: > 0 })
-        {
-            summary.Add(FormatHelpers.FormatDuration(file.MediaInfo.DurationMs));
+            return _sourceFile;
         }
 
-        var lines = new List<ValueLine> { TitleLine(file.Filename, string.Join(" · ", summary)) };
-        if (file.MediaInfo is { Streams.Count: > 0 } info)
+        _fileId = id.Value;
+        try
         {
-            lines.AddRange(info.Streams.Select(TrackLine));
+            _sourceFile = await Api.Client.GetStorageFileAsync(id.Value, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Файл могли удалить: канал показываем без его описания и больше не спрашиваем.
+            _sourceFile = null;
         }
 
-        return lines;
-    }
-
-    private static IReadOnlyList<ValueLine> BuildGeneratorLines(GeneratorSourceConfig generator)
-    {
-        var codec = generator.VideoCodec is { } c ? c.ToString() : "raw";
-        return
-        [
-            TitleLine(SourceConfigDisplay.GetPatternLabel(generator.Pattern)),
-            TrackLine(CellTone.Video, codec,
-                FormatHelpers.FormatResolution(generator.Width, generator.Height),
-                FormatHelpers.FormatFrameRate(generator.Fps))
-        ];
-    }
-
-    private static SourceRow BuildTranscodingRow(TranscodingConfig? transcoding)
-    {
-        if (transcoding?.Video is null && transcoding?.Audio is null)
-        {
-            return new SourceRow("Перекодирование", [new ValueLine([new CellSpan("нет", CellTone.Muted)])]);
-        }
-
-        var lines = new List<ValueLine>();
-        if (transcoding.Video is { } video)
-        {
-            var details = new List<string>();
-            if (video.Width is > 0 && video.Height is > 0)
-            {
-                details.Add(FormatHelpers.FormatResolution(video.Width.Value, video.Height.Value));
-            }
-
-            if (video.Bitrate is > 0)
-            {
-                details.Add(FormatHelpers.FormatBitrate(video.Bitrate.Value));
-            }
-
-            lines.Add(TrackLine(CellTone.Video, video.Codec.ToString(), [.. details]));
-        }
-
-        if (transcoding.Audio is { } audio)
-        {
-            var details = new List<string>
-            {
-                FormatHelpers.FormatSampleRate(audio.SampleRate), FormatHelpers.FormatChannels(audio.Channels)
-            };
-            if (audio.Bitrate is > 0)
-            {
-                details.Add(FormatHelpers.FormatBitrate(audio.Bitrate.Value));
-            }
-
-            lines.Add(TrackLine(CellTone.Audio, audio.Codec.ToString(), [.. details]));
-        }
-
-        if (transcoding.Filters is { Count: > 0 } filters)
-        {
-            lines.Add(new ValueLine([new CellSpan($"+{filters.Count} фильтр(а)", CellTone.Muted)]));
-        }
-
-        return new SourceRow("Перекодирование", lines);
-    }
-
-    /// <summary>Заголовочная строка значения: жирное имя и, опционально, приглушённое описание справа.</summary>
-    private static ValueLine TitleLine(string name, string? summary = null)
-    {
-        var spans = new List<CellSpan> { new(name, CellTone.Strong) };
-        if (!string.IsNullOrWhiteSpace(summary))
-        {
-            spans.Add(new CellSpan(summary, CellTone.Muted));
-        }
-
-        return new ValueLine(spans);
-    }
-
-    /// <summary>Строка одной дорожки источника: цветной кодек (видео/аудио) и приглушённые детали.</summary>
-    private static ValueLine TrackLine(CellTone tone, string codec, params string[] details)
-    {
-        var spans = new List<CellSpan> { new(codec, tone) };
-        var shown = details.Where(d => !string.IsNullOrEmpty(d)).ToArray();
-        if (shown.Length > 0)
-        {
-            spans.Add(new CellSpan(string.Join(", ", shown), CellTone.Muted));
-        }
-
-        return new ValueLine(spans);
-    }
-
-    /// <summary>Строка исходной дорожки файла: кодек с цветом по типу и детали (разрешение/fps или частота/каналы).</summary>
-    private static ValueLine TrackLine(MediaStreamInfoResponse stream)
-    {
-        return stream switch
-        {
-            VideoStreamInfoResponse v => TrackLine(CellTone.Video, v.Codec.ToString(),
-                FormatHelpers.FormatResolution(v.Width, v.Height), FormatHelpers.FormatFrameRate(v.Fps)),
-            AudioStreamInfoResponse a => TrackLine(CellTone.Audio, a.Codec.ToString(),
-                FormatHelpers.FormatSampleRate(a.SampleRate), FormatHelpers.FormatChannels(a.Channels)),
-            _ => new ValueLine([new CellSpan(stream.Codec.ToString(), CellTone.Muted)])
-        };
+        return _sourceFile;
     }
 
     protected override void OnDeactivated()

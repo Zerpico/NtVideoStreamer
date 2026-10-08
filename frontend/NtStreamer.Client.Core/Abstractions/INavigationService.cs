@@ -46,6 +46,13 @@ public interface INavigationService : INotifyPropertyChanged
     void NavigateTo(string key, IRouteArgs? args);
 
     /// <summary>
+    /// Replaces the page the user is on: the current page leaves the history instead of going back, so
+    /// Back returns to whatever was behind it, not to the replaced page. Used when a flow ends and its
+    /// steps should not be revisited (a finished wizard).
+    /// </summary>
+    void ReplaceCurrent(string key, IRouteArgs? args = null);
+
+    /// <summary>
     /// Switches to another server: a server page is reopened for the new server (a page with a parameter is
     /// replaced by its parent page, the parameter belongs to the previous server), an app page is replaced by
     /// the root page. Adds a history entry, so back returns to the previous server.

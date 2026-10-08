@@ -8,11 +8,13 @@ using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.Client.Core.Models.Navigation;
 using NtStreamer.Client.Ui.ViewModels;
 using NtStreamer.Client.Ui.ViewModels.Pages;
+using NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 using NtStreamer.Client.Ui.Controls;
 using NtStreamer.Client.Core.Models;
 using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Services;
 using NtStreamer.Client.Ui.Views.Pages;
+using NtStreamer.Client.Ui.Views.Pages.ChannelWizard;
 
 namespace NtStreamer.Client.Ui;
 
@@ -43,6 +45,15 @@ public static class ClientBuilderExtensions
         services.AddPages(pages => pages
             .AddPage<DashboardViewModel, DashboardView>(DashboardViewModel.PageKey, "Dashboard", path: "/")
             .AddMasterPage<ChannelsViewModel, ChannelsView, ChannelArgs>(ChannelsViewModel.PageKey, "Channels")
+            // Мастер канала: создание и правка на одной view и с одними шагами. Вне меню (Hidden),
+            // подсвечивается пункт «Channels» (parent), не сохраняется между заходами (keepAlive: false) -
+            // черновик живёт один заход. Маршруты "/channels/new" и "/channels/edit/{path}" разбираются
+            // раньше выбора канала ("/channels/{path}") благодаря точному совпадению пути в PageRegistry,
+            // поэтому имена "new" и "edit" зарезервированы валидатором пути канала.
+            .AddPage<NewChannelViewModel, ChannelWizardView>(NewChannelViewModel.PageKey, "Новый канал",
+                MenuPlacement.Hidden, path: "/channels/new", keepAlive: false, parent: ChannelsViewModel.PageKey)
+            .AddPageWithArgs<EditChannelViewModel, ChannelWizardView, ChannelArgs>(EditChannelViewModel.PageKey,
+                "Канал", path: "/channels/edit", parent: ChannelsViewModel.PageKey)
             .AddPage<StorageViewModel, StorageView>(StorageViewModel.PageKey, "Storage")
             .AddPage<ServerMonitorViewModel, ServerMonitorView>(ServerMonitorViewModel.PageKey, "Server Monitor")
             .AddPage<DiagnosticsViewModel, DiagnosticsView>(DiagnosticsViewModel.PageKey, "Diagnostics")

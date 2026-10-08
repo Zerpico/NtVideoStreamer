@@ -17,4 +17,10 @@ public interface IFilePicker
 {
     /// <summary>Opens the system file picker and returns the chosen files; empty when the user cancels.</summary>
     Task<IReadOnlyList<PickedFile>> PickMultipleAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Opens the system file picker for a single file; null when the user cancels. Used where a second
+    /// choice makes no sense - the wizard channel source is one file.
+    /// </summary>
+    Task<PickedFile?> PickSingleAsync(CancellationToken cancellationToken);
 }

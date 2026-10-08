@@ -217,7 +217,8 @@ internal static class DtoMapper
             {
                 Path = fsc.Path,
                 Enabled = fsc.Enabled,
-                FilePath = fsc.FilePath,
+                // Легаси-канал с прямым путём на диске приходит без идентификатора: в контракте пути
+                // больше нет, и клиент покажет такой канал как «файл не выбран».
                 StorageFileId = fsc.StorageFileId,
                 Transcoding = fsc.Transcoding is null ? null : ToSdkTranscoding(fsc.Transcoding)
             },
@@ -241,8 +242,11 @@ internal static class DtoMapper
         {
             Path = file.Path,
             Enabled = file.Enabled,
-            FilePath = file.FilePath,
-            StorageFileId = file.StorageFileId,
+            // Путь на диске сервера через API больше не задаётся: канал берёт файл из хранилища.
+            // Запись приходит уже проверенной эндпоинтом (400 на пустой идентификатор), здесь - защита
+            // от прямого вызова маппера в обход валидации.
+            StorageFileId = file.StorageFileId ?? throw new ArgumentException(
+                "Файл источника задаётся идентификатором медиахранилища: storageFileId обязателен."),
             Transcoding = file.Transcoding is null ? null : ToCoreTranscoding(file.Transcoding)
         },
         SDK.Models.GeneratorSourceConfig generator => new GeneratorSourceConfig

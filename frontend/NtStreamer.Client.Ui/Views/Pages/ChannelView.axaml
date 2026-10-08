@@ -76,53 +76,9 @@
 
             <!-- ИСТОЧНИК -->
             <Border Classes="card" IsVisible="{Binding HasDetails}" Padding="0">
+                <!-- Шаблоны строк - общие (Application.DataTemplates), поэтому разметки здесь своей нет. -->
                 <StackPanel Grid.IsSharedSizeScope="True">
-                    <ItemsControl ItemsSource="{Binding Details.SourceRows}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="models:SourceRow">
-                                <Grid Classes="detail-row">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SourceLabel" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Classes="detail-label">
-                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                    </Border>
-                                    <Border Grid.Column="1" Classes="detail-value">
-                                        <ItemsControl ItemsSource="{Binding Lines}" VerticalAlignment="Center">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <StackPanel Spacing="2" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="models:ValueLine">
-                                                    <ItemsControl ItemsSource="{Binding Spans}">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <WrapPanel Orientation="Horizontal" />
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="models:CellSpan">
-                                                                <TextBlock Text="{Binding Text}" Margin="0,0,6,0"
-                                                                           TextWrapping="Wrap"
-                                                                           VerticalAlignment="Center"
-                                                                           Classes.span-strong="{Binding IsStrong}"
-                                                                           Classes.span-muted="{Binding IsMuted}"
-                                                                           Classes.span-video="{Binding IsVideo}"
-                                                                           Classes.span-audio="{Binding IsAudio}" />
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Border>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Details.SourceRows}" />
                 </StackPanel>
             </Border>
 

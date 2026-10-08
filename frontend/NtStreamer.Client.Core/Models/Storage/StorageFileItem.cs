@@ -25,6 +25,9 @@ public sealed partial class StorageFileItem : ObservableObject
 
     public string Name => _file.Filename;
 
+    /// <summary>Размер сохранённого файла в байтах; по нему же ищется повторная загрузка того же файла.</summary>
+    public long Length => _file.Length;
+
     public string SizeDisplay => FormatHelpers.FormatBytes(_file.Length);
 
     /// <summary>Краткое описание контейнера: формат · битрейт · длительность · кодеки.</summary>
@@ -37,6 +40,9 @@ public sealed partial class StorageFileItem : ObservableObject
     public string DurationDisplay => FormatHelpers.FormatDuration(_file.MediaInfo?.DurationMs ?? 0);
 
     public bool HasMediaInfo => _file.MediaInfo is not null;
+
+    /// <summary>Момент сохранения (UTC). Порядок списка файлов задаётся именно им - сервер отдаёт записи без сортировки.</summary>
+    public DateTime UploadDate => _file.UploadDate;
 
     public string UploadDateDisplay => _file.UploadDate.ToString("dd.MM.yyyy HH:mm");
 
@@ -66,12 +72,14 @@ public sealed partial class StorageFileItem : ObservableObject
         _file = file;
         OnPropertyChanged(nameof(Id));
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Length));
         OnPropertyChanged(nameof(SizeDisplay));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(FormatDisplay));
         OnPropertyChanged(nameof(BitrateDisplay));
         OnPropertyChanged(nameof(DurationDisplay));
         OnPropertyChanged(nameof(HasMediaInfo));
+        OnPropertyChanged(nameof(UploadDate));
         OnPropertyChanged(nameof(UploadDateDisplay));
         OnPropertyChanged(nameof(Streams));
     }

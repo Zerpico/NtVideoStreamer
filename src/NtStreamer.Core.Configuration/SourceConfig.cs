@@ -23,7 +23,16 @@ public abstract class SourceConfig
 
 public class FileSourceConfig : SourceConfig
 {
+    /// <summary>
+    /// Путь к файлу на диске сервера. В HTTP-контракте (<c>NtStreamer.SDK.Models.FileSourceConfig</c>)
+    /// такого поля нет: файл задаётся ссылкой на медиахранилище (<see cref="StorageFileId"/>).
+    /// Остаётся только для чтения конфигов, заведённых прежним способом, - <c>server_config.json</c>
+    /// с путём продолжает запускаться, а правка такого канала через API переводит его на хранилище.
+    /// </summary>
+    [Obsolete("Файл задаётся StorageFileId. Этот путь - только легаси-конфиги прежнего способа, через API он не приходит.")]
     public string FilePath { get; set; } = string.Empty;
+
+    /// <summary>Файл из медиахранилища; null - легаси-конфиг с прямым путём.</summary>
     public Guid? StorageFileId { get; set; }
 
     /// <summary> Параметры транскодинга. Если null - стримим файл как есть (только demux) </summary>
@@ -37,7 +46,9 @@ public class FileSourceConfig : SourceConfig
     {
         Path = Path,
         Enabled = Enabled,
+#pragma warning disable CS0618 // Легаси-поле: копия конфига не должна его потерять, иначе канал с прямым путём перестанет запускаться.
         FilePath = FilePath,
+#pragma warning restore CS0618
         StorageFileId = StorageFileId,
         Transcoding = Transcoding?.Clone()
     };

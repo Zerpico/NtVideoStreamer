@@ -52,8 +52,22 @@ public sealed class SourceFactory : ISourceFactory
             }
         }
 
-        // Прямой путь на диске - обратная совместимость с прежним способом указания файла.
+        // Прямой путь на диске - только легаси-конфиг из server_config.json: через API он уже
+        // не приходит (в контракте поля нет), а новые каналы всегда создаются по StorageFileId.
+        // Предупреждение сигналит, что легаси ещё в ходу и пора его перевыбрать.
+#pragma warning disable CS0618
+        if (string.IsNullOrWhiteSpace(config.FilePath))
+        {
+            throw new InvalidOperationException(
+                $"Источник '{config.Path}' не указывает ни файл хранилища (StorageFileId), ни путь к файлу.");
+        }
+
+        logger.LogWarning(
+            "Канал '{Path}' использует устаревший FilePath ('{FilePath}'); файл следует взять из медиахранилища (StorageFileId)",
+            config.Path, config.FilePath);
+
         var fileDemuxer = demuxerFactory.Create(config.FilePath);
+#pragma warning restore CS0618
         return new FileSource(config.Path, fileDemuxer, logger, stream: null, config.Transcoding, loggerFactory, metricsSink);
     }
 

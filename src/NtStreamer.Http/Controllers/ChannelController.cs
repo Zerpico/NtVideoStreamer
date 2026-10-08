@@ -115,6 +115,9 @@ internal static class ChannelEndpoint
     private static async Task<IResult> AddSource(
         SourceConfig request, IChannelService service, CancellationToken ct)
     {
+        if (ValidateSource(request) is { } invalid)
+            return invalid;
+
         var config = DtoMapper.ToSourceConfig(request);
         var state = await service.AddSourceAsync(config, ct);
         if (state == null)
@@ -128,11 +131,31 @@ internal static class ChannelEndpoint
     private static async Task<IResult> UpdateSource(
         string path, SourceConfig request, IChannelService service, CancellationToken ct)
     {
+        if (ValidateSource(request) is { } invalid)
+            return invalid;
+
         var config = DtoMapper.ToSourceConfig(request);
         var state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config, ct);
         if (state == null)
             return Results.NotFound();
         return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel));
+    }
+
+    /// <summary>
+    /// Проверка источника до маппинга: 400 с внятной причиной лучше, чем 500 из маппера или канал,
+    /// заведённый с источником, который нечем запустить.
+    /// </summary>
+    /// <returns>Ответ с ошибкой либо null, если источник принят.</returns>
+    private static IResult? ValidateSource(SourceConfig request)
+    {
+        // Файл берётся только из медиахранилища: без идентификатора продюсер не поднимется никогда.
+        if (request is FileSourceConfig { StorageFileId: null })
+            return Results.Problem(
+                title: "Storage file is required",
+                detail: $"Channel '{request.Path}': файл источника задаётся идентификатором медиахранилища (storageFileId).",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        return null;
     }
 
     private static async Task<IResult> RemoveSource(string path, IChannelService service, CancellationToken ct)

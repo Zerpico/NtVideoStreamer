@@ -13,8 +13,21 @@ public abstract class SourceConfig
 
 public sealed class FileSourceConfig : SourceConfig
 {
-    public string FilePath { get; set; } = "";
-    public Guid? StorageFileId { get; set; }
+    /// <summary>
+    /// Файл, который стримит канал: идентификатор записи медиахранилища
+    /// (<c>GET /api/v1/storage/files/{id}</c>).
+    /// </summary>
+    /// <remarks>
+    /// Поле обязательно - другой способ указать файл (путь на диске сервера) из контракта убран: клиент
+    /// не знает файловой системы сервера, а файл, положенный в обход хранилища, никто не опишет и не
+    /// отдаст для воспроизведения. <c>null</c> остаётся возможным только на входе из сервера: так
+    /// выглядит канал, заведённый прежним способом, - его конфиг лежит в <c>server_config.json</c> и
+    /// продолжает запускаться. Такой канал редактор показывает как «файл не выбран», и первое же
+    /// сохранение переводит его на хранилище.
+    /// </remarks>
+    public required Guid? StorageFileId { get; set; }
+
+    /// <summary>Параметры перекодирования; null - файл отдаётся как есть (только demux).</summary>
     public TranscodingConfig? Transcoding { get; set; }
 }
 

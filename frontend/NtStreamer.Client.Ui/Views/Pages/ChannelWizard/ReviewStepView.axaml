@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
+             mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="260"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.ReviewStepView"
+             x:DataType="vm:ReviewStepViewModel">
+    <!--
+        Таблица того, что уйдёт на сервер. Своих шаблонов нет: строки SourceRow рисуются общими
+        implicit-шаблонами из App.axaml - теми же, какими карточка рисует уже созданный канал.
+        Grid.IsSharedSizeScope здесь нужен, чтобы левая колонка была одной ширины на всех строках.
+    -->
+    <StackPanel Spacing="12">
+        <Border Classes="card" Padding="0">
+            <StackPanel Grid.IsSharedSizeScope="True">
+                <ItemsControl ItemsSource="{Binding Rows}" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding NextHint}" />
+    </StackPanel>
+</UserControl>

@@ -1,10 +1,59 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sty="using:FluentAvalonia.Styling"
+             xmlns:models="using:NtStreamer.Client.Core.Models.Channels"
              x:Class="NtStreamer.Client.Ui.App"
              RequestedThemeVariant="Default">
     <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
     <!-- Page views are created by PageViewTemplate (added in App.axaml.cs). -->
+
+    <!--
+        Таблица источника: строка (подпись слева, значения справа), строка значений и её сегменты.
+        Объявлена здесь, а не внутри страницы, потому что одними и теми же строками пользуются
+        карточка канала и шаг просмотра мастера: любой ItemsControl, которому дают SourceRow,
+        подхватывает их сам, без копий разметки. Общая ширина левой колонки (SharedSizeGroup
+        "SourceLabel") - забота хозяина таблицы: он ставит Grid.IsSharedSizeScope="True".
+    -->
+    <Application.DataTemplates>
+        <DataTemplate DataType="models:SourceRow">
+            <Grid Classes="detail-row">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="SourceLabel" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Classes="detail-label">
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                </Border>
+                <Border Grid.Column="1" Classes="detail-value">
+                    <ItemsControl ItemsSource="{Binding Lines}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate DataType="models:ValueLine">
+            <ItemsControl ItemsSource="{Binding Spans}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </DataTemplate>
+
+        <DataTemplate DataType="models:CellSpan">
+            <TextBlock Text="{Binding Text}" Margin="0,0,6,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Classes.span-strong="{Binding IsStrong}"
+                       Classes.span-muted="{Binding IsMuted}"
+                       Classes.span-video="{Binding IsVideo}"
+                       Classes.span-audio="{Binding IsAudio}" />
+        </DataTemplate>
+    </Application.DataTemplates>
 
     <Application.Resources>
         <ResourceDictionary>

@@ -23,6 +23,12 @@ internal sealed class NavigationHistory
         _forward.Clear();
     }
 
+    /// <summary>
+    /// Drops the forward history without pushing anything back: the page the user is on is being
+    /// replaced, so it leaves the history instead of joining it.
+    /// </summary>
+    public void ClearForward() => _forward.Clear();
+
     public bool TryGoBack(NavigationEntry? current, out NavigationEntry entry) => TryMove(_back, _forward, current, out entry);
 
     public bool TryGoForward(NavigationEntry? current, out NavigationEntry entry) => TryMove(_forward, _back, current, out entry);

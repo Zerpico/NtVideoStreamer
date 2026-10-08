@@ -85,6 +85,19 @@ public sealed class NavigationService(PageRegistry registry, IServerRegistry ser
         Push(Resolve(page, null), NavigationKind.Push);
     }
 
+    public void ReplaceCurrent(string key, IRouteArgs? args = null)
+    {
+        var page = registry.FindByKey(key) ?? throw new ArgumentException($"Page '{key}' is not registered.", nameof(key));
+        var entry = Resolve(page, args);
+        if (entry == _current)
+            return;
+
+        // The replaced page is dropped rather than pushed back, and forward history dies with it:
+        // a finished flow has no "forward" anymore.
+        _history.ClearForward();
+        Show(entry, NavigationKind.Replace);
+    }
+
     public void SelectServer(ServerSession server)
     {
         var isOnServerPage = CurrentDescriptor is { Scope: PageScope.Server };

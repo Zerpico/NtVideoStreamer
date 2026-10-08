@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:wiz="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="200"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.PlaceholderStepView"
+             x:DataType="wiz:PlaceholderStepViewModel">
+    <Design.DataContext>
+        <wiz:PlaceholderStepViewModel />
+    </Design.DataContext>
+
+    <!-- Заглушка шага каркаса: место под настоящий контент с подписью, что там появится. -->
+    <Border Classes="card">
+        <StackPanel Spacing="6" HorizontalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Classes="caption" Text="{Binding Hint}" TextWrapping="Wrap"
+                       HorizontalAlignment="Center" TextAlignment="Center" />
+        </StackPanel>
+    </Border>
+</UserControl>

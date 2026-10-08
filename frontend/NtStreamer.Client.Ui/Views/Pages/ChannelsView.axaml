@@ -54,17 +54,37 @@
         <ScrollViewer Grid.Column="0" IsVisible="{Binding ShowList}">
             <StackPanel Classes="page-body detail-pane">
 
-                <!-- Search over the channel list; filtering is client-side. -->
-                <Grid>
-                    <TextBox Text="{Binding SearchText}" PlaceholderText="Поиск канала"  />
-                </Grid>
+                <!--
+                    Заголовок списка: поиск и создание канала. Кнопка здесь, а не в меню: мастер
+                    работает с выбранным сервером, а пункты меню сервера не знают.
+                -->
+                <controls:ResponsiveHeader>
+                    <TextBox Text="{Binding SearchText}" PlaceholderText="Поиск канала" MinWidth="140" />
+                    <Button Classes="accent" VerticalAlignment="Center" Command="{Binding CreateCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:FASymbolIcon Symbol="Add" />
+                            <TextBlock Text="Создать канал" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </controls:ResponsiveHeader>
 
                 <Panel Classes="loading-host" IsVisible="{Binding IsLoading}">
                     <ProgressBar IsIndeterminate="True" />
                 </Panel>
 
-                <TextBlock Classes="caption" Text="Каналы не настроены"
-                           IsVisible="{Binding Channels.Count, Converter={StaticResource Positive}, ConverterParameter=inverse}" />
+                <!-- Пустой список: тот же призыв, что и в шапке, но крупнее и по центру. -->
+                <StackPanel Spacing="8"
+                            IsVisible="{Binding Channels.Count, Converter={StaticResource Positive}, ConverterParameter=inverse}">
+                    <ui:FASymbolIcon Symbol="Video" FontSize="32" HorizontalAlignment="Center"
+                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Classes="caption" Text="Каналов ещё нет" HorizontalAlignment="Center" />
+                    <Button Classes="accent" HorizontalAlignment="Center" Command="{Binding CreateCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:FASymbolIcon Symbol="Add" />
+                            <TextBlock Text="Создать первый канал" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
 
                 <!-- FluentUI cards: the left part opens the channel, the right part holds the actions. -->
                 <ItemsControl ItemsSource="{Binding Channels}">
