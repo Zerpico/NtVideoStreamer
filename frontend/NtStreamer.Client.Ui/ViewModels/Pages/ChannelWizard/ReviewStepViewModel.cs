@@ -53,13 +53,13 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
     /// </summary>
     private void Build()
     {
-        string path = ChannelPathValidator.Normalize(Draft.Path);
+        string path = Draft.OriginalPath ?? ChannelPathValidator.Normalize(Draft.Path);
 
         try
         {
             Rows =
             [
-                SourceRow.Text("Имя канала", FormatName(path)),
+                SourceRow.Text("Путь канала", FormatName(path)),
                 SourceRow.Text("Запуск", LaunchLabel()),
                 .. ChannelConfigSummary.Build(Draft)
             ];
@@ -73,7 +73,7 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
         }
     }
 
-    /// <summary>Имя с указанием, что канал переименовывают: старый путь подписчикам станет недоступен.</summary>
+    /// <summary>Путь потока; у существующего канала остаётся исходным.</summary>
     private string FormatName(string path)
     {
         if (path.Length == 0)
@@ -81,7 +81,7 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
             return "не задано";
         }
 
-        return Draft.IsRenaming ? $"{Draft.OriginalPath} → {path}" : path;
+        return path;
     }
 
     /// <summary>Что значит включённый канал: при создании он ещё не работает, при правке - работает.</summary>

@@ -19,7 +19,6 @@ public sealed partial class ChannelDraft : ObservableObject
 
     /// <summary>Имя канала; проверяется <see cref="ChannelPathValidator"/> и нормализуется при сборке конфига.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRenaming))]
     public partial string? Path { get; set; }
 
     /// <summary>Запускать ли канал сразу после создания (снимается, когда источник заведомо не поднимется).</summary>
@@ -64,20 +63,12 @@ public sealed partial class ChannelDraft : ObservableObject
                                      || File is not null
                                      || Transcode.Enabled);
 
-    /// <summary>
-    /// Меняется ли имя: такой правкой сервер перезапускает канал (detach + attach), и подписчики
-    /// на старом пути теряют связь.
-    /// </summary>
-    public bool IsRenaming => OriginalPath is not null
-        && !string.Equals(ChannelPathValidator.Normalize(Path), OriginalPath, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Снимок файла из ответа хранилища - источник дорожек для подсказок и таблицы просмотра.</summary>
     public UploadFileResponse? FileSnapshot => File?.File;
 
     /// <summary>
-    /// Выбирает тип источника. При уходе с файла перекодирование сбрасывается: в
-    /// <see cref="GeneratorSourceConfig"/> ему нет места, и оставлять некуда - иначе оно молча
-    /// пропало бы при сохранении.
+    /// Выбирает активный тип источника, сохраняя настройки остальных редакторов.
+    /// <see cref="BuildSourceConfig"/> сериализует только активный источник.
     /// </summary>
     public void SetType(ChannelSourceType type)
     {
@@ -86,12 +77,9 @@ public sealed partial class ChannelDraft : ObservableObject
             return;
         }
 
+        // Редакторы сохраняют свои значения при переключении. BuildSourceConfig
+        // отправляет только конфигурацию активного типа источника.
         Type = type;
-
-        if (type != ChannelSourceType.File)
-        {
-            Transcode.Reset();
-        }
     }
 
     /// <summary>
@@ -100,7 +88,7 @@ public sealed partial class ChannelDraft : ObservableObject
     /// <returns>True, когда предложение подставлено.</returns>
     public bool SuggestPathFromFile()
     {
-        if (!string.IsNullOrWhiteSpace(Path) || File is null)
+        if (!IsNew || Type != ChannelSourceType.File || !string.IsNullOrWhiteSpace(Path) || File is null)
         {
             return false;
         }
@@ -119,7 +107,8 @@ public sealed partial class ChannelDraft : ObservableObject
     /// <exception cref="InvalidOperationException">Источник ещё не выбран.</exception>
     public SourceConfig BuildSourceConfig()
     {
-        string path = ChannelPathValidator.Normalize(Path);
+        // В правке путь неизменяем: даже программное изменение черновика не переименует канал.
+        string path = OriginalPath ?? ChannelPathValidator.Normalize(Path);
 
         switch (Type)
         {

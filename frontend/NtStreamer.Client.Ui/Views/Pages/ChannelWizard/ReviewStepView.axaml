@@ -11,7 +11,7 @@
         implicit-шаблонами из App.axaml - теми же, какими карточка рисует уже созданный канал.
         Grid.IsSharedSizeScope здесь нужен, чтобы левая колонка была одной ширины на всех строках.
     -->
-    <StackPanel Spacing="12">
+    <StackPanel Classes="page-body">
         <Border Classes="card" Padding="0">
             <StackPanel Grid.IsSharedSizeScope="True">
                 <ItemsControl ItemsSource="{Binding Rows}" />

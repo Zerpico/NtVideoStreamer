@@ -7,11 +7,11 @@ namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>
 /// Мастер правки канала: <c>/channels/edit/{path}</c>. Тот же каркас и те же шаги, что при создании,
-/// только тип источника не выбирается (он уже на сервере) и отправка идёт на <c>PUT /channels/{path}</c>.
+/// путь и тип источника фиксированы, а отправка идёт на <c>PUT /channels/{path}</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Шаг типа источника в правке убран: смена файла на генератор молча теряет перекодирование, а генератор
+/// Общий шаг источника блокирует выбор типа: смена файла на генератор теряет перекодирование, а генератор
 /// на файл - свои параметры. Тип показывается значком в шапке, и поменять его можно, удалив канал и
 /// создав новый.
 /// </para>
@@ -26,7 +26,7 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
     /// <summary>Ключ страницы: регистрация маршрута и ссылка из карточки канала.</summary>
     public const string PageKey = "channel-edit";
 
-    /// <summary>Путь канала, с которым пришли; правка отправляется на него же, даже если имя меняется.</summary>
+    /// <summary>Неизменяемый путь канала; правка отправляется на него же.</summary>
     private string _originalPath = string.Empty;
 
     public EditChannelViewModel(ISourceTypeCatalog catalog, IDialogService dialogs, IFilePicker picker,
@@ -91,17 +91,11 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
 
         if (updated is null)
         {
-            // Сервер отдаёт 404 и когда канала нет, и когда новое имя занято: по ответу их не различить,
-            // поэтому занятость имени проверяется на шаге имени заранее, а здесь остаётся доложить как есть.
-            throw new InvalidOperationException($"Канал «{original}» не найден или имя «{Draft.Path}» уже занято.");
+            throw new InvalidOperationException($"Канал «{original}» не найден.");
         }
 
         string path = updated.Path;
-        if (Draft.IsRenaming)
-        {
-            Notifications.Warning("Канал переименован и перезапущен", $"{original} → {path}");
-        }
-        else if (updated is { Enabled: true, IsActive: false })
+        if (updated is { Enabled: true, IsActive: false })
         {
             Notifications.Warning("Изменения сохранены, но источник не запустился", path);
         }

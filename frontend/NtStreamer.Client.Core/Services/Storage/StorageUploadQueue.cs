@@ -57,7 +57,7 @@ public sealed partial class StorageUploadQueue : ObservableObject, IDisposable
     /// <param name="client">Клиент сервера текущего скоупа.</param>
     /// <param name="ui">Диспетчер потока UI.</param>
     /// <param name="notifications">Центр уведомлений: тосты об успехе и ошибках загрузки.</param>
-    /// <param name="maxParallel">Сколько файлов грузить одновременно (хранилище - 3, мастер канала - 2).</param>
+    /// <param name="maxParallel">Сколько файлов грузить одновременно (по умолчанию — 3).</param>
     public StorageUploadQueue(StorageFileIndex index, INtStreamerClient client, IUiDispatcher ui,
         INotificationCenter notifications, int maxParallel = 3)
     {

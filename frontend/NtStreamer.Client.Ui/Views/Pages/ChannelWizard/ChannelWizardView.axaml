@@ -4,10 +4,6 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:anim="using:Avalonia.Animation"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
-             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
-             xmlns:i="using:Avalonia.Xaml.Interactivity"
-             xmlns:ic="using:Avalonia.Xaml.Interactions.Core"
-             xmlns:ie="using:Avalonia.Xaml.Interactions.Events"
              xmlns:wiz="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
              xmlns:steps="using:NtStreamer.Client.Ui.Views.Pages.ChannelWizard"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
@@ -19,107 +15,139 @@
     </Design.DataContext>
 
     <!--
-        Каркас мастера: крошки пути, полоса прогресса, содержимое одного шага и кнопки внизу.
-        Шаг меняется через TransitioningContentControl - шаблоны содержимого объявлены здесь же,
-        как в ChannelsView, поэтому новый шаг добавляется одной записью в DataTemplates.
-        Отступы страницы несёт StackPanel.Classes="page", кнопки кнопок - стоковые, валидация
-        показывается текстом (полоса FAInfoBar), а не стилями контролов.
+        Динамический индикатор шагов и кнопки остаются вне прокручиваемой области.
+        Шаблоны содержимого позволяют добавлять шаги без изменения навигации.
+        Индикатор использует стандартные кнопки с поддержкой клавиатуры.
     -->
-    <ScrollViewer>
-        <StackPanel Classes="page">
-            <controls:ResponsiveHeader>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Classes="h2" Text="{Binding Title}" />
-                    <!-- Тип источника в правке не выбирается, поэтому показывается здесь значком. -->
-                    <Border Classes="badge info" HorizontalAlignment="Left"
-                            IsVisible="{Binding SourceTypeBadge, Converter={x:Static ObjectConverters.IsNotNull}}">
-                        <TextBlock Text="{Binding SourceTypeBadge}" />
-                    </Border>
-                </StackPanel>
-                <Button VerticalAlignment="Center" ToolTip.Tip="Отменить мастер"
-                        Command="{Binding CancelCommand}">
-                    <ui:FASymbolIcon Symbol="Cancel" />
-                </Button>
-            </controls:ResponsiveHeader>
+    <UserControl.Styles>
+        <Style Selector="Button.wizard-step">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.wizard-step.current">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.wizard-step-label.current">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.wizard-step-label.unavailable">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+        </Style>
+    </UserControl.Styles>
 
+    <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="12">
             <!--
-                Путь по шагам. Вперёд пускает только «Далее» (шаг должен пройти проверку), поэтому клик
-                по крошке ведёт себя как ссылка назад: пускать или нет - решает сам view model
-                (см. ChannelWizardViewModel.GoToStepAsync).
-
-                Здесь жест Tapped, а не событие контрола ItemClicked: ItemClicked - обычное CLR-событие
-                с инвариантным TypedEventHandler<...>, и поведения из Xaml.Behaviors на него сесть не
-                могут (делегат подписки строится рефлекшном и не совпадает по сигнатуре), а ради одного
-                клика тащить обработчик в code-behind незачем. Border берёт жест на себя, вся остальная
-                оболочка крошки остаётся за контролом.
+                Номер и подпись берутся из Steps. Активный шаг выделен, непосещённые недоступны.
+                Повторный переход вперёд проверяет промежуточные шаги в модели представления.
             -->
-            <ui:FABreadcrumbBar ItemsSource="{Binding Steps}" IsLastItemClickEnabled="False">
-                <ui:FABreadcrumbBar.ItemTemplate>
+            <ItemsControl ItemsSource="{Binding Steps}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="wiz:WizardStep">
-                        <Border Background="Transparent">
-                            <i:Interaction.Behaviors>
-                                <ie:TappedEventTrigger>
-                                    <ic:InvokeCommandAction
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                            <Grid ColumnDefinitions="*,32,*">
+                                <Border Height="2" Margin="0,0,6,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        IsVisible="{Binding !IsFirst}" />
+                                <Border Grid.Column="2" Height="2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        IsVisible="{Binding !IsLast}" />
+                                <Button Grid.Column="1" Classes="wizard-step" Classes.current="{Binding IsCurrent}"
+                                        IsEnabled="{Binding IsAvailable}" ToolTip.Tip="{Binding Title}"
+                                        AutomationProperties.Name="{Binding Title}"
                                         Command="{Binding #Wizard.((wiz:ChannelWizardViewModel)DataContext).GoToStepCommand}"
-                                        CommandParameter="{Binding}" />
-                                </ie:TappedEventTrigger>
-                            </i:Interaction.Behaviors>
-                            <TextBlock Text="{Binding Title}" />
-                        </Border>
+                                        CommandParameter="{Binding}">
+                                    <Panel>
+                                        <TextBlock Classes="wizard-step-number" Text="{Binding Number}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <ui:FASymbolIcon Classes="wizard-step-icon" Symbol="{Binding Icon}"
+                                                         FontSize="16" />
+                                    </Panel>
+                                </Button>
+                            </Grid>
+                            <TextBlock Grid.Row="1" Classes="wizard-step-label" Classes.current="{Binding IsCurrent}"
+                                       Classes.unavailable="{Binding !IsAvailable}" Text="{Binding Title}"
+                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                       Margin="4,0" />
+                        </Grid>
                     </DataTemplate>
-                </ui:FABreadcrumbBar.ItemTemplate>
-            </ui:FABreadcrumbBar>
-
-            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
-                         IsIndeterminate="{Binding IsBusy}" />
-
-            <!-- Ошибка страницы (сервер отказал, канал пропал) и ошибка текущего шага. -->
-            <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" Title="Ошибка"
-                          Message="{Binding Error}"
-                          IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" Title="Проверьте шаг"
-                          Message="{Binding Step.StepError}"
-                          IsVisible="{Binding Step.StepError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-            <TransitioningContentControl Content="{Binding Step}" MinHeight="200"
-                                         IsTransitionReversed="{Binding IsMovingBack}">
-                <TransitioningContentControl.PageTransition>
-                    <anim:CompositePageTransition>
-                        <anim:CrossFade Duration="0:0:0.12" />
-                        <anim:PageSlide Duration="0:0:0.18" Orientation="Horizontal" />
-                    </anim:CompositePageTransition>
-                </TransitioningContentControl.PageTransition>
-                <TransitioningContentControl.DataTemplates>
-                    <DataTemplate DataType="wiz:SourceTypeStepViewModel">
-                        <steps:SourceTypeStepView />
-                    </DataTemplate>
-                    <DataTemplate DataType="wiz:FileSourceStepViewModel">
-                        <steps:FileSourceStepView />
-                    </DataTemplate>
-                    <DataTemplate DataType="wiz:GeneratorStepViewModel">
-                        <steps:GeneratorStepView />
-                    </DataTemplate>
-                    <DataTemplate DataType="wiz:IdentityStepViewModel">
-                        <steps:IdentityStepView />
-                    </DataTemplate>
-                    <DataTemplate DataType="wiz:ReviewStepViewModel">
-                        <steps:ReviewStepView />
-                    </DataTemplate>
-                    <DataTemplate DataType="wiz:PlaceholderStepViewModel">
-                        <steps:PlaceholderStepView />
-                    </DataTemplate>
-                </TransitioningContentControl.DataTemplates>
-            </TransitioningContentControl>
-
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Назад" Command="{Binding BackCommand}"
-                        IsEnabled="{Binding CanMove}"
-                        IsVisible="{Binding !IsFirstStep}" />
-                <Button Classes="accent" Content="Далее" Command="{Binding NextCommand}"
-                        IsEnabled="{Binding CanMove}" IsVisible="{Binding !IsLastStep}" />
-                <Button Classes="accent" Content="{Binding SubmitLabel}" Command="{Binding SubmitCommand}"
-                        IsVisible="{Binding IsLastStep}" />
-            </StackPanel>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
-    </ScrollViewer>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <Grid Classes="page" RowDefinitions="Auto,Auto,*">
+
+                <!-- Ошибка страницы (сервер отказал, канал пропал) и ошибка текущего шага. -->
+                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" Title="Ошибка"
+                              Message="{Binding Error}"
+                              IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <ui:FAInfoBar Grid.Row="1" Severity="Error" IsClosable="False" IsOpen="True" Title="Проверьте шаг"
+                              Message="{Binding Step.StepError}"
+                              IsVisible="{Binding Step.StepError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <TransitioningContentControl Grid.Row="2" Content="{Binding Step}" MinHeight="200"
+                                             VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                             IsTransitionReversed="{Binding IsMovingBack}">
+                    <TransitioningContentControl.PageTransition>
+                        <anim:CompositePageTransition>
+                            <anim:CrossFade Duration="0:0:0.12" />
+                            <anim:PageSlide Duration="0:0:0.18" Orientation="Horizontal" />
+                        </anim:CompositePageTransition>
+                    </TransitioningContentControl.PageTransition>
+                    <TransitioningContentControl.DataTemplates>
+                        <DataTemplate DataType="wiz:SourceTypeStepViewModel">
+                            <steps:SourceTypeStepView />
+                        </DataTemplate>
+                        <DataTemplate DataType="wiz:FileSourceStepViewModel">
+                            <steps:FileSourceStepView />
+                        </DataTemplate>
+                        <DataTemplate DataType="wiz:GeneratorStepViewModel">
+                            <steps:GeneratorStepView />
+                        </DataTemplate>
+                        <DataTemplate DataType="wiz:IdentityStepViewModel">
+                            <steps:IdentityStepView />
+                        </DataTemplate>
+                        <DataTemplate DataType="wiz:ReviewStepViewModel">
+                            <steps:ReviewStepView />
+                        </DataTemplate>
+                        <DataTemplate DataType="wiz:PlaceholderStepViewModel">
+                            <steps:PlaceholderStepView />
+                        </DataTemplate>
+                    </TransitioningContentControl.DataTemplates>
+                </TransitioningContentControl>
+
+            </Grid>
+        </ScrollViewer>
+        <StackPanel Classes="page" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="Отмена" Command="{Binding CancelCommand}"
+                    IsEnabled="{Binding CanMove}" />
+            <Button Content="Назад" Command="{Binding BackCommand}"
+                    IsEnabled="{Binding CanMove}"
+                    IsVisible="{Binding !IsFirstStep}" />
+            <Button Classes="accent" Content="Далее" Command="{Binding NextCommand}"
+                    IsEnabled="{Binding CanMove}" IsVisible="{Binding !IsLastStep}" />
+            <Button Classes="accent" Content="{Binding SubmitLabel}" Command="{Binding SubmitCommand}"
+                    IsEnabled="{Binding CanMove}" IsVisible="{Binding IsLastStep}" />
+        </StackPanel>
+    </Grid>
 </UserControl>

@@ -4,7 +4,6 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
              xmlns:m="using:NtStreamer.Client.Core.Models.Channels"
-             xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="320"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.GeneratorStepView"
              x:DataType="vm:GeneratorStepViewModel">
@@ -14,11 +13,12 @@
         нечего, а не просто невидимо. Списки выбора рисуются через ToString() варианта подписи
         (EnumChoice), ItemTemplate не нужен.
     -->
-    <StackPanel Spacing="12">
-        <TextBlock Classes="caption" TextWrapping="Wrap"
-                   Text="Сервер сам рисует тестовое видео и отдаёт его в поток: проверяйте плееры и подписчиков, не имея исходников. Перекодирование такому источнику ни к чему - кадр и так синтезируется в заданных параметрах." />
+    <Border Classes="card">
+        <StackPanel Spacing="12">
+            <TextBlock Classes="title" Text="Параметры генератора" />
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="Сервер сам рисует тестовое видео и отдаёт его в поток: проверяйте плееры и подписчиков, не имея исходников. Перекодирование такому источнику ни к чему - кадр и так синтезируется в заданных параметрах." />
 
-        <Border Classes="card">
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
                   ColumnSpacing="12" RowSpacing="12">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Ширина, px" VerticalAlignment="Center" />
@@ -53,9 +53,9 @@
                 <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Classes="caption" TextWrapping="Wrap"
                            Text="Ширину и высоту ставьте чётными - кадр кодируется в 4:2:0, и на нечётном размере генератор не запустится. Стрелки в полях шагают по 2." />
             </Grid>
-        </Border>
 
-        <TextBlock Classes="caption" TextWrapping="Wrap"
-                   Text="Кодек «по умолчанию» не записывает решение в конфиг: сервер возьмёт свой, и он сменится вместе с сервером, а не застрянет в канале." />
-    </StackPanel>
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="Кодек «по умолчанию» не записывает решение в конфиг: сервер возьмёт свой, и он сменится вместе с сервером, а не застрянет в канале." />
+        </StackPanel>
+    </Border>
 </UserControl>

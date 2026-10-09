@@ -40,6 +40,11 @@
         <SolidColorBrush x:Key="AppTrackOtherTextBrush" Color="#8C8C8C" />
     </Styles.Resources>
 
+    <!-- Compact wizard icons are enabled by the page container query in Layout.axaml. -->
+    <Style Selector="ui|FASymbolIcon.wizard-step-icon">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+
     <!-- Page header (title of the current page) -->
     <Style Selector="TextBlock.page-header">
         <Setter Property="FontSize" Value="28" />
@@ -49,10 +54,18 @@
     </Style>
 
     <!-- Page layout. The font size is inherited by the whole page. -->
-    <Style Selector="StackPanel.page">
+    <Style Selector="StackPanel.page, Grid.page">
         <Setter Property="Margin" Value="12,8,12,24" />
-        <Setter Property="Spacing" Value="16" />
         <Setter Property="TextElement.FontSize" Value="{DynamicResource AppBodyFontSize}" />
+    </Style>
+    <Style Selector="StackPanel.page">
+        <Setter Property="Spacing" Value="16" />
+    </Style>
+    <Style Selector="Grid.page">
+        <Setter Property="RowSpacing" Value="16" />
+    </Style>
+    <Style Selector="Border.card.dropActive">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
     </Style>
 
     <!--

@@ -38,8 +38,35 @@ public static class WizardStepKeys
 /// <summary>
 /// Один шаг мастера: ключ, подпись для хлебных крошек и его содержимое.
 /// </summary>
-/// <remarks>
-/// Запись, а не класс: шаги сравниваются по значениям (хлебные крошки ищут текущий в списке), и
-/// одинаковые ключи дают одинаковые записи.
-/// </remarks>
-public sealed record WizardStep(string Key, string Title, WizardStepViewModel ViewModel);
+/// Состояние индикатора обновляется мастером; переходы сопоставляют шаги по ключу.
+public sealed partial class WizardStep(string key, string title, WizardStepViewModel viewModel)
+    : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+{
+    public string Key { get; } = key;
+    public string Title { get; } = title;
+    public WizardStepViewModel ViewModel { get; } = viewModel;
+
+    public FluentAvalonia.UI.Controls.FASymbol Icon => Key switch
+    {
+        WizardStepKeys.Transcoding => FluentAvalonia.UI.Controls.FASymbol.Settings,
+        WizardStepKeys.Identity => FluentAvalonia.UI.Controls.FASymbol.Edit,
+        WizardStepKeys.Review => FluentAvalonia.UI.Controls.FASymbol.View,
+        _ => FluentAvalonia.UI.Controls.FASymbol.Video
+    };
+
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    public partial bool IsFirst { get; internal set; }
+
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    public partial bool IsLast { get; internal set; }
+
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    public partial int Number { get; internal set; }
+
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    public partial bool IsCurrent { get; internal set; }
+
+    // Доступность означает посещение, а не успешную валидацию или завершение шага.
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    public partial bool IsAvailable { get; internal set; }
+}

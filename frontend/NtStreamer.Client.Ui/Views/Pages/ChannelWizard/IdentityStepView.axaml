@@ -3,7 +3,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
-             xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="300"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.IdentityStepView"
              x:DataType="vm:IdentityStepViewModel">
@@ -12,12 +11,16 @@
         плагин валидации Avalonia в 12-й версии по умолчанию выключен, и полагаться на его вид
         смысла нет (см. WizardStepViewModel).
     -->
-    <StackPanel Spacing="12">
+    <StackPanel Classes="page-body">
         <Border Classes="card">
             <StackPanel Spacing="6">
-                <TextBlock FontWeight="SemiBold" Text="Имя канала" />
+                <TextBlock FontWeight="SemiBold" Text="Путь канала" />
 
-                <TextBox PlaceholderText="например, demo-ball" Text="{Binding Name, Mode=TwoWay}" />
+                <TextBox PlaceholderText="например, demo-ball" Text="{Binding Name, Mode=TwoWay}"
+                         IsReadOnly="{Binding IsPathReadOnly}" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Путь существующего канала изменить нельзя."
+                           IsVisible="{Binding IsPathReadOnly}" />
 
                 <TextBlock Classes="caption error" TextWrapping="Wrap"
                            Text="{Binding Errors[Name]}"
@@ -29,7 +32,8 @@
                            IsVisible="{Binding PathPreview, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
                 <TextBlock Classes="caption" TextWrapping="Wrap"
-                           Text="Имя канала - это путь его потока: по нему подписчик подключается к серверу. Лучше писать его латиницей и без пробелов: в URL такое читается хуже. Запрещены разделители пути ( / \ ) и символы &lt; &gt; : &quot; ? * |." />
+                           IsVisible="{Binding !IsPathReadOnly}"
+                           Text="Путь канала используется для подключения подписчиков к серверу. Лучше писать его латиницей и без пробелов: в URL такое читается хуже. Запрещены разделители пути ( / \ ) и символы &lt; &gt; : &quot; ? * |." />
             </StackPanel>
         </Border>
 
@@ -45,8 +49,5 @@
             </Grid>
         </Border>
 
-        <!-- Переименование существующего канала: подписчики старого адреса потеряют поток. -->
-        <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Переименование канала"
-                      Message="{Binding RenameWarning}" IsVisible="{Binding IsRenaming}" />
     </StackPanel>
 </UserControl>

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using NtStreamer.Client.Core.Helpers;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.Client.Core.Models.Playback;
@@ -51,6 +52,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     /// <summary>Готовый к отображению снимок канала; null, пока не загружен.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetails))]
+    [NotifyCanExecuteChangedFor(nameof(EditCommand))]
     [NotifyPropertyChangedFor(nameof(HasTracks))]
     public partial ChannelDetails? Details { get; private set; }
 
@@ -60,6 +62,13 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     /// <summary>Выбранный платформенным плеером источник; null - потока нет или плеер не поддерживается.</summary>
     [ObservableProperty]
     public partial PlayerSource? Player { get; private set; }
+
+    /// <summary>Открывает общий мастер с настройками текущего канала.</summary>
+    [RelayCommand(CanExecute = nameof(HasDetails))]
+    private void Edit()
+    {
+        Navigation.NavigateTo(ChannelWizard.EditChannelViewModel.PageKey, new ChannelArgs(Args.Path));
+    }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {

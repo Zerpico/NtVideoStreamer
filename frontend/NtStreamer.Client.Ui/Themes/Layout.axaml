@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:FluentAvalonia.UI.Controls">
     <!--
         Width-dependent layout. Included in MainView.Styles: a container query must be declared above its container.
         Containers (see MainView.axaml):
@@ -16,9 +17,14 @@
     </ContainerQuery>
 
     <ContainerQuery Name="page" Query="max-width:599">
-        <Style Selector="StackPanel.page">
+        <Style Selector="StackPanel.page, Grid.page">
             <Setter Property="Margin" Value="12,4,12,16" />
+        </Style>
+        <Style Selector="StackPanel.page">
             <Setter Property="Spacing" Value="12" />
+        </Style>
+        <Style Selector="Grid.page">
+            <Setter Property="RowSpacing" Value="12" />
         </Style>
         <Style Selector="StackPanel.page.form">
             <Setter Property="MaxWidth" Value="NaN" />
@@ -26,6 +32,12 @@
         </Style>
         <Style Selector="UniformGrid.metrics">
             <Setter Property="Columns" Value="1" />
+        </Style>
+        <Style Selector="TextBlock.wizard-step-label, TextBlock.wizard-step-number">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="ui|FASymbolIcon.wizard-step-icon">
+            <Setter Property="IsVisible" Value="True" />
         </Style>
         <Style Selector="TextBlock.stat-value">
             <Setter Property="FontSize" Value="26" />

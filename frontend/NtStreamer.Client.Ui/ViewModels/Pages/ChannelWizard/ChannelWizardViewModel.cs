@@ -37,6 +37,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
 
     /// <summary>Шаги собраны: до первой сборки смена типа источника не должна ничего пересобирать.</summary>
     private bool _stepsReady;
+
     private bool _moving;
 
     protected ChannelWizardViewModel(ISourceTypeCatalog catalog, IDialogService dialogs, IFilePicker picker,
@@ -47,6 +48,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         _picker = picker;
         _ui = ui;
         Draft.PropertyChanged += OnDraftPropertyChanged;
+        Draft.Generator.PropertyChanged += OnSourceSettingsChanged;
     }
 
     /// <summary>Каталог типов источника: его порядок и <c>HasTranscodingStep</c> задают состав шагов.</summary>
@@ -65,7 +67,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     /// <summary>Поток UI: очереди загрузки и списки хранилища меняют состояние только через него.</summary>
     internal IUiDispatcher Ui => _ui;
 
-    /// <summary>Системный выбор файла - у шага источника есть только одна кнопка «загрузить новый».</summary>
+    /// <summary>Системный выбор файлов через кликабельную зону загрузки шага источника.</summary>
     internal IFilePicker Picker => _picker;
 
     /// <summary>Диалоги подтверждения (повторная загрузка уже лежащего файла).</summary>
@@ -116,13 +118,30 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     public double ProgressPercent => Steps.Count == 0 ? 0 : 100.0 * (CurrentIndex + 1) / Steps.Count;
 
     /// <summary>Пока идёт отправка, по шагам не ходят.</summary>
-    public bool CanMove => !IsBusy;
+    public bool CanMove => !IsBusy && !_moving;
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        UpdateStepStates();
+    }
+
+    private void UpdateStepStates()
+    {
+        for (var i = 0; i < Steps.Count; i++)
+        {
+            Steps[i].Number = i + 1;
+            Steps[i].IsFirst = i == 0;
+            Steps[i].IsLast = i == Steps.Count - 1;
+            Steps[i].IsCurrent = i == CurrentIndex;
+            Steps[i].IsAvailable = CanMove && i <= MaxReached;
+        }
+    }
 
     /// <summary>Правка существующего канала, а не создание нового.</summary>
     public bool IsEditing => !Draft.IsNew;
 
     /// <summary>Подпись главной кнопки: «Создать канал» или «Сохранить».</summary>
-    public string SubmitLabel => Draft.IsNew ? "Создать канал" : "Сохранить";
+    public string SubmitLabel => Draft.IsNew ? "Создать" : "Сохранить";
 
     /// <summary>
     /// Тип источника как значок в шапке - только в правке, где его не выбрать заново: смена типа молча
@@ -143,34 +162,18 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     /// Подготовка перед первым шагом: правка тянет канал и его файл. Один раз при открытии, до сборки
     /// шагов - наполненный черновик и определяет их состав.
     /// </summary>
-    protected virtual Task PrepareAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    protected virtual Task PrepareAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
 
     /// <summary>Состав шагов для текущего типа источника.</summary>
     protected virtual IReadOnlyList<WizardStep> BuildSteps()
     {
-        var steps = new List<WizardStep>(5);
-
-        if (HasSourceTypeStep)
+        var steps = new List<WizardStep>(4)
         {
-            steps.Add(MakeStep(WizardStepKeys.SourceType, () => new SourceTypeStepViewModel(this, Catalog.Options)));
-        }
-
-        // Шаг источника зависит от выбранного типа, и ключ у каждого свой: переиспользовать содержимое
-        // нельзя, а крошка «Генератор» при ещё не выбранном типе просто врала бы.
-        string sourceKey = Draft.Type switch
-        {
-            ChannelSourceType.File => WizardStepKeys.FileSource,
-            ChannelSourceType.Generator => WizardStepKeys.GeneratorSource,
-            _ => WizardStepKeys.Source
+            MakeStep(WizardStepKeys.Source, () => new SourceTypeStepViewModel(this, Catalog.Options))
         };
-
-        steps.Add(MakeStep(sourceKey, () => sourceKey switch
-        {
-            WizardStepKeys.FileSource => new FileSourceStepViewModel(this),
-            WizardStepKeys.GeneratorSource => new GeneratorStepViewModel(this),
-            _ => new PlaceholderStepViewModel(this, "Источник",
-                "Тип источника ещё не выбран - вернитесь на первый шаг.")
-        }));
 
         if (Catalog.HasTranscodingStep(Draft.Type))
         {
@@ -181,7 +184,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
                 () => new PlaceholderStepViewModel(this, "Перекодирование",
                     "Настройка перекодирования - следующий этап мастера. Пока файл уходит как есть: "
                     + "без блока transcoding сервер отдаёт контейнер, не перекодируя.",
-                    blocks: false)));
+                    false)));
         }
 
         steps.Add(MakeStep(WizardStepKeys.Identity, () => new IdentityStepViewModel(this)));
@@ -196,12 +199,13 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         await PrepareAsync(cancellationToken);
         _stepsReady = true;
         RebuildSteps();
-        await MoveToAsync(0, movingBack: false);
+        await MoveToAsync(0, false);
     }
 
     protected override void OnDisposed()
     {
         Draft.PropertyChanged -= OnDraftPropertyChanged;
+        Draft.Generator.PropertyChanged -= OnSourceSettingsChanged;
         foreach (WizardStepViewModel step in _stepVms.Values)
         {
             step.Dispose();
@@ -225,24 +229,14 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         return new WizardStep(key, vm.Title, vm);
     }
 
-    /// <summary>
-    /// Переход вперёд по требованию самого шага (загрузили файл - шаг выполнен, идём дальше). Работает,
-    /// только пока шаг остаётся текущим: если пользователь уже ушёл вперёд или назад, двигать мастер
-    /// за него нельзя.
-    /// </summary>
-    internal Task MoveNextAsync(WizardStepViewModel step)
-    {
-        if (!ReferenceEquals(Current?.ViewModel, step) || !step.Validate())
-        {
-            return Task.CompletedTask;
-        }
-
-        return MoveToAsync(CurrentIndex + 1, movingBack: false);
-    }
-
     [RelayCommand]
     private async Task NextAsync()
     {
+        if (!CanMove)
+        {
+            return;
+        }
+
         Error = null;
 
         // Ошибки остаются на шаге: «Далее» не пускает, пока шаг не пройден, и пользователь видит почему.
@@ -251,7 +245,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
             return;
         }
 
-        await MoveToAsync(CurrentIndex + 1, movingBack: false);
+        await MoveToAsync(CurrentIndex + 1, false);
     }
 
     [RelayCommand]
@@ -259,7 +253,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     {
         if (!IsFirstStep)
         {
-            await MoveToAsync(CurrentIndex - 1, movingBack: true);
+            await MoveToAsync(CurrentIndex - 1, true);
         }
     }
 
@@ -270,19 +264,36 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     [RelayCommand]
     private async Task GoToStepAsync(WizardStep? step)
     {
-        int index = step is null ? -1 : IndexOfKey(step.Key);
-        if (index >= 0 && index < Steps.Count && index <= MaxReached)
+        var index = step is null ? -1 : IndexOfKey(step.Key);
+        if (!CanMove || index < 0 || index >= Steps.Count || index > MaxReached)
         {
-            await MoveToAsync(index, movingBack: index < CurrentIndex);
+            return;
         }
+
+        // Посещённый шаг не считается проверенным: прыжок вперёд проверяет весь промежуток.
+        for (var i = CurrentIndex; i >= 0 && i < index; i++)
+        {
+            if (!Steps[i].ViewModel.Validate())
+            {
+                await MoveToAsync(i, false);
+                return;
+            }
+        }
+
+        await MoveToAsync(index, index < CurrentIndex);
     }
 
     [RelayCommand]
     private async Task CancelAsync()
     {
+        if (!CanMove)
+        {
+            return;
+        }
+
         if (Draft.IsDirty)
         {
-            bool leave = await _dialogs.ConfirmAsync("Покинуть мастер?",
+            var leave = await _dialogs.ConfirmAsync("Покинуть мастер?",
                 "Введённое не сохранится - черновик канала будет потерян.", "Покинуть", _ct);
             if (!leave)
             {
@@ -301,13 +312,18 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     [RelayCommand]
     private async Task SubmitAsync()
     {
+        if (!CanMove || !IsLastStep)
+        {
+            return;
+        }
+
         Error = null;
 
-        for (int i = 0; i < Steps.Count; i++)
+        for (var i = 0; i < Steps.Count; i++)
         {
             if (!Steps[i].ViewModel.Validate())
             {
-                await MoveToAsync(i, movingBack: i < CurrentIndex);
+                await MoveToAsync(i, i < CurrentIndex);
                 return;
             }
         }
@@ -332,7 +348,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
 
     private async Task MoveToAsync(int index, bool movingBack)
     {
-        if (_moving || index < 0 || index >= Steps.Count)
+        if (!CanMove || index < 0 || index >= Steps.Count)
         {
             return;
         }
@@ -344,6 +360,8 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         }
 
         _moving = true;
+        OnPropertyChanged(nameof(CanMove));
+        UpdateStepStates();
         try
         {
             // Любое движение между шагами снимает прежнюю страницу ошибки: она относилась к другому месту.
@@ -369,6 +387,8 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         finally
         {
             _moving = false;
+            OnPropertyChanged(nameof(CanMove));
+            UpdateStepStates();
         }
     }
 
@@ -377,30 +397,51 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     {
         Steps = BuildSteps();
         MaxReached = Math.Clamp(MaxReached, 0, Math.Max(0, Steps.Count - 1));
+        if (Current is not null)
+        {
+            Current = Steps.FirstOrDefault(s => s.Key == Current.Key);
+        }
+
+        UpdateStepStates();
         NotifyLayout();
+    }
+
+    private void OnSourceSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_stepsReady || Steps.Count == 0 || Draft.Type != ChannelSourceType.Generator)
+        {
+            return;
+        }
+
+        MaxReached = Math.Max(0, CurrentIndex);
+        UpdateStepStates();
     }
 
     private void OnDraftPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
+            case nameof(ChannelDraft.File) when _stepsReady && Draft.Type == ChannelSourceType.File:
+                MaxReached = Math.Max(0, CurrentIndex);
+                UpdateStepStates();
+                return;
+
             case nameof(ChannelDraft.OriginalPath):
                 OnPropertyChanged(nameof(IsEditing));
                 OnPropertyChanged(nameof(SubmitLabel));
                 return;
 
-            // Смена типа источника меняет состав шагов: шаг источника становится файловым или
-            // генераторным, шаг перекодирования появляется или исчезает. Пройденное зануляется -
-            // настройки прошлого типа на этих шагах уже не те.
+            // Активный редактор меняется внутри общего шага источника;
+            // зависимые шаги пересобираются, доступность вперёд сбрасывается.
             case nameof(ChannelDraft.Type) when _stepsReady:
                 MaxReached = 0;
                 RebuildSteps();
                 OnPropertyChanged(nameof(SourceTypeBadge));
 
-                // Текущий шаг мог выйти из состава (у нового типа своё содержимое) - возвращаемся на первый.
-                if (Current is not null && IndexOfKey(Current.Key) < 0)
+                // Смена источника требует повторной проверки с первого шага.
+                if (Current is null || CurrentIndex > 0)
                 {
-                    _ = MoveToAsync(0, movingBack: false);
+                    _ = MoveToAsync(0, false);
                 }
 
                 return;
@@ -409,7 +450,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
 
     private int IndexOfKey(string key)
     {
-        for (int i = 0; i < Steps.Count; i++)
+        for (var i = 0; i < Steps.Count; i++)
         {
             if (string.Equals(Steps[i].Key, key, StringComparison.Ordinal))
             {

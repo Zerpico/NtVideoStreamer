@@ -13,7 +13,7 @@ namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 /// <para>
 /// <see cref="Name"/> - зеркало <see cref="WizardStepViewModel.Draft"/>.Path: черновик переживает
 /// ходьбу по шагам, а поле ввода живёт только пока шаг открыт, поэтому при входе имя копируется
-/// из черновика, а при каждом изменении пишется в него.
+/// из черновика. При создании изменения пишутся обратно, при правке путь фиксирован.
 /// </para>
 /// <para>
 /// Занятость имени проверяется по списку каналов, полученному при входе на шаг. Это удобство, а не
@@ -44,16 +44,8 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
         ? "Снимите, если канал нужен пока только как заготовка: он появится в списке выключенным и запустится вручную."
         : "Выключенный канал не отдаёт поток подписчикам, но его настройки остаются на сервере.";
 
-    /// <summary>
-    /// Меняется ли имя уже существующего канала. Такая правка на сервере дороже, чем кажется: источник
-    /// переподключается, и подписчики старого адреса теряют поток.
-    /// </summary>
-    public bool IsRenaming => Draft.IsRenaming;
-
-    /// <summary>Предупреждение о переименовании; null, когда имя не меняется.</summary>
-    public string? RenameWarning => IsRenaming
-        ? $"Поток переедет на новое имя: подписчики на «{Draft.OriginalPath}» потеряют связь и переподключатся сами."
-        : null;
+    /// <summary>Путь существующего канала можно копировать, но нельзя менять.</summary>
+    public bool IsPathReadOnly => !Draft.IsNew;
 
     /// <summary>
     /// Имя в том виде, в каком оно уйдёт на сервер; null - вводить нечего или приведение ничего не меняет.
@@ -63,6 +55,7 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
     {
         get
         {
+            if (IsPathReadOnly) return null;
             string normalized = ChannelPathValidator.Normalize(Name);
             return normalized.Length == 0 || normalized == Name ? null : normalized;
         }
@@ -70,16 +63,32 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
 
     partial void OnNameChanged(string? value)
     {
+        if (IsPathReadOnly)
+        {
+            if (value != Draft.OriginalPath) Name = Draft.OriginalPath;
+            return;
+        }
+
         Draft.Path = value;
         CheckName(nag: false);
         OnPropertyChanged(nameof(PathPreview));
-        OnPropertyChanged(nameof(IsRenaming));
-        OnPropertyChanged(nameof(RenameWarning));
     }
 
     public override async Task OnEnterAsync(CancellationToken cancellationToken)
     {
-        // Имя предлагают из файла один раз: своё (или уже подставленное) черновик не отдаёт.
+        OnPropertyChanged(nameof(IsPathReadOnly));
+        OnPropertyChanged(nameof(EnabledLabel));
+        OnPropertyChanged(nameof(EnabledHint));
+        if (IsPathReadOnly)
+        {
+            Name = Draft.OriginalPath;
+            Errors.Clear();
+            StepError = null;
+            OnPropertyChanged(nameof(PathPreview));
+            return;
+        }
+
+        // Имя предлагают из файла только при создании.
         Draft.SuggestPathFromFile();
         Name = Draft.Path;
 
@@ -90,7 +99,7 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
     protected override string? ValidateStep()
     {
         // Пустое имя на «Далее» говорит о себе: живьём, по мере набора, поле молчит - печатают ещё.
-        CheckName(nag: true);
+        if (!IsPathReadOnly) CheckName(nag: true);
         return null;
     }
 

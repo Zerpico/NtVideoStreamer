@@ -25,6 +25,14 @@
                 <ProgressBar IsIndeterminate="True" />
             </Panel>
 
+            <Button HorizontalAlignment="Right" Command="{Binding EditCommand}"
+                    IsVisible="{Binding HasDetails}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ui:FASymbolIcon Symbol="Edit" />
+                    <TextBlock Text="Редактировать" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+
             <!-- ПЛЕЕР -->
             <controls:ResponsiveGrid>
                 <Border Classes="card" Padding="3">
