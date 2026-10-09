@@ -192,6 +192,40 @@ public class NtStreamerClient : INtStreamerClient
                ?? new List<UploadFileResponse>();
     }
 
+    /// <inheritdoc />
+    public async Task<StorageFilePageResponse?> GetStorageFilesPageAsync(int limit = 20, int offset = 0,
+        CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+
+        var response = await _httpClient.GetAsync($"api/v2/storage/files?limit={limit}&offset={offset}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Сервер старше v2: запасной маршрут API отвечает 404 на неизвестный путь. Решение,
+            // идти ли в v1-список, принимает вызывающий — здесь только распознаётся сам случай.
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<StorageFilePageResponse>(_jsonOptions, ct)
+               ?? throw new InvalidOperationException("Empty response");
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]?> GetStorageThumbnailAsync(Guid id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/storage/files/{id}/thumbnail", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Превью нет — это штатный ответ эндпоинта, а не ошибка: файл без видеодорожки.
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
     public async Task<UploadFileResponse?> GetStorageFileAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync($"api/v1/storage/files/{id}", ct);

@@ -123,8 +123,12 @@ public static class WebServerBuilderExtensions
         //app.UseAuthentication();
         //app.UseAuthorization();
 
+        // v2 объявлена здесь, а не в отдельном наборе версий: запросы к необъявленной версии
+        // упираются в запасной маршрут и превращаются в 404 - ровно то, по чему клиент отличает
+        // «сервер не умеет страницы» от «страницы нет».
         var apiVersionSet = app.NewApiVersionSet()
                .HasApiVersion(new ApiVersion(1))
+               .HasApiVersion(new ApiVersion(2))
                .ReportApiVersions()
                .Build();
 

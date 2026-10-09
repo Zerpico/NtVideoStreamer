@@ -24,6 +24,24 @@ internal static class DtoMapper
         };
     }
 
+    /// <summary>
+    /// Страница перечня файлов: те же <see cref="UploadFileResponse"/>, что и в v1-списке, плюс принятое
+    /// сервером окно и признак «ещё есть». Превью в строки не кладётся - для него отдельный эндпоинт.
+    /// </summary>
+    public static StorageFilePageResponse ToStorageFilePage(StoredFilePage page, int limit, int offset)
+    {
+        List<UploadFileResponse> items = page.Items.Select(stored => ToUploadFileInfo(stored)).ToList();
+
+        return new StorageFilePageResponse
+        {
+            Items = items,
+            TotalCount = page.TotalCount,
+            Limit = limit,
+            Offset = offset,
+            HasMore = offset + items.Count < page.TotalCount
+        };
+    }
+
     public static MediaInfoResponse ToMediaInfo(StoredMediaInfo info)
     {
         return new MediaInfoResponse

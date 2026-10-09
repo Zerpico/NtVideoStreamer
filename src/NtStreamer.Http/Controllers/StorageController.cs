@@ -16,6 +16,16 @@ namespace NtStreamer.Http.Controllers;
 
 internal static class StorageEndpoint
 {
+    /// <summary>Страница по умолчанию, если клиент не попросил размер.</summary>
+    private const int DefaultPageSize = 50;
+
+    /// <summary>
+    /// Границы размера страницы: меньше одного - смысла нет, больше - и без того тянет за собой
+    /// разбор метаданных каждого файла, а список живёт в шаге мастера, где окно видно целиком.
+    /// </summary>
+    private const int MinPageSize = 1;
+
+    private const int MaxPageSize = 200;
 
     internal static IEndpointRouteBuilder MapStorage(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
     {
@@ -50,6 +60,21 @@ internal static class StorageEndpoint
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        // v2 выросла ровно из одного места: полный список файлов (>1000 записей) мастер тянул целиком
+        // и держал в памяти. Остальные маршруты хранилища в v2 не дублируются - загрузка, скачивание,
+        // информация о файле и превью работают так же, как работали, поэтому старые клиенты не замечают
+        // разницы, а новые получают 404 на v2 и сами деградируют до v1-списка.
+        var storageV2 = builder
+           .MapGroup("/api/v{version:apiVersion}/storage")
+           .WithTags("Storage")
+           .WithApiVersionSet(versionSet)
+           .MapToApiVersion(2);
+
+        storageV2.MapGet("/files", GetFilesPage)
+            .WithName("GetStorageFilesPage")
+            .Produces<StorageFilePageResponse>()
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
+
         return builder;
     }
 
@@ -57,6 +82,28 @@ internal static class StorageEndpoint
     {
         IReadOnlyList<StoredFileInfo> files = await storage.GetFilesAsync(cancellationToken);
         return Results.Ok(files.Select(f => DtoMapper.ToUploadFileInfo(f)).ToList());
+    }
+
+    /// <summary>
+    /// Постраничный перечень файлов: <c>?limit=&amp;offset=</c>.
+    /// </summary>
+    /// <remarks>
+    /// Значения из строки запроса ничего не гарантируют, поэтому зажимаются в допустимый диапазон вместо
+    /// 400: пагинатору полезнее получить слишком маленькое или слишком большое окно, чем ошибку разбора
+    /// параметров, которую он всё равно не сможет обработать осмысленно. Принятые значения возвращаются
+    /// в ответе - по ним клиент и двигает следующее смещение.
+    /// </remarks>
+    private static async Task<IResult> GetFilesPage(
+        int? limit,
+        int? offset,
+        IFileStorageRepository storage,
+        CancellationToken cancellationToken)
+    {
+        int pageSize = Math.Clamp(limit ?? DefaultPageSize, MinPageSize, MaxPageSize);
+        int skip = Math.Max(0, offset ?? 0);
+
+        StoredFilePage page = await storage.GetFilesPageAsync(pageSize, skip, cancellationToken);
+        return Results.Ok(DtoMapper.ToStorageFilePage(page, pageSize, skip));
     }
 
     private static async Task<IResult> GetFileInfo(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)

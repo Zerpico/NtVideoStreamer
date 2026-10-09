@@ -52,6 +52,29 @@ public interface INtStreamerClient
         CancellationToken ct = default);
 
     Task<IReadOnlyList<UploadFileResponse>> GetStorageFilesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Постраничный перечень файлов: <c>GET /api/v2/storage/files?limit=&amp;offset=</c>.
+    /// Порядок — <c>upload_date DESC</c>, затем <c>id ASC</c>; он же задан в v1-списке, так что
+    /// страницы стыкуются с полным перечнем без пересборки у клиента.
+    /// </summary>
+    /// <returns>
+    /// Страницу либо null, если сервер ответил 404: он не знает v2. null — не ошибка списка, а сигнал
+    /// деградировать до <see cref="GetStorageFilesAsync"/>.
+    /// </returns>
+    /// <remarks>
+    /// Сервер зажимает <paramref name="limit"/> в <c>1..200</c> (по умолчанию 50) и
+    /// <paramref name="offset"/> до <c>&gt;= 0</c>; принятые значения возвращаются в странице.
+    /// </remarks>
+    Task<StorageFilePageResponse?> GetStorageFilesPageAsync(int limit = 50, int offset = 0, CancellationToken ct = default);
+
     Task<UploadFileResponse?> GetStorageFileAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// JPEG-превью файла: <c>GET /api/v1/storage/files/{id}/thumbnail</c>. Эндпоинт остался v1 —
+    /// в списке превью нет ни в одной версии, поэтому и запрос к нему один и тот же.
+    /// </summary>
+    /// <returns>Байты JPEG либо null, если превью нет (404) — штатный ответ, а не ошибка.</returns>
+    Task<byte[]?> GetStorageThumbnailAsync(Guid id, CancellationToken ct = default);
     Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default);
 }

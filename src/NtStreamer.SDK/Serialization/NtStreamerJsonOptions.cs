@@ -59,6 +59,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(UploadFileResponse))]
 [JsonSerializable(typeof(List<UploadFileResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<UploadFileResponse>))]
+[JsonSerializable(typeof(StorageFilePageResponse))]
 [JsonSerializable(typeof(MediaInfoResponse))]
 [JsonSerializable(typeof(MediaStreamInfoResponse))]
 [JsonSerializable(typeof(VideoStreamInfoResponse))]

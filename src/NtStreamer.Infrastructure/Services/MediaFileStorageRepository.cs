@@ -1,6 +1,7 @@
 using LinqToDB;
 using LinqToDB.Async;
 using LinqToDB.Data;
+using LinqToDB.Mapping;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
@@ -18,6 +19,9 @@ namespace NtStreamer.Infrastructure.Services;
 public sealed class MediaFileStorageRepository : IFileStorageRepository
 {
     private const int BufferSize = 64 * 1024;
+
+    /// <summary>Имя индекса под страничную выборку перечня файлов (<see cref="EnsurePaginationIndex"/>).</summary>
+    private const string PaginationIndexName = "idx_files_upload_date";
 
     private static readonly JsonSerializerOptions _storageJsonOptions = new(JsonSerializerOptions.Default)
     {
@@ -153,8 +157,36 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        List<FileRecord> records = await db.Files.ToListAsync(cancellationToken);
+        List<FileRecord> records = await db.Files
+            .OrderByDescending(x => x.UploadDate).ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
         return records.Select(ToStoredInfo).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<StoredFilePage> GetFilesPageAsync(int limit, int offset, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        // Счётчик берётся до выборки окна: между двумя запросами кто-то может что-то догрузит, и тогда
+        // окно окажется «из будущего» по отношению к числу. Разница в одну запись для пагинации
+        // безвредна, а обратный порядок (сначала счётчик) показал бы пустую страницу при непустом хранилище.
+        int totalCount = await db.Files.CountAsync(cancellationToken);
+
+        // Тот самый порядок, что закреплён индексом. Id разбирает равенство дат: записанные одной
+        // партией файлы имеют одинаковый upload_date, и без второго ключа страницы сдвигались бы
+        // между запросами.
+        List<FileRecord> records = await db.Files
+            .OrderByDescending(x => x.UploadDate)
+            .ThenBy(x => x.Id)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        return new StoredFilePage(records.Select(ToStoredInfo).ToList(), totalCount);
     }
 
     public async Task<byte[]?> GetThumbnailAsync(Guid id, CancellationToken cancellationToken = default)
@@ -212,6 +244,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             db.Execute("PRAGMA journal_mode=WAL;");
             db.CreateTable<FileRecord>(tableOptions: TableOptions.CheckExistence);
             db.CreateTable<FileThumbnailRecord>(tableOptions: TableOptions.CheckExistence);
+            EnsurePaginationIndex();
 
             Volatile.Write(ref _initialized, true);
         }
@@ -219,6 +252,44 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         {
             _initLock.Release();
         }
+    }
+
+    /// <summary>
+    /// Индекс под страничную выборку: ровно тот порядок, в котором отдаётся окно
+    /// (<c>upload_date DESC, id ASC</c>). Идемпотентен, поэтому попадает в существующую базу бесплатно.
+    /// </summary>
+    /// <remarks>
+    /// Имена колонок берутся из маппинга, а не пишутся буквальными строками: <c>CreateTable</c> выше
+    /// создаёт таблицу по тому же маппингу, и рассинхрон проявился бы только в рантайме, на первом же
+    /// запросе страницами.
+    /// </remarks>
+    private void EnsurePaginationIndex()
+    {
+        var entity = db.MappingSchema.GetEntityDescriptor(typeof(FileRecord));
+        string dateColumn = MappedColumnName(entity, nameof(FileRecord.UploadDate));
+        string idColumn = MappedColumnName(entity, nameof(FileRecord.Id));
+
+        try
+        {
+            db.Execute($"""
+                CREATE INDEX IF NOT EXISTS "{PaginationIndexName}"
+                ON "files" ("{dateColumn}" DESC, "{idColumn}" ASC);
+                """);
+        }
+        catch (Exception e)
+        {
+            // Индекс ускоряет страницу, но не является условием работы хранилища: падение инициализации
+            // отняло бы и загрузку, и скачивание ради одного только ORDER BY.
+            _logger.LogWarning(e, "Индекс {Index} не создан - постраничная выборка идёт без ускорения",
+                PaginationIndexName);
+        }
+    }
+
+    private static string MappedColumnName(EntityDescriptor entity, string memberName)
+    {
+        return entity.Columns.FirstOrDefault(x => x.MemberName == memberName)?.ColumnName
+               ?? throw new InvalidOperationException(
+                   $"{nameof(FileRecord)}.{memberName} не отображается ни на одну колонку.");
     }
 
     private StoredFileInfo ToStoredInfo(FileRecord record)
