@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -93,50 +93,52 @@
             </ItemsControl>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="Body" Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto">
-            <Grid Classes="page" RowDefinitions="Auto,Auto,*">
+            <Panel MinHeight="{Binding #Body.Viewport.Height}">
+                <Grid Classes="page" RowDefinitions="Auto,Auto,*">
 
-                <!-- Ошибка страницы (сервер отказал, канал пропал) и ошибка текущего шага. -->
-                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" Title="Ошибка"
-                              Message="{Binding Error}"
-                              IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <ui:FAInfoBar Grid.Row="1" Severity="Error" IsClosable="False" IsOpen="True" Title="Проверьте шаг"
-                              Message="{Binding Step.StepError}"
-                              IsVisible="{Binding Step.StepError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <!-- Ошибка страницы (сервер отказал, канал пропал) и ошибка текущего шага. -->
+                    <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" Title="Ошибка"
+                                  Message="{Binding Error}"
+                                  IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <ui:FAInfoBar Grid.Row="1" Severity="Error" IsClosable="False" IsOpen="True" Title="Проверьте шаг"
+                                  Message="{Binding Step.StepError}"
+                                  IsVisible="{Binding Step.StepError, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-                <TransitioningContentControl Grid.Row="2" Content="{Binding Step}" MinHeight="200"
-                                             VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                             IsTransitionReversed="{Binding IsMovingBack}">
-                    <TransitioningContentControl.PageTransition>
-                        <anim:CompositePageTransition>
-                            <anim:CrossFade Duration="0:0:0.12" />
-                            <anim:PageSlide Duration="0:0:0.18" Orientation="Horizontal" />
-                        </anim:CompositePageTransition>
-                    </TransitioningContentControl.PageTransition>
-                    <TransitioningContentControl.DataTemplates>
-                        <DataTemplate DataType="wiz:SourceTypeStepViewModel">
-                            <steps:SourceTypeStepView />
-                        </DataTemplate>
-                        <DataTemplate DataType="wiz:FileSourceStepViewModel">
-                            <steps:FileSourceStepView />
-                        </DataTemplate>
-                        <DataTemplate DataType="wiz:GeneratorStepViewModel">
-                            <steps:GeneratorStepView />
-                        </DataTemplate>
-                        <DataTemplate DataType="wiz:IdentityStepViewModel">
-                            <steps:IdentityStepView />
-                        </DataTemplate>
-                        <DataTemplate DataType="wiz:ReviewStepViewModel">
-                            <steps:ReviewStepView />
-                        </DataTemplate>
-                        <DataTemplate DataType="wiz:PlaceholderStepViewModel">
-                            <steps:PlaceholderStepView />
-                        </DataTemplate>
-                    </TransitioningContentControl.DataTemplates>
-                </TransitioningContentControl>
+                    <TransitioningContentControl Grid.Row="2" Content="{Binding Step}" MinHeight="200"
+                                                 VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                 IsTransitionReversed="{Binding IsMovingBack}">
+                        <TransitioningContentControl.PageTransition>
+                            <anim:CompositePageTransition>
+                                <anim:CrossFade Duration="0:0:0.12" />
+                                <anim:PageSlide Duration="0:0:0.18" Orientation="Horizontal" />
+                            </anim:CompositePageTransition>
+                        </TransitioningContentControl.PageTransition>
+                        <TransitioningContentControl.DataTemplates>
+                            <DataTemplate DataType="wiz:SourceTypeStepViewModel">
+                                <steps:SourceTypeStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:FileSourceStepViewModel">
+                                <steps:FileSourceStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:GeneratorStepViewModel">
+                                <steps:GeneratorStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:IdentityStepViewModel">
+                                <steps:IdentityStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:ReviewStepViewModel">
+                                <steps:ReviewStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:PlaceholderStepViewModel">
+                                <steps:PlaceholderStepView />
+                            </DataTemplate>
+                        </TransitioningContentControl.DataTemplates>
+                    </TransitioningContentControl>
 
-            </Grid>
+                </Grid>
+            </Panel>
         </ScrollViewer>
         <StackPanel Classes="page" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
             <Button Content="Отмена" Command="{Binding CancelCommand}"

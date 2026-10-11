@@ -9,6 +9,7 @@ using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Infrastructure.Models;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 using System.Security.Cryptography;
 
@@ -16,16 +17,8 @@ namespace NtStreamer.Http.Controllers;
 
 internal static class StorageEndpoint
 {
-    /// <summary>Страница по умолчанию, если клиент не попросил размер.</summary>
-    private const int DefaultPageSize = 50;
-
-    /// <summary>
-    /// Границы размера страницы: меньше одного - смысла нет, больше - и без того тянет за собой
-    /// разбор метаданных каждого файла, а список живёт в шаге мастера, где окно видно целиком.
-    /// </summary>
-    private const int MinPageSize = 1;
-
-    private const int MaxPageSize = 200;
+    // Границы страницы объявлены в SDK (StoragePageLimits): это контракт для клиента, а не деталь
+    // сервера, и держать его в двух местах - значит рано или поздно разойтись.
 
     internal static IEndpointRouteBuilder MapStorage(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
     {
@@ -64,6 +57,10 @@ internal static class StorageEndpoint
         // и держал в памяти. Остальные маршруты хранилища в v2 не дублируются - загрузка, скачивание,
         // информация о файле и превью работают так же, как работали, поэтому старые клиенты не замечают
         // разницы, а новые получают 404 на v2 и сами деградируют до v1-списка.
+        //
+        // Именно 404, а не 400: библиотека версионирования с 6.0 выдавливает неподдерживаемую версию
+        // из графа маршрутов, и дальше ASP.NET Core отвечает 404 как по неизвестному пути. На клиенте
+        // это различие важно - он по 404 понимает, что сервер просто старее, а не что файла нет.
         var storageV2 = builder
            .MapGroup("/api/v{version:apiVersion}/storage")
            .WithTags("Storage")
@@ -99,7 +96,7 @@ internal static class StorageEndpoint
         IFileStorageRepository storage,
         CancellationToken cancellationToken)
     {
-        int pageSize = Math.Clamp(limit ?? DefaultPageSize, MinPageSize, MaxPageSize);
+        int pageSize = Math.Clamp(limit ?? StoragePageLimits.Default, StoragePageLimits.Min, StoragePageLimits.Max);
         int skip = Math.Max(0, offset ?? 0);
 
         StoredFilePage page = await storage.GetFilesPageAsync(pageSize, skip, cancellationToken);

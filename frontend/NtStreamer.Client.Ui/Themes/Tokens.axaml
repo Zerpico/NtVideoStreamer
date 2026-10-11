@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="https://github.com/avaloniaui"
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!--
         Design tokens of the app. Use them as DynamicResource: in touch mode they are overridden by Touch.axaml.
@@ -18,4 +18,5 @@
 
     <!-- Minimal size of a control operated by a finger -->
     <x:Double x:Key="AppTouchTargetSize">48</x:Double>
+    <x:Double x:Key="AppFileListHeight">180</x:Double>
 </ResourceDictionary>

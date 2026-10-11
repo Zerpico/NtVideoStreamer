@@ -325,6 +325,122 @@ public class StorageFileIndexTests
     }
 
     [Fact]
+    public async Task RemoveAsync_RowInConsumedWindowShiftsWindowSoNextRowIsNotSkipped()
+    {
+        StorageClient client = new(Window(7));
+        StorageFileIndex index = NewIndex(pageSize: 3);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await index.RefreshAsync(client, ct);
+        await index.LoadNextPageAsync(client, ct);
+
+        // Удаляют файл из уже показанного окна: на сервере всё, что лежало после него, поднимается
+        // на одну позицию вверх.
+        StorageFileItem victim = index.Files[1];
+        client.Files.Remove(victim.File);
+
+        (await index.RemoveAsync(victim.Id)).Should().BeTrue();
+
+        (await index.LoadNextPageAsync(client, ct)).Should().BeTrue();
+
+        // Смещение отступило на одну запись, поэтому следующее окно начинается со строки, вставшей
+        // на место удалённой, а не перепрыгивает её. Без отступа последнее окно потеряло бы запись.
+        client.PageRequests.Should().Equal((3, 0), (3, 3), (3, 5));
+        index.Files.Select(f => f.Id).Should().Equal(client.Files.Select(f => f.Id));
+        index.LoadedCount.Should().Be(6);
+        index.TotalCount.Should().Be(6);
+        index.HasMore.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RemoveAsync_RowOutsideWindowsLeavesWindowWhereItWas()
+    {
+        StorageClient client = new(Window(9));
+        StorageFileIndex index = NewIndex(pageSize: 3);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await index.RefreshAsync(client, ct);
+
+        // Карточка, поднятая по идентификатору из-за пределов окна: своего места в потреблённых
+        // окнах она не занимала, и отступать смещению не за что.
+        StorageFileItem stray = await index.AdoptAsync(client.Files[7], ct);
+        client.Files.Remove(stray.File);
+
+        (await index.RemoveAsync(stray.Id)).Should().BeTrue();
+        index.TotalCount.Should().Be(8);
+
+        (await index.LoadNextPageAsync(client, ct)).Should().BeTrue();
+
+        client.PageRequests.Should().Equal((3, 0), (3, 3));
+        index.Files.Select(f => f.Id).Should().Equal(client.Files.Take(6).Select(f => f.Id));
+    }
+
+    [Fact]
+    public async Task LoadNextPageAsync_ServerFailurePropagatesAndLeavesWindowUsable()
+    {
+        StorageClient client = new(Window(9));
+        StorageFileIndex index = NewIndex(pageSize: 3);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await index.RefreshAsync(client, ct);
+        StorageFileItem[] before = index.Files.ToArray();
+
+        client.PageFactory = (_, _) => throw new HttpRequestException("сервер отвалился");
+        Func<Task> act = () => index.LoadNextPageAsync(client, ct);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+
+        // Упавшая догрузка не откатывает показанное, не закрывает окно и не оставляет индикатор:
+        // решение «показывать ли тост» остаётся за вызывающим, а список - живым.
+        index.IsLoadingMore.Should().BeFalse();
+        index.IsLoading.Should().BeFalse();
+        index.HasMore.Should().BeTrue();
+        index.Files.Should().Equal(before);
+        index.LoadedCount.Should().Be(3);
+
+        client.PageFactory = null;
+        (await index.LoadNextPageAsync(client, ct)).Should().BeTrue();
+
+        // Повтор зовётся по тому же смещению: одно неудачное окно не становится невидимым навсегда.
+        client.PageRequests.Should().Equal((3, 0), (3, 3), (3, 3));
+        index.Files.Select(f => f.Id).Should().Equal(client.Files.Take(6).Select(f => f.Id));
+    }
+
+    [Fact]
+    public async Task LoadNextPageAsync_CountsByLimitAcceptedByServerNotByOneAsked()
+    {
+        StorageClient client = new(Window(9));
+        StorageFileIndex index = NewIndex(pageSize: 4);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // Сервер зажал окно молча, без ошибки: принятое значение приходит только в ответе.
+        client.PageFactory = (_, offset) => client.Page(offset, offset, 2);
+
+        await index.RefreshAsync(client, ct);
+
+        (await index.LoadNextPageAsync(client, ct)).Should().BeTrue();
+
+        // Следующее окно просят по принятому размеру и считают по нему же: по запрошенному смещение
+        // уехало бы вперёд быстрее содержимого, и половина перечня не показалась бы никогда.
+        client.PageRequests.Should().Equal((4, 0), (2, 2));
+        index.Files.Select(f => f.Id).Should().Equal(client.Files.Take(4).Select(f => f.Id));
+        index.LoadedCount.Should().Be(4);
+        index.HasMore.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_FallsBackToV1ListInServerOrder()
+    {
+        StorageClient client = new(Window(4)) { SupportsPaging = false };
+        StorageFileIndex index = NewIndex(pageSize: 2);
+
+        await index.RefreshAsync(client, TestContext.Current.CancellationToken);
+
+        // Порядок целиком с сервера: клиент его не пересобирает, поэтому v1 и v2 обязаны сортироваться
+        // одинаково - иначе деградация на старый сервер показала бы перечень в обратном порядке.
+        index.Files.Select(f => f.Id).Should().Equal(client.Files.Select(f => f.Id));
+        index.Files.Select(f => f.File.UploadDate).Should().BeInDescendingOrder();
+        index.IsEmpty.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task LoadNextPageAsync_DoesNotOvertakeInFlightRefresh()
     {
         StorageClient client = new(Window(9));
@@ -423,6 +539,11 @@ public class StorageFileIndexTests
         Action emptyWindow = () => new StorageFileIndex(new CountingUi(), 0);
         emptyWindow.Should().Throw<ArgumentOutOfRangeException>();
 
+        // Окно больше серверного потолка: сервер зажал бы его молча, и список жил бы с размером,
+        // которого вызывающий не просил.
+        Action oversizedWindow = () => new StorageFileIndex(new CountingUi(), StoragePageLimits.Max + 1);
+        oversizedWindow.Should().Throw<ArgumentOutOfRangeException>();
+
         CancellationToken ct = TestContext.Current.CancellationToken;
         Action noClient = () => new StorageFileIndex(new CountingUi()).RefreshAsync(null!, ct)
             .GetAwaiter().GetResult();
@@ -517,7 +638,7 @@ public class StorageFileIndexTests
         public int FullListRequests { get; private set; }
 
         public Task<StorageFilePageResponse?> GetStorageFilesPageAsync(
-            int limit = 50, int offset = 0, CancellationToken ct = default)
+            int limit = StoragePageLimits.Default, int offset = 0, CancellationToken ct = default)
         {
             PageRequests.Add((limit, offset));
 

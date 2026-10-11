@@ -24,6 +24,17 @@ namespace NtStreamer.Client.Ui.Controls;
 /// остаётся с кнопкой «ещё» - она и есть точка повторного запроса.
 /// </para>
 /// <para>
+/// Первый зовок обычно приходит, пока идущая загрузка держит команду занятой: прокрутка к низу
+/// случается раньше, чем освобождается очередь. Такой зовок запоминается и исполняется, как только
+/// команда отпускает, - иначе список, уже лежащий на месте у низа, не дождался бы следующего события
+/// и догрузка не началась бы никогда.
+/// </para>
+/// <para>
+/// Поведение работает только там, где у списка есть собственная конечная высота обзора: без неё
+/// содержимое развёрнуто на весь свой рост, прокручивать нечего и событий не бывает. В мастере это
+/// держит <c>AppFileListHeight</c> в <c>FileSourceStepView.axaml</c>.
+/// </para>
+/// <para>
 /// <see cref="Command"/>, <see cref="CommandParameter"/> и <see cref="Threshold"/> -
 /// <see cref="StyledProperty{T}"/>, а не обычные свойства: XAML-компилятор привязывает
 /// <c>{Binding LoadMoreCommand}</c> только к свойству Avalonia, иначе привязка в разметке не собирается.
@@ -47,6 +58,12 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
 
     /// <summary>Высота содержимого, на которой команда уже звалась; null - право позвать возвращено.</summary>
     private double? _signalledExtent;
+
+    /// <summary>Низ, заставший команду занятой: догрузить при первой же возможности.</summary>
+    private double? _pendingExtent;
+
+    /// <summary>Тот <see cref="ScrollViewer"/>, что носит список: по нему повторяем проверку без события.</summary>
+    private ScrollViewer? _scroller;
 
     public LoadMoreOnScrollBehavior()
     {
@@ -83,6 +100,7 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
     protected override void OnDetachedFromVisualTree()
     {
         AssociatedObject?.RemoveHandler(ScrollViewer.ScrollChangedEvent, _onScrollChanged);
+        _scroller = null;
         base.OnDetachedFromVisualTree();
     }
 
@@ -110,6 +128,7 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
             case nameof(Threshold):
                 // Низ того же содержимого при других параметрах - уже другой низ: звать можно заново.
                 _signalledExtent = null;
+                _pendingExtent = null;
                 return;
         }
     }
@@ -128,6 +147,7 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
 
         // Новая команда ничего ещё не звала: право позвать возвращается целиком.
         _signalledExtent = null;
+        _pendingExtent = null;
     }
 
     private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
@@ -138,6 +158,21 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
             return;
         }
 
+        _scroller = scroller;
+        Evaluate(scroller);
+    }
+
+    /// <summary>
+    /// Решает, пора ли звать догрузку, по тому <see cref="ScrollViewer"/>, который реально носит список.
+    /// </summary>
+    /// <remarks>
+    /// Проверка отделена от события прокрутки, потому что событие - единственный будильник поведения, а
+    /// приходит оно только при изменении отступа, содержимого или окна обзора. Список, стоящий у низа
+    /// и не двигающийся с места, больше не изменится никогда - и полагаться на «следующий раз придёт
+    /// событие» значит оставить догрузку мёртвой до первого движения колесика.
+    /// </remarks>
+    private void Evaluate(ScrollViewer scroller)
+    {
         double extent = scroller.Extent.Height;
         double viewport = scroller.Viewport.Height;
 
@@ -147,8 +182,12 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
             return;
         }
 
+        // Порог - абсолютное расстояние до конца содержимого, а не «экран с копейками»: окно списка
+        // в мастере всего пять строк, и при пороге по высоте обзора зона срабатывания накрыла бы весь
+        // прокручиваемый диапазон - первая же прокрутка на пиксель тянула бы следующее окно, не
+        // доходя до конца.
         double remaining = extent - (viewport + scroller.Offset.Y);
-        if (remaining > Math.Max(Threshold, viewport))
+        if (remaining > Threshold)
         {
             return;
         }
@@ -161,24 +200,49 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
             return;
         }
 
+        // Страж тратится только на состоявшийся зовок. Первая прокрутка часто приходит, пока идущая
+        // загрузка держит команду: потрать мы право и тогда, список застрял бы у низа до следующего
+        // события, а его может и не быть.
+        if (!Execute())
+        {
+            _pendingExtent = extent;
+            return;
+        }
+
+        _pendingExtent = null;
         _signalledExtent = extent;
-        Execute();
     }
 
     private void OnCommandCanExecuteChanged(object? sender, EventArgs e)
     {
         // Догрузка закончилась (удалось или нет): следующий раз у низа имеет право позвать заново.
         _signalledExtent = null;
-    }
 
-    private void Execute()
-    {
-        ICommand? command = Command;
-        if (command is null || !command.CanExecute(CommandParameter))
+        // Отложенный зовок: низ застал команду занятой, и события прокрутки больше не будет -
+        // список лежит на месте. Догружаем, как только команда отпустила.
+        if (_pendingExtent is null)
         {
             return;
         }
 
+        _pendingExtent = null;
+
+        if (_scroller is ScrollViewer scroller)
+        {
+            Evaluate(scroller);
+        }
+    }
+
+    /// <summary>Зовёт догрузку. False - команда сейчас не может её исполнить, зовок не состоялся.</summary>
+    private bool Execute()
+    {
+        ICommand? command = Command;
+        if (command is null || !command.CanExecute(CommandParameter))
+        {
+            return false;
+        }
+
         command.Execute(CommandParameter);
+        return true;
     }
 }

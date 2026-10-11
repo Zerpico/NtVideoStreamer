@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Storage;
 using NtStreamer.SDK;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Core.Services.Storage;
@@ -30,10 +31,26 @@ namespace NtStreamer.Client.Core.Services.Storage;
 /// завершаются уже после правки коллекции, так что читать <see cref="Files"/> сразу после <c>await</c>
 /// безопасно.
 /// </para>
+/// <para>
+/// Синхронные члены - <see cref="Pin"/>, <see cref="Unpin"/>, <see cref="FindById"/>,
+/// <see cref="FindDuplicate"/> - в диспетчер не ходят (им нечего возвращать из очереди) и потому
+/// читают и пишут словари напрямую. Они обращаются к тому же состоянию, что и асинхронные методы,
+/// поэтому требуют поток UI так же, как если бы ждали диспетчер: вызвать один из них из continuation
+/// после <c>ConfigureAwait(false)</c> - значит завести гонку в тех же словарях, по которым
+/// идут окна.
+/// </para>
 /// </summary>
 public sealed partial class StorageFileIndex : ObservableObject
 {
-    /// <summary>Размер окна по умолчанию; сервер зажимает его в 1..200 и возвращает принятое значение.</summary>
+    /// <summary>
+    /// Размер окна по умолчанию: шаг мастера показывает несколько строк, и тянуть
+    /// <see cref="StoragePageLimits.Default"/> ради одного видимого окна незачем.
+    /// </summary>
+    /// <remarks>
+    /// Это выбор клиента, а не контракт сервера: собственное окно клиента обязано уложиться в
+    /// <see cref="StoragePageLimits.Min"/>..<see cref="StoragePageLimits.Max"/>, и сервер вернёт
+    /// принятое значение, если тот попросит больше.
+    /// </remarks>
     public const int DefaultPageSize = 10;
 
     private readonly IUiDispatcher _ui;
@@ -59,11 +76,18 @@ public sealed partial class StorageFileIndex : ObservableObject
     private bool _fallback;
 
     /// <param name="ui">Диспетчер потока UI: коллекция и свойства меняются только через него.</param>
-    /// <param name="pageSize">Размер окна; реальное значение всегда берётся из ответа сервера.</param>
+    /// <param name="pageSize">
+    /// Размер окна в границах сервера; принятое значение всегда берётся из ответа сервера.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Окно вне <see cref="StoragePageLimits.Min"/>..<see cref="StoragePageLimits.Max"/>: сервер зажал
+    /// бы его молча, и список жил бы с размером, которого вызывающий не просил.
+    /// </exception>
     public StorageFileIndex(IUiDispatcher ui, int pageSize = DefaultPageSize)
     {
         ArgumentNullException.ThrowIfNull(ui);
-        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, StoragePageLimits.Min);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, StoragePageLimits.Max);
 
         _ui = ui;
         _limit = pageSize;
@@ -212,6 +236,7 @@ public sealed partial class StorageFileIndex : ObservableObject
     /// Закрепляет запись: она переживает обновление списка, даже если не попала в окно. Так выбранный
     /// файл мастера не исчезает, пока пользователь долистывает хранилище.
     /// </summary>
+    /// <remarks>Вызывать из потока UI - см. замечание о синхронных членах в описании класса.</remarks>
     public void Pin(StorageFileItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -223,6 +248,7 @@ public sealed partial class StorageFileIndex : ObservableObject
     /// обновления: вырвать строку сразу означало бы выдернуть её из-под курсора в момент, когда
     /// пользователь только что выбрал другую.
     /// </summary>
+    /// <remarks>Вызывать из потока UI - см. замечание о синхронных членах в описании класса.</remarks>
     public void Unpin(StorageFileItem? item)
     {
         if (item is not null)
@@ -254,7 +280,13 @@ public sealed partial class StorageFileIndex : ObservableObject
         return UpsertLocalAsync(file, countOnServer: false, pin: true, cancellationToken);
     }
 
-    /// <summary>Убирает запись из списка (вызов с сервером - забота вызывающего). True, если такая запись была.</summary>
+    /// <summary>
+    /// Убирает запись из списка (вызов с сервером - забота вызывающего). True, если такая запись была.
+    /// </summary>
+    /// <remarks>
+    /// Окно отступает на одну позицию, если запись уже была потреблена: иначе удаление в середине
+    /// уже показанного перепрыгнуло бы следующую запись на догрузке.
+    /// </remarks>
     public async Task<bool> RemoveAsync(Guid id)
     {
         bool removed = false;
@@ -266,7 +298,20 @@ public sealed partial class StorageFileIndex : ObservableObject
                 return;
             }
 
+            // Проверяется до Drop: тот убирает идентификатор из окон, а ответ на вопрос «это окно
+            // уже потреблённое» нужен именно о том состоянии, в котором запись удаляется.
+            bool wasPaged = _pagedIds.Contains(item.Id);
+
             Drop(item);
+
+            // Серверный список укорачивается перед нашим смещением: удаление записи внутри
+            // потреблённых окон подтягивает всё, что было после неё, на одну позицию вверх. Без
+            // сдвига следующее окно запросят по старому смещению - и запись, вставшая на место
+            // удалённой, не покажется никогда, пока список не обновят целиком.
+            if (wasPaged)
+            {
+                _nextOffset = Math.Max(0, _nextOffset - 1);
+            }
 
             // Файла на сервере больше нет - счётчик всего хранилища уходит вместе с ним.
             TotalCount = Math.Max(0, TotalCount - 1);
@@ -280,6 +325,7 @@ public sealed partial class StorageFileIndex : ObservableObject
     }
 
     /// <summary>Запись по идентификатору; null - файла в списке нет (ещё не догружен или удалён).</summary>
+    /// <remarks>Вызывать из потока UI - см. замечание о синхронных членах в описании класса.</remarks>
     public StorageFileItem? FindById(Guid id)
     {
         return _byId.GetValueOrDefault(id);
@@ -294,6 +340,7 @@ public sealed partial class StorageFileIndex : ObservableObject
     /// Эвристика: сервер санитизирует имя при сохранении, поэтому локальное имя файла может не совпадать
     /// с хранильным, а размер совпадает всегда. Ищет по уже догруженным окнам, поэтому файл за их
     /// пределами не находит - это предложение загрузить копию, а не проверка целостности хранилища.
+    /// <para>Вызывать из потока UI - см. замечание о синхронных членах в описании класса.</para>
     /// </remarks>
     public StorageFileItem? FindDuplicate(string fileName, long length)
     {

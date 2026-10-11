@@ -5,11 +5,17 @@ using Avalonia.Controls;
 namespace NtStreamer.Client.Ui.Controls;
 
 /// <summary>
-/// A one-line header (title + actions). While wide, the first child fills the remaining width and the
+/// A responsive row of children: while wide, the first child fills the remaining width and the
 /// following children keep their content width on the right; once the width drops below
 /// <see cref="Breakpoint"/> the children stack vertically. Replaces the
-/// <c>Grid ColumnDefinitions="*,Auto..."</c> headers that overlapped on phones.
+/// <c>Grid ColumnDefinitions="*,Auto..."</c> rows that overlapped on phones.
 /// </summary>
+/// <remarks>
+/// Used both for one-line headers (title + actions) and for two-column bodies, where the stretching
+/// child is the list and the fixed one is the detail card beside it. A child with an explicit
+/// <c>Width</c> keeps that width while there is room for it and yields to a tighter constraint
+/// otherwise, so the fixed column never pushes the row out of a narrow window.
+/// </remarks>
 public sealed class ResponsiveHeader : Panel
 {
     public static readonly StyledProperty<double> BreakpointProperty =

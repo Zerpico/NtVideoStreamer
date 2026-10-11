@@ -29,10 +29,11 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     private const int MaxParallelUploads = 3;
 
     /// <summary>
-    /// Ширина, до которой декодируется превью: сервер делает 320 px, и этого хватает панели шага
-    /// с запасом. Деколировать шире - платить памятью за пиксели, которые никто не увидит.
+    /// Ширина, до которой декодируется превью: сервер делает кадр ровно в 320 px
+    /// (<c>DemuxerMediaInfoBuilder.ThumbnailWidth</c>), и панели шага этого хватает с запасом.
+    /// Декодировать шире исходника - значит заплатить памятью за пиксели, которых в файле нет.
     /// </summary>
-    private const int PreviewDecodeWidth = 480;
+    private const int PreviewDecodeWidth = 320;
 
     /// <summary>Сколько картинок превью держится в памяти: столько, сколько успели посмотреть подряд.</summary>
     private const int PreviewCacheSize = 4;
@@ -492,9 +493,10 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// <summary>Держит последние просмотренные картинки: вернуться к предыдущему выбору должно мгновенно.</summary>
     private void CachePreview(Guid id, IImage image)
     {
-        if (_previews.ContainsKey(id))
+        if (_previews.TryGetValue(id, out IImage? previous))
         {
             _previews[id] = image;
+            Release(previous);
             return;
         }
 
@@ -504,8 +506,31 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
         while (_previewOrder.Count > PreviewCacheSize)
         {
             Guid oldest = _previewOrder.Dequeue();
-            _previews.Remove(oldest);
+            if (_previews.TryGetValue(oldest, out IImage? evicted))
+            {
+                _previews.Remove(oldest);
+                Release(evicted);
+            }
         }
+    }
+
+    /// <summary>
+    /// Отдаёт кадр нативной памяти: <see cref="Bitmap"/> держит пиксели за пределами кучи, и сборщик
+    /// забирает их не тогда, когда запись исчезла из кэша, а когда до неё доберётся финализатор.
+    /// </summary>
+    /// <remarks>
+    /// Показанную картинку не освобождает: вытеснение идёт до <see cref="SelectedFilePreview.Show"/>,
+    /// и вытесненный кадр может оказаться тем, что сейчас на экране. Освобождать его - значит оставить
+    /// панель с мёртвым источником на пару кадров дольше, чем она живёт.
+    /// </remarks>
+    private void Release(IImage image)
+    {
+        if (ReferenceEquals(image, Preview.Source))
+        {
+            return;
+        }
+
+        (image as IDisposable)?.Dispose();
     }
 
     private void CancelPreviewRequest()
@@ -533,6 +558,17 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
 
         _index.PropertyChanged -= OnIndexChanged;
         _queue.Uploaded -= OnUploaded;
+
+        // Кадры держат пиксели за пределами кучи: после закрытого мастера их некому показать,
+        // а финализатор доберётся не сразу. Освобождается всё, кроме показанного - тот ещё может
+        // быть на экране в последний кадр перед закрытием.
+        foreach (KeyValuePair<Guid, IImage> entry in _previews)
+        {
+            Release(entry.Value);
+        }
+
+        _previews.Clear();
+        _previewOrder.Clear();
 
         // Закрытие мастера отменяет загрузки.
         _queue.Dispose();

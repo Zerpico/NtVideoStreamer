@@ -63,10 +63,21 @@ public interface INtStreamerClient
     /// деградировать до <see cref="GetStorageFilesAsync"/>.
     /// </returns>
     /// <remarks>
-    /// Сервер зажимает <paramref name="limit"/> в <c>1..200</c> (по умолчанию 50) и
-    /// <paramref name="offset"/> до <c>&gt;= 0</c>; принятые значения возвращаются в странице.
+    /// <para>
+    /// Сервер зажимает <paramref name="limit"/> в <see cref="StoragePageLimits.Min"/>
+    /// ..<see cref="StoragePageLimits.Max"/> и <paramref name="offset"/> до <c>&gt;= 0</c>; принятые
+    /// значения возвращаются в странице, и следующее смещение считают по ним, а не по отправленным.
+    /// </para>
+    /// <para>
+    /// 404 на неподдерживаемую версию — семантика самой библиотеки версионирования (начиная с 6.0
+    /// несопоставленная версия выдавливается из графа маршрутов, и остаётся 404, а не 400), плюс
+    /// запасной маршрут <c>api/{**path}</c> отвечает 404 на любой неизвестный путь API. Оба случая
+    /// дают один и тот же ответ, и клиенту этого достаточно: старый сервер на v2 отвечает так, как
+    /// не ответил бы ни на что иное.
+    /// </para>
     /// </remarks>
-    Task<StorageFilePageResponse?> GetStorageFilesPageAsync(int limit = 50, int offset = 0, CancellationToken ct = default);
+    Task<StorageFilePageResponse?> GetStorageFilesPageAsync(
+        int limit = StoragePageLimits.Default, int offset = 0, CancellationToken ct = default);
 
     Task<UploadFileResponse?> GetStorageFileAsync(Guid id, CancellationToken ct = default);
 

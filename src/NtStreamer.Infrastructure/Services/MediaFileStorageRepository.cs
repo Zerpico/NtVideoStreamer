@@ -157,9 +157,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        List<FileRecord> records = await db.Files
-            .OrderByDescending(x => x.UploadDate).ThenBy(x => x.Id)
-            .ToListAsync(cancellationToken);
+        List<FileRecord> records = await OrderedFiles().ToListAsync(cancellationToken);
         return records.Select(ToStoredInfo).ToList();
     }
 
@@ -176,17 +174,33 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         // безвредна, а обратный порядок (сначала счётчик) показал бы пустую страницу при непустом хранилище.
         int totalCount = await db.Files.CountAsync(cancellationToken);
 
-        // Тот самый порядок, что закреплён индексом. Id разбирает равенство дат: записанные одной
-        // партией файлы имеют одинаковый upload_date, и без второго ключа страницы сдвигались бы
-        // между запросами.
-        List<FileRecord> records = await db.Files
-            .OrderByDescending(x => x.UploadDate)
-            .ThenBy(x => x.Id)
+        // Тот самый порядок, что закреплён индексом и что отдаёт v1-список: окна стыкуются с полным
+        // перечнем, потому что идут одним и тем же запросом.
+        List<FileRecord> records = await OrderedFiles()
             .Skip(offset)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
         return new StoredFilePage(records.Select(ToStoredInfo).ToList(), totalCount);
+    }
+
+    /// <summary>
+    /// Единственный источник порядка перечня: <c>upload_date DESC</c>, затем <c>id ASC</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// v1-список и v2-страницы идут через этот метод, а не переписывают сортировку каждая на своём
+    /// месте: контракт между ними («страницы стыкуются с полным перечнем») держится на совпадении
+    /// запросов, а два одинаковых вызова разъезжаются при первой же правке.
+    /// </para>
+    /// <para>
+    /// <c>Id</c> разбирает равенство дат: записанные одной партией файлы имеют одинаковый
+    /// <c>upload_date</c>, и без второго ключа страницы сдвигались бы между запросами.
+    /// </para>
+    /// </remarks>
+    private IOrderedQueryable<FileRecord> OrderedFiles()
+    {
+        return db.Files.OrderByDescending(x => x.UploadDate).ThenBy(x => x.Id);
     }
 
     public async Task<byte[]?> GetThumbnailAsync(Guid id, CancellationToken cancellationToken = default)
@@ -259,21 +273,29 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     /// (<c>upload_date DESC, id ASC</c>). Идемпотентен, поэтому попадает в существующую базу бесплатно.
     /// </summary>
     /// <remarks>
-    /// Имена колонок берутся из маппинга, а не пишутся буквальными строками: <c>CreateTable</c> выше
-    /// создаёт таблицу по тому же маппингу, и рассинхрон проявился бы только в рантайме, на первом же
-    /// запросе страницами.
+    /// <para>
+    /// Имена таблицы и колонок берутся из маппинга, а не пишутся буквальными строками: <c>CreateTable</c>
+    /// выше создаёт таблицу по тому же маппингу, и рассинхрон проявился бы только в рантайме, на первом
+    /// же запросе страницами.
+    /// </para>
+    /// <para>
+    /// Чтение маппинга - внутри <c>try</c>, а не перед ним: <see cref="MappedColumnName"/> бросает
+    /// <see cref="InvalidOperationException"/> на рассогласованном маппинге, и вне защиты оно уронило бы
+    /// всю инициализацию - то есть отняло бы загрузку и скачивание, ради чего <c>catch</c> и написан.
+    /// </para>
     /// </remarks>
     private void EnsurePaginationIndex()
     {
-        var entity = db.MappingSchema.GetEntityDescriptor(typeof(FileRecord));
-        string dateColumn = MappedColumnName(entity, nameof(FileRecord.UploadDate));
-        string idColumn = MappedColumnName(entity, nameof(FileRecord.Id));
-
         try
         {
+            var entity = db.MappingSchema.GetEntityDescriptor(typeof(FileRecord));
+            string table = db.Files.GetTableName();
+            string dateColumn = MappedColumnName(entity, nameof(FileRecord.UploadDate));
+            string idColumn = MappedColumnName(entity, nameof(FileRecord.Id));
+
             db.Execute($"""
                 CREATE INDEX IF NOT EXISTS "{PaginationIndexName}"
-                ON "files" ("{dateColumn}" DESC, "{idColumn}" ASC);
+                ON "{table}" ("{dateColumn}" DESC, "{idColumn}" ASC);
                 """);
         }
         catch (Exception e)

@@ -193,16 +193,19 @@ public class NtStreamerClient : INtStreamerClient
     }
 
     /// <inheritdoc />
-    public async Task<StorageFilePageResponse?> GetStorageFilesPageAsync(int limit = 20, int offset = 0,
+    public async Task<StorageFilePageResponse?> GetStorageFilesPageAsync(
+        int limit = StoragePageLimits.Default, int offset = 0,
         CancellationToken ct = default)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        // Нижняя граница проверяется здесь, верхняя - нет: сервер зажимает её молча, и осмысленного
+        // отказа от клиента не требуется - принятое значение приходит в ответе.
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, StoragePageLimits.Min);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
 
         var response = await _httpClient.GetAsync($"api/v2/storage/files?limit={limit}&offset={offset}", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            // Сервер старше v2: запасной маршрут API отвечает 404 на неизвестный путь. Решение,
+            // Сервер старше v2: неподдерживаемая версия и запасной маршрут API оба дают 404. Решение,
             // идти ли в v1-список, принимает вызывающий — здесь только распознаётся сам случай.
             return null;
         }
