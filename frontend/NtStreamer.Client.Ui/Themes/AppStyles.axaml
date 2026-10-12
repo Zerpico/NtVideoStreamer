@@ -227,6 +227,22 @@
         <Setter Property="Foreground" Value="{DynamicResource AppTrackOtherTextBrush}" />
     </Style>
 
+    <Style Selector="TextBlock.track-badge">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.track-badge.video">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackVideoTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.track-badge.audio">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackAudioTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.track-badge.subtitle">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackSubtitleTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.track-badge.other">
+        <Setter Property="Foreground" Value="{DynamicResource AppTrackOtherTextBrush}" />
+    </Style>
+
     <!-- Data tables (channels, storage, network) -->
     <Style Selector="TextBlock.table-header">
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -400,7 +416,8 @@
 
     <!-- ============ Touch mode: controls of the pages big enough for a finger ============ -->
 
-    <Style Selector=".touch .page Button, .touch .page TextBox, .touch .page ComboBox, .touch .page NumericUpDown, .touch .page ToggleSwitch">
+    <Style
+        Selector=".touch .page Button, .touch .page TextBox, .touch .page ComboBox, .touch .page NumericUpDown, .touch .page ToggleSwitch">
         <Setter Property="MinHeight" Value="{DynamicResource AppTouchTargetSize}" />
         <Setter Property="FontSize" Value="{DynamicResource AppBodyFontSize}" />
     </Style>

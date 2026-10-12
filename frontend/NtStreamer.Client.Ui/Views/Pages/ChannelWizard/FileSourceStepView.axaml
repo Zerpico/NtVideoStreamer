@@ -14,7 +14,7 @@
              mc:Ignorable="d" d:DesignWidth="820" d:DesignHeight="520"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.FileSourceStepView"
              x:DataType="vm:FileSourceStepViewModel" x:Name="Root">
-    <!-- Выбор источника и очередь загрузок. -->
+
     <UserControl.Resources>
         <conv:PositiveConverter x:Key="Positive" />
         <conv:MediaTypeEqualsConverter x:Key="MediaIs" />
@@ -27,19 +27,12 @@
             <Setter Property="Padding" Value="12,10" />
         </Style>
 
-        <!-- Надзаголовок: какой блок перед пользователем. Цветом совпадает с акцентом карточки. -->
         <Style Selector="TextBlock.eyebrow">
             <Setter Property="FontSize" Value="{DynamicResource AppCaptionFontSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
         </Style>
 
-        <!--
-            Строка списка. Выделение рисует сама строка, а не контейнер ListBoxItem: подложка и галочка
-            в колонке отметок дают тот же знак, что и акцентная рамка карточки выбора, и не зависят от
-            внутренностей шаблона контейнера. Непрозрачный фон строки перекрывает штатную заливку
-            выделения, остающуюся от базовой темы.
-        -->
         <Style Selector="Border.file-row">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
@@ -69,7 +62,8 @@
                             <ic:InvokeCommandAction Command="{Binding PickCommand}" />
                         </ie:TappedEventTrigger>
                     </i:Interaction.Behaviors>
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="*,*" ColumnSpacing="8" HorizontalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="*,*" ColumnSpacing="8"
+                          HorizontalAlignment="Center">
                         <ui:FASymbolIcon Grid.RowSpan="2"
                                          Symbol="Upload" FontSize="20"
                                          VerticalAlignment="Center" />
@@ -154,8 +148,7 @@
                     <ProgressBar IsIndeterminate="True" IsVisible="{Binding Index.IsLoading}" />
                 </Panel>
 
-
-                <controls:ResponsiveHeader Grid.Row="2" Breakpoint="600" >
+                <controls:ResponsiveGrid Grid.Row="2">
                     <!-- Список файлов из хранилища -->
                     <StackPanel Spacing="6">
                         <Panel Height="{DynamicResource AppFileListHeight}">
@@ -172,7 +165,8 @@
                                     </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
                                 <ListBox.ItemContainerTheme>
-                                    <ControlTheme TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                    <ControlTheme TargetType="ListBoxItem"
+                                                  BasedOn="{StaticResource {x:Type ListBoxItem}}">
                                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                         <Setter Property="Padding" Value="0" />
                                         <Setter Property="Margin" Value="0" />
@@ -182,24 +176,28 @@
                                     <DataTemplate x:DataType="m:StorageFileItem">
                                         <!-- Колонка отметки имеет постоянную ширину: строки не дёргаются, когда выбор
                                              переходит с одной на другую. -->
-                                        <Border Classes="file-row" Classes.selected="{Binding $parent[ListBoxItem].IsSelected}">
+                                        <Border Classes="file-row"
+                                                Classes.selected="{Binding $parent[ListBoxItem].IsSelected}">
                                             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="10">
                                                 <ui:FASymbolIcon Grid.Column="0" Symbol="Checkmark" FontSize="12"
-                                                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center"
                                                                  Foreground="{DynamicResource AccentFillColorDefaultBrush}"
                                                                  IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
 
                                                 <StackPanel Grid.Column="1" Spacing="2" MinWidth="0">
                                                     <TextBlock Classes="title" Text="{Binding Name}" FontWeight="Bold"
                                                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip.Tip="{Binding Name}" />
                                                     <TextBlock Classes="caption" Text="{Binding Summary}"
                                                                TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
 
                                                 <StackPanel Grid.Column="2" Spacing="2" HorizontalAlignment="Right">
                                                     <TextBlock Classes="caption" Text="{Binding SizeDisplay}" />
-                                                    <TextBlock Classes="caption span-muted" Text="{Binding UploadDateDisplay}" />
+                                                    <TextBlock Classes="caption span-muted"
+                                                               Text="{Binding UploadDateDisplay}" />
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
@@ -234,124 +232,152 @@
                     </StackPanel>
 
                     <!-- Инфо о выбранном файле -->
-                    <Border Classes="card selected-file" MaxWidth="400" VerticalAlignment="Top">
-                        <Panel>
+                    <Border Classes="card selected-file" VerticalAlignment="Top">
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,*">
                             <!-- Файла ещё нет: окно на месте, говорит только о состоянии списка. -->
                             <StackPanel Spacing="4"
                                         IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNull}}">
                                 <TextBlock Classes="eyebrow" Text="Выбранный файл" />
-                                <TextBlock Classes="caption" Text="Ни одна строка не отмечена. Отметьте файл в списке - здесь появятся превью и свойства."
+                                <TextBlock Classes="caption"
+                                           Text="Ни одна строка не отмечена. Отметьте файл в списке - здесь появятся превью и свойства."
                                            TextWrapping="Wrap" />
                             </StackPanel>
 
-                            <StackPanel Spacing="10"
-                                        IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                    <ui:FASymbolIcon Grid.Column="0" Symbol="Checkmark" FontSize="16"
-                                                     Margin="0,1,0,0" VerticalAlignment="Top"
-                                                     Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                            <Grid Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto"
+                                  IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  ColumnSpacing="8">
+                                <ui:FASymbolIcon Grid.Column="0" Symbol="Checkmark" FontSize="16"
+                                                 Margin="0,1,0,0" VerticalAlignment="Top"
+                                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
 
-                                    <StackPanel Grid.Column="1" Spacing="2" MinWidth="0">
-                                        <TextBlock Classes="eyebrow" Text="Выбранный файл" />
-                                        <TextBlock Classes="title" Text="{Binding Draft.File.Name}"
-                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Draft.File.Name}" />
-                                    </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="2" MinWidth="0">
+                                    <TextBlock Classes="eyebrow" Text="Выбранный файл" />
+                                    <TextBlock Classes="title" Text="{Binding Draft.File.Name}"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding Draft.File.Name}" />
+                                </StackPanel>
 
-                                    <Button Grid.Column="2" VerticalAlignment="Top" ToolTip.Tip="Убрать выбор"
-                                            Command="{Binding ClearSelectionCommand}">
-                                        <ui:FASymbolIcon Symbol="Cancel" />
-                                    </Button>
-                                </Grid>
+                                <Button Grid.Column="2" VerticalAlignment="Top" ToolTip.Tip="Убрать выбор"
+                                        Command="{Binding ClearSelectionCommand}">
+                                    <ui:FASymbolIcon Symbol="Cancel" />
+                                </Button>
+                            </Grid>
 
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                    <!-- Одна картинка на выбор, а не на строку списка: см. SelectedFilePreview. -->
-                                    <Border Grid.Column="0" Width="160" Height="90" CornerRadius="6" ClipToBounds="True"
-                                            Classes="video-placeholder"
-                                            BorderThickness="1"
-                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                            VerticalAlignment="Top">
-                                        <Panel>
-                                            <Image Source="{Binding Preview.Source}" Stretch="Uniform"
-                                                   IsVisible="{Binding Preview.HasImage}" />
+                            <!-- Превью thumbnail или плашка превью нет -->
+                            <Border Grid.Row="1" Grid.Column="0" CornerRadius="6"
+                                    ClipToBounds="True"
+                                    IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    Classes="video-placeholder"
+                                    BorderThickness="1"
+                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                    VerticalAlignment="Top">
+                                <Panel MaxHeight="160" MinHeight="90">
+                                    <Image Source="{Binding Preview.Source}" Stretch="Uniform"
+                                           IsVisible="{Binding Preview.HasImage}" />
 
-                                            <!-- Предыдущий кадр остаётся на экране, пока идёт новый запрос. -->
-                                            <Border Background="{DynamicResource AppScrimBrush}" IsHitTestVisible="False"
-                                                    IsVisible="{Binding Preview.IsLoading}">
-                                                <ProgressBar IsIndeterminate="True" Height="4" Margin="12,0"
-                                                             VerticalAlignment="Center" />
-                                            </Border>
-
-                                            <!-- Ни картинки, ни индикатора: говорим, почему пусто, а не молчим. -->
-                                            <StackPanel Spacing="4" Margin="8,0" HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        IsVisible="{Binding Preview.IsUnavailable}">
-                                                <ui:FASymbolIcon Symbol="Video" FontSize="18" HorizontalAlignment="Center"
-                                                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock Classes="caption" Text="{Binding Preview.Caption}"
-                                                           TextWrapping="Wrap" TextAlignment="Center" />
-                                            </StackPanel>
-                                        </Panel>
+                                    <Border Background="{DynamicResource AppScrimBrush}"
+                                            IsHitTestVisible="False"
+                                            IsVisible="{Binding Preview.IsLoading}">
+                                        <ProgressBar IsIndeterminate="True" Height="4" Margin="12,0"
+                                                     VerticalAlignment="Center" />
                                     </Border>
 
-                                    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="3"
-                                          ColumnSpacing="8" VerticalAlignment="Center">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="4" Margin="8,0" HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                IsVisible="{Binding Preview.IsUnavailable}">
+                                        <ui:FASymbolIcon Symbol="Video" FontSize="18"
+                                                         HorizontalAlignment="Center"
+                                                         Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Classes="caption" Text="{Binding Preview.Caption}"
+                                                   TextWrapping="Wrap" TextAlignment="Center" />
+                                    </StackPanel>
+                                </Panel>
+                            </Border>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="caption" Text="Размер" />
-                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Draft.File.SizeDisplay}"
-                                                   TextTrimming="CharacterEllipsis" />
+                            <!-- Детали инфо о выбранном файле -->
+                            <Grid Grid.Row="1" Grid.Column="1"
+                                  IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  RowDefinitions="Auto,Auto,Auto,Auto"
+                                  RowSpacing="3"
+                                  Margin="8,0"
+                                  ColumnSpacing="8" VerticalAlignment="Top">
 
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="caption" Text="Формат"
-                                                   IsVisible="{Binding Draft.File.HasMediaInfo}" />
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Draft.File.FormatDisplay}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   IsVisible="{Binding Draft.File.HasMediaInfo}" />
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
 
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="caption" Text="Битрейт"
-                                                   IsVisible="{Binding Draft.File.HasMediaInfo}" />
-                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Draft.File.BitrateDisplay}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   IsVisible="{Binding Draft.File.HasMediaInfo}" />
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="caption" Text="Длительность"
-                                                   IsVisible="{Binding Draft.File.HasMediaInfo}" />
-                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Draft.File.DurationDisplay}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   IsVisible="{Binding Draft.File.HasMediaInfo}" />
-                                    </Grid>
-                                </Grid>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Размер"
+                                           HorizontalAlignment="Left"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Row="0" Grid.Column="1"
+                                           Text="{Binding Draft.File.SizeDisplay}"
+                                           HorizontalAlignment="Left"
+                                           FontWeight="SemiLight"
+                                           TextTrimming="CharacterEllipsis" />
 
-                                <!-- Дорожки контейнера: те же цвета типов, что и в деталях страницы хранилища. 
-                                <ItemsControl ItemsSource="{Binding Draft.File.Streams}"
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Формат"
+                                           HorizontalAlignment="Left"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Row="1" Grid.Column="1"
+                                           Text="{Binding Draft.File.FormatDisplay}"
+                                           HorizontalAlignment="Left"
+                                           FontWeight="SemiLight"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Битрейт"
+                                           HorizontalAlignment="Left"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Row="2" Grid.Column="1"
+                                           Text="{Binding Draft.File.BitrateDisplay}"
+                                           HorizontalAlignment="Left"
+                                           FontWeight="SemiLight"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Длительность"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Bottom"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Row="3" Grid.Column="1"
+                                           Text="{Binding Draft.File.DurationDisplay}"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Center"
+                                           FontWeight="SemiLight"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <ItemsControl Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
+                                              ItemsSource="{Binding Draft.File.Streams}"
                                               IsVisible="{Binding Draft.File.HasMediaInfo}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel ItemSpacing="6" LineSpacing="6" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="m:StorageStreamRow">
-                                            <Border Classes="track-badge"
-                                                    Classes.video="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Video}"
-                                                    Classes.audio="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Audio}"
-                                                    Classes.subtitle="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Subtitle}"
-                                                    Classes.other="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Other}">
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <TextBlock Text="{Binding Type}" />
-                                                    <TextBlock Text="{Binding Codec}" />
-                                                </StackPanel>
-                                            </Border>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Classes="track-badge"
+                                                           Classes.video="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Video}"
+                                                           Classes.audio="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Audio}"
+                                                           Classes.subtitle="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Subtitle}"
+                                                           Classes.other="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Other}"
+                                                           Text="{Binding Codec}" />
+                                                <TextBlock Text="{Binding Details}" />
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                -->
-                            </StackPanel>
-                        </Panel>
+                            </Grid>
+                        </Grid>
                     </Border>
-                </controls:ResponsiveHeader>
+                </controls:ResponsiveGrid>
 
 
             </Grid>
