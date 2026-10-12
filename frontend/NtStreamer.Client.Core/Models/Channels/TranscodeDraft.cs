@@ -1,25 +1,85 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Core.Helpers;
 using NtStreamer.SDK.Models;
 
 namespace NtStreamer.Client.Core.Models.Channels;
 
 /// <summary>
-/// Черновик блока перекодирования. Как и на сервере, «не задано» означает «как в источнике»:
-/// пустые ширина/высота/битрейт не попадают в конфиг, а <see cref="VideoEnabled"/> и
+/// Черновик блока перекодирования. Как и на сервере, «не задано» означает «как в источнике» для
+/// ширины/высоты; битрейт так не работает - пустое поле оставляет кодировщику его собственный
+/// стандарт, а для аудио подставляет 128 кбит/с. <see cref="VideoEnabled"/> и
 /// <see cref="AudioEnabled"/> решают, существует ли дорожка целиком.
 /// Битрейт хранится в кбит/с - в тех же единицах его вводит пользователь, - и пересчитывается в
 /// бит/с только в <see cref="Build"/>.
 /// </summary>
 public sealed partial class TranscodeDraft : ObservableObject
 {
+    /// <remarks>
+    /// Границы объявлены как <see cref="decimal"/>, а не <see cref="int"/>: ими же задаётся
+    /// <c>Minimum</c>/<c>Maximum</c> контрола <c>NumericUpDown</c>, а тот оперирует десятичными.
+    /// Печатаются они без дробной части («от 1 до 2»), поэтому сообщения об ошибках от типа не зависят.
+    /// </remarks>
+    public const decimal MaxChannels = 2;
+    public const decimal MaxBitrateKbps = 100_000;
+    public const decimal MinSampleRate = 8000;
+    public const decimal MaxSampleRate = 192_000;
+
     /// <summary>Значения по умолчанию, совпадающие с серверными.</summary>
     public const CodecType DefaultVideoCodec = CodecType.H264;
 
     public const CodecType DefaultAudioCodec = CodecType.AAC;
     public const int DefaultSampleRate = 48000;
     public const int DefaultChannels = 2;
-    public const int MaxChannels = 8;
-    public const int MaxBitrateKbps = 100_000;
+
+    /// <summary>
+    /// Кодеки, которые сервер перекодирует И отдаёт в fMP4 и WebM (<c>TrackFactory</c> ∩
+    /// <c>StreamCodecCatalog</c>). Остальные кодируемые (VVC, MPEG-*, MJPEG, PCM, ADPCM, GSM) уходят
+    /// только в RTSP, а AV1, FLAC, AC3 и EAC3 сервер молча пропускает мимо транскодера - поэтому
+    /// списка нет в перечислении и он задаётся здесь явно.
+    /// </summary>
+    public static readonly IReadOnlyList<CodecType> SupportedVideoCodecs =
+    [
+        CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9
+    ];
+
+    /// <summary>Аудиокодеки, доставляемые в обоих браузерных контейнерах; см. <see cref="SupportedVideoCodecs"/>.</summary>
+    public static readonly IReadOnlyList<CodecType> SupportedAudioCodecs =
+    [
+        CodecType.AAC, CodecType.MP3, CodecType.MP2, CodecType.OPUS
+    ];
+
+    /// <summary>Видеокодеки для списка выбора.</summary>
+    public static IReadOnlyList<EnumChoice<CodecType>> VideoCodecChoices { get; } =
+        SupportedVideoCodecs.Select(c => new EnumChoice<CodecType>(c, SourceConfigDisplay.GetCodecLabel(c)))
+            .ToArray();
+
+    /// <summary>Аудиокодеки для списка выбора.</summary>
+    public static IReadOnlyList<EnumChoice<CodecType>> AudioCodecChoices { get; } =
+        SupportedAudioCodecs.Select(c => new EnumChoice<CodecType>(c, SourceConfigDisplay.GetCodecLabel(c)))
+            .ToArray();
+
+    /// <summary>
+    /// Частоты, которые примет энкодер этого кодека. Ввод другой частоты сервер не отклоняет:
+    /// <c>avcodec_open2</c> падает, дорожка молча идёт как есть, и канал начинает отдавать исходный
+    /// кодек вместо запрошенного. Поэтому частота проверяется по этому списку, а не по границам.
+    /// </summary>
+    public static IReadOnlyList<int> SampleRatesFor(CodecType codec)
+    {
+        int[] rates = codec switch
+        {
+            // Таблица частот AAC AudioSpecificConfig (TrackFactory.BuildAudioSpecificConfig).
+            CodecType.AAC => [7350, 8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
+                64_000, 88_200, 96_000],
+            // Слои III и II делят один набор (ISO 11172-3 / 13818-3).
+            CodecType.MP3 or CodecType.MP2 => [8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000,
+                44_100, 48_000],
+            // Libopus принимает только эти пять и ресемплирует остальное сам.
+            CodecType.OPUS => [8000, 12_000, 16_000, 24_000, 48_000],
+            _ => []
+        };
+
+        return rates;
+    }
 
     /// <summary>Включено ли перекодирование вообще; false - источник идёт как есть (только demux).</summary>
     [ObservableProperty]
@@ -128,10 +188,10 @@ public sealed partial class TranscodeDraft : ObservableObject
     }
 
     /// <summary>
-    /// Проверка межполевых правил, которые нельзя выразить атрибутом на одном поле:
-    /// разрешение задаётся парой, пустое значение означает «как в источнике», а не ноль.
+    /// Проверка межполевых правил, которые нельзя выразить атрибутом на одном поле: разрешение
+    /// задаётся парой чётных сторон, частота зависит от выбранного аудиокодека, а пустое значение -
+    /// это «не задавать», а не ноль.
     /// </summary>
-    /// <returns>Сообщение об ошибке или null, если всё в порядке.</returns>
     public string? Validate()
     {
         if (!Enabled)
@@ -142,6 +202,20 @@ public sealed partial class TranscodeDraft : ObservableObject
         if (!VideoEnabled && !AudioEnabled)
         {
             return "Включите перекодирование видео или аудио - либо выключите блок целиком.";
+        }
+
+        // Конфиг канала мог прийти и от другого клиента: кодек вне списка сервер не отклоняет, а
+        // молча отдаёт дорожку как есть. Поэтому такое значение - ошибка, а не подстановка.
+        if (VideoEnabled && !SupportedVideoCodecs.Contains(VideoCodec))
+        {
+            return $"Видео {SourceConfigDisplay.GetCodecLabel(VideoCodec)} сервер не отдаёт: "
+                   + $"выберите один из {Labels(SupportedVideoCodecs)}.";
+        }
+
+        if (AudioEnabled && !SupportedAudioCodecs.Contains(AudioCodec))
+        {
+            return $"Аудио {SourceConfigDisplay.GetCodecLabel(AudioCodec)} сервер не отдаёт: "
+                   + $"выберите один из {Labels(SupportedAudioCodecs)}.";
         }
 
         if (VideoEnabled)
@@ -156,6 +230,14 @@ public sealed partial class TranscodeDraft : ObservableObject
                 return "Укажите ширину и высоту вместе или оставьте оба поля пустыми.";
             }
 
+            // Те же 4:2:0, что и у генератора: на нечётной стороне энкодер не открывается, и
+            // дорожка молча ушла бы в исходном кодеке. Пустая пара - не нечётная.
+            if (VideoWidth is { } width && width % 2 != 0 ||
+                VideoHeight is { } height && height % 2 != 0)
+            {
+                return "Ширина и высота должны быть чётными - кадр кодируется в 4:2:0.";
+            }
+
             string? videoBitrate = ValidateBitrate(VideoBitrateKbps);
             if (videoBitrate is not null)
             {
@@ -165,14 +247,16 @@ public sealed partial class TranscodeDraft : ObservableObject
 
         if (AudioEnabled)
         {
-            if (AudioSampleRate <= 0)
+            IReadOnlyList<int> rates = SampleRatesFor(AudioCodec);
+            if (!rates.Contains(AudioSampleRate))
             {
-                return "Частота дискретизации должна быть положительным числом.";
+                return $"{AudioSampleRate} Гц - не частота для {SourceConfigDisplay.GetCodecLabel(AudioCodec)}. "
+                       + $"Допустимы: {string.Join(", ", rates)}.";
             }
 
-            if (AudioChannels is <= 0 or > MaxChannels)
+            if (AudioChannels is < 1 or > (int)MaxChannels)
             {
-                return $"Число каналов - от 1 до {MaxChannels}.";
+                return $"Число каналов - от 1 до {(int)MaxChannels}.";
             }
 
             string? audioBitrate = ValidateBitrate(AudioBitrateKbps);
@@ -184,6 +268,10 @@ public sealed partial class TranscodeDraft : ObservableObject
 
         return null;
     }
+
+    /// <summary>Список кодеков одной строкой - для сообщений о значении, которое сервер не отдаёт.</summary>
+    private static string Labels(IReadOnlyList<CodecType> codecs) =>
+        string.Join(", ", codecs.Select(SourceConfigDisplay.GetCodecLabel));
 
     private static string? ValidateBitrate(int? kbps)
     {

@@ -1,0 +1,121 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
+             xmlns:m="using:NtStreamer.Client.Core.Models.Channels"
+             mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="520"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.TranscodeStepView"
+             x:DataType="vm:TranscodeStepViewModel">
+    <StackPanel Classes="page-body">
+
+        <!-- Главный переключатель: без него остальные поля не нужны. -->
+        <Border Classes="card">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock FontWeight="SemiBold" Text="Перекодировать файл" />
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="Включите, чтобы менять кодек, разрешение или битрейт на лету. Выключено - сервер отдаёт контейнер как есть, без перекодирования." />
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="{Binding SourceHint}"
+                               IsVisible="{Binding SourceHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                              OnContent="" OffContent=""
+                              IsChecked="{Binding Transcode.Enabled, Mode=TwoWay}" />
+            </Grid>
+        </Border>
+
+        <!-- Видео -->
+        <Border Classes="card" IsVisible="{Binding Transcode.Enabled}">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="title" Text="Видео" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="Перекодировать" OffContent="Как в источнике"
+                                  IsChecked="{Binding Transcode.VideoEnabled, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto"
+                      ColumnSpacing="12" RowSpacing="12"
+                      IsVisible="{Binding Transcode.VideoEnabled}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Кодек" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{x:Static m:TranscodeDraft.VideoCodecChoices}"
+                              SelectedItem="{Binding VideoCodec, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Размер, px" VerticalAlignment="Center" />
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                        <NumericUpDown Grid.Column="0" FormatString="0" Increment="2" Minimum="1"
+                                       PlaceholderText="Ширина"
+                                       Value="{Binding Transcode.VideoWidth, Mode=TwoWay}" />
+                        <NumericUpDown Grid.Column="1" FormatString="0" Increment="2" Minimum="1"
+                                       PlaceholderText="Высота"
+                                       Value="{Binding Transcode.VideoHeight, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Text="оба сразу и чётные" />
+                    </Grid>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Битрейт, кбит/с" VerticalAlignment="Center" />
+                    <NumericUpDown Grid.Row="2" Grid.Column="1" FormatString="0" Increment="100"
+                                   Minimum="0" Maximum="{x:Static m:TranscodeDraft.MaxBitrateKbps}"
+                                   PlaceholderText="по умолчанию кодировщика"
+                                   Value="{Binding Transcode.VideoBitrateKbps, Mode=TwoWay}" />
+                </Grid>
+
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Пустое поле оставляет параметр источника: разрешение берётся из файла, а битрейт - у кодировщика." />
+            </StackPanel>
+        </Border>
+
+        <!-- Аудио -->
+        <Border Classes="card" IsVisible="{Binding Transcode.Enabled}">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="title" Text="Аудио" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="Перекодировать" OffContent="Как в источнике"
+                                  IsChecked="{Binding Transcode.AudioEnabled, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
+                      ColumnSpacing="12" RowSpacing="12"
+                      IsVisible="{Binding Transcode.AudioEnabled}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Кодек" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{x:Static m:TranscodeDraft.AudioCodecChoices}"
+                              SelectedItem="{Binding AudioCodec, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Частота, Гц" VerticalAlignment="Center" />
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <NumericUpDown Grid.Column="0" FormatString="0" Increment="100"
+                                       Minimum="{x:Static m:TranscodeDraft.MinSampleRate}"
+                                       Maximum="{x:Static m:TranscodeDraft.MaxSampleRate}"
+                                       Value="{Binding Transcode.AudioSampleRate, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Text="не любая подходит кодексу" />
+                    </Grid>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Каналы" VerticalAlignment="Center" />
+                    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <NumericUpDown Grid.Column="0" FormatString="0" Minimum="1"
+                                       Maximum="{x:Static m:TranscodeDraft.MaxChannels}"
+                                       Value="{Binding Transcode.AudioChannels, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Text="1 - моно, 2 - стерео" />
+                    </Grid>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Битрейт, кбит/с" VerticalAlignment="Center" />
+                    <NumericUpDown Grid.Row="3" Grid.Column="1" FormatString="0" Increment="16"
+                                   Minimum="0" Maximum="{x:Static m:TranscodeDraft.MaxBitrateKbps}"
+                                   PlaceholderText="128 по умолчанию"
+                                   Value="{Binding Transcode.AudioBitrateKbps, Mode=TwoWay}" />
+                </Grid>
+
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Частота должна быть одной из тех, что принимает кодек: например, Opus не работает с 44100 Гц. Многоканального звука сервер не делает - больше двух каналов всё равно станет моно." />
+            </StackPanel>
+        </Border>
+
+    </StackPanel>
+</UserControl>

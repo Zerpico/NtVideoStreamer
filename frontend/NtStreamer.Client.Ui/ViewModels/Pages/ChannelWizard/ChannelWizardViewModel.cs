@@ -33,9 +33,11 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         Draft.PropertyChanged += OnDraftPropertyChanged;
         Draft.FileSource.PropertyChanged += OnSourceDraftPropertyChanged;
         Draft.Generator.PropertyChanged += OnSourceDraftPropertyChanged;
+        // Перекодирование вложено в черновик файла и само о себе не докладывает: подписка отдельная.
+        Draft.FileSource.Transcode.PropertyChanged += OnSourceDraftPropertyChanged;
     }
 
-    /// <summary>Каталог типов источника: его порядок и <c>HasTranscodingStep</c> задают состав шагов.</summary>
+    /// <summary>Каталог типов источника: порядок карточек и их подписи.</summary>
     internal ISourceTypeCatalog Catalog { get; }
 
     /// <summary>
@@ -164,16 +166,9 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
             MakeStep(WizardStepKeys.Source, () => new SourceTypeStepViewModel(this, Catalog.Options))
         };
 
-        if (Catalog.HasTranscodingStep(Draft.Type))
+        if (Draft.Source?.Transcode is { } transcode)
         {
-            // Заглушка, которая не блокирует «Далее»: перекодирование настраивается следующим этапом,
-            // а канал тем временем должен создаваться. С Enabled=false конфиг уходит без transcoding,
-            // то есть файл отдаётся как есть.
-            steps.Add(MakeStep(WizardStepKeys.Transcoding,
-                () => new PlaceholderStepViewModel(this, "Перекодирование",
-                    "Настройка перекодирования - следующий этап мастера. Пока файл уходит как есть: "
-                    + "без блока transcoding сервер отдаёт контейнер, не перекодируя.",
-                    false)));
+            steps.Add(MakeStep(WizardStepKeys.Transcoding, () => new TranscodeStepViewModel(this, transcode)));
         }
 
         steps.Add(MakeStep(WizardStepKeys.Identity, () => new IdentityStepViewModel(this)));
@@ -196,6 +191,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         Draft.PropertyChanged -= OnDraftPropertyChanged;
         Draft.FileSource.PropertyChanged -= OnSourceDraftPropertyChanged;
         Draft.Generator.PropertyChanged -= OnSourceDraftPropertyChanged;
+        Draft.FileSource.Transcode.PropertyChanged -= OnSourceDraftPropertyChanged;
         foreach (WizardStepViewModel step in _stepVms.Values)
         {
             step.Dispose();

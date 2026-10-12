@@ -123,8 +123,8 @@
                             <DataTemplate DataType="wiz:ReviewStepViewModel">
                                 <steps:ReviewStepView />
                             </DataTemplate>
-                            <DataTemplate DataType="wiz:PlaceholderStepViewModel">
-                                <steps:PlaceholderStepView />
+                            <DataTemplate DataType="wiz:TranscodeStepViewModel">
+                                <steps:TranscodeStepView />
                             </DataTemplate>
                         </TransitioningContentControl.DataTemplates>
                     </TransitioningContentControl>

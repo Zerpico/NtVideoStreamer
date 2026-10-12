@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Helpers;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -70,7 +70,8 @@ public sealed partial class GeneratorDraft : ObservableObject, ISourceDraft
     [ObservableProperty]
     public partial CodecType? VideoCodec { get; set; } = DefaultCodec;
 
-    // Предлагать нечего: у генератора нет данных, из которых можно было бы взять имя канала.
+    public TranscodeDraft? Transcode => null;
+
     public string? SuggestPath() => null;
 
     /// <summary>Возвращает параметры нового генератора к серверным значениям по умолчанию.</summary>

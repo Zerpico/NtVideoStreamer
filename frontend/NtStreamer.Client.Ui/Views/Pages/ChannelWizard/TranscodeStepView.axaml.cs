@@ -2,9 +2,9 @@ using Avalonia.Controls;
 
 namespace NtStreamer.Client.Ui.Views.Pages.ChannelWizard;
 
-public partial class PlaceholderStepView : UserControl
+public partial class TranscodeStepView : UserControl
 {
-    public PlaceholderStepView()
+    public TranscodeStepView()
     {
         InitializeComponent();
     }

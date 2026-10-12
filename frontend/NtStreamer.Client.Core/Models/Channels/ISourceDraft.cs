@@ -1,4 +1,4 @@
-using NtStreamer.SDK.Models;
+﻿using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Core.Models.Channels;
@@ -11,6 +11,9 @@ namespace NtStreamer.Client.Core.Models.Channels;
 /// </summary>
 public interface ISourceDraft
 {
+    /// <summary> Перекодирование этого источника </summary>
+    TranscodeDraft? Transcode { get; }
+
     /// <summary>Сообщение об ошибке настроек или null. Межполевые правила, которым тесно в атрибуте
     /// одного поля, - здесь; шаг источника проверяет себя этим же методом.</summary>
     string? Validate();

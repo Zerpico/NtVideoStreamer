@@ -18,8 +18,8 @@ public sealed partial class FileSourceDraft : ObservableObject, ISourceDraft
     /// <summary>Настройки перекодирования; выключенный блок в конфиг не попадает.</summary>
     public TranscodeDraft Transcode { get; } = new();
 
-    // Перекодирование здесь не трогается: у него свой шаг, и правила блока не должны приходить
-    // оттуда, где пользователь про них ещё ничего не решал.
+    // Перекодирование здесь не проверяется: у него свой шаг, и правила блока не должны всплывать там,
+    // где пользователь про них ещё ничего не решал.
     public string? Validate() => File is null ? "Выберите файл из медиахранилища." : null;
 
     public SourceConfig BuildConfig(string path, bool enabled) => new FileSourceConfig

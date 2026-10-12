@@ -119,7 +119,7 @@ public static class ChannelConfigSummary
                 details.Add(FormatHelpers.FormatBitrate(video.Bitrate.Value));
             }
 
-            lines.Add(TrackLine(CellTone.Video, video.Codec.ToString(), [.. details]));
+            lines.Add(TrackLine(CellTone.Video, SourceConfigDisplay.GetCodecLabel(video.Codec), [.. details]));
         }
 
         if (transcoding.Audio is { } audio)
@@ -133,7 +133,7 @@ public static class ChannelConfigSummary
                 details.Add(FormatHelpers.FormatBitrate(audio.Bitrate.Value));
             }
 
-            lines.Add(TrackLine(CellTone.Audio, audio.Codec.ToString(), [.. details]));
+            lines.Add(TrackLine(CellTone.Audio, SourceConfigDisplay.GetCodecLabel(audio.Codec), [.. details]));
         }
 
         if (transcoding.Filters is { Count: > 0 } filters)
