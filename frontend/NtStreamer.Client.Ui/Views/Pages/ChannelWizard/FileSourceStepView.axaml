@@ -236,7 +236,7 @@
                         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,*">
                             <!-- Файла ещё нет: окно на месте, говорит только о состоянии списка. -->
                             <StackPanel Spacing="4"
-                                        IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNull}}">
+                                        IsVisible="{Binding Source.File, Converter={x:Static ObjectConverters.IsNull}}">
                                 <TextBlock Classes="eyebrow" Text="Выбранный файл" />
                                 <TextBlock Classes="caption"
                                            Text="Ни одна строка не отмечена. Отметьте файл в списке - здесь появятся превью и свойства."
@@ -244,7 +244,7 @@
                             </StackPanel>
 
                             <Grid Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto"
-                                  IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  IsVisible="{Binding Source.File, Converter={x:Static ObjectConverters.IsNotNull}}"
                                   ColumnSpacing="8">
                                 <ui:FASymbolIcon Grid.Column="0" Symbol="Checkmark" FontSize="16"
                                                  Margin="0,1,0,0" VerticalAlignment="Top"
@@ -252,9 +252,9 @@
 
                                 <StackPanel Grid.Column="1" Spacing="2" MinWidth="0">
                                     <TextBlock Classes="eyebrow" Text="Выбранный файл" />
-                                    <TextBlock Classes="title" Text="{Binding Draft.File.Name}"
+                                    <TextBlock Classes="title" Text="{Binding Source.File.Name}"
                                                TextTrimming="CharacterEllipsis"
-                                               ToolTip.Tip="{Binding Draft.File.Name}" />
+                                               ToolTip.Tip="{Binding Source.File.Name}" />
                                 </StackPanel>
 
                                 <Button Grid.Column="2" VerticalAlignment="Top" ToolTip.Tip="Убрать выбор"
@@ -266,7 +266,7 @@
                             <!-- Превью thumbnail или плашка превью нет -->
                             <Border Grid.Row="1" Grid.Column="0" CornerRadius="6"
                                     ClipToBounds="True"
-                                    IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    IsVisible="{Binding Source.File, Converter={x:Static ObjectConverters.IsNotNull}}"
                                     Classes="video-placeholder"
                                     BorderThickness="1"
                                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
@@ -296,7 +296,7 @@
 
                             <!-- Детали инфо о выбранном файле -->
                             <Grid Grid.Row="1" Grid.Column="1"
-                                  IsVisible="{Binding Draft.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  IsVisible="{Binding Source.File, Converter={x:Static ObjectConverters.IsNotNull}}"
                                   RowDefinitions="Auto,Auto,Auto,Auto"
                                   RowSpacing="3"
                                   Margin="8,0"
@@ -320,7 +320,7 @@
                                            FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="0" Grid.Column="1"
-                                           Text="{Binding Draft.File.SizeDisplay}"
+                                           Text="{Binding Source.File.SizeDisplay}"
                                            HorizontalAlignment="Left"
                                            FontWeight="SemiLight"
                                            TextTrimming="CharacterEllipsis" />
@@ -330,7 +330,7 @@
                                            FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="1" Grid.Column="1"
-                                           Text="{Binding Draft.File.FormatDisplay}"
+                                           Text="{Binding Source.File.FormatDisplay}"
                                            HorizontalAlignment="Left"
                                            FontWeight="SemiLight"
                                            TextTrimming="CharacterEllipsis" />
@@ -340,7 +340,7 @@
                                            FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="2" Grid.Column="1"
-                                           Text="{Binding Draft.File.BitrateDisplay}"
+                                           Text="{Binding Source.File.BitrateDisplay}"
                                            HorizontalAlignment="Left"
                                            FontWeight="SemiLight"
                                            TextTrimming="CharacterEllipsis" />
@@ -351,15 +351,15 @@
                                            FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="3" Grid.Column="1"
-                                           Text="{Binding Draft.File.DurationDisplay}"
+                                           Text="{Binding Source.File.DurationDisplay}"
                                            HorizontalAlignment="Left"
                                            VerticalAlignment="Center"
                                            FontWeight="SemiLight"
                                            TextTrimming="CharacterEllipsis" />
 
                                 <ItemsControl Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
-                                              ItemsSource="{Binding Draft.File.Streams}"
-                                              IsVisible="{Binding Draft.File.HasMediaInfo}">
+                                              ItemsSource="{Binding Source.File.Streams}"
+                                              IsVisible="{Binding Source.File.HasMediaInfo}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="m:StorageStreamRow">
                                             <StackPanel Orientation="Horizontal" Spacing="4">

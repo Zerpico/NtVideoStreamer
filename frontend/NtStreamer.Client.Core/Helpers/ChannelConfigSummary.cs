@@ -41,13 +41,6 @@ public static class ChannelConfigSummary
         return rows;
     }
 
-    /// <summary>То же для черновика мастера: конфиг собирается из черновика, файл берётся из него же.</summary>
-    /// <exception cref="InvalidOperationException">Источник в черновике ещё не выбран.</exception>
-    public static IReadOnlyList<SourceRow> Build(ChannelDraft draft, string? bitrate = null)
-    {
-        return Build(draft.BuildSourceConfig(), draft.FileSnapshot, bitrate);
-    }
-
     private static SourceRow BuildSourceRow(SourceConfig? source, UploadFileResponse? storageFile)
     {
         return source switch

@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using NtStreamer.Client.Core.Models.Storage;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
@@ -7,17 +6,22 @@ namespace NtStreamer.Client.Core.Models.Channels;
 
 /// <summary>
 /// Черновик канала: всё, что мастер собирает до отправки на сервер, и ничего кроме - ни шагов, ни
-/// навигации, ни Avalonia. <see cref="BuildSourceConfig"/> возвращает ровно тот контракт, который уходит
-/// на <c>POST/PUT /channels</c>, а <see cref="Seed"/> делает обратное преобразование для режима правки,
-/// поэтому создать и изменить канал можно одними и теми же данными.
+/// навигации, ни Avalonia. <see cref="BuildSourceConfig"/> отдаёт ровно тот контракт, что уходит на
+/// <c>POST/PUT /channels</c>, <see cref="Seed"/> делает обратное преобразование, поэтому создание и
+/// правка идут одними данными.
 /// </summary>
+/// <remarks>
+/// Настройки источника принадлежат его типу, поэтому разложены по черновикам (<see cref="FileSource"/>,
+/// <see cref="Generator"/>) и видны каналу только через <see cref="ISourceDraft"/>. Неактивный свой
+/// значений не теряет - вернуться к другому типу можно; на сервер уходит активный.
+/// </remarks>
 public sealed partial class ChannelDraft : ObservableObject
 {
     /// <summary>Имя канала в том виде, в каком оно сейчас на сервере; null - канал создаётся.</summary>
     [ObservableProperty]
     public partial string? OriginalPath { get; private set; }
 
-    /// <summary>Имя канала; проверяется <see cref="ChannelPathValidator"/> и нормализуется при сборке конфига.</summary>
+    /// <summary>Имя канала; проверяется <see cref="ChannelPathValidator"/> и нормализуется при сборке.</summary>
     [ObservableProperty]
     public partial string? Path { get; set; }
 
@@ -27,49 +31,31 @@ public sealed partial class ChannelDraft : ObservableObject
 
     /// <summary>Выбранный тип источника; <see cref="ChannelSourceType.None"/> - первый шаг ещё не пройден.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSource))]
     public partial ChannelSourceType Type { get; set; }
 
-    /// <summary>Выбранный файл хранилища; обязателен при <see cref="ChannelSourceType.File"/>.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSource))]
-    [NotifyPropertyChangedFor(nameof(FileSnapshot))]
-    public partial StorageFileItem? File { get; set; }
+    /// <summary>Настройки источника-файла вместе с его перекодированием.</summary>
+    public FileSourceDraft FileSource { get; } = new();
 
-    /// <summary>Параметры генератора (шаг показывается только при <see cref="ChannelSourceType.Generator"/>).</summary>
+    /// <summary>Настройки тестового генератора.</summary>
     public GeneratorDraft Generator { get; } = new();
-
-    /// <summary>Параметры перекодирования (только для файла).</summary>
-    public TranscodeDraft Transcode { get; } = new();
-
-    /// <summary>Достаточно ли данных, чтобы отправить канал на сервер.</summary>
-    public bool HasSource => Type switch
-    {
-        ChannelSourceType.File => File is not null,
-        ChannelSourceType.Generator => true,
-        _ => false
-    };
 
     /// <summary>Новый канал, а не правка существующего.</summary>
     public bool IsNew => OriginalPath is null;
 
-    /// <summary>
-    /// Пользователь что-то ввёл или выбрал: по этому признаку мастер решает, спрашивать ли подтверждение
-    /// при выходе («потерять черновик?»). Пустой черновик выходит без диалога. Правка существующего
-    /// канала всегда выходит без спроса - до отправки на сервер там терять нечего.
-    /// </summary>
-    public bool IsDirty => IsNew && (Type != ChannelSourceType.None
-                                     || !string.IsNullOrWhiteSpace(Path)
-                                     || File is not null
-                                     || Transcode.Enabled);
+    /// <summary>Пользователь что-то ввёл или выбрал: по этому признаку мастер спрашивает выход.
+    /// Правка канала - всегда нет: до отправки на сервер там терять нечего.</summary>
+    public bool IsDirty => IsNew && (Source is not null || !string.IsNullOrWhiteSpace(Path));
 
-    /// <summary>Снимок файла из ответа хранилища - источник дорожек для подсказок и таблицы просмотра.</summary>
-    public UploadFileResponse? FileSnapshot => File?.File;
+    /// <summary>Черновик активного источника; null - тип ещё не выбран. Единственное место в узле,
+    /// где тип знает свои настройки: дальше всё ходит через <see cref="ISourceDraft"/>.</summary>
+    public ISourceDraft? Source => Type switch
+    {
+        ChannelSourceType.File => FileSource,
+        ChannelSourceType.Generator => Generator,
+        _ => null
+    };
 
-    /// <summary>
-    /// Выбирает активный тип источника, сохраняя настройки остальных редакторов.
-    /// <see cref="BuildSourceConfig"/> сериализует только активный источник.
-    /// </summary>
+    /// <summary>Выбирает активный тип источника, сохраняя настройки остальных черновиков.</summary>
     public void SetType(ChannelSourceType type)
     {
         if (type == Type)
@@ -77,24 +63,20 @@ public sealed partial class ChannelDraft : ObservableObject
             return;
         }
 
-        // Редакторы сохраняют свои значения при переключении. BuildSourceConfig
-        // отправляет только конфигурацию активного типа источника.
         Type = type;
     }
 
-    /// <summary>
-    /// Подставляет имя канала из имени выбранного файла - если пользователь своё ещё не ввёл.
-    /// </summary>
-    /// <returns>True, когда предложение подставлено.</returns>
-    public bool SuggestPathFromFile()
+    /// <summary>Подставляет имя канала из данных выбранного источника, если пользователь своё ещё не
+    /// ввёл. True - предложение подставлено.</summary>
+    public bool SuggestPath()
     {
-        if (!IsNew || Type != ChannelSourceType.File || !string.IsNullOrWhiteSpace(Path) || File is null)
+        if (!IsNew || !string.IsNullOrWhiteSpace(Path))
         {
             return false;
         }
 
-        string suggested = ChannelPathValidator.Suggest(File.Name);
-        if (suggested.Length == 0)
+        string? suggested = Source?.SuggestPath();
+        if (string.IsNullOrEmpty(suggested))
         {
             return false;
         }
@@ -104,97 +86,45 @@ public sealed partial class ChannelDraft : ObservableObject
     }
 
     /// <summary>Собирает контракт для <c>POST /channels</c> (или тела <c>PUT</c> при правке).</summary>
-    /// <exception cref="InvalidOperationException">Источник ещё не выбран.</exception>
+    /// <exception cref="InvalidOperationException">Источник ещё не выбран или его данных не хватает.</exception>
     public SourceConfig BuildSourceConfig()
     {
         // В правке путь неизменяем: даже программное изменение черновика не переименует канал.
         string path = OriginalPath ?? ChannelPathValidator.Normalize(Path);
 
-        switch (Type)
-        {
-            case ChannelSourceType.File:
-                if (File is null)
-                {
-                    throw new InvalidOperationException("Файл источника не выбран.");
-                }
-
-                return new FileSourceConfig
-                {
-                    Path = path,
-                    Enabled = Enabled,
-                    StorageFileId = File.Id,
-                    Transcoding = Transcode.Build()
-                };
-
-            case ChannelSourceType.Generator:
-                var generator = new GeneratorSourceConfig { Path = path, Enabled = Enabled };
-                Generator.Apply(generator);
-                return generator;
-
-            default:
-                throw new InvalidOperationException("Тип источника не выбран.");
-        }
+        return Source?.BuildConfig(path, Enabled)
+               ?? throw new InvalidOperationException("Тип источника не выбран.");
     }
 
-    /// <summary>
-    /// Наполняет черновик из существующего канала. Дорожки файла передаются отдельно
-    /// (<see cref="UploadFileResponse"/> из <c>GET /storage/files/{id}</c>): конфиг хранит только
-    /// идентификатор, а имя и параметры нужны и для отображения, и для подсказок перекодирования.
-    /// </summary>
+    /// <summary>Объявляет черновик правкой канала с этим путём - до <see cref="Seed"/>, как только
+    /// страница получила параметр маршрута. С этого момента <see cref="IsNew"/> - ложь.</summary>
+    public void BeginEdit(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        OriginalPath = path;
+    }
+
+    /// <summary>Наполняет черновик из существующего канала. Снимок файла догружается отдельно: конфиг
+    /// держит только идентификатор, а имя и дорожки нужны для отображения.</summary>
+    /// <exception cref="ArgumentException">Конфиг неизвестного типа - черновика под него нет.</exception>
     public void Seed(SourceConfig source, UploadFileResponse? storageFile = null)
     {
         ArgumentNullException.ThrowIfNull(source);
 
+        Type = SourceTypeCatalog.TypeFrom(source);
+        ISourceDraft? draft = Source
+                              ?? throw new ArgumentException($"Неизвестный тип источника: {source.GetType().Name}",
+                                  nameof(source));
+
         OriginalPath = ChannelPathValidator.Normalize(source.Path);
-        Path = source.Path;
+        Path = OriginalPath;
         Enabled = source.Enabled;
 
-        switch (source)
-        {
-            case FileSourceConfig file:
-                Type = ChannelSourceType.File;
-                Generator.Reset();
-                File = storageFile is null ? null : new StorageFileItem(storageFile);
-                Transcode.Load(file.Transcoding);
-                break;
-
-            case GeneratorSourceConfig generator:
-                Type = ChannelSourceType.Generator;
-                File = null;
-                Transcode.Reset();
-                Generator.Load(generator);
-                break;
-
-            default:
-                throw new ArgumentException($"Неизвестный тип источника: {source.GetType().Name}", nameof(source));
-        }
-    }
-
-    /// <summary>Обнуляет черновик до состояния «создаём новый канал».</summary>
-    public void Reset()
-    {
-        OriginalPath = null;
-        Path = null;
-        Enabled = true;
-        Type = ChannelSourceType.None;
-        File = null;
-        Generator.Reset();
-        Transcode.Reset();
-    }
-
-    /// <summary>
-    /// Проверка, что источник выбран целиком: тип выбран, файл под ним не удалён. Параметры
-    /// генератора и перекодирования проверяют собственные шаги (<see cref="GeneratorDraft.Validate"/>,
-    /// <see cref="TranscodeDraft.Validate"/>).
-    /// </summary>
-    /// <returns>Сообщение об ошибке или null.</returns>
-    public string? ValidateSource()
-    {
-        return Type switch
-        {
-            ChannelSourceType.None => "Выберите тип источника.",
-            ChannelSourceType.File => File is null ? "Выберите файл из медиахранилища." : null,
-            _ => null
-        };
+        // Сначала все черновики уходят в дефолт, и только потом наполняется активный: в конфиге
+        // чужих настроек нет, и показывать их после смены типа нечем.
+        FileSource.ResetToDefaults();
+        Generator.ResetToDefaults();
+        draft.LoadFrom(source, storageFile);
     }
 }

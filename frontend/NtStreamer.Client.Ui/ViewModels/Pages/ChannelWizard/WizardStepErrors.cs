@@ -41,9 +41,15 @@ public sealed class WizardStepErrors : ObservableObject
     /// <summary>Снимает все ошибки полей (перед проверкой шага).</summary>
     public void Clear()
     {
-        foreach (var property in _errors.Keys.ToArray())
+        if (_errors.IsEmpty)
         {
-            Set(property, null);
+            return;
         }
+
+        _errors.Clear();
+
+        // Одно уведомление на всю очистку: привязки читают индексатор целиком.
+        OnPropertyChanged(IndexerChanged);
+        OnPropertyChanged(HasErrorsChanged);
     }
 }

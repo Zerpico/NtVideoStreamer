@@ -1,13 +1,13 @@
 ﻿using System.ComponentModel;
 using Avalonia.Input;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NtStreamer.Client.Core.Abstractions;
+using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.Client.Core.Models.Storage;
 using NtStreamer.Client.Core.Services.Storage;
+using NtStreamer.Client.Ui.Models;
 using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models.Responses;
 
@@ -19,31 +19,30 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// <summary>Не более трёх загрузок одновременно, как на странице медиахранилища.</summary>
     private const int MaxParallelUploads = 3;
 
-    private const int PreviewDecodeWidth = 320;
-
-    /// <summary>Сколько картинок превью держится в памяти: столько, сколько успели посмотреть подряд.</summary>
-    private const int PreviewCacheSize = 2;
-
     private readonly StorageFileIndex _index;
     private readonly StorageUploadQueue _queue;
-    private readonly Dictionary<Guid, IImage> _previews = [];
-    private readonly Queue<Guid> _previewOrder = new();
-    private CancellationTokenSource? _previewRequest;
+    private readonly StoragePreviewService _preview;
     private bool _disposed;
-    private int _loadVersion;
-    private int _previewVersion;
 
-    public FileSourceStepViewModel(ChannelWizardViewModel wizard)
+    public FileSourceStepViewModel(ChannelWizardViewModel wizard, FileSourceDraft source)
         : base(wizard)
     {
+        Source = source;
+
         // Клиент доступен после PrepareAsync.
         _index = new StorageFileIndex(wizard.Ui);
         _index.PropertyChanged += OnIndexChanged;
         _queue = new StorageUploadQueue(_index, wizard.Client, wizard.Ui, wizard.Toasts, MaxParallelUploads);
         _queue.Uploaded += OnUploaded;
+        _preview = new StoragePreviewService(wizard.Client, wizard.Ui);
+        Preview = _preview.Preview;
     }
 
     public override string Title => "Файл";
+
+    /// <summary>Черновик источника этого шага: файл и его перекодирование. До остального черновика
+    /// канала этому шагу дела нет.</summary>
+    public FileSourceDraft Source { get; }
 
     /// <summary>Список хранилища: страницы, порядок (новые сверху), <c>IsLoading</c>, <c>IsEmpty</c>, <c>HasMore</c>.</summary>
     public StorageFileIndex Index => _index;
@@ -51,8 +50,9 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// <summary>Очередь загрузок этого шага: прогресс, отмена, повтор на месте.</summary>
     public StorageUploadQueue Queue => _queue;
 
-    /// <summary>Превью выбранного файла: одна картинка на выбор, а не на строку списка.</summary>
-    public SelectedFilePreview Preview { get; } = new();
+    /// <summary>Превью выбранного файла: картинка на выбор, а не на строку списка. Им владеет
+    /// <see cref="StoragePreviewService"/>, шаг только отдаёт его разметке.</summary>
+    public SelectedFilePreview Preview { get; }
 
     /// <summary>Подпись «показано N из M» под списком.</summary>
     public string ShowingText => $"Показано {_index.LoadedCount} из {_index.TotalCount}";
@@ -69,17 +69,20 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     public partial bool IsDropActive { get; private set; }
 
     /// <summary>Выделенная строка списка; назначение сразу пишет файл в черновик.</summary>
+    /// <remarks>Не зеркало <see cref="FileSourceDraft.File"/>, а другой факт: здесь - что отмечено в
+    /// списке, в черновике - что уйдёт на сервер, и при молчавшем сервере они расходятся. Карточка
+    /// выбранного файла поэтому привязана к <c>Source.File</c>.</remarks>
     [ObservableProperty]
     public partial StorageFileItem? Selected { get; set; }
 
     partial void OnSelectedChanged(StorageFileItem? value)
     {
-        if (Draft.File is { } previous && !ReferenceEquals(previous, value))
+        if (Source.File is { } previous && !ReferenceEquals(previous, value))
         {
             _index.Unpin(previous);
         }
 
-        Draft.File = value;
+        Source.File = value;
 
         if (value is not null)
         {
@@ -90,7 +93,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
 
         // Полоса «выберите файл» уходит, как только выбор появился, - не дожидаясь «Далее».
         Validate();
-        ShowPreview(value);
+        _preview.Show(value, Wizard.Token);
     }
 
     public override Task OnEnterAsync(CancellationToken cancellationToken)
@@ -243,6 +246,8 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     }
 
     /// <summary>Обновляет список вне загрузок, чтобы не потерять новые файлы.</summary>
+    /// <remarks>Зовётся только при входе на шаг, и навигация на это время закрыта (<c>CanMove</c>),
+    /// поэтому повторный вход не накроет идущий: достаточно <see cref="_disposed"/>.</remarks>
     private async Task LoadAsync()
     {
         if (_disposed)
@@ -250,7 +255,6 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
             return;
         }
 
-        var version = ++_loadVersion;
         if (_queue.IsBusy)
         {
             // Идут загрузки: окно списка не перезапрашиваем, но выбор сверяем с тем, что уже лежит.
@@ -272,14 +276,14 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
             failure = e.Message;
         }
 
-        if (_disposed || version != _loadVersion || Wizard.Token.IsCancellationRequested)
+        if (_disposed || Wizard.Token.IsCancellationRequested)
         {
             return;
         }
 
         // Ошибку задаём после выбора: валидация сбрасывает StepError.
         await SyncSelectionAsync();
-        if (_disposed || version != _loadVersion)
+        if (_disposed)
         {
             return;
         }
@@ -300,7 +304,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// </summary>
     private async Task SyncSelectionAsync()
     {
-        StorageFileItem? draft = Draft.File;
+        StorageFileItem? draft = Source.File;
         StorageFileItem? row = draft is null ? null : _index.FindById(draft.Id);
 
         if (row is null && draft is not null)
@@ -327,7 +331,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
             return;
         }
 
-        if (row is null && Draft.File is { } gone)
+        if (row is null && Source.File is { } gone)
         {
             Wizard.Toasts.Warning("Файл больше не доступен",
                 $"«{gone.Name}» удалён из медиахранилища - выберите другой.");
@@ -405,179 +409,20 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
             "Загрузить копию", Wizard.Token);
     }
 
-    /// <summary>Показывает превью выбранного файла: из кэша, из ответа загрузки или одним запросом.</summary>
-    private void ShowPreview(StorageFileItem? item)
-    {
-        var version = ++_previewVersion;
-
-        // Прошлый запрос некому показывать: без отмены он вернётся и перекроет новый выбор.
-        CancelPreviewRequest();
-
-        if (item is null)
-        {
-            Preview.Clear();
-            return;
-        }
-
-        if (_previews.TryGetValue(item.Id, out IImage? cached))
-        {
-            Preview.Show(cached);
-            return;
-        }
-
-        // Свежая загрузка уже принесла JPEG в ответе - спрашивать сервер не нужно.
-        if (item.File.Thumbnail is { Length: > 0 } seed)
-        {
-            IImage? decoded = TryDecode(seed);
-            if (decoded is not null)
-            {
-                CachePreview(item.Id, decoded);
-                Preview.Show(decoded);
-                return;
-            }
-        }
-
-        Preview.BeginLoad();
-
-        var request = CancellationTokenSource.CreateLinkedTokenSource(Wizard.Token);
-        _previewRequest = request;
-        _ = FetchPreviewAsync(item.Id, version, request.Token);
-    }
-
-    private async Task FetchPreviewAsync(Guid id, int version, CancellationToken ct)
-    {
-        byte[]? jpeg = null;
-        string? failure = null;
-
-        try
-        {
-            jpeg = await Wizard.Client.GetStorageThumbnailAsync(id, ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return; // выбор сменился или мастер закрылся - показывать некому
-        }
-        catch (Exception e)
-        {
-            failure = e.Message;
-        }
-
-        try
-        {
-            await Wizard.Ui.InvokeAsync(() =>
-            {
-                if (_disposed || version != _previewVersion)
-                {
-                    return;
-                }
-
-                if (jpeg is { Length: > 0 })
-                {
-                    IImage? image = TryDecode(jpeg);
-                    if (image is not null)
-                    {
-                        CachePreview(id, image);
-                        Preview.Show(image);
-                        return;
-                    }
-                }
-
-                // 404 - штатный ответ эндпоинта: у файла просто нет превью-кадра.
-                Preview.MarkUnavailable(failure);
-            });
-        }
-        catch (ObjectDisposedException)
-        {
-            // Шаг закрылся, пока картинка шла: диспетчер её уже не примет.
-        }
-    }
-
-    /// <summary>Декодирует JPEG с ограничением ширины: испорченный кадр - это «нет превью», а не падение шага.</summary>
-    private static IImage? TryDecode(byte[] jpeg)
-    {
-        try
-        {
-            using MemoryStream stream = new(jpeg, false);
-            return Bitmap.DecodeToWidth(stream, PreviewDecodeWidth, BitmapInterpolationMode.LowQuality);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Держит последние просмотренные картинки: вернуться к предыдущему выбору должно мгновенно.</summary>
-    private void CachePreview(Guid id, IImage image)
-    {
-        if (_previews.TryGetValue(id, out IImage? previous))
-        {
-            _previews[id] = image;
-            Release(previous);
-            return;
-        }
-
-        _previews[id] = image;
-        _previewOrder.Enqueue(id);
-
-        while (_previewOrder.Count > PreviewCacheSize)
-        {
-            Guid oldest = _previewOrder.Dequeue();
-            if (_previews.TryGetValue(oldest, out IImage? evicted))
-            {
-                _previews.Remove(oldest);
-                Release(evicted);
-            }
-        }
-    }
-
-    /// <summary> Отдаёт кадр нативной памяти "Bitmap" держит пиксели за пределами кучи </summary>
-    private void Release(IImage image)
-    {
-        if (ReferenceEquals(image, Preview.Source))
-        {
-            return;
-        }
-
-        (image as IDisposable)?.Dispose();
-    }
-
-    private void CancelPreviewRequest()
-    {
-        CancellationTokenSource? request = _previewRequest;
-        _previewRequest = null;
-
-        if (request is null)
-        {
-            return;
-        }
-
-        request.Cancel();
-        request.Dispose();
-    }
-
     protected override string? ValidateStep()
     {
-        return Draft.ValidateSource();
+        return Source.Validate();
     }
 
     protected override void DisposeCore()
     {
         _disposed = true;
-        ++_loadVersion;
-        ++_previewVersion;
-        CancelPreviewRequest();
 
         _index.PropertyChanged -= OnIndexChanged;
         _queue.Uploaded -= OnUploaded;
 
-        // Кадры держат пиксели за пределами кучи: после закрытого мастера их некому показать,
-        foreach (KeyValuePair<Guid, IImage> entry in _previews)
-        {
-            Release(entry.Value);
-        }
-
-        _previews.Clear();
-        _previewOrder.Clear();
+        // Кадры превью за пределами кучи - освобождаются явно, вместе с сервисом.
+        _preview.Dispose();
 
         // Закрытие мастера отменяет загрузки.
         _queue.Dispose();

@@ -318,7 +318,7 @@ public sealed partial class StorageFileIndex : ObservableObject
             HasMore = !_fallback && _nextOffset < TotalCount;
 
             removed = true;
-            Project();
+            SyncBoundRows();
         });
 
         return removed;
@@ -336,12 +336,6 @@ public sealed partial class StorageFileIndex : ObservableObject
     /// стоит спросить пользователя, нужен ли второй экземпляр - хранилище не дедуплицирует и создаст
     /// новую запись с новым идентификатором.
     /// </summary>
-    /// <remarks>
-    /// Эвристика: сервер санитизирует имя при сохранении, поэтому локальное имя файла может не совпадать
-    /// с хранильным, а размер совпадает всегда. Ищет по уже догруженным окнам, поэтому файл за их
-    /// пределами не находит - это предложение загрузить копию, а не проверка целостности хранилища.
-    /// <para>Вызывать из потока UI - см. замечание о синхронных членах в описании класса.</para>
-    /// </remarks>
     public StorageFileItem? FindDuplicate(string fileName, long length)
     {
         foreach (StorageFileItem item in _ordered)
@@ -386,7 +380,7 @@ public sealed partial class StorageFileIndex : ObservableObject
             }
 
             IsLoaded = true;
-            Project();
+            SyncBoundRows();
             merged = item;
         });
 
@@ -430,7 +424,7 @@ public sealed partial class StorageFileIndex : ObservableObject
         // Страница не принесла ни одной записи и не сдвинула смещение: сервер обещает ещё, но отдать
         // не может. Окно закрывается - иначе «показать ещё» превращается в вечный запрос пустоты.
         HasMore = !_fallback && !stalled && page.HasMore && _nextOffset < TotalCount;
-        Project();
+        SyncBoundRows();
         return !stalled;
     }
 
@@ -497,7 +491,7 @@ public sealed partial class StorageFileIndex : ObservableObject
         TotalCount = totalCount;
         IsLoaded = true;
         HasMore = !_fallback && serverHasMore && _nextOffset < TotalCount;
-        Project();
+        SyncBoundRows();
     }
 
     /// <summary>Принятый сервером размер окна становится рабочим: смещение считается по нему, а не по запрошенному.</summary>
@@ -590,7 +584,7 @@ public sealed partial class StorageFileIndex : ObservableObject
     /// Разностно переносит содержимое <see cref="_ordered"/> в коллекцию привязки: ничего не удалённое
     /// не исчезает и не пересоздаётся, поэтому списки не дёргаются при каждом обновлении.
     /// </summary>
-    private void Project()
+    private void SyncBoundRows()
     {
         for (int i = Files.Count - 1; i >= 0; i--)
         {

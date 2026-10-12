@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+using System.ComponentModel;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.SDK.Models.Responses;
 
@@ -13,13 +13,11 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
     public IdentityStepViewModel(ChannelWizardViewModel wizard)
         : base(wizard)
     {
+        // Своего поля для имени нет: привязка идёт в Draft.Path напрямую, зеркало разошлось бы с ним.
+        Draft.PropertyChanged += OnDraftPropertyChanged;
     }
 
     public override string Title => "Канал";
-
-    /// <summary>Имя канала</summary>
-    [ObservableProperty]
-    public partial string? Name { get; set; }
 
     /// <summary>Параметр запуска: при создании канал ещё не существует, при правке - существует.</summary>
     public string EnabledLabel => Draft.IsNew ? "Запустить сразу" : "Канал включён";
@@ -45,48 +43,46 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
                 return null;
             }
 
-            var normalized = ChannelPathValidator.Normalize(Name);
-            return normalized.Length == 0 || normalized == Name ? null : normalized;
+            string normalized = ChannelPathValidator.Normalize(Draft.Path);
+
+            return normalized.Length == 0 || normalized == Draft.Path ? null : normalized;
         }
     }
 
-    partial void OnNameChanged(string? value)
+    protected override void DisposeCore()
     {
-        if (IsPathReadOnly)
-        {
-            if (value != Draft.OriginalPath)
-            {
-                Name = Draft.OriginalPath;
-            }
+        Draft.PropertyChanged -= OnDraftPropertyChanged;
+    }
 
+    private void OnDraftPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ChannelDraft.Path))
+        {
             return;
         }
 
-        Draft.Path = value;
-        CheckName(false);
+        // О пустом имени говорится только на «Далее»: пока печатают, показывать нечего.
+        CheckName(reportBlank: false);
         OnPropertyChanged(nameof(PathPreview));
     }
 
     public override async Task OnEnterAsync(CancellationToken cancellationToken)
     {
-        OnPropertyChanged(nameof(IsPathReadOnly));
-        OnPropertyChanged(nameof(EnabledLabel));
-        OnPropertyChanged(nameof(EnabledHint));
+        // В правке путь неизменяем и проверять его нечем; ошибки прежнего входа снимаются, чтобы не
+        // остались под полем, которое нельзя исправить.
         if (IsPathReadOnly)
         {
-            Name = Draft.OriginalPath;
             Errors.Clear();
             StepError = null;
-            OnPropertyChanged(nameof(PathPreview));
             return;
         }
 
-        // Имя предлагают из файла только при создании.
-        Draft.SuggestPathFromFile();
-        Name = Draft.Path;
+        // Имя предлагают из данных выбранного источника, и только при создании.
+        Draft.SuggestPath();
+        CheckName(reportBlank: false);
 
         await LoadTakenAsync(cancellationToken);
-        CheckName(false);
+        CheckName(reportBlank: false);
     }
 
     protected override string? ValidateStep()
@@ -94,31 +90,33 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
         // Пустое имя на "Далее" говорит о себе: живьём, по мере набора, поле молчит - печатают ещё.
         if (!IsPathReadOnly)
         {
-            CheckName(true);
+            CheckName(reportBlank: true);
         }
 
         return null;
     }
 
     /// <summary>Проверяет набранное имя: символы, длину, служебные маршруты и уже существующие каналы.</summary>
-    private void CheckName(bool nag)
+    /// <param name="reportBlank">Пустое поле ловится только на «Далее»: при наборе говорить нечего.</param>
+    private void CheckName(bool reportBlank)
     {
-        if (!nag && string.IsNullOrWhiteSpace(Name))
+        const string key = nameof(ChannelDraft.Path);
+
+        if (!reportBlank && string.IsNullOrWhiteSpace(Draft.Path))
         {
-            Errors.Set(nameof(Name), null);
+            Errors.Set(key, null);
             return;
         }
 
-        if (!ChannelPathValidator.TryValidate(Name, out var path, out var error))
+        if (!ChannelPathValidator.TryValidate(Draft.Path, out string path, out string? error))
         {
-            Errors.Set(nameof(Name), error);
+            Errors.Set(key, error);
             return;
         }
 
-        Errors.Set(nameof(Name),
-            _taken is not null && ChannelPathValidator.IsTaken(path, _taken, Draft.OriginalPath)
-                ? $"Канал «{path}» уже существует."
-                : null);
+        Errors.Set(key, _taken is not null && ChannelPathValidator.IsTaken(path, _taken, Draft.OriginalPath)
+            ? $"Канал «{path}» уже существует."
+            : null);
     }
 
     /// <summary>

@@ -31,7 +31,8 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         _picker = picker;
         _ui = ui;
         Draft.PropertyChanged += OnDraftPropertyChanged;
-        Draft.Generator.PropertyChanged += OnSourceSettingsChanged;
+        Draft.FileSource.PropertyChanged += OnSourceDraftPropertyChanged;
+        Draft.Generator.PropertyChanged += OnSourceDraftPropertyChanged;
     }
 
     /// <summary>Каталог типов источника: его порядок и <c>HasTranscodingStep</c> задают состав шагов.</summary>
@@ -120,6 +121,14 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         }
     }
 
+    /// <summary>Отзывает проход вперёд, оставив текущий шаг доступным: данные, на которых держались
+    /// проверки последующих шагов, изменились.</summary>
+    private void InvalidateForwardNavigation()
+    {
+        MaxReached = Math.Max(0, CurrentIndex);
+        UpdateStepStates();
+    }
+
     /// <summary>Правка существующего канала, а не создание нового.</summary>
     public bool IsEditing => !Draft.IsNew;
 
@@ -185,7 +194,8 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     protected override void OnDisposed()
     {
         Draft.PropertyChanged -= OnDraftPropertyChanged;
-        Draft.Generator.PropertyChanged -= OnSourceSettingsChanged;
+        Draft.FileSource.PropertyChanged -= OnSourceDraftPropertyChanged;
+        Draft.Generator.PropertyChanged -= OnSourceDraftPropertyChanged;
         foreach (WizardStepViewModel step in _stepVms.Values)
         {
             step.Dispose();
@@ -382,26 +392,20 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         NotifyLayout();
     }
 
-    private void OnSourceSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnSourceDraftPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!_stepsReady || Steps.Count == 0 || Draft.Type != ChannelSourceType.Generator)
+        if (!_stepsReady || Steps.Count == 0)
         {
             return;
         }
 
-        MaxReached = Math.Max(0, CurrentIndex);
-        UpdateStepStates();
+        InvalidateForwardNavigation();
     }
 
     private void OnDraftPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
-            case nameof(ChannelDraft.File) when _stepsReady && Draft.Type == ChannelSourceType.File:
-                MaxReached = Math.Max(0, CurrentIndex);
-                UpdateStepStates();
-                return;
-
             case nameof(ChannelDraft.OriginalPath):
                 OnPropertyChanged(nameof(IsEditing));
                 OnPropertyChanged(nameof(SubmitLabel));

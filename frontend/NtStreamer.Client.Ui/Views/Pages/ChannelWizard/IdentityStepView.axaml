@@ -11,15 +11,15 @@
             <StackPanel Spacing="6">
                 <TextBlock FontWeight="SemiBold" Text="Путь канала" />
 
-                <TextBox PlaceholderText="например, demo-ball" Text="{Binding Name, Mode=TwoWay}"
+                <TextBox PlaceholderText="например, demo-ball" Text="{Binding Draft.Path, Mode=TwoWay}"
                          IsReadOnly="{Binding IsPathReadOnly}" />
                 <TextBlock Classes="caption" TextWrapping="Wrap"
                            Text="Путь существующего канала изменить нельзя."
                            IsVisible="{Binding IsPathReadOnly}" />
 
                 <TextBlock Classes="caption error" TextWrapping="Wrap"
-                           Text="{Binding Errors[Name]}"
-                           IsVisible="{Binding Errors[Name], Converter={x:Static ObjectConverters.IsNotNull}}" />
+                           Text="{Binding Errors[Path]}"
+                           IsVisible="{Binding Errors[Path], Converter={x:Static ObjectConverters.IsNotNull}}" />
 
                 <!-- Приведение к серверному виду видно, только когда оно что-то меняет. -->
                 <TextBlock Classes="caption" TextWrapping="Wrap"

@@ -1,8 +1,7 @@
-using System;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
+namespace NtStreamer.Client.Ui.Models;
 
 /// <summary>Состояние превью выбранного файла.</summary>
 public enum FilePreviewState
@@ -16,15 +15,14 @@ public enum FilePreviewState
     /// <summary>Картинка есть.</summary>
     Ready,
 
-    /// <summary>
-    /// Картинки не будет: у файла нет превью (404) либо запрос/декодирование не удались. Штатное
-    /// состояние, а не ошибка - без картинки шаг работает как работал.
-    /// </summary>
+    /// <summary>Картинки не будет: превью у файла нет либо декодирование не удалось. Штатное
+    /// состояние, а не ошибка.</summary>
     Unavailable
 }
 
 /// <summary>
-/// Превью того файла, который выбран в шаге: одна картинка на выбор, а не на строку списка.
+/// Превью файла, выбранного в шаге: одна картинка на выбор, а не на строку списка. Привязывается
+/// разметкой, данных сервера не знает - запросами владеет <c>StoragePreviewService</c>.
 /// </summary>
 public sealed partial class SelectedFilePreview : ObservableObject
 {
@@ -32,7 +30,8 @@ public sealed partial class SelectedFilePreview : ObservableObject
     [ObservableProperty]
     public partial IImage? Source { get; private set; }
 
-    [ObservableProperty] public partial FilePreviewState State { get; private set; }
+    [ObservableProperty]
+    public partial FilePreviewState State { get; private set; }
 
     /// <summary>Подпись, объясняющая отсутствие картинки.</summary>
     [ObservableProperty]
@@ -47,9 +46,6 @@ public sealed partial class SelectedFilePreview : ObservableObject
     /// <summary>Картинки не будет - вместо неё подпись.</summary>
     public bool IsUnavailable => State == FilePreviewState.Unavailable;
 
-    /// <summary>Выбора нет - панель скрыта целиком.</summary>
-    public bool IsEmpty => State == FilePreviewState.None;
-
     partial void OnSourceChanged(IImage? value)
     {
         OnPropertyChanged(nameof(HasImage));
@@ -60,10 +56,9 @@ public sealed partial class SelectedFilePreview : ObservableObject
         OnPropertyChanged(nameof(HasImage));
         OnPropertyChanged(nameof(IsLoading));
         OnPropertyChanged(nameof(IsUnavailable));
-        OnPropertyChanged(nameof(IsEmpty));
     }
 
-    /// <summary>Сбрасывает в «ничего не выбран»: панель уходит из виду, картинка забывается.</summary>
+    /// <summary>Сбрасывает в «ничего не выбран».</summary>
     public void Clear()
     {
         Source = null;
@@ -81,17 +76,15 @@ public sealed partial class SelectedFilePreview : ObservableObject
         State = FilePreviewState.Ready;
     }
 
-    /// <summary>
-    /// Начинает запрос: предыдущая картинка остаётся на экране, сверху ложится индикатор. Смена выбора
-    /// не должна ронять панель в пустоту на время кругового похода к серверу.
-    /// </summary>
+    /// <summary>Начинает запрос: прежняя картинка остаётся на экране под индикатором - смена выбора
+    /// не должна ронять панель в пустоту на время похода к серверу.</summary>
     public void BeginLoad()
     {
         Caption = null;
         State = FilePreviewState.Loading;
     }
 
-    /// <summary>Картинки не будет. Подпись объясняет почему, если есть что сказать.</summary>
+    /// <summary>Картинки не будет; подпись объясняет почему, если есть что сказать.</summary>
     public void MarkUnavailable(string? reason = null)
     {
         Source = null;

@@ -48,13 +48,18 @@ public sealed partial class SourceTypeStepViewModel : WizardStepViewModel
             OnPropertyChanged(nameof(CanEdit));
     }
 
+    /// <summary>
+    /// Редактор типа источника; создаётся один раз и живёт до освобождения шага. Единственное место в
+    /// UI, где тип связан со своим шагом: новый источник - это черновик, исполняющий
+    /// <see cref="ISourceDraft"/>, запись в <see cref="ISourceTypeCatalog"/> и этот кейс.
+    /// </summary>
     private WizardStepViewModel? GetEditor(ChannelSourceType type)
     {
         if (_editors.TryGetValue(type, out var editor)) return editor;
         editor = type switch
         {
-            ChannelSourceType.File => new FileSourceStepViewModel(Wizard),
-            ChannelSourceType.Generator => new GeneratorStepViewModel(Wizard),
+            ChannelSourceType.File => new FileSourceStepViewModel(Wizard, Draft.FileSource),
+            ChannelSourceType.Generator => new GeneratorStepViewModel(Wizard, Draft.Generator),
             _ => null
         };
         if (editor is not null) _editors.Add(type, editor);
@@ -115,6 +120,7 @@ public sealed partial class SourceTypeStepViewModel : WizardStepViewModel
 
         if (Editor is not null && !Editor.Validate())
             return Editor.StepError ?? "Проверьте параметры источника.";
-        return Draft.ValidateSource();
+
+        return Draft.Source is null ? "Выберите тип источника." : Draft.Source.Validate();
     }
 }

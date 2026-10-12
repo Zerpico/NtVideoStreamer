@@ -31,21 +31,21 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
 
     public override Task OnEnterAsync(CancellationToken cancellationToken)
     {
-        Build();
+        RebuildRows();
         return Task.CompletedTask;
     }
 
     protected override string? ValidateStep()
     {
-        Build();
+        RebuildRows();
         return _failure;
     }
 
     /// <summary>
-    /// Собирает таблицу из черновика тем же кодом, каким <see cref="ChannelDraft.BuildSourceConfig"/>
+    /// Пересобирает строки таблицы из черновика тем же кодом, каким <see cref="ChannelDraft.BuildSourceConfig"/>
     /// соберёт конфиг для отправки: расхождение между показанным и отправленным здесь исключено.
     /// </summary>
-    private void Build()
+    private void RebuildRows()
     {
         var path = Draft.OriginalPath ?? ChannelPathValidator.Normalize(Draft.Path);
 
@@ -53,9 +53,9 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
         {
             Rows =
             [
-                SourceRow.Text("Путь канала", FormatName(path)),
+                SourceRow.Text("Путь канала", PathLabel(path)),
                 SourceRow.Text("Запуск", LaunchLabel()),
-                .. ChannelConfigSummary.Build(Draft)
+                .. ChannelConfigSummary.Build(Draft.BuildSourceConfig(), Draft.FileSource.File?.File)
             ];
             _failure = null;
         }
@@ -67,15 +67,10 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
         }
     }
 
-    /// <summary>Путь потока; у существующего канала остаётся исходным.</summary>
-    private string FormatName(string path)
+    /// <summary>Подпись пути для таблицы: пустому пути - «не задано», иначе он же сам.</summary>
+    private static string PathLabel(string path)
     {
-        if (path.Length == 0)
-        {
-            return "не задано";
-        }
-
-        return path;
+        return path.Length == 0 ? "не задано" : path;
     }
 
     /// <summary>Что значит включённый канал: при создании он ещё не работает, при правке - работает.</summary>

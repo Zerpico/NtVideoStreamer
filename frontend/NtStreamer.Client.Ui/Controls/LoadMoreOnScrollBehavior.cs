@@ -7,38 +7,15 @@ using Avalonia.Xaml.Interactivity;
 
 namespace NtStreamer.Client.Ui.Controls;
 
-/// <summary>
-/// Догружает страницу, когда список прокрутили к концу.
-/// </summary>
+/// <summary>Догружает страницу, когда список прокрутили к концу.</summary>
 /// <remarks>
-/// <para>
-/// Слушает <see cref="ScrollViewer.ScrollChangedEvent"/> bubbling-обработчиком на самом списке:
+/// <see cref="ScrollViewer.ScrollChangedEvent"/> слушается bubbling-обработчиком на самом списке:
 /// внутренний <see cref="ScrollViewer"/> - часть шаблона <see cref="ListBox"/>, по имени к нему не
-/// подойти, а событие и так идёт снизу вверх. Порог считается от конца содержимого, а не от колёсика,
-/// поэтому слайдер, PageDown и перетаскивание полосы дают ровно тот же эффект, что и прокрутка мышью.
-/// </para>
-/// <para>
-/// Одно измеренное содержимое = один зовок: повторный запрос уходит, только когда высота содержимого
-/// реально изменилась (пришла страница) либо когда команда снова стала исполнимой после неудачи.
-/// Поэтому поведение не устраивает шторм из одинаковых окон, а список, который не догрузился,
-/// остаётся с кнопкой «ещё» - она и есть точка повторного запроса.
-/// </para>
-/// <para>
-/// Первый зовок обычно приходит, пока идущая загрузка держит команду занятой: прокрутка к низу
-/// случается раньше, чем освобождается очередь. Такой зовок запоминается и исполняется, как только
-/// команда отпускает, - иначе список, уже лежащий на месте у низа, не дождался бы следующего события
-/// и догрузка не началась бы никогда.
-/// </para>
-/// <para>
-/// Поведение работает только там, где у списка есть собственная конечная высота обзора: без неё
-/// содержимое развёрнуто на весь свой рост, прокручивать нечего и событий не бывает. В мастере это
-/// держит <c>AppFileListHeight</c> в <c>FileSourceStepView.axaml</c>.
-/// </para>
-/// <para>
-/// <see cref="Command"/>, <see cref="CommandParameter"/> и <see cref="Threshold"/> -
-/// <see cref="StyledProperty{T}"/>, а не обычные свойства: XAML-компилятор привязывает
-/// <c>{Binding LoadMoreCommand}</c> только к свойству Avalonia, иначе привязка в разметке не собирается.
-/// </para>
+/// подойти. Порог - от конца содержимого, поэтому слайдер и PageDown дают тот же эффект, что колёсико.
+/// Одно измеренное содержимое = один зовок; зовок, пришедший пока команда занята, исполняется по
+/// освобождении. Конечная высота обзора обязательна (<c>AppFileListHeight</c>), а <see cref="Command"/>
+/// и <see cref="Threshold"/> - именно <see cref="StyledProperty{T}"/>, иначе привязка в разметке не
+/// собирается.
 /// </remarks>
 public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
 {
@@ -47,9 +24,6 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
 
     public static readonly StyledProperty<ICommand?> CommandProperty =
         AvaloniaProperty.Register<LoadMoreOnScrollBehavior, ICommand?>(nameof(Command));
-
-    public static readonly StyledProperty<object?> CommandParameterProperty =
-        AvaloniaProperty.Register<LoadMoreOnScrollBehavior, object?>(nameof(CommandParameter));
 
     public static readonly StyledProperty<double> ThresholdProperty =
         AvaloniaProperty.Register<LoadMoreOnScrollBehavior, double>(nameof(Threshold), DefaultThreshold);
@@ -75,13 +49,6 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
     {
         get => GetValue(CommandProperty);
         set => SetValue(CommandProperty, value);
-    }
-
-    /// <summary>Значение, передаваемое команде.</summary>
-    public object? CommandParameter
-    {
-        get => GetValue(CommandParameterProperty);
-        set => SetValue(CommandParameterProperty, value);
     }
 
     /// <summary>Расстояние до конца содержимого в пикселях, при котором зовётся догрузка.</summary>
@@ -124,9 +91,8 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
                 RepointCommand(change.OldValue as ICommand, change.NewValue as ICommand);
                 return;
 
-            case nameof(CommandParameter):
             case nameof(Threshold):
-                // Низ того же содержимого при других параметрах - уже другой низ: звать можно заново.
+                // Низ того же содержимого при другом пороге - уже другой низ: звать можно заново.
                 _signalledExtent = null;
                 _pendingExtent = null;
                 return;
@@ -162,15 +128,10 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
         Evaluate(scroller);
     }
 
-    /// <summary>
-    /// Решает, пора ли звать догрузку, по тому <see cref="ScrollViewer"/>, который реально носит список.
-    /// </summary>
-    /// <remarks>
-    /// Проверка отделена от события прокрутки, потому что событие - единственный будильник поведения, а
-    /// приходит оно только при изменении отступа, содержимого или окна обзора. Список, стоящий у низа
-    /// и не двигающийся с места, больше не изменится никогда - и полагаться на «следующий раз придёт
-    /// событие» значит оставить догрузку мёртвой до первого движения колесика.
-    /// </remarks>
+    /// <summary>Решает, пора ли звать догрузку, по тому <see cref="ScrollViewer"/>, который реально
+    /// носит список.</summary>
+    /// <remarks>Событие прокрутки - единственный будильник, а список, стоящий у низа и не двигающийся,
+    /// нового не даст: полагаться на «следующий раз» значит оставить догрузку мёртвой.</remarks>
     private void Evaluate(ScrollViewer scroller)
     {
         double extent = scroller.Extent.Height;
@@ -183,9 +144,7 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
         }
 
         // Порог - абсолютное расстояние до конца содержимого, а не «экран с копейками»: окно списка
-        // в мастере всего пять строк, и при пороге по высоте обзора зона срабатывания накрыла бы весь
-        // прокручиваемый диапазон - первая же прокрутка на пиксель тянула бы следующее окно, не
-        // доходя до конца.
+        // в мастере всего пять строк, и порог по высоте обзора накрыл бы весь диапазон догрузки.
         double remaining = extent - (viewport + scroller.Offset.Y);
         if (remaining > Threshold)
         {
@@ -237,12 +196,15 @@ public sealed class LoadMoreOnScrollBehavior : Behavior<ListBox>
     private bool Execute()
     {
         ICommand? command = Command;
-        if (command is null || !command.CanExecute(CommandParameter))
+
+        // Параметр у команды не запрашивается: догрузка берёт следующее окно сама, а сигнатуру
+        // ICommand диктует null - единственное, что тут есть от object.
+        if (command is null || !command.CanExecute(null))
         {
             return false;
         }
 
-        command.Execute(CommandParameter);
+        command.Execute(null);
         return true;
     }
 }

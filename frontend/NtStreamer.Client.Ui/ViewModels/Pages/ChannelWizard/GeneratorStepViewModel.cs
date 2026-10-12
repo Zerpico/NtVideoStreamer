@@ -7,9 +7,10 @@ namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 /// <summary> Шаг тестового генератора: размер кадра, частота, паттерн и кодек </summary>
 public sealed partial class GeneratorStepViewModel : WizardStepViewModel
 {
-    public GeneratorStepViewModel(ChannelWizardViewModel wizard)
+    public GeneratorStepViewModel(ChannelWizardViewModel wizard, GeneratorDraft generator)
         : base(wizard)
     {
+        Generator = generator;
         Patterns = GeneratorDraft.PatternChoices;
         Codecs = GeneratorDraft.CodecChoices;
         Pattern = Patterns.FirstOrDefault(c => c.Value == Generator.Pattern);
@@ -18,8 +19,11 @@ public sealed partial class GeneratorStepViewModel : WizardStepViewModel
 
     public override string Title => "Генератор";
 
-    /// <summary>Параметры генератора из черновика; привязаны к ним напрямую</summary>
-    public GeneratorDraft Generator => Draft.Generator;
+    /// <summary>
+    /// Черновик генератора: шаг правит его поля напрямую, а до остального черновика канала ему
+    /// дела нет.
+    /// </summary>
+    public GeneratorDraft Generator { get; }
 
     /// <summary>Паттерны, которые рисует серверный генератор.</summary>
     public IReadOnlyList<EnumChoice<FrameGeneratorType>> Patterns { get; }

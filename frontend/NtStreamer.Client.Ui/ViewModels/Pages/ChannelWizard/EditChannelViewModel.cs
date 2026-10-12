@@ -13,8 +13,10 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
     /// <summary>Ключ страницы: регистрация маршрута и ссылка из карточки канала.</summary>
     public const string PageKey = "channel-edit";
 
-    /// <summary>Неизменяемый путь канала; правка отправляется на него же.</summary>
-    private string _originalPath = string.Empty;
+    /// <summary>Путь правимого канала: его пишет <see cref="ChannelDraft.BeginEdit"/>, поэтому он есть.</summary>
+    private string OriginalPath => Draft.OriginalPath
+                                   ?? throw new InvalidOperationException(
+                                       $"Страница '{PageKey}' открывается с параметром {nameof(ChannelArgs)}.");
 
     public EditChannelViewModel(ISourceTypeCatalog catalog, IDialogService dialogs, IFilePicker picker,
         IUiDispatcher ui)
@@ -29,22 +31,23 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
     {
         base.OnInitialize(context);
 
-        _originalPath = (context.Args as ChannelArgs)?.Path
+        Draft.BeginEdit((context.Args as ChannelArgs)?.Path
                         ?? throw new InvalidOperationException(
-                            $"Страница '{PageKey}' открывается с параметром {nameof(ChannelArgs)}.");
+                            $"Страница '{PageKey}' открывается с параметром {nameof(ChannelArgs)}."));
     }
 
     protected override async Task PrepareAsync(CancellationToken cancellationToken)
     {
-        ChannelInfoResponse? channel = await Api.Client.GetChannelAsync(_originalPath, cancellationToken);
+        string path = OriginalPath;
+        ChannelInfoResponse? channel = await Api.Client.GetChannelAsync(path, cancellationToken);
         if (channel is null)
         {
-            throw new InvalidOperationException($"Канал «{_originalPath}» не найден.");
+            throw new InvalidOperationException($"Канал «{path}» не найден.");
         }
 
         if (channel.Source is null)
         {
-            throw new InvalidOperationException($"У канала «{_originalPath}» нет источника.");
+            throw new InvalidOperationException($"У канала «{path}» нет источника.");
         }
 
         // Файл из хранилища могли удалить: без его описания даёт "файл не выбран", и шаг источника попросит выбрать новый
@@ -66,12 +69,12 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
         }
 
         Draft.Seed(channel.Source, file);
-        Title = $"Канал {_originalPath}";
+        Title = $"Канал {path}";
     }
 
     protected override async Task SubmitCoreAsync(CancellationToken cancellationToken)
     {
-        var original = _originalPath;
+        var original = OriginalPath;
         ChannelInfoResponse? updated =
             await Api.Client.UpdateSourceAsync(original, Draft.BuildSourceConfig(), cancellationToken);
 

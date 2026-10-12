@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Helpers;
 using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Core.Models.Channels;
 
@@ -8,7 +9,7 @@ namespace NtStreamer.Client.Core.Models.Channels;
 /// Черновик генератора тестового паттерна. Значения по умолчанию совпадают с серверными
 /// (<see cref="GeneratorSourceConfig"/>), поэтому новый канал выглядит как старый.
 /// </summary>
-public sealed partial class GeneratorDraft : ObservableObject
+public sealed partial class GeneratorDraft : ObservableObject, ISourceDraft
 {
     /// <remarks>
     /// Границы целые, но объявлены как <see cref="decimal"/>: ими же задаётся <c>Minimum</c>/
@@ -69,8 +70,11 @@ public sealed partial class GeneratorDraft : ObservableObject
     [ObservableProperty]
     public partial CodecType? VideoCodec { get; set; } = DefaultCodec;
 
+    // Предлагать нечего: у генератора нет данных, из которых можно было бы взять имя канала.
+    public string? SuggestPath() => null;
+
     /// <summary>Возвращает параметры нового генератора к серверным значениям по умолчанию.</summary>
-    public void Reset()
+    public void ResetToDefaults()
     {
         Width = 640;
         Height = 480;
@@ -79,10 +83,13 @@ public sealed partial class GeneratorDraft : ObservableObject
         VideoCodec = DefaultCodec;
     }
 
-    /// <summary>Разворачивает конфиг канала в черновик.</summary>
-    public void Load(GeneratorSourceConfig config)
+    public void LoadFrom(SourceConfig source, UploadFileResponse? storageFile)
     {
-        ArgumentNullException.ThrowIfNull(config);
+        if (source is not GeneratorSourceConfig config)
+        {
+            throw new ArgumentException($"Черновику генератора не подходит конфиг {source.GetType().Name}.",
+                nameof(source));
+        }
 
         Width = config.Width;
         Height = config.Height;
@@ -91,17 +98,16 @@ public sealed partial class GeneratorDraft : ObservableObject
         VideoCodec = config.VideoCodec;
     }
 
-    /// <summary>Переносит черновик в конфиг (параметры, общие со всеми источниками, заполняет вызывающий).</summary>
-    public void Apply(GeneratorSourceConfig config)
+    public SourceConfig BuildConfig(string path, bool enabled) => new GeneratorSourceConfig
     {
-        ArgumentNullException.ThrowIfNull(config);
-
-        config.Width = Width;
-        config.Height = Height;
-        config.Fps = Fps;
-        config.Pattern = Pattern;
-        config.VideoCodec = VideoCodec;
-    }
+        Path = path,
+        Enabled = enabled,
+        Width = Width,
+        Height = Height,
+        Fps = Fps,
+        Pattern = Pattern,
+        VideoCodec = VideoCodec,
+    };
 
     /// <summary>Проверка параметров: сервер примет и 8×8, но продюсер на таких размерах бесполезен;
     /// нечётные размеры генератор вообще не поднимает.</summary>
