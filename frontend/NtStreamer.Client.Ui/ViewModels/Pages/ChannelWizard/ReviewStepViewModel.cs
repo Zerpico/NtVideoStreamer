@@ -5,15 +5,9 @@ using NtStreamer.Client.Core.Models.Channels;
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>
-/// Шаг просмотра: то, что уйдёт на сервер. Таблица собирается <see cref="ChannelConfigSummary"/> -
-/// теми же строками, какими карточка показывает уже созданный канал, поэтому сверить «что я настроил»
-/// можно с тем, что мастер покажет после создания, до последнего слова.
+/// Шаг просмотра: то, что уйдёт на сервер. Таблица собирается <see cref="ChannelConfigSummary"/> - теми же строками,
+/// какими карточка показывает уже созданный канал
 /// </summary>
-/// <remarks>
-/// Строки пересобираются при каждом входе на шаг и перед проверкой: между входами данные могли
-/// измениться на любом предыдущем шаге, а держать таблицу в актуальности подписками на черновик
-/// дороже, чем собрать её заново (в ней четыре строки).
-/// </remarks>
 public sealed partial class ReviewStepViewModel : WizardStepViewModel
 {
     /// <summary>Причина, по которой собирать было нечего; показывает её, а не молча пустую таблицу.</summary>
@@ -53,7 +47,7 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
     /// </summary>
     private void Build()
     {
-        string path = Draft.OriginalPath ?? ChannelPathValidator.Normalize(Draft.Path);
+        var path = Draft.OriginalPath ?? ChannelPathValidator.Normalize(Draft.Path);
 
         try
         {
@@ -89,6 +83,8 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
     {
         return Draft.Enabled
             ? Draft.IsNew ? "запустится сразу" : "включён"
-            : Draft.IsNew ? "останется выключенным" : "выключен";
+            : Draft.IsNew
+                ? "останется выключенным"
+                : "выключен";
     }
 }

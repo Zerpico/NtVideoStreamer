@@ -6,21 +6,8 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>
-/// Мастер правки канала: <c>/channels/edit/{path}</c>. Тот же каркас и те же шаги, что при создании,
-/// путь и тип источника фиксированы, а отправка идёт на <c>PUT /channels/{path}</c>.
+/// Мастер правки канала: <c>/channels/edit/{path}</c>. Тот же каркас и те же шаги, что при создании
 /// </summary>
-/// <remarks>
-/// <para>
-/// Общий шаг источника блокирует выбор типа: смена файла на генератор теряет перекодирование, а генератор
-/// на файл - свои параметры. Тип показывается значком в шапке, и поменять его можно, удалив канал и
-/// создав новый.
-/// </para>
-/// <para>
-/// Канал, созданный прежним способом (файл указан путём на диске сервера), открывается как «файл не
-/// выбран»: черновик работает только со ссылками на медиахранилище, так что сохранение такого канала
-/// переводит его на новый способ. Отдельного экрана миграции для этого не нужно.
-/// </para>
-/// </remarks>
 public sealed class EditChannelViewModel : ChannelWizardViewModel
 {
     /// <summary>Ключ страницы: регистрация маршрута и ссылка из карточки канала.</summary>
@@ -60,8 +47,7 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
             throw new InvalidOperationException($"У канала «{_originalPath}» нет источника.");
         }
 
-        // Файл из хранилища могли удалить: без его описания семя даёт «файл не выбран», и шаг источника
-        // попросит выбрать новый - ровно то поведение, которое нужно легаси-каналу с путём на диске.
+        // Файл из хранилища могли удалить: без его описания даёт "файл не выбран", и шаг источника попросит выбрать новый
         UploadFileResponse? file = null;
         if (channel.Source is FileSourceConfig { StorageFileId: Guid id })
         {
@@ -85,7 +71,7 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
 
     protected override async Task SubmitCoreAsync(CancellationToken cancellationToken)
     {
-        string original = _originalPath;
+        var original = _originalPath;
         ChannelInfoResponse? updated =
             await Api.Client.UpdateSourceAsync(original, Draft.BuildSourceConfig(), cancellationToken);
 
@@ -94,7 +80,7 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
             throw new InvalidOperationException($"Канал «{original}» не найден.");
         }
 
-        string path = updated.Path;
+        var path = updated.Path;
         if (updated is { Enabled: true, IsActive: false })
         {
             Notifications.Warning("Изменения сохранены, но источник не запустился", path);

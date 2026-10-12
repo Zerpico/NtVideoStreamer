@@ -6,11 +6,6 @@
              mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="260"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.ReviewStepView"
              x:DataType="vm:ReviewStepViewModel">
-    <!--
-        Таблица того, что уйдёт на сервер. Своих шаблонов нет: строки SourceRow рисуются общими
-        implicit-шаблонами из App.axaml - теми же, какими карточка рисует уже созданный канал.
-        Grid.IsSharedSizeScope здесь нужен, чтобы левая колонка была одной ширины на всех строках.
-    -->
     <StackPanel Classes="page-body">
         <Border Classes="card" Padding="0">
             <StackPanel Grid.IsSharedSizeScope="True">

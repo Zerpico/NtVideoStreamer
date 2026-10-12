@@ -26,19 +26,13 @@ public enum FilePreviewState
 /// <summary>
 /// Превью того файла, который выбран в шаге: одна картинка на выбор, а не на строку списка.
 /// </summary>
-/// <remarks>
-/// Живёт на стороне UI, потому что держит <see cref="IImage"/> - тип представления; списку файлов
-/// в Client.Core про него ничего знать не нужно. Состояний достаточно, чтобы вью-модель шага решала,
-/// запрашивать ли картинку, а XAML - что и когда показывать.
-/// </remarks>
 public sealed partial class SelectedFilePreview : ObservableObject
 {
     /// <summary>Картинка выбранного файла; null - показывать нечего.</summary>
     [ObservableProperty]
     public partial IImage? Source { get; private set; }
 
-    [ObservableProperty]
-    public partial FilePreviewState State { get; private set; }
+    [ObservableProperty] public partial FilePreviewState State { get; private set; }
 
     /// <summary>Подпись, объясняющая отсутствие картинки.</summary>
     [ObservableProperty]
@@ -56,7 +50,10 @@ public sealed partial class SelectedFilePreview : ObservableObject
     /// <summary>Выбора нет - панель скрыта целиком.</summary>
     public bool IsEmpty => State == FilePreviewState.None;
 
-    partial void OnSourceChanged(IImage? value) => OnPropertyChanged(nameof(HasImage));
+    partial void OnSourceChanged(IImage? value)
+    {
+        OnPropertyChanged(nameof(HasImage));
+    }
 
     partial void OnStateChanged(FilePreviewState value)
     {

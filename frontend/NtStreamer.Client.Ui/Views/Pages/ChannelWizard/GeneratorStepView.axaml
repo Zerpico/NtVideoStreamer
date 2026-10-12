@@ -7,12 +7,6 @@
              mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="320"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.GeneratorStepView"
              x:DataType="vm:GeneratorStepViewModel">
-    <!--
-        Параметры тестового генератора. Поля берут границы диапазона из GeneratorDraft - там же,
-        где они проверяются, и там же, откуда их знает сервер, - поэтому вне диапазона ввести
-        нечего, а не просто невидимо. Списки выбора рисуются через ToString() варианта подписи
-        (EnumChoice), ItemTemplate не нужен.
-    -->
     <Border Classes="card">
         <StackPanel Spacing="12">
             <TextBlock Classes="title" Text="Параметры генератора" />

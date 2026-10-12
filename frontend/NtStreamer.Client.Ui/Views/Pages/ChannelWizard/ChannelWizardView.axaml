@@ -14,11 +14,6 @@
         <wiz:NewChannelViewModel />
     </Design.DataContext>
 
-    <!--
-        Динамический индикатор шагов и кнопки остаются вне прокручиваемой области.
-        Шаблоны содержимого позволяют добавлять шаги без изменения навигации.
-        Индикатор использует стандартные кнопки с поддержкой клавиатуры.
-    -->
     <UserControl.Styles>
         <Style Selector="Button.wizard-step">
             <Setter Property="Width" Value="32" />
@@ -50,10 +45,6 @@
 
     <Grid RowDefinitions="Auto,*,Auto">
         <StackPanel Spacing="12">
-            <!--
-                Номер и подпись берутся из Steps. Активный шаг выделен, непосещённые недоступны.
-                Повторный переход вперёд проверяет промежуточные шаги в модели представления.
-            -->
             <ItemsControl ItemsSource="{Binding Steps}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -107,7 +98,8 @@
                                   IsVisible="{Binding Step.StepError, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
                     <TransitioningContentControl Grid.Row="2" Content="{Binding Step}" MinHeight="200"
-                                                 VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                 VerticalContentAlignment="Stretch"
+                                                 HorizontalContentAlignment="Stretch"
                                                  IsTransitionReversed="{Binding IsMovingBack}">
                         <TransitioningContentControl.PageTransition>
                             <anim:CompositePageTransition>

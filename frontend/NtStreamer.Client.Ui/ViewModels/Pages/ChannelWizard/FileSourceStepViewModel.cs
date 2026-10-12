@@ -14,29 +14,15 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>Выбор файла из хранилища и загрузка новых.</summary>
-/// <remarks>
-/// <para>
-/// Очередь живёт до закрытия мастера. Черновик хранит объект списка для сохранения выделения.
-/// </para>
-/// <para>
-/// Список тянется страницами: шаг показывает те окна, что успели долистать, а превью рисуется только
-/// для выбранного файла - картинки в строках списка стоили бы дороже, чем они дают.
-/// </para>
-/// </remarks>
 public sealed partial class FileSourceStepViewModel : WizardStepViewModel
 {
     /// <summary>Не более трёх загрузок одновременно, как на странице медиахранилища.</summary>
     private const int MaxParallelUploads = 3;
 
-    /// <summary>
-    /// Ширина, до которой декодируется превью: сервер делает кадр ровно в 320 px
-    /// (<c>DemuxerMediaInfoBuilder.ThumbnailWidth</c>), и панели шага этого хватает с запасом.
-    /// Декодировать шире исходника - значит заплатить памятью за пиксели, которых в файле нет.
-    /// </summary>
     private const int PreviewDecodeWidth = 320;
 
     /// <summary>Сколько картинок превью держится в памяти: столько, сколько успели посмотреть подряд.</summary>
-    private const int PreviewCacheSize = 4;
+    private const int PreviewCacheSize = 2;
 
     private readonly StorageFileIndex _index;
     private readonly StorageUploadQueue _queue;
@@ -107,7 +93,10 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
         ShowPreview(value);
     }
 
-    public override Task OnEnterAsync(CancellationToken cancellationToken) => LoadAsync();
+    public override Task OnEnterAsync(CancellationToken cancellationToken)
+    {
+        return LoadAsync();
+    }
 
     /// <summary>Выбрать несколько файлов и поставить их в общую очередь загрузки.</summary>
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -121,7 +110,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     [RelayCommand]
     private void DragOver(DragEventArgs e)
     {
-        bool hasFiles = e.DataTransfer.Contains(DataFormat.File);
+        var hasFiles = e.DataTransfer.Contains(DataFormat.File);
         e.DragEffects = hasFiles ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
         IsDropActive = hasFiles;
@@ -151,23 +140,38 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     }
 
     [RelayCommand]
-    private void CancelUpload(StorageUploadItem item) => _queue.Cancel(item);
+    private void CancelUpload(StorageUploadItem item)
+    {
+        _queue.Cancel(item);
+    }
 
     [RelayCommand]
-    private void RetryUpload(StorageUploadItem item) => _queue.Retry(item);
+    private void RetryUpload(StorageUploadItem item)
+    {
+        _queue.Retry(item);
+    }
 
     [RelayCommand]
-    private void RemoveUpload(StorageUploadItem item) => _queue.Remove(item);
+    private void RemoveUpload(StorageUploadItem item)
+    {
+        _queue.Remove(item);
+    }
 
     [RelayCommand]
-    private void ClearFinishedUploads() => _queue.ClearFinished();
+    private void ClearFinishedUploads()
+    {
+        _queue.ClearFinished();
+    }
 
     /// <summary>
     /// Сбрасывает выбор: карточка выбора уходит, список отвязывается от файла, а шаг снова требует
     /// источник. Нужен, потому что клик по уже выделенной строке выбора не снимает.
     /// </summary>
     [RelayCommand]
-    private void ClearSelection() => Selected = null;
+    private void ClearSelection()
+    {
+        Selected = null;
+    }
 
     /// <summary>Догружает следующее окно списка. Зовётся и кнопкой, и прокруткой до конца.</summary>
     [RelayCommand(AllowConcurrentExecutions = false, CanExecute = nameof(CanLoadMore))]
@@ -211,8 +215,10 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// не идёт. Сюда же упирается защита от шторма: поведение прокрутки зовёт команду на каждое
     /// изменение конца списка, а <see cref="StorageFileIndex"/> отбивает параллельные запросы сам.
     /// </summary>
-    private bool CanLoadMore() =>
-        !_disposed && _index.HasMore && !_index.IsLoading && !_index.IsLoadingMore;
+    private bool CanLoadMore()
+    {
+        return !_disposed && _index.HasMore && !_index.IsLoading && !_index.IsLoadingMore;
+    }
 
     /// <summary>Список меняется на потоке UI - там же пересчитываются доступность догрузки и подписи.</summary>
     private void OnIndexChanged(object? sender, PropertyChangedEventArgs e)
@@ -239,8 +245,12 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// <summary>Обновляет список вне загрузок, чтобы не потерять новые файлы.</summary>
     private async Task LoadAsync()
     {
-        if (_disposed) return;
-        int version = ++_loadVersion;
+        if (_disposed)
+        {
+            return;
+        }
+
+        var version = ++_loadVersion;
         if (_queue.IsBusy)
         {
             // Идут загрузки: окно списка не перезапрашиваем, но выбор сверяем с тем, что уже лежит.
@@ -262,11 +272,17 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
             failure = e.Message;
         }
 
-        if (_disposed || version != _loadVersion || Wizard.Token.IsCancellationRequested) return;
+        if (_disposed || version != _loadVersion || Wizard.Token.IsCancellationRequested)
+        {
+            return;
+        }
 
         // Ошибку задаём после выбора: валидация сбрасывает StepError.
         await SyncSelectionAsync();
-        if (_disposed || version != _loadVersion) return;
+        if (_disposed || version != _loadVersion)
+        {
+            return;
+        }
 
         StepError = failure is null ? null : $"Не удалось получить список файлов: {failure}";
         LoadMoreError = null;
@@ -392,7 +408,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     /// <summary>Показывает превью выбранного файла: из кэша, из ответа загрузки или одним запросом.</summary>
     private void ShowPreview(StorageFileItem? item)
     {
-        int version = ++_previewVersion;
+        var version = ++_previewVersion;
 
         // Прошлый запрос некому показывать: без отмены он вернётся и перекроет новый выбор.
         CancelPreviewRequest();
@@ -423,7 +439,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
 
         Preview.BeginLoad();
 
-        CancellationTokenSource request = CancellationTokenSource.CreateLinkedTokenSource(Wizard.Token);
+        var request = CancellationTokenSource.CreateLinkedTokenSource(Wizard.Token);
         _previewRequest = request;
         _ = FetchPreviewAsync(item.Id, version, request.Token);
     }
@@ -481,7 +497,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
     {
         try
         {
-            using MemoryStream stream = new(jpeg, writable: false);
+            using MemoryStream stream = new(jpeg, false);
             return Bitmap.DecodeToWidth(stream, PreviewDecodeWidth, BitmapInterpolationMode.LowQuality);
         }
         catch (Exception)
@@ -514,15 +530,7 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
         }
     }
 
-    /// <summary>
-    /// Отдаёт кадр нативной памяти: <see cref="Bitmap"/> держит пиксели за пределами кучи, и сборщик
-    /// забирает их не тогда, когда запись исчезла из кэша, а когда до неё доберётся финализатор.
-    /// </summary>
-    /// <remarks>
-    /// Показанную картинку не освобождает: вытеснение идёт до <see cref="SelectedFilePreview.Show"/>,
-    /// и вытесненный кадр может оказаться тем, что сейчас на экране. Освобождать его - значит оставить
-    /// панель с мёртвым источником на пару кадров дольше, чем она живёт.
-    /// </remarks>
+    /// <summary> Отдаёт кадр нативной памяти "Bitmap" держит пиксели за пределами кучи </summary>
     private void Release(IImage image)
     {
         if (ReferenceEquals(image, Preview.Source))
@@ -547,7 +555,10 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
         request.Dispose();
     }
 
-    protected override string? ValidateStep() => Draft.ValidateSource();
+    protected override string? ValidateStep()
+    {
+        return Draft.ValidateSource();
+    }
 
     protected override void DisposeCore()
     {
@@ -560,8 +571,6 @@ public sealed partial class FileSourceStepViewModel : WizardStepViewModel
         _queue.Uploaded -= OnUploaded;
 
         // Кадры держат пиксели за пределами кучи: после закрытого мастера их некому показать,
-        // а финализатор доберётся не сразу. Освобождается всё, кроме показанного - тот ещё может
-        // быть на экране в последний кадр перед закрытием.
         foreach (KeyValuePair<Guid, IImage> entry in _previews)
         {
             Release(entry.Value);

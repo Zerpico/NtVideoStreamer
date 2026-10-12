@@ -1,15 +1,8 @@
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>
-/// Заглушка шага каркаса мастера: показывает, что шаг на этом месте есть, и - когда он ещё не сделан -
-/// честно не пропускает дальше.
+/// Заглушка шага каркаса мастера
 /// </summary>
-/// <remarks>
-/// Заблокирован именно проверкой, а не невидимой кнопкой, - так на каркасе видно, что гейтинг работает.
-/// <paramref name="blocks"/> выключается там, где шаг отложен, но не должен мешать создавать канал
-/// (перекодирование делается следующим этапом). Каждый настоящий шаг заменяет заглушку в
-/// <see cref="ChannelWizardViewModel.BuildSteps"/> и удаляет свой шаблон из <c>ChannelWizardView.axaml</c>.
-/// </remarks>
 public sealed class PlaceholderStepViewModel : WizardStepViewModel
 {
     private readonly bool _blocks;
@@ -27,6 +20,8 @@ public sealed class PlaceholderStepViewModel : WizardStepViewModel
     /// <summary>Что на этом шаге появится - подпись вместо содержимого.</summary>
     public string Hint { get; }
 
-    protected override string? ValidateStep() =>
-        _blocks ? $"«{Title}» — шаг ещё не сделан: это каркас мастера." : null;
+    protected override string? ValidateStep()
+    {
+        return _blocks ? $"«{Title}» — шаг ещё не сделан: это каркас мастера." : null;
+    }
 }

@@ -6,11 +6,6 @@
              mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="300"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.IdentityStepView"
              x:DataType="vm:IdentityStepViewModel">
-    <!--
-        Имя канала и его включение. Ошибки - текст под полем (Errors[ИмяПоля]), а не стиль контрола:
-        плагин валидации Avalonia в 12-й версии по умолчанию выключен, и полагаться на его вид
-        смысла нет (см. WizardStepViewModel).
-    -->
     <StackPanel Classes="page-body">
         <Border Classes="card">
             <StackPanel Spacing="6">

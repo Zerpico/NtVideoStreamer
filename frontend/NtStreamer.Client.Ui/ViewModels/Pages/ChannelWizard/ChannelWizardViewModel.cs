@@ -7,24 +7,7 @@ using NtStreamer.SDK;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
-/// <summary>
-/// Каркас мастера канала: состав шагов, переходы по ним, проверка шага перед уходом и отправка черновика.
-/// Класс обслуживает и создание, и правку - различаются только наличие шага типа источника
-/// (<see cref="HasSourceTypeStep"/>) и то, что делает отправка (<see cref="SubmitCoreAsync"/>).
-/// </summary>
-/// <remarks>
-/// <para>
-/// Шаги живут в мастере, а не в навигации: содержимое каждого шага - <see cref="WizardStepViewModel"/>,
-/// созданный один раз и переиспользуемый при возврате назад, так что введённое не теряется. Состав шагов
-/// зависит от типа источника, поэтому список пересобирается при его смене, а пройденное запоминается
-/// ключом шага, а не его номером.
-/// </para>
-/// <para>
-/// Страница не сохраняется между заходами (<c>keepAlive: false</c>): черновик тяжёлый - список файлов
-/// хранилища, очередь загрузки, - а второй вход в мастер означает новый канал. Незавершённый черновик
-/// подтверждается диалогом при выходе (<see cref="CancelAsync"/>).
-/// </para>
-/// </remarks>
+/// <summary> Каркас мастера создания/редактирования канала </summary>
 public abstract partial class ChannelWizardViewModel : ServerPageViewModel
 {
     private readonly IDialogService _dialogs;
@@ -158,10 +141,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     /// <summary>Отправка черновика на сервер; успешный вызов сам уводит со страницы.</summary>
     protected abstract Task SubmitCoreAsync(CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Подготовка перед первым шагом: правка тянет канал и его файл. Один раз при открытии, до сборки
-    /// шагов - наполненный черновик и определяет их состав.
-    /// </summary>
+    /// <summary>Подготовка перед первым шагом</summary>
     protected virtual Task PrepareAsync(CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
@@ -214,10 +194,6 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
         _stepVms.Clear();
     }
 
-    /// <summary>
-    /// Шаг по ключу: содержимое создаётся один раз и переживает пересборку списка, поэтому введённое
-    /// не теряется ни при смене типа источника, ни при ходьбе назад.
-    /// </summary>
     protected WizardStep MakeStep(string key, Func<WizardStepViewModel> create)
     {
         if (!_stepVms.TryGetValue(key, out WizardStepViewModel? vm))
@@ -239,7 +215,7 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
 
         Error = null;
 
-        // Ошибки остаются на шаге: «Далее» не пускает, пока шаг не пройден, и пользователь видит почему.
+        // Ошибки остаются на шаге "Далее" не пускает, пока шаг не пройден, и пользователь видит почему
         if (Current is null || IsLastStep || !Current.ViewModel.Validate())
         {
             return;

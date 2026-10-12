@@ -12,12 +12,7 @@
         <wiz:SourceTypeStepViewModel />
     </Design.DataContext>
 
-    <!--
-        Список типов источника карточками: стоковый ListBox с шаблонным элементом, а не набор
-        радиокнопок - выбор один из нескольких, и список даёт это вместе с клавиатурой, touch
-        и подсветкой. Каталог (ISourceTypeCatalog) держит порядок и подпись, поэтому новый тип
-        источника появляется здесь сам.
-    -->
+    <!-- Список типов источника карточками -->
     <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
         <Border Classes="card">
             <StackPanel Spacing="12">

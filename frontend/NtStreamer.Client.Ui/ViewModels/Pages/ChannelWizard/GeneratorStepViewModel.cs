@@ -4,22 +4,7 @@ using NtStreamer.SDK.Models;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
-/// <summary>
-/// Шаг тестового генератора: размер кадра, частота, паттерн и кодек.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Значения живут в <see cref="WizardStepViewModel.Generator"/>, а не здесь: шаг - способ их ввести,
-/// и при уходе назад черновик остаётся с тем, что ввели. Списки выбора (<see cref="Patterns"/>,
-/// <see cref="Codecs"/>) берут подписи из <see cref="GeneratorDraft"/> - там же, где и границы
-/// диапазонов, зеркала значений в этом шаге нет никакого.
-/// </para>
-/// <para>
-/// Границы проставлены и в контролах, и в черновике: <c>NumericUpDown</c> не даёт ввести мусор,
-/// а <see cref="ValidateStep"/> остаётся страховкой на случай, если ввод не зафиксировался
-/// (значение из прошлой правки канала, не прошедшее проверку нынешними границами).
-/// </para>
-/// </remarks>
+/// <summary> Шаг тестового генератора: размер кадра, частота, паттерн и кодек </summary>
 public sealed partial class GeneratorStepViewModel : WizardStepViewModel
 {
     public GeneratorStepViewModel(ChannelWizardViewModel wizard)
@@ -27,25 +12,19 @@ public sealed partial class GeneratorStepViewModel : WizardStepViewModel
     {
         Patterns = GeneratorDraft.PatternChoices;
         Codecs = GeneratorDraft.CodecChoices;
-
-        // Отмеченный вариант ищется по значению черновика, а не по позиции: правка канала могла
-        // прийти с параметром, которого в списке по порядку нет.
         Pattern = Patterns.FirstOrDefault(c => c.Value == Generator.Pattern);
         Codec = Codecs.FirstOrDefault(c => Equals(c.Value, Generator.VideoCodec));
     }
 
     public override string Title => "Генератор";
 
-    /// <summary>Параметры генератора из черновика; привязаны к ним напрямую (<c>{Binding Generator.Width}</c>).</summary>
+    /// <summary>Параметры генератора из черновика; привязаны к ним напрямую</summary>
     public GeneratorDraft Generator => Draft.Generator;
 
     /// <summary>Паттерны, которые рисует серверный генератор.</summary>
     public IReadOnlyList<EnumChoice<FrameGeneratorType>> Patterns { get; }
 
-    /// <summary>
-    /// Кодеки, которые серверный генератор поднимает, плюс «не задавать» - тогда поле конфига
-    /// останется пустым и сервер возьмёт свой по умолчанию.
-    /// </summary>
+    /// <summary> Кодеки, которые серверный генератор поднимает </summary>
     public IReadOnlyList<EnumChoice<CodecType?>> Codecs { get; }
 
     /// <summary>Выбранный паттерн; назначение пишет значение в черновик.</summary>
@@ -72,5 +51,8 @@ public sealed partial class GeneratorStepViewModel : WizardStepViewModel
         }
     }
 
-    protected override string? ValidateStep() => Generator.Validate();
+    protected override string? ValidateStep()
+    {
+        return Generator.Validate();
+    }
 }

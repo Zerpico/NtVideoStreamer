@@ -4,22 +4,7 @@ using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
-/// <summary>
-/// Шаг имени канала: как канал будет называться и запускать ли его сразу. Имя канала - это его путь
-/// в адресе потока, поэтому проверяется оно здесь, а не при отправке: сервер ответит 400, но узнать,
-/// что имя занято служебной страницей или таким каналом уже есть, дешевле до нажатия «Создать канал».
-/// </summary>
-/// <remarks>
-/// <para>
-/// <see cref="Name"/> - зеркало <see cref="WizardStepViewModel.Draft"/>.Path: черновик переживает
-/// ходьбу по шагам, а поле ввода живёт только пока шаг открыт, поэтому при входе имя копируется
-/// из черновика. При создании изменения пишутся обратно, при правке путь фиксирован.
-/// </para>
-/// <para>
-/// Занятость имени проверяется по списку каналов, полученному при входе на шаг. Это удобство, а не
-/// защита: список мог устареть, пока мастер был открыт, - последнее слово за сервером.
-/// </para>
-/// </remarks>
+/// <summary> Шаг выбора имени канала и других подробностей </summary>
 public sealed partial class IdentityStepViewModel : WizardStepViewModel
 {
     /// <summary>Имена каналов на сервере; null - список не получен, проверке на занятость ловить нечего.</summary>
@@ -32,11 +17,11 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
 
     public override string Title => "Канал";
 
-    /// <summary>Имя канала; каждое изменение уходит в черновик и перепроверяется.</summary>
+    /// <summary>Имя канала</summary>
     [ObservableProperty]
     public partial string? Name { get; set; }
 
-    /// <summary>Подпись переключателя запуска: при создании канал ещё не существует, при правке - существует.</summary>
+    /// <summary>Параметр запуска: при создании канал ещё не существует, при правке - существует.</summary>
     public string EnabledLabel => Draft.IsNew ? "Запустить сразу" : "Канал включён";
 
     /// <summary>Что меняет выключенный канал - в создании и в правке это разные вещи.</summary>
@@ -55,8 +40,12 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
     {
         get
         {
-            if (IsPathReadOnly) return null;
-            string normalized = ChannelPathValidator.Normalize(Name);
+            if (IsPathReadOnly)
+            {
+                return null;
+            }
+
+            var normalized = ChannelPathValidator.Normalize(Name);
             return normalized.Length == 0 || normalized == Name ? null : normalized;
         }
     }
@@ -65,12 +54,16 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
     {
         if (IsPathReadOnly)
         {
-            if (value != Draft.OriginalPath) Name = Draft.OriginalPath;
+            if (value != Draft.OriginalPath)
+            {
+                Name = Draft.OriginalPath;
+            }
+
             return;
         }
 
         Draft.Path = value;
-        CheckName(nag: false);
+        CheckName(false);
         OnPropertyChanged(nameof(PathPreview));
     }
 
@@ -93,13 +86,17 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
         Name = Draft.Path;
 
         await LoadTakenAsync(cancellationToken);
-        CheckName(nag: false);
+        CheckName(false);
     }
 
     protected override string? ValidateStep()
     {
-        // Пустое имя на «Далее» говорит о себе: живьём, по мере набора, поле молчит - печатают ещё.
-        if (!IsPathReadOnly) CheckName(nag: true);
+        // Пустое имя на "Далее" говорит о себе: живьём, по мере набора, поле молчит - печатают ещё.
+        if (!IsPathReadOnly)
+        {
+            CheckName(true);
+        }
+
         return null;
     }
 
@@ -112,7 +109,7 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
             return;
         }
 
-        if (!ChannelPathValidator.TryValidate(Name, out string path, out string? error))
+        if (!ChannelPathValidator.TryValidate(Name, out var path, out var error))
         {
             Errors.Set(nameof(Name), error);
             return;
@@ -125,8 +122,7 @@ public sealed partial class IdentityStepViewModel : WizardStepViewModel
     }
 
     /// <summary>
-    /// Обновляет список занятых имён. Отказ не блокирует шаг: сервер проверит имя сам, а полоса
-    /// объяснит, почему проверка на этом шаге неполная.
+    /// Обновляет список занятых имён. Отказ не блокирует шаг: сервер проверит имя сам
     /// </summary>
     private async Task LoadTakenAsync(CancellationToken cancellationToken)
     {
