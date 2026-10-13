@@ -65,6 +65,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(VideoStreamInfoResponse))]
 [JsonSerializable(typeof(AudioStreamInfoResponse))]
 [JsonSerializable(typeof(GenericStreamInfoResponse))]
+[JsonSerializable(typeof(ProblemResponse))]
 public partial class NtStreamerJsonContext : JsonSerializerContext
 {
 }

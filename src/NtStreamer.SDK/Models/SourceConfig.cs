@@ -67,16 +67,33 @@ public class TranscodingConfig
 public class VideoTranscodeConfig
 {
     public CodecType Codec { get; set; } = CodecType.H264;
-    public int? Width { get; set; }
-    public int? Height { get; set; }
+
+    /// <summary>Целевая ширина: пусто или 0 - как в источнике, -1 - по пропорции второй стороны,
+    /// 0..1 - доля источника, больше 1 - пиксели. Разбор - в <see cref="TranscodeCatalog.Unit"/>.</summary>
+    public double? Width { get; set; }
+
+    /// <summary>Целевая высота; значения те же, что у <see cref="Width"/>.</summary>
+    public double? Height { get; set; }
+
+    /// <summary>Целевой битрейт, бит/с - среднее за всю передачу.</summary>
     public int? Bitrate { get; set; }
+
+    /// <summary>Потолок битрейта, бит/с: равный <see cref="Bitrate"/> - поток постоянный, больший -
+    /// переменный в пределах потолка; пусто - пики не ограничены.</summary>
+    public int? MaxBitrate { get; set; }
+
+    /// <summary>Качество 0..100 (выше = лучше); задано - оба битрейта не читаются
+    /// (<see cref="TranscodeCatalog.ControlOf"/>).</summary>
+    public int? Quality { get; set; }
 
     public VideoTranscodeConfig Clone() => new()
     {
         Codec = Codec,
         Width = Width,
         Height = Height,
-        Bitrate = Bitrate
+        Bitrate = Bitrate,
+        MaxBitrate = MaxBitrate,
+        Quality = Quality
     };
 }
 

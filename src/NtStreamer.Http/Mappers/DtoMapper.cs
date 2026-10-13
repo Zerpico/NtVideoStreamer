@@ -87,7 +87,10 @@ internal static class DtoMapper
     /// Описание самого канала. Способы подключения (ссылки/контейнеры) сюда не входят -
     /// это отдельный саб-ресурс /channels/{path}/playback
     /// </summary>
-    public static ChannelInfoResponse ToChannelInfo(SourceConfig source, IMediaChannel? channel)
+    /// <param name="legacySizes">Ответ уходит v1-клиенту: тот не прочитает дроби, и стороны сводятся
+    /// к целым пикселям либо к «не задано».</param>
+    public static ChannelInfoResponse ToChannelInfo(
+        SourceConfig source, IMediaChannel? channel, bool legacySizes)
     {
         if (channel == null)
         {
@@ -96,7 +99,7 @@ internal static class DtoMapper
                 Path = source.Path,
                 Enabled = source.Enabled,
                 IsActive = false,
-                Source = ToSourceConfigInfo(source)
+                Source = ToSourceConfigInfo(source, legacySizes)
             };
         }
 
@@ -105,7 +108,7 @@ internal static class DtoMapper
             Path = channel.Path,
             Enabled = source.Enabled,
             IsActive = true,
-            Source = ToSourceConfigInfo(source),
+            Source = ToSourceConfigInfo(source, legacySizes),
             Tracks = channel.Tracks.Select(ToTrackInfo).ToList()
         };
     }
@@ -227,7 +230,7 @@ internal static class DtoMapper
         _ => SDK.Models.StreamTransport.Unknown,
     };
 
-    public static SDK.Models.SourceConfig ToSourceConfigInfo(SourceConfig config)
+    public static SDK.Models.SourceConfig ToSourceConfigInfo(SourceConfig config, bool legacySizes)
     {
         return config switch
         {
@@ -238,7 +241,7 @@ internal static class DtoMapper
                 // Легаси-канал с прямым путём на диске приходит без идентификатора: в контракте пути
                 // больше нет, и клиент покажет такой канал как «файл не выбран».
                 StorageFileId = fsc.StorageFileId,
-                Transcoding = fsc.Transcoding is null ? null : ToSdkTranscoding(fsc.Transcoding)
+                Transcoding = fsc.Transcoding is null ? null : ToSdkTranscoding(fsc.Transcoding, legacySizes)
             },
             GeneratorSourceConfig gsc => new SDK.Models.GeneratorSourceConfig
             {
@@ -306,16 +309,18 @@ internal static class DtoMapper
         };
     }
 
-    private static SDK.Models.TranscodingConfig? ToSdkTranscoding(TranscodingConfig tc)
+    private static SDK.Models.TranscodingConfig? ToSdkTranscoding(TranscodingConfig tc, bool legacySizes)
     {
         return new SDK.Models.TranscodingConfig
         {
             Video = tc.Video is null ? null : new SDK.Models.VideoTranscodeConfig
             {
                 Codec = ToSdkCodecType(tc.Video.Codec),
-                Width = tc.Video.Width,
-                Height = tc.Video.Height,
-                Bitrate = tc.Video.Bitrate
+                Width = legacySizes ? LegacySide(tc.Video.Width) : tc.Video.Width,
+                Height = legacySizes ? LegacySide(tc.Video.Height) : tc.Video.Height,
+                Bitrate = tc.Video.Bitrate,
+                MaxBitrate = tc.Video.MaxBitrate,
+                Quality = tc.Video.Quality
             },
             Audio = tc.Audio is null ? null : new SDK.Models.AudioTranscodeConfig
             {
@@ -327,6 +332,19 @@ internal static class DtoMapper
         };
     }
 
+    /// <summary>
+    /// Значение, которое прочитает клиент без дробей: пиксели - чётные целые, всё остальное - «не задано».
+    /// Долю и пропорцию старый клиент не поймёт, а испортить весь список может один канал.
+    /// </summary>
+    private static double? LegacySide(double? value)
+    {
+        if (SDK.Models.TranscodeCatalog.Unit(value) != SDK.Models.SizeUnit.Pixels)
+            return null;
+
+        double pixels = Math.Min(value!.Value, SDK.Models.TranscodeCatalog.MaxSize);
+        return Math.Floor(pixels / 2.0) * 2.0;
+    }
+
     private static TranscodingConfig? ToCoreTranscoding(SDK.Models.TranscodingConfig tc)
     {
         return new TranscodingConfig
@@ -336,7 +354,9 @@ internal static class DtoMapper
                 Codec = ToCoreCodecType(tc.Video.Codec) ?? CodecType.H264,
                 Width = tc.Video.Width,
                 Height = tc.Video.Height,
-                Bitrate = tc.Video.Bitrate
+                Bitrate = tc.Video.Bitrate,
+                MaxBitrate = tc.Video.MaxBitrate,
+                Quality = tc.Video.Quality
             },
             Audio = tc.Audio is null ? null : new AudioTranscodeConfig
             {
@@ -349,7 +369,7 @@ internal static class DtoMapper
     }
 
     /// <summary>SDK CodecType (клиентский набор) -> Core CodecType. None и Unknown -> null (кодек не выбран).</summary>
-    private static CodecType? ToCoreCodecType(SDK.Models.CodecType? codec) => codec switch
+    public static CodecType? ToCoreCodecType(SDK.Models.CodecType? codec) => codec switch
     {
         SDK.Models.CodecType.H264 => CodecType.H264,
         SDK.Models.CodecType.HEVC => CodecType.HEVC,

@@ -77,6 +77,7 @@ public class TranscodeDraftTests
             VideoCodec = CodecType.HEVC,
             VideoWidth = 1280,
             VideoHeight = 720,
+            RateMode = RateControl.Average,
             VideoBitrateKbps = 2500,
             AudioEnabled = true,
             AudioCodec = CodecType.MP3,
@@ -98,7 +99,7 @@ public class TranscodeDraftTests
         TranscodeDraft draft = new()
         {
             Enabled = true, VideoEnabled = true, AudioEnabled = true,
-            VideoBitrateKbps = 2500, AudioBitrateKbps = 128
+            RateMode = RateControl.Average, VideoBitrateKbps = 2500, AudioBitrateKbps = 128
         };
 
         TranscodingConfig? config = draft.Build();
@@ -146,34 +147,36 @@ public class TranscodeDraftTests
     }
 
     [Fact]
-    public void Validate_RequiresWidthAndHeightAsAPair()
+    public void Validate_UnderstandsSourceProportionAndScale()
     {
-        TranscodeDraft half = new() { Enabled = true, VideoEnabled = true, VideoWidth = 1280 };
-        half.Validate().Should().Be(
-            "Укажите ширину и высоту вместе или оставьте оба поля пустыми.");
+        // Источник, пропорция и доля источника спорить не о чем: сервер поймёт всегда.
+        TranscodeDraft source = new() { Enabled = true, VideoEnabled = true };
+        source.Validate().Should().BeNull();
 
-        TranscodeDraft both = new() { Enabled = true, VideoEnabled = true, VideoWidth = 1280, VideoHeight = 720 };
-        both.Validate().Should().BeNull();
-
-        TranscodeDraft neither = new() { Enabled = true, VideoEnabled = true };
-        neither.Validate().Should().BeNull();
+        TranscodeDraft scaled = new()
+        {
+            Enabled = true, VideoEnabled = true,
+            VideoWidth = TranscodeCatalog.ToScale(50), VideoHeight = TranscodeDraft.Ratio
+        };
+        scaled.Validate().Should().BeNull();
     }
 
     [Fact]
-    public void Validate_RejectsOddSizesTheEncoderWillNotOpen()
+    public void Validate_RejectsImpossibleScalesButNotOddPixels()
     {
-        // Нечётная сторона - не предупреждение, а молчаливый passthrough: контекст 4:2:0
-        // на ней не открывается, как и у генератора.
+        // Доля вне границ - опечатка, а не намерение.
+        TranscodeDraft tiny = new() { Enabled = true, VideoEnabled = true, VideoWidth = 0.001 };
+        tiny.Validate().Should().StartWith("Ширина - доля от источника только");
+
+        // Нечётные пиксели сервер ровняет сам, поэтому шагу они не запрещены.
         TranscodeDraft odd = new()
         {
             Enabled = true, VideoEnabled = true, VideoWidth = 1281, VideoHeight = 720
         };
+        odd.Validate().Should().BeNull();
 
-        odd.Validate().Should().Be("Ширина и высота должны быть чётными - кадр кодируется в 4:2:0.");
-
-        // Пустая пара - не нечётная: нулевые значения здесь не появляются.
-        TranscodeDraft unset = new() { Enabled = true, VideoEnabled = true };
-        unset.Validate().Should().BeNull();
+        TranscodeDraft huge = new() { Enabled = true, VideoEnabled = true, VideoWidth = 9000 };
+        huge.Validate().Should().StartWith("Ширина - не больше");
     }
 
     [Fact]
@@ -262,28 +265,138 @@ public class TranscodeDraftTests
     public void Choices_OfferOnlyCodecsTheServerDelivers()
     {
         // Список выбора - единственная защита от молчаливого passthrough: сервер примет что угодно.
-        TranscodeDraft.SupportedVideoCodecs.Should().Equal(
-            CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9);
-        TranscodeDraft.SupportedAudioCodecs.Should().Equal(
-            CodecType.AAC, CodecType.MP3, CodecType.MP2, CodecType.OPUS);
+        // Таблицы переехали в контракт: по ним же сверяет себя v2-валидация на сервере.
+        TranscodeCatalog.VideoCodecs.Should().Equal(CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9);
+        TranscodeCatalog.AudioCodecs.Should().Equal(CodecType.AAC, CodecType.MP3, CodecType.MP2, CodecType.OPUS);
 
-        TranscodeDraft.VideoCodecChoices.Select(c => c.Value)
-            .Should().Equal(TranscodeDraft.SupportedVideoCodecs);
-        TranscodeDraft.AudioCodecChoices.Select(c => c.Value)
-            .Should().Equal(TranscodeDraft.SupportedAudioCodecs);
+        TranscodeDraft.VideoCodecChoices.Select(c => c.Value).Should().Equal(TranscodeCatalog.VideoCodecs);
+        TranscodeDraft.AudioCodecChoices.Select(c => c.Value).Should().Equal(TranscodeCatalog.AudioCodecs);
     }
 
     [Fact]
     public void SampleRatesFor_CoversEverySelectableCodec()
     {
         // Пустой список означал бы, что шаг никогда не пропустит этот кодек.
-        foreach (CodecType codec in TranscodeDraft.SupportedAudioCodecs)
+        foreach (CodecType codec in TranscodeCatalog.AudioCodecs)
         {
-            TranscodeDraft.SampleRatesFor(codec).Should().NotBeEmpty(codec.ToString());
+            TranscodeCatalog.SampleRatesFor(codec).Should().NotBeEmpty(codec.ToString());
         }
 
-        TranscodeDraft.SampleRatesFor(CodecType.AAC).Should().Contain(48_000);
-        TranscodeDraft.SampleRatesFor(CodecType.OPUS).Should().NotContain(44_100);
+        TranscodeCatalog.SampleRatesFor(CodecType.AAC).Should().Contain(48_000);
+        TranscodeCatalog.SampleRatesFor(CodecType.OPUS).Should().NotContain(44_100);
+    }
+
+    [Fact]
+    public void Build_CarriesSidesVerbatim()
+    {
+        // Одна пара чисел и есть контракт: режим, проценты и флаги черновика на провод не едут.
+        TranscodeDraft draft = new()
+        {
+            Enabled = true, VideoEnabled = true, RelativeMode = true,
+            VideoWidth = TranscodeCatalog.ToScale(50), VideoHeight = TranscodeDraft.Ratio
+        };
+
+        VideoTranscodeConfig? video = draft.Build()!.Video;
+        video!.Width.Should().Be(0.5);
+        video.Height.Should().Be(-1);
+    }
+
+    [Fact]
+    public void Load_ReadsTheScaleModeBackOutOfTheSides()
+    {
+        TranscodeDraft draft = new();
+
+        draft.Load(new TranscodingConfig
+        {
+            Video = new VideoTranscodeConfig { Codec = CodecType.H264, Width = TranscodeCatalog.ToScale(75) }
+        });
+
+        draft.RelativeMode.Should().BeTrue();
+
+        // Пиксели ни о каком масштабе не докладывают: режим остаётся фиксированным.
+        draft.Load(new TranscodingConfig
+        {
+            Video = new VideoTranscodeConfig { Codec = CodecType.H264, Width = 1280, Height = 720 }
+        });
+
+        draft.RelativeMode.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ControlOf_ReadsTheThreeNumbersAsOneMode()
+    {
+        TranscodeCatalog.ControlOf(null, null, null).Should().Be(RateControl.Automatic);
+        TranscodeCatalog.ControlOf(2000, null, null).Should().Be(RateControl.Average);
+
+        // Потолок не выше среднего - не спор полей, а постоянный поток: сервер ровняет его сам.
+        TranscodeCatalog.ControlOf(2000, 2000, null).Should().Be(RateControl.Constant);
+        TranscodeCatalog.ControlOf(2000, 1500, null).Should().Be(RateControl.Constant);
+        TranscodeCatalog.ControlOf(2000, 4000, null).Should().Be(RateControl.Capped);
+        TranscodeCatalog.ControlOf(2000, null, 55).Should().Be(RateControl.Quality);
+    }
+
+    [Fact]
+    public void UseControl_SendsOnlyWhatTheModeChose()
+    {
+        TranscodeDraft draft = new() { Enabled = true, VideoEnabled = true, VideoBitrateKbps = 2000 };
+
+        draft.UseControl(RateControl.Quality);
+        draft.RateMode.Should().Be(RateControl.Quality);
+        draft.VideoBitrateKbps.Should().Be(2000);
+        draft.VideoQuality.Should().Be(TranscodeDraft.NeutralQuality);
+
+        // Под качеством битрейт скрыт, но не потерян - и на сервер он не уходит.
+        draft.Build()!.Video!.Bitrate.Should().BeNull();
+        draft.Build()!.Video!.Quality.Should().Be(TranscodeDraft.NeutralQuality);
+
+        draft.UseControl(RateControl.Constant);
+        draft.Build()!.Video!.MaxBitrate.Should().Be(2_000_000);
+        draft.VideoQuality.Should().BeNull();
+
+        draft.UseControl(RateControl.Automatic);
+        draft.Build()!.Video!.Bitrate.Should().BeNull();
+        draft.Build()!.Video!.Quality.Should().BeNull();
+    }
+
+    [Fact]
+    public void Build_Load_RoundTripsTheCeilingAndQuality()
+    {
+        TranscodeDraft draft = new() { Enabled = true, VideoEnabled = true, VideoBitrateKbps = 2000 };
+
+        draft.UseControl(RateControl.Capped);
+
+        // Ходовой запас 1.5x - чтобы выбор переменного потока сразу становился настройкой.
+        draft.VideoMaxBitrateKbps.Should().Be(3000);
+
+        TranscodingConfig? config = draft.Build();
+        config!.Video!.MaxBitrate.Should().Be(3_000_000);
+
+        TranscodeDraft restored = new();
+        restored.Load(config);
+
+        restored.RateMode.Should().Be(RateControl.Capped);
+        restored.VideoBitrateKbps.Should().Be(2000);
+        restored.VideoMaxBitrateKbps.Should().Be(3000);
+    }
+
+    [Fact]
+    public void Validate_RejectsModesMissingTheirNumbers()
+    {
+        TranscodeDraft constant = new() { Enabled = true, VideoEnabled = true, RateMode = RateControl.Constant };
+        constant.Validate().Should().Be("Укажите битрейт - или выберите режим «Решает кодировщик».");
+
+        TranscodeDraft lowCeiling = new()
+        {
+            Enabled = true, VideoEnabled = true, RateMode = RateControl.Capped,
+            VideoBitrateKbps = 2000, VideoMaxBitrateKbps = 1500
+        };
+        lowCeiling.Validate().Should().Be("Потолок битрейта - число больше среднего.");
+
+        TranscodeDraft quality = new()
+        {
+            Enabled = true, VideoEnabled = true, RateMode = RateControl.Quality, VideoQuality = 101
+        };
+        quality.Validate().Should().Be("Качество - число от 0 до 100.");
     }
 
     [Fact]

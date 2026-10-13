@@ -37,7 +37,7 @@ public static class ChannelConfigSummary
             rows.Add(SourceRow.Text("Битрейт", bitrate));
         }
 
-        rows.Add(BuildTranscodingRow((source as FileSourceConfig)?.Transcoding));
+        rows.Add(BuildTranscodingRow((source as FileSourceConfig)?.Transcoding, storageFile));
         return rows;
     }
 
@@ -98,7 +98,7 @@ public static class ChannelConfigSummary
         ];
     }
 
-    private static SourceRow BuildTranscodingRow(TranscodingConfig? transcoding)
+    private static SourceRow BuildTranscodingRow(TranscodingConfig? transcoding, UploadFileResponse? storageFile)
     {
         if (transcoding?.Video is null && transcoding?.Audio is null)
         {
@@ -109,14 +109,16 @@ public static class ChannelConfigSummary
         if (transcoding.Video is { } video)
         {
             var details = new List<string>();
-            if (video.Width is > 0 && video.Height is > 0)
+            string? size = DescribeSize(video, VideoSizePreview.SourceSize(storageFile));
+            if (size is not null)
             {
-                details.Add(FormatHelpers.FormatResolution(video.Width.Value, video.Height.Value));
+                details.Add(size);
             }
 
-            if (video.Bitrate is > 0)
+            string? rate = DescribeRate(video);
+            if (rate is not null)
             {
-                details.Add(FormatHelpers.FormatBitrate(video.Bitrate.Value));
+                details.Add(rate);
             }
 
             lines.Add(TrackLine(CellTone.Video, SourceConfigDisplay.GetCodecLabel(video.Codec), [.. details]));
@@ -143,6 +145,54 @@ public static class ChannelConfigSummary
 
         return new SourceRow("Перекодирование", lines);
     }
+
+    /// <summary>
+    /// Размер так, как его понимает сервер: намерение и то, во что оно сложится. Источник бывает
+    /// неизвестен (файл удалён, канал чужой) - тогда остаётся одно намерение.
+    /// </summary>
+    private static string? DescribeSize(VideoTranscodeConfig video, (int Width, int Height)? source)
+    {
+        SizeUnit w = TranscodeCatalog.Unit(video.Width);
+        SizeUnit h = TranscodeCatalog.Unit(video.Height);
+        if (w == SizeUnit.Source && h == SizeUnit.Source)
+        {
+            return null;    // размер с источника - говорить не о чем
+        }
+
+        string intent = $"{Side(video.Width, w)}×{Side(video.Height, h)}";
+        if (w == SizeUnit.Pixels && h == SizeUnit.Pixels)
+        {
+            return intent;  // пиксели есть пиксели
+        }
+
+        (int Width, int Height)? target = source is { } src
+            ? VideoSizePreview.Resolve(src.Width, src.Height, video.Width, video.Height)
+            : null;
+        return target is { } dst ? $"{intent} ≈{dst.Width}×{dst.Height}" : intent;
+    }
+
+    /// <summary>Одна сторона кадра в той мере, в какой её записали; разделитель тот же, что у
+    /// <see cref="FormatHelpers.FormatResolution"/>, поэтому пара сторон собирается склейкой.</summary>
+    private static string Side(double? value, SizeUnit unit) => unit switch
+    {
+        SizeUnit.Scale => $"{TranscodeCatalog.ToPercent(value!.Value)}%",
+        SizeUnit.Pixels => $"{(int)Math.Round(value!.Value)}",
+        SizeUnit.Ratio => "авто",
+        _ => "источник"
+    };
+
+    /// <summary>Скорость потока так, как её читает кодировщик: тот же разбор полей, что и на сервере.</summary>
+    private static string? DescribeRate(VideoTranscodeConfig video) =>
+        TranscodeCatalog.ControlOf(video.Bitrate, video.MaxBitrate, video.Quality) switch
+        {
+            RateControl.Quality => $"качество {video.Quality}",
+            RateControl.Average => FormatHelpers.FormatBitrate(video.Bitrate!.Value),
+            RateControl.Constant => $"постоянно {FormatHelpers.FormatBitrate(video.Bitrate!.Value)}",
+            RateControl.Capped => video.Bitrate is > 0
+                ? $"переменно до {FormatHelpers.FormatBitrate(video.MaxBitrate!.Value)}, среднее {FormatHelpers.FormatBitrate(video.Bitrate.Value)}"
+                : $"переменно до {FormatHelpers.FormatBitrate(video.MaxBitrate!.Value)}",
+            _ => null
+        };
 
     /// <summary>Заголовочная строка значения: жирное имя и, опционально, приглушённое описание справа.</summary>
     private static ValueLine TitleLine(string name, string? summary = null)

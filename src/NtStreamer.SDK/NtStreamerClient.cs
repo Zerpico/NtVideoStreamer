@@ -48,7 +48,7 @@ public class NtStreamerClient : INtStreamerClient
 
     public async Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default)
     {
-        var response = await _httpClient.GetAsync("api/v1/channels/", ct);
+        var response = await GetWithFallbackAsync("channels/", ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<List<ChannelInfoResponse>>(_jsonOptions, ct)
                ?? new List<ChannelInfoResponse>();
@@ -56,12 +56,26 @@ public class NtStreamerClient : INtStreamerClient
 
     public async Task<ChannelInfoResponse?> GetChannelAsync(string path, CancellationToken ct = default)
     {
-        var encoded = WebUtility.UrlEncode(path);
-        var response = await _httpClient.GetAsync($"api/v1/channels/{encoded}", ct);
+        var response = await GetWithFallbackAsync($"channels/{WebUtility.UrlEncode(path)}", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
+
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
+    }
+
+    /// <summary>
+    /// GET v2 с откатом на v1: 404 от старого сервера значит «такого маршрута нет», а не «данных нет».
+    /// </summary>
+    private async Task<HttpResponseMessage> GetWithFallbackAsync(string route, CancellationToken ct)
+    {
+        var response = await _httpClient.GetAsync($"api/v2/{route}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            response = await _httpClient.GetAsync($"api/v1/{route}", ct);
+        }
+
+        return response;
     }
 
     public async Task<PlaybackOptionsResponse?> GetPlaybackOptionsAsync(string path, CancellationToken ct = default)
@@ -76,8 +90,13 @@ public class NtStreamerClient : INtStreamerClient
 
     public async Task<ChannelInfoResponse> AddSourceAsync(SourceConfig request, CancellationToken ct = default)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/v1/channels/", request, _jsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        var response = await _httpClient.PostAsJsonAsync("api/v2/channels/", request, _jsonOptions, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            response = await _httpClient.PostAsJsonAsync("api/v1/channels/", request, _jsonOptions, ct);
+        }
+
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -85,11 +104,48 @@ public class NtStreamerClient : INtStreamerClient
     public async Task<ChannelInfoResponse?> UpdateSourceAsync(string path, SourceConfig request, CancellationToken ct = default)
     {
         var encoded = WebUtility.UrlEncode(path);
-        var response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);
+        var response = await _httpClient.PutAsJsonAsync($"api/v2/channels/{encoded}", request, _jsonOptions, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);
+        }
+
+        // Второй 404 - уже настоящий: канала нет. Первый означал только «сервер не знает v2».
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
-        response.EnsureSuccessStatusCode();
+
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
+    }
+
+    /// <summary>
+    /// То же, что <c>EnsureSuccessStatusCode</c>, но с причиной, которую сервер сказал телом ответа.
+    /// Номера кода мало: 400 на неприемлемое перекодирование выглядел бы как «Response status code
+    /// does not indicate success», и пользователь не узнал бы, что серверу не нравится именно его доля.
+    /// </summary>
+    private async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        ProblemResponse? problem = null;
+        try
+        {
+            problem = await response.Content.ReadFromJsonAsync<ProblemResponse>(_jsonOptions, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Тело - не ProblemDetails (прокси вернул HTML, обрыв связи посреди ответа): остаётся номер.
+        }
+
+        string reason = problem?.Detail ?? problem?.Title ?? $"{(int)response.StatusCode} {response.StatusCode}";
+        throw new HttpRequestException($"Сервер отклонил запрос: {reason}");
     }
 
     public async Task<bool> EnableChannelAsync(string path, CancellationToken ct = default)
@@ -206,7 +262,7 @@ public class NtStreamerClient : INtStreamerClient
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             // Сервер старше v2: неподдерживаемая версия и запасной маршрут API оба дают 404. Решение,
-            // идти ли в v1-список, принимает вызывающий — здесь только распознаётся сам случай.
+            // идти ли в v1-список, принимает вызывающий - здесь только распознаётся сам случай.
             return null;
         }
 
@@ -221,7 +277,7 @@ public class NtStreamerClient : INtStreamerClient
         var response = await _httpClient.GetAsync($"api/v1/storage/files/{id}/thumbnail", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            // Превью нет — это штатный ответ эндпоинта, а не ошибка: файл без видеодорожки.
+            // Превью нет - это штатный ответ эндпоинта, а не ошибка: файл без видеодорожки.
             return null;
         }
 
@@ -244,3 +300,10 @@ public class NtStreamerClient : INtStreamerClient
         return response.StatusCode != HttpStatusCode.NotFound;
     }
 }
+
+/// <summary>
+/// Те поля ProblemDetails, которые имеет смысл показать. Целый <c>ProblemDetails</c> в SDK не взят:
+/// он тянет ссылку на ASP.NET, а нужен только ответ сервера о причине. Публичный: на него ссылается
+/// контекст сериализации, а тот публичный.
+/// </summary>
+public sealed record ProblemResponse(int? Status, string? Title, string? Detail);

@@ -65,6 +65,19 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     /// <summary>Черновик канала - общие данные всех шагов.</summary>
     public ChannelDraft Draft { get; } = new();
 
+    /// <summary>Версия сервера этого захода; null, если её не удалось узнать.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SupportsRelativeSize))]
+    [NotifyPropertyChangedFor(nameof(SupportsRateControl))]
+    public partial Version? ServerVersion { get; private set; }
+
+    /// <summary>Понимает ли сервер размер кадра дробями. Неизвестная версия - «не понимает»:
+    /// скрытое управление лучше настройки, которую старый сервер поймёт неверно.</summary>
+    public bool SupportsRelativeSize => ServerFeatures.SupportsRelativeSizes(ServerVersion);
+
+    /// <summary>Принимает ли сервер потолок битрейта и качество - те же правила с версией.</summary>
+    public bool SupportsRateControl => ServerFeatures.SupportsRateControl(ServerVersion);
+
     /// <summary>Шаги в текущем составе; хлебные крошки берут этот список целиком.</summary>
     public IReadOnlyList<WizardStep> Steps { get; private set; } = [];
 
@@ -181,9 +194,31 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     {
         _ct = cancellationToken;
         await PrepareAsync(cancellationToken);
+        await ProbeServerAsync(cancellationToken);
         _stepsReady = true;
         RebuildSteps();
         await MoveToAsync(0, false);
+    }
+
+    /// <summary>
+    /// Узнаёт версию сервера до сборки шагов: по ней шаг перекодирования решает, какие способы задать
+    /// размер предлагать. Запрос не критичный - не узнали, считаем, что фичи нет.
+    /// </summary>
+    private async Task ProbeServerAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            string version = (await Client.GetServerInfoAsync(cancellationToken)).Version;
+            ServerVersion = Version.TryParse(version, out Version? parsed) ? parsed : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            ServerVersion = null;
+        }
     }
 
     protected override void OnDisposed()

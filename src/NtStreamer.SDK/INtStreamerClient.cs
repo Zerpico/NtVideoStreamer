@@ -23,6 +23,14 @@ public interface INtStreamerClient
     /// подходящий по своим возможностям.
     /// </summary>
     Task<PlaybackOptionsResponse?> GetPlaybackOptionsAsync(string path, CancellationToken ct = default);
+    /// <summary>
+    /// Создаёт (<c>POST</c>) или обновляет (<c>PUT</c>) канал через v2, а на 404 повторяет на v1.
+    /// </summary>
+    /// <remarks>
+    /// Старый сервер на незнакомый маршрут отвечает 404 и молча теряет новый способ задать размер,
+    /// поэтому право его применять объявлено версией. Повтор безопасен: 404 на v2 значит, что запрос
+    /// не обработан, и двойного канала не появится.
+    /// </remarks>
     Task<ChannelInfoResponse> AddSourceAsync(SourceConfig request, CancellationToken ct = default);
     Task<ChannelInfoResponse?> UpdateSourceAsync(string path, SourceConfig request, CancellationToken ct = default);
     Task<bool> EnableChannelAsync(string path, CancellationToken ct = default);
@@ -55,11 +63,11 @@ public interface INtStreamerClient
 
     /// <summary>
     /// Постраничный перечень файлов: <c>GET /api/v2/storage/files?limit=&amp;offset=</c>.
-    /// Порядок — <c>upload_date DESC</c>, затем <c>id ASC</c>; он же задан в v1-списке, так что
+    /// Порядок - <c>upload_date DESC</c>, затем <c>id ASC</c>; он же задан в v1-списке, так что
     /// страницы стыкуются с полным перечнем без пересборки у клиента.
     /// </summary>
     /// <returns>
-    /// Страницу либо null, если сервер ответил 404: он не знает v2. null — не ошибка списка, а сигнал
+    /// Страницу либо null, если сервер ответил 404: он не знает v2. null - не ошибка списка, а сигнал
     /// деградировать до <see cref="GetStorageFilesAsync"/>.
     /// </returns>
     /// <remarks>
@@ -69,7 +77,7 @@ public interface INtStreamerClient
     /// значения возвращаются в странице, и следующее смещение считают по ним, а не по отправленным.
     /// </para>
     /// <para>
-    /// 404 на неподдерживаемую версию — семантика самой библиотеки версионирования (начиная с 6.0
+    /// 404 на неподдерживаемую версию - семантика самой библиотеки версионирования (начиная с 6.0
     /// несопоставленная версия выдавливается из графа маршрутов, и остаётся 404, а не 400), плюс
     /// запасной маршрут <c>api/{**path}</c> отвечает 404 на любой неизвестный путь API. Оба случая
     /// дают один и тот же ответ, и клиенту этого достаточно: старый сервер на v2 отвечает так, как
@@ -82,10 +90,10 @@ public interface INtStreamerClient
     Task<UploadFileResponse?> GetStorageFileAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>
-    /// JPEG-превью файла: <c>GET /api/v1/storage/files/{id}/thumbnail</c>. Эндпоинт остался v1 —
+    /// JPEG-превью файла: <c>GET /api/v1/storage/files/{id}/thumbnail</c>. Эндпоинт остался v1 -
     /// в списке превью нет ни в одной версии, поэтому и запрос к нему один и тот же.
     /// </summary>
-    /// <returns>Байты JPEG либо null, если превью нет (404) — штатный ответ, а не ошибка.</returns>
+    /// <returns>Байты JPEG либо null, если превью нет (404) - штатный ответ, а не ошибка.</returns>
     Task<byte[]?> GetStorageThumbnailAsync(Guid id, CancellationToken ct = default);
     Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default);
 }

@@ -1,4 +1,4 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Media;
@@ -57,10 +57,15 @@ public sealed class TranscoderFactory
 
         var sourceWidth = track.Width;
         var sourceHeight = track.Height;
-        var targetWidth = config.Width ?? sourceWidth;
-        var targetHeight = config.Height ?? sourceHeight;
 
+        var (targetWidth, targetHeight) = VideoSizeResolver.Resolve(sourceWidth, sourceHeight, config);
+        var rate = new BitrateRequest(config.Bitrate, config.MaxBitrate, config.Quality);
         var selection = _selector.Select(track.CodecType.ToAvCodecId(), config.Codec.ToAvCodecId());
+
+        _logger.LogInformation(
+            "Video track {Index}: {Requested} -> {DstWidth}x{DstHeight}, codec {Codec}, bitrate {Bitrate}",
+            track.Index, $"{Side(config.Width)}:{Side(config.Height)}", targetWidth, targetHeight, config.Codec,
+            config.Bitrate is { } bps ? $"{bps} bps" : "encoder default");
 
         try
         {
@@ -73,7 +78,7 @@ public sealed class TranscoderFactory
                 track.FrameRate,
                 targetWidth,
                 targetHeight,
-                config.Bitrate,
+                rate,
                 selection,
                 _loggerFactory,
                 metrics);
@@ -93,6 +98,10 @@ public sealed class TranscoderFactory
             return null;
         }
     }
+
+    /// <summary>Сторона кадра так, как её записали: число или «src», когда размер берут с источника.</summary>
+    private static string Side(double? value) =>
+        value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "src";
 
     private ITranscoder? TryCreateAudio(AudioTrack track, AudioTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
     {
