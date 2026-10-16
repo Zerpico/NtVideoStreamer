@@ -85,14 +85,17 @@ public sealed partial class ChannelDraft : ObservableObject
         return true;
     }
 
-    /// <summary>Собирает контракт для <c>POST /channels</c> (или тела <c>PUT</c> при правке).</summary>
+    /// <summary>Собирает контракт для <c>POST /channels</c> (или тела <c>PUT</c> при правке).
+    /// <paramref name="support"/> решает, во что сложить намерение перекодирования под версию сервера;
+    /// по умолчанию - самый новый, он понимает всё.</summary>
     /// <exception cref="InvalidOperationException">Источник ещё не выбран или его данных не хватает.</exception>
-    public SourceConfig BuildSourceConfig()
+    public SourceConfig BuildSourceConfig(ServerTranscodeSupport? support = null)
     {
         // В правке путь неизменяем: даже программное изменение черновика не переименует канал.
         string path = OriginalPath ?? ChannelPathValidator.Normalize(Path);
 
-        return Source?.BuildConfig(path, Enabled)
+        // Без явной версии считаем сервер новейшим: пустой default молча урезал бы настройку.
+        return Source?.BuildConfig(path, Enabled, support ?? ServerTranscodeSupport.Full)
                ?? throw new InvalidOperationException("Тип источника не выбран.");
     }
 

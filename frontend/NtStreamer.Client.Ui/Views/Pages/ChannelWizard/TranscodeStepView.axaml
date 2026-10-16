@@ -20,29 +20,19 @@
         <Border Classes="card" IsVisible="{Binding Draft.FileSource.File.HasMediaInfo}">
             <StackPanel Spacing="6">
                 <TextBlock Classes="title" Text="Источник" />
-                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
-                    <TextBlock Grid.Column="0" Classes="table-header" Text="Тип" />
-                    <TextBlock Grid.Column="1" Classes="table-header" Text="Кодек" />
-                    <TextBlock Grid.Column="2" Classes="table-header" Text="Параметры" />
-                </Grid>
-                <ItemsControl ItemsSource="{Binding Draft.FileSource.File.Streams}">
+                <ItemsControl
+                    ItemsSource="{Binding Draft.FileSource.File.Streams}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="st:StorageStreamRow">
-                            <Border Classes="table-row">
-                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
-                                    <Border Grid.Column="0" Classes="track-badge"
-                                            Classes.video="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Video}"
-                                            Classes.audio="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Audio}"
-                                            Classes.subtitle="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Subtitle}"
-                                            Classes.other="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Other}"
-                                            HorizontalAlignment="Left">
-                                        <TextBlock Text="{Binding Type}" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Text="{Binding Codec}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{Binding Details}" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" />
-                                </Grid>
-                            </Border>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Classes="track-badge"
+                                           Classes.video="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Video}"
+                                           Classes.audio="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Audio}"
+                                           Classes.subtitle="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Subtitle}"
+                                           Classes.other="{Binding MediaType, Converter={StaticResource MediaIs}, ConverterParameter=Other}"
+                                           Text="{Binding Codec}" />
+                                <TextBlock Text="{Binding Details}" />
+                            </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -81,87 +71,65 @@
                               ItemsSource="{x:Static m:TranscodeDraft.VideoCodecChoices}"
                               SelectedItem="{Binding VideoCodec, Mode=TwoWay}" />
 
-                    <!-- Способ задать размер: старый сервер понимает только точные пиксели. -->
+                    <!-- Размер: масштаб одним процентом или фиксированные стороны в пикселях. -->
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Размер" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
-                              ItemsSource="{Binding SizeModeChoices}"
-                              SelectedItem="{Binding SizeMode, Mode=TwoWay}" />
+                              ItemsSource="{x:Static m:TranscodeDraft.SizeModeChoices}"
+                              SelectedItem="{Binding SizeModeChoice, Mode=TwoWay}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Кадр" VerticalAlignment="Center" />
+                    <!-- Масштаб: editable-список процента - выбор из ходовых или ввод своего. -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Масштаб, %" VerticalAlignment="Center"
+                               IsVisible="{Binding UseScale}" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" IsVisible="{Binding UseScale}"
+                              HorizontalAlignment="Stretch" IsEditable="True"
+                              ItemsSource="{Binding ScalePercents}"
+                              Text="{Binding ScalePercentText, Mode=TwoWay}" />
+
+                    <!-- Фиксированный: пустое поле стороны - «автоматически» по пропорции второй. -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Кадр" VerticalAlignment="Center"
+                               IsVisible="{Binding UseFixed}" />
                     <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto"
-                          ColumnSpacing="8" RowSpacing="2">
+                          ColumnSpacing="8" RowSpacing="2" IsVisible="{Binding UseFixed}">
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="table-header" Text="Ширина" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Classes="table-header" Text="Высота" />
 
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                            <ComboBox IsVisible="{Binding UseScale}" HorizontalAlignment="Stretch"
-                                      ItemsSource="{x:Static m:TranscodeDraft.ScaleChoices}"
-                                      SelectedItem="{Binding WidthScale, Mode=TwoWay}" />
-                            <ComboBox IsVisible="{Binding UseFixed}" HorizontalAlignment="Stretch"
-                                      ItemsSource="{Binding SideChoices}"
-                                      SelectedItem="{Binding WidthSide, Mode=TwoWay}" />
-                            <NumericUpDown IsVisible="{Binding WidthIsPixels}" HorizontalAlignment="Stretch"
-                                           FormatString="0" Increment="2" Minimum="2"
-                                           Maximum="{x:Static m:TranscodeDraft.MaxSizePixels}"
-                                           PlaceholderText="Пиксели"
-                                           Value="{Binding WidthPixels, Mode=TwoWay}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                            <ComboBox IsVisible="{Binding UseScale}" HorizontalAlignment="Stretch"
-                                      ItemsSource="{x:Static m:TranscodeDraft.ScaleChoices}"
-                                      SelectedItem="{Binding HeightScale, Mode=TwoWay}" />
-                            <ComboBox IsVisible="{Binding UseFixed}" HorizontalAlignment="Stretch"
-                                      ItemsSource="{Binding SideChoices}"
-                                      SelectedItem="{Binding HeightSide, Mode=TwoWay}" />
-                            <NumericUpDown IsVisible="{Binding HeightIsPixels}" HorizontalAlignment="Stretch"
-                                           FormatString="0" Increment="2" Minimum="2"
-                                           Maximum="{x:Static m:TranscodeDraft.MaxSizePixels}"
-                                           PlaceholderText="Пиксели"
-                                           Value="{Binding HeightPixels, Mode=TwoWay}" />
-                        </StackPanel>
+                        <NumericUpDown Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch"
+                                       FormatString="0" Increment="2" Minimum="2"
+                                       Maximum="{x:Static m:TranscodeDraft.MaxSizePixels}"
+                                       PlaceholderText="Автоматически"
+                                       Value="{Binding FixedWidth, Mode=TwoWay}" />
+                        <NumericUpDown Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                                       FormatString="0" Increment="2" Minimum="2"
+                                       Maximum="{x:Static m:TranscodeDraft.MaxSizePixels}"
+                                       PlaceholderText="Автоматически"
+                                       Value="{Binding FixedHeight, Mode=TwoWay}" />
                     </Grid>
 
-                    <!-- Скорость потока: режим - только группировка тех же трёх чисел. -->
+                    <!-- Скорость потока: качество (VBR), фиксированный битрейт (CBR) или решение кодировщика. -->
                     <TextBlock Grid.Row="3" Grid.Column="0" Text="Поток" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
-                              ItemsSource="{Binding ControlChoices}"
-                              SelectedItem="{Binding RateMode, Mode=TwoWay}" />
+                              ItemsSource="{x:Static m:TranscodeDraft.BitrateModeChoices}"
+                              SelectedItem="{Binding BitrateModeChoice, Mode=TwoWay}" />
 
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="Битрейт, кбит/с" VerticalAlignment="Center"
-                               IsVisible="{Binding UseBitrate}" />
-                    <NumericUpDown Grid.Row="4" Grid.Column="1" IsVisible="{Binding UseBitrate}"
+                               IsVisible="{Binding UseConstant}" />
+                    <NumericUpDown Grid.Row="4" Grid.Column="1" IsVisible="{Binding UseConstant}"
                                    FormatString="0" Increment="100" Minimum="0"
                                    Maximum="{x:Static m:TranscodeDraft.MaxBitrateKbps}"
-                                   PlaceholderText="по умолчанию кодировщика"
+                                   PlaceholderText="кбит/с"
                                    Value="{Binding BitrateKbps, Mode=TwoWay}" />
 
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Потолок, кбит/с" VerticalAlignment="Center"
-                               IsVisible="{Binding UseCeiling}" />
-                    <NumericUpDown Grid.Row="5" Grid.Column="1" IsVisible="{Binding UseCeiling}"
-                                   FormatString="0" Increment="100" Minimum="0"
-                                   Maximum="{x:Static m:TranscodeDraft.MaxBitrateKbps}"
-                                   PlaceholderText="больше среднего"
-                                   Value="{Binding CeilingKbps, Mode=TwoWay}" />
-
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Качество" VerticalAlignment="Center"
-                               IsVisible="{Binding UseQuality}" />
-                    <NumericUpDown Grid.Row="6" Grid.Column="1" IsVisible="{Binding UseQuality}"
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Качество" VerticalAlignment="Center"
+                               IsVisible="{Binding UseVariable}" />
+                    <NumericUpDown Grid.Row="5" Grid.Column="1" IsVisible="{Binding UseVariable}"
                                    FormatString="0" Increment="5" Minimum="0" Maximum="100"
                                    PlaceholderText="0..100, выше = лучше"
                                    Value="{Binding QualityValue, Mode=TwoWay}" />
                 </Grid>
 
-                <TextBlock Classes="caption" TextWrapping="Wrap"
-                           Text="«Постоянный» держит пики в том же числе, платя качеством на сложных сценах. «Качество» - наоборот: поток гуляет. Шкалу каждый кодировщик переводит по-своему." />
-
-                <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding UseFixed}"
-                           Text="Нечётное число округлится до чётного: кадр кодируется в 4:2:0." />
                 <TextBlock Classes="caption" TextWrapping="Wrap" FontWeight="SemiBold"
                            IsVisible="{Binding SizePreview, Converter={x:Static ObjectConverters.IsNotNull}}"
                            Text="{Binding SizePreview}" />
-                <TextBlock Classes="caption" TextWrapping="Wrap"
-                           Text="Пустое поле оставляет размер источника. Долю и пропорцию считает сервер по настоящей дорожке, поэтому результат приблизительный." />
             </StackPanel>
         </Border>
 
@@ -212,9 +180,6 @@
                               ItemsSource="{Binding AudioBitrateChoices}"
                               SelectedItem="{Binding AudioBitrate, Mode=TwoWay}" />
                 </Grid>
-
-                <TextBlock Classes="caption" TextWrapping="Wrap"
-                           Text="Частота и битрейт предлагаются списками: не всякая подходит выбранному кодексу. Многоканального звука сервер не делает." />
             </StackPanel>
         </Border>
 

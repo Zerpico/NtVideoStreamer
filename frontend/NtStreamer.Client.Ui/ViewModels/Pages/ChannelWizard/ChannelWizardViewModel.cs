@@ -78,6 +78,10 @@ public abstract partial class ChannelWizardViewModel : ServerPageViewModel
     /// <summary>Принимает ли сервер потолок битрейта и качество - те же правила с версией.</summary>
     public bool SupportsRateControl => ServerFeatures.SupportsRateControl(ServerVersion);
 
+    /// <summary>Что этот сервер понимает в перекодировании: по нему <see cref="ChannelDraft.BuildSourceConfig"/>
+    /// складывает намерение в контракт.</summary>
+    public ServerTranscodeSupport TranscodeSupport => new(SupportsRelativeSize, SupportsRateControl);
+
     /// <summary>Шаги в текущем составе; хлебные крошки берут этот список целиком.</summary>
     public IReadOnlyList<WizardStep> Steps { get; private set; } = [];
 

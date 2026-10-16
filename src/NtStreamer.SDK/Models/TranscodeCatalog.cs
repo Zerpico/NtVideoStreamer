@@ -47,24 +47,39 @@ public static class TranscodeCatalog
 
     /// <summary>Частоты, которые примет энкодер этого кодека; другую сервер не отклоняет - дорожка
     /// молча идёт как есть.</summary>
-    public static IReadOnlyList<int> SampleRatesFor(CodecType codec) => codec switch
+    public static IReadOnlyList<int> SampleRatesFor(CodecType codec)
     {
-        // Таблица частот AAC AudioSpecificConfig (TrackFactory.BuildAudioSpecificConfig).
-        CodecType.AAC => [7350, 8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
-            64_000, 88_200, 96_000],
-        // Слои III и II делят один набор (ISO 11172-3 / 13818-3).
-        CodecType.MP3 or CodecType.MP2 => [8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000,
-            44_100, 48_000],
-        // Libopus принимает только эти пять и ресемплирует остальное сам.
-        CodecType.OPUS => [8000, 12_000, 16_000, 24_000, 48_000],
-        _ => []
-    };
+        return codec switch
+        {
+            // Таблица частот AAC AudioSpecificConfig (TrackFactory.BuildAudioSpecificConfig).
+            CodecType.AAC =>
+            [
+                7350, 8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
+                64_000, 88_200, 96_000
+            ],
+            // Слои III и II делят один набор (ISO 11172-3 / 13818-3).
+            CodecType.MP3 or CodecType.MP2 =>
+            [
+                8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000,
+                44_100, 48_000
+            ],
+            // Libopus принимает только эти пять и ресемплирует остальное сам.
+            CodecType.OPUS => [8000, 12_000, 16_000, 24_000, 48_000],
+            _ => []
+        };
+    }
 
     /// <summary>Процент - долью источника, как её хранит контракт (<see cref="VideoTranscodeConfig.Width"/>).</summary>
-    public static double ToScale(int percent) => percent / 100.0;
+    public static double ToScale(int percent)
+    {
+        return percent / 100.0;
+    }
 
     /// <summary>Доллю источника - процентами, как их показывает интерфейс.</summary>
-    public static int ToPercent(double scale) => (int)Math.Round(scale * 100);
+    public static int ToPercent(double scale)
+    {
+        return (int)Math.Round(scale * 100);
+    }
 
     /// <summary>Какой смысл сервер придаёт значению стороны кадра.</summary>
     public static SizeUnit Unit(double? value)
@@ -86,17 +101,24 @@ public static class TranscodeCatalog
     /// <summary>Какой смысл сервер придаёт паре битрейт/потолок и качеству - то же читает интерфейс.</summary>
     public static RateControl ControlOf(int? bitrate, int? maxBitrate, int? quality)
     {
-        if (quality is { })
+        if (quality is not null)
         {
             return RateControl.Quality;
         }
 
-        if (maxBitrate is > 0)
+        // Потолок без среднего кодировщик игнорирует (гейт average > 0 в EncoderFactory.ApplyRateControl),
+        // поэтому и читается он так же: это «решает кодировщик», а не переменный поток с потолком.
+        if (bitrate is not > 0)
         {
-            return bitrate is > 0 && maxBitrate <= bitrate ? RateControl.Constant : RateControl.Capped;
+            return RateControl.Automatic;
         }
 
-        return bitrate is > 0 ? RateControl.Average : RateControl.Automatic;
+        if (maxBitrate is > 0)
+        {
+            return maxBitrate <= bitrate ? RateControl.Constant : RateControl.Capped;
+        }
+
+        return RateControl.Average;
     }
 }
 
@@ -114,7 +136,7 @@ public enum SizeUnit
     Scale,
 
     /// <summary>Больше 1 - точные пиксели.</summary>
-    Pixels,
+    Pixels
 }
 
 /// <summary>Регулировка скорости потока; разбор полей - в <see cref="TranscodeCatalog.ControlOf"/>.</summary>
@@ -133,5 +155,5 @@ public enum RateControl
     Capped,
 
     /// <summary>Задано качество; битрейт при этом не читается.</summary>
-    Quality,
+    Quality
 }

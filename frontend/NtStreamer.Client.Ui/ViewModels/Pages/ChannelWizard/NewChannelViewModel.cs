@@ -27,7 +27,8 @@ public sealed class NewChannelViewModel : ChannelWizardViewModel
 
     protected override async Task SubmitCoreAsync(CancellationToken cancellationToken)
     {
-        ChannelInfoResponse created = await Api.Client.AddSourceAsync(Draft.BuildSourceConfig(), cancellationToken);
+        ChannelInfoResponse created =
+            await Api.Client.AddSourceAsync(Draft.BuildSourceConfig(TranscodeSupport), cancellationToken);
 
         // Сервер проглатывает сбой запуска источника: канал создаётся, даже если продюсер не поднялся.
         // Не проверить это - показать «создан» и оставить пользователя с мёртвым каналом.

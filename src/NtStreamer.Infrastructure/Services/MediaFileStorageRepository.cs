@@ -36,7 +36,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     private readonly IOptions<StorageConfig> _options;
     private readonly ILogger<MediaFileStorageRepository> _logger;
     private readonly SemaphoreSlim _initLock = new(1, 1);
-    private bool _initialized;
+    private static volatile bool _initialized;
 
     public MediaFileStorageRepository(IOptions<StorageConfig> options, MediaIndexDbContext db,
         ILogger<MediaFileStorageRepository> logger)
@@ -162,7 +162,8 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     }
 
     /// <inheritdoc />
-    public async Task<StoredFilePage> GetFilesPageAsync(int limit, int offset, CancellationToken cancellationToken = default)
+    public async Task<StoredFilePage> GetFilesPageAsync(int limit, int offset,
+        CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
@@ -172,7 +173,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         // Счётчик берётся до выборки окна: между двумя запросами кто-то может что-то догрузит, и тогда
         // окно окажется «из будущего» по отношению к числу. Разница в одну запись для пагинации
         // безвредна, а обратный порядок (сначала счётчик) показал бы пустую страницу при непустом хранилище.
-        int totalCount = await db.Files.CountAsync(cancellationToken);
+        var totalCount = await db.Files.CountAsync(cancellationToken);
 
         // Тот самый порядок, что закреплён индексом и что отдаёт v1-список: окна стыкуются с полным
         // перечнем, потому что идут одним и тем же запросом.
@@ -288,15 +289,15 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     {
         try
         {
-            var entity = db.MappingSchema.GetEntityDescriptor(typeof(FileRecord));
-            string table = db.Files.GetTableName();
-            string dateColumn = MappedColumnName(entity, nameof(FileRecord.UploadDate));
-            string idColumn = MappedColumnName(entity, nameof(FileRecord.Id));
+            EntityDescriptor entity = db.MappingSchema.GetEntityDescriptor(typeof(FileRecord));
+            var table = db.GetTable<FileRecord>().TableName;
+            var dateColumn = MappedColumnName(entity, nameof(FileRecord.UploadDate));
+            var idColumn = MappedColumnName(entity, nameof(FileRecord.Id));
 
             db.Execute($"""
-                CREATE INDEX IF NOT EXISTS "{PaginationIndexName}"
-                ON "{table}" ("{dateColumn}" DESC, "{idColumn}" ASC);
-                """);
+                        CREATE INDEX IF NOT EXISTS "{PaginationIndexName}"
+                        ON "{table}" ("{dateColumn}" DESC, "{idColumn}" ASC);
+                        """);
         }
         catch (Exception e)
         {

@@ -30,7 +30,9 @@ public class ChannelDraftTests
             {
                 Video = new VideoTranscodeConfig
                 {
-                    Codec = CodecType.HEVC, Width = 1280, Height = 720, Bitrate = 2_500_000,
+                    // Постоянный битрейт: в упрощённой модели CBR - это потолок, равный среднему.
+                    Codec = CodecType.HEVC, Width = 1280, Height = 720,
+                    Bitrate = 2_500_000, MaxBitrate = 2_500_000,
                 },
                 Audio = new AudioTranscodeConfig
                 {
@@ -99,7 +101,8 @@ public class ChannelDraftTests
         draft.Source!.Validate().Should().Be("Выберите файл из медиахранилища.");
 
         // Настройки этого канала теряться не должны - выберут только файл, а не перекодирование заново.
-        draft.FileSource.Transcode.VideoWidth.Should().Be(640);
+        draft.FileSource.Transcode.SizeMode.Should().Be(SizeMode.Fixed);
+        draft.FileSource.Transcode.FixedWidth.Should().Be(640);
 
         Action act = () => draft.BuildSourceConfig();
         act.Should().Throw<InvalidOperationException>().WithMessage("Файл источника не выбран.");

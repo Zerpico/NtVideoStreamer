@@ -55,7 +55,7 @@ public sealed partial class ReviewStepViewModel : WizardStepViewModel
             [
                 SourceRow.Text("Путь канала", PathLabel(path)),
                 SourceRow.Text("Запуск", LaunchLabel()),
-                .. ChannelConfigSummary.Build(Draft.BuildSourceConfig(), Draft.FileSource.File?.File)
+                .. ChannelConfigSummary.Build(Draft.BuildSourceConfig(Wizard.TranscodeSupport), Draft.FileSource.File?.File)
             ];
             _failure = null;
         }

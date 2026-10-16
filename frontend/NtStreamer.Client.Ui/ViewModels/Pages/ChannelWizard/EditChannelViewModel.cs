@@ -76,7 +76,7 @@ public sealed class EditChannelViewModel : ChannelWizardViewModel
     {
         var original = OriginalPath;
         ChannelInfoResponse? updated =
-            await Api.Client.UpdateSourceAsync(original, Draft.BuildSourceConfig(), cancellationToken);
+            await Api.Client.UpdateSourceAsync(original, Draft.BuildSourceConfig(TranscodeSupport), cancellationToken);
 
         if (updated is null)
         {

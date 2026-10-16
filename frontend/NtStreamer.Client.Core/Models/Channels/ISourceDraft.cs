@@ -19,9 +19,10 @@ public interface ISourceDraft
     string? Validate();
 
     /// <summary>Контракт источника для отправки. Общие поля - путь и включение - заполняет вызывающий:
-    /// они про канал, а не про источник.</summary>
+    /// они про канал, а не про источник. <paramref name="support"/> решает, во что сложить намерение
+    /// перекодирования под версию сервера; источник без transcode его игнорирует.</summary>
     /// <exception cref="InvalidOperationException">Данных не хватает, собирать нечего.</exception>
-    SourceConfig BuildConfig(string path, bool enabled);
+    SourceConfig BuildConfig(string path, bool enabled, ServerTranscodeSupport support);
 
     /// <summary>Разворачивает конфиг канала в черновик - обратное к <see cref="BuildConfig"/>.
     /// Снимок файла догружается отдельно: конфиг держит только идентификатор.</summary>

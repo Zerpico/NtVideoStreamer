@@ -1,4 +1,6 @@
+using System.Drawing;
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Core.Helpers;
 using NtStreamer.Client.Core.Models.Storage;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -20,15 +22,22 @@ public sealed partial class FileSourceDraft : ObservableObject, ISourceDraft
 
     // Перекодирование здесь не проверяется: у него свой шаг, и правила блока не должны всплывать там,
     // где пользователь про них ещё ничего не решал.
-    public string? Validate() => File is null ? "Выберите файл из медиахранилища." : null;
-
-    public SourceConfig BuildConfig(string path, bool enabled) => new FileSourceConfig
+    public string? Validate()
     {
-        Path = path,
-        Enabled = enabled,
-        StorageFileId = File?.Id ?? throw new InvalidOperationException("Файл источника не выбран."),
-        Transcoding = Transcode.Build(),
-    };
+        return File is null ? "Выберите файл из медиахранилища." : null;
+    }
+
+    public SourceConfig BuildConfig(string path, bool enabled, ServerTranscodeSupport support)
+    {
+        Size? source = VideoSizePreview.SourceSize(File?.File);
+        return new FileSourceConfig
+        {
+            Path = path,
+            Enabled = enabled,
+            StorageFileId = File?.Id ?? throw new InvalidOperationException("Файл источника не выбран."),
+            Transcoding = Transcode.Build(support, source?.Width, source?.Height)
+        };
+    }
 
     public void LoadFrom(SourceConfig source, UploadFileResponse? storageFile)
     {
@@ -49,5 +58,8 @@ public sealed partial class FileSourceDraft : ObservableObject, ISourceDraft
         Transcode.Reset();
     }
 
-    public string? SuggestPath() => File is null ? null : ChannelPathValidator.Suggest(File.Name);
+    public string? SuggestPath()
+    {
+        return File is null ? null : ChannelPathValidator.Suggest(File.Name);
+    }
 }

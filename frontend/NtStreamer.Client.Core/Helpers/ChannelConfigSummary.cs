@@ -1,3 +1,4 @@
+using System.Drawing;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -59,7 +60,7 @@ public static class ChannelConfigSummary
         }
 
         // Без идентификатора файл описать нечем: это канал прежнего способа, с путём на диске сервера.
-        string label = source.StorageFileId is null ? "не из медиахранилища" : "файл не найден в хранилище";
+        var label = source.StorageFileId is null ? "не из медиахранилища" : "файл не найден в хранилище";
         return new SourceRow("Источник", [TitleLine(label)]);
     }
 
@@ -109,13 +110,13 @@ public static class ChannelConfigSummary
         if (transcoding.Video is { } video)
         {
             var details = new List<string>();
-            string? size = DescribeSize(video, VideoSizePreview.SourceSize(storageFile));
+            var size = DescribeSize(video, VideoSizePreview.SourceSize(storageFile));
             if (size is not null)
             {
                 details.Add(size);
             }
 
-            string? rate = DescribeRate(video);
+            var rate = DescribeRate(video);
             if (rate is not null)
             {
                 details.Add(rate);
@@ -150,22 +151,22 @@ public static class ChannelConfigSummary
     /// Размер так, как его понимает сервер: намерение и то, во что оно сложится. Источник бывает
     /// неизвестен (файл удалён, канал чужой) - тогда остаётся одно намерение.
     /// </summary>
-    private static string? DescribeSize(VideoTranscodeConfig video, (int Width, int Height)? source)
+    private static string? DescribeSize(VideoTranscodeConfig video, Size? source)
     {
         SizeUnit w = TranscodeCatalog.Unit(video.Width);
         SizeUnit h = TranscodeCatalog.Unit(video.Height);
         if (w == SizeUnit.Source && h == SizeUnit.Source)
         {
-            return null;    // размер с источника - говорить не о чем
+            return null; // размер с источника - говорить не о чем
         }
 
-        string intent = $"{Side(video.Width, w)}×{Side(video.Height, h)}";
+        var intent = $"{Side(video.Width, w)}×{Side(video.Height, h)}";
         if (w == SizeUnit.Pixels && h == SizeUnit.Pixels)
         {
-            return intent;  // пиксели есть пиксели
+            return intent; // пиксели есть пиксели
         }
 
-        (int Width, int Height)? target = source is { } src
+        Size? target = source is { } src
             ? VideoSizePreview.Resolve(src.Width, src.Height, video.Width, video.Height)
             : null;
         return target is { } dst ? $"{intent} ≈{dst.Width}×{dst.Height}" : intent;
@@ -173,26 +174,31 @@ public static class ChannelConfigSummary
 
     /// <summary>Одна сторона кадра в той мере, в какой её записали; разделитель тот же, что у
     /// <see cref="FormatHelpers.FormatResolution"/>, поэтому пара сторон собирается склейкой.</summary>
-    private static string Side(double? value, SizeUnit unit) => unit switch
+    private static string Side(double? value, SizeUnit unit)
     {
-        SizeUnit.Scale => $"{TranscodeCatalog.ToPercent(value!.Value)}%",
-        SizeUnit.Pixels => $"{(int)Math.Round(value!.Value)}",
-        SizeUnit.Ratio => "авто",
-        _ => "источник"
-    };
+        return unit switch
+        {
+            SizeUnit.Scale => $"{TranscodeCatalog.ToPercent(value!.Value)}%",
+            SizeUnit.Pixels => $"{(int)Math.Round(value!.Value)}",
+            SizeUnit.Ratio => "авто",
+            _ => "источник"
+        };
+    }
 
     /// <summary>Скорость потока так, как её читает кодировщик: тот же разбор полей, что и на сервере.</summary>
-    private static string? DescribeRate(VideoTranscodeConfig video) =>
-        TranscodeCatalog.ControlOf(video.Bitrate, video.MaxBitrate, video.Quality) switch
+    private static string? DescribeRate(VideoTranscodeConfig video)
+    {
+        return TranscodeCatalog.ControlOf(video.Bitrate, video.MaxBitrate, video.Quality) switch
         {
-            RateControl.Quality => $"качество {video.Quality}",
+            RateControl.Quality => $"VBR ({video.Quality})",
             RateControl.Average => FormatHelpers.FormatBitrate(video.Bitrate!.Value),
             RateControl.Constant => $"постоянно {FormatHelpers.FormatBitrate(video.Bitrate!.Value)}",
-            RateControl.Capped => video.Bitrate is > 0
-                ? $"переменно до {FormatHelpers.FormatBitrate(video.MaxBitrate!.Value)}, среднее {FormatHelpers.FormatBitrate(video.Bitrate.Value)}"
-                : $"переменно до {FormatHelpers.FormatBitrate(video.MaxBitrate!.Value)}",
+            // Capped всегда со средним: потолок без него ControlOf читает как Automatic.
+            RateControl.Capped =>
+                $"переменно до {FormatHelpers.FormatBitrate(video.MaxBitrate!.Value)}, среднее {FormatHelpers.FormatBitrate(video.Bitrate!.Value)}",
             _ => null
         };
+    }
 
     /// <summary>Заголовочная строка значения: жирное имя и, опционально, приглушённое описание справа.</summary>
     private static ValueLine TitleLine(string name, string? summary = null)

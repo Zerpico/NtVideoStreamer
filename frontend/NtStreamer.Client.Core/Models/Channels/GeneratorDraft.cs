@@ -99,7 +99,8 @@ public sealed partial class GeneratorDraft : ObservableObject, ISourceDraft
         VideoCodec = config.VideoCodec;
     }
 
-    public SourceConfig BuildConfig(string path, bool enabled) => new GeneratorSourceConfig
+    // Генератор не перекодируется: support не на что применить, он здесь только ради общего договора.
+    public SourceConfig BuildConfig(string path, bool enabled, ServerTranscodeSupport support) => new GeneratorSourceConfig
     {
         Path = path,
         Enabled = enabled,
