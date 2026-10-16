@@ -98,28 +98,6 @@ public static class TranscodeCatalog
         };
     }
 
-    /// <summary>Какой смысл сервер придаёт паре битрейт/потолок и качеству - то же читает интерфейс.</summary>
-    public static RateControl ControlOf(int? bitrate, int? maxBitrate, int? quality)
-    {
-        if (quality is not null)
-        {
-            return RateControl.Quality;
-        }
-
-        // Потолок без среднего кодировщик игнорирует (гейт average > 0 в EncoderFactory.ApplyRateControl),
-        // поэтому и читается он так же: это «решает кодировщик», а не переменный поток с потолком.
-        if (bitrate is not > 0)
-        {
-            return RateControl.Automatic;
-        }
-
-        if (maxBitrate is > 0)
-        {
-            return maxBitrate <= bitrate ? RateControl.Constant : RateControl.Capped;
-        }
-
-        return RateControl.Average;
-    }
 }
 
 /// <summary>Смысл значения стороны кадра в <see cref="VideoTranscodeConfig"/>; правила чтения держит
@@ -137,23 +115,4 @@ public enum SizeUnit
 
     /// <summary>Больше 1 - точные пиксели.</summary>
     Pixels
-}
-
-/// <summary>Регулировка скорости потока; разбор полей - в <see cref="TranscodeCatalog.ControlOf"/>.</summary>
-public enum RateControl
-{
-    /// <summary>Ничего не задано - решает кодировщик.</summary>
-    Automatic,
-
-    /// <summary>Только средний битрейт: пики не ограничены.</summary>
-    Average,
-
-    /// <summary>Потолок равен среднему - поток постоянный.</summary>
-    Constant,
-
-    /// <summary>Потолок выше среднего - переменный поток внутри потолка.</summary>
-    Capped,
-
-    /// <summary>Задано качество; битрейт при этом не читается.</summary>
-    Quality
 }

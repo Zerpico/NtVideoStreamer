@@ -82,8 +82,7 @@ public class VideoTranscodeConfig
     /// переменный в пределах потолка; пусто - пики не ограничены.</summary>
     public int? MaxBitrate { get; set; }
 
-    /// <summary>Качество 0..100 (выше = лучше); задано - оба битрейта не читаются
-    /// (<see cref="TranscodeCatalog.ControlOf"/>).</summary>
+    /// <summary>Качество 0..100 (выше = лучше); задано - оба битрейта не читаются.</summary>
     public int? Quality { get; set; }
 
     public VideoTranscodeConfig Clone() => new()

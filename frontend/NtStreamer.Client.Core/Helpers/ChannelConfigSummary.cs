@@ -185,19 +185,34 @@ public static class ChannelConfigSummary
         };
     }
 
-    /// <summary>Скорость потока так, как её читает кодировщик: тот же разбор полей, что и на сервере.</summary>
+    /// <summary>Скорость потока так, как её прочитает кодировщик - прямо по трём числам контракта, не
+    /// заводя режимов. Наш шаг шлёт лишь качество, средний битрейт или ничего, но описать нужно и чужой
+    /// канал (потолок выше среднего - его создают другие клиенты и конфиг сервера).</summary>
     private static string? DescribeRate(VideoTranscodeConfig video)
     {
-        return TranscodeCatalog.ControlOf(video.Bitrate, video.MaxBitrate, video.Quality) switch
+        // Качество исключает оба битрейта - так же их читает EncoderFactory и валидатор сервера.
+        if (video.Quality is { } quality)
         {
-            RateControl.Quality => $"VBR ({video.Quality})",
-            RateControl.Average => FormatHelpers.FormatBitrate(video.Bitrate!.Value),
-            RateControl.Constant => $"постоянно {FormatHelpers.FormatBitrate(video.Bitrate!.Value)}",
-            // Capped всегда со средним: потолок без него ControlOf читает как Automatic.
-            RateControl.Capped =>
-                $"переменно до {FormatHelpers.FormatBitrate(video.MaxBitrate!.Value)}, среднее {FormatHelpers.FormatBitrate(video.Bitrate!.Value)}",
-            _ => null
-        };
+            return $"VBR ({quality})";
+        }
+
+        // Потолок без среднего кодировщик игнорирует (гейт average > 0): скорость он не задаёт.
+        if (video.Bitrate is not > 0)
+        {
+            return null;
+        }
+
+        string average = FormatHelpers.FormatBitrate(video.Bitrate.Value);
+
+        // Потолок равен среднему (или ниже - его поднимут до среднего) - поток постоянный; выше - переменный.
+        if (video.MaxBitrate is { } max and > 0)
+        {
+            return max <= video.Bitrate
+                ? $"постоянно {average}"
+                : $"переменно до {FormatHelpers.FormatBitrate(max)}, среднее {average}";
+        }
+
+        return average;
     }
 
     /// <summary>Заголовочная строка значения: жирное имя и, опционально, приглушённое описание справа.</summary>

@@ -544,7 +544,7 @@ public enum SizeMode
     Fixed
 }
 
-/// <summary>Как человек задаёт скорость потока; разбор чисел контракта - в <see cref="TranscodeCatalog.ControlOf"/>.</summary>
+/// <summary>Как человек задаёт скорость потока; в контракт три числа складывает <see cref="TranscodeDraft.Build"/>.</summary>
 public enum BitrateMode
 {
     /// <summary>Ничего не задано - решает кодировщик.</summary>

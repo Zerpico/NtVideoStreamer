@@ -534,19 +534,4 @@ public class TranscodeDraftTests
         new FileSourceDraft().Transcode.Should().NotBeNull();
         ((ISourceDraft)new GeneratorDraft()).Transcode.Should().BeNull();
     }
-
-    [Theory]
-    [InlineData(null, null, null, RateControl.Automatic)]
-    [InlineData(2000, null, null, RateControl.Average)]
-    [InlineData(2000, 2000, null, RateControl.Constant)]
-    [InlineData(2000, 3000, null, RateControl.Capped)]
-    [InlineData(null, null, 70, RateControl.Quality)]
-    [InlineData(null, 3000, null, RateControl.Automatic)]
-    public void ControlOf_ReadsRateFieldsTheWayTheEncoderDoes(int? bitrate, int? maxBitrate, int? quality,
-        RateControl expected)
-    {
-        // Единый разбор для сводки и валидатора. Последний случай - потолок без среднего: кодировщик
-        // его игнорирует (гейт average > 0), поэтому и читается он как «решает кодировщик», не Capped.
-        TranscodeCatalog.ControlOf(bitrate, maxBitrate, quality).Should().Be(expected);
-    }
 }
