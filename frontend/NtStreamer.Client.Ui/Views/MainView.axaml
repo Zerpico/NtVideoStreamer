@@ -67,7 +67,7 @@
                                  PaneDisplayMode="{OnFormFactor Default=Auto, Mobile=LeftMinimal}"
                                  CompactModeThresholdWidth="600"
                                  ExpandedModeThresholdWidth="1000"
-                                 OpenPaneLength="260"
+                                 OpenPaneLength="210"
                                  PaneTitle="{Binding AppTitle}"
                                  IsSettingsVisible="False"
                                  IsBackButtonVisible="False"

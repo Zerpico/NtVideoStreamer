@@ -3,21 +3,42 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
-             xmlns:resp="using:NtStreamer.SDK.Models.Responses"
              xmlns:models="using:NtStreamer.Client.Core.Models.Channels"
+             xmlns:playback="using:NtStreamer.Client.Core.Models.Playback"
              xmlns:conv="using:NtStreamer.Client.Ui.Converters"
              xmlns:controls="using:NtStreamer.Client.Ui.Controls"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelView"
-             x:DataType="vm:ChannelViewModel">
+             x:DataType="vm:ChannelViewModel"
+             x:Name="Root">
     <Design.DataContext>
         <vm:ChannelViewModel />
     </Design.DataContext>
 
     <UserControl.Resources>
-        <conv:BytesConverter x:Key="Bytes" />
+        <conv:PositiveConverter x:Key="Positive" />
+        <conv:MediaTypeEqualsConverter x:Key="MediaTypeEquals" />
     </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Button.link-chip">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.link-chip:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        </Style>
+    </UserControl.Styles>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" AllowAutoHide="True">
         <StackPanel Classes="page-body detail-pane">
@@ -26,7 +47,7 @@
             </Panel>
 
             <Button HorizontalAlignment="Right" Command="{Binding EditCommand}"
-                    IsVisible="{Binding HasDetails}">
+                    IsVisible="{Binding Source, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <ui:FASymbolIcon Symbol="Edit" />
                     <TextBlock Text="Редактировать" VerticalAlignment="Center" />
@@ -52,12 +73,12 @@
                 </Border>
 
                 <!-- ТРЕКИ -->
-                <StackPanel IsVisible="{Binding HasTracks}">
+                <StackPanel IsVisible="{Binding Tracks.Count, Converter={StaticResource Positive}}">
                 <Border Classes="card" Padding="0">
                     <StackPanel Grid.IsSharedSizeScope="True">
-                        <ItemsControl ItemsSource="{Binding Details.Tracks}">
+                        <ItemsControl ItemsSource="{Binding Tracks}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:TrackRow">
+                                <DataTemplate x:DataType="models:TrackSummary">
                                     <Grid Classes="detail-row">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" SharedSizeGroup="TrackLabel" />
@@ -83,62 +104,114 @@
             </controls:ResponsiveGrid>
 
             <!-- ИСТОЧНИК -->
-            <Border Classes="card" IsVisible="{Binding HasDetails}" Padding="0">
-                <!-- Шаблоны строк - общие (Application.DataTemplates), поэтому разметки здесь своей нет. -->
-                <StackPanel Grid.IsSharedSizeScope="True">
-                    <ItemsControl ItemsSource="{Binding Details.SourceRows}" />
-                </StackPanel>
+            <Border Classes="card" Padding="0"
+                    IsVisible="{Binding Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="Auto,*"
+                      RowDefinitions="Auto,Auto,Auto,Auto">
+
+                    <Border Grid.Row="0" Grid.Column="0" Classes="detail-label">
+                        <TextBlock Text="Ссылки" />
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="1" Classes="detail-value">
+                        <Panel>
+                            <ItemsControl ItemsSource="{Binding Links}"
+                                          IsVisible="{Binding Links.Count, Converter={StaticResource Positive}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="playback:PlaybackLink">
+                                        <Button Classes="link-chip" Margin="0,0,6,4"
+                                                Command="{Binding #Root.((vm:ChannelViewModel)DataContext).CopyLinkCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="{Binding Url}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Label}"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <ui:FASymbolIcon Symbol="Document" FontSize="14"
+                                                                 VerticalAlignment="Center" />
+                                               
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="-" Classes="caption"
+                                       IsVisible="{Binding Links.Count, Converter={StaticResource Positive}, ConverterParameter=inverse}" />
+                        </Panel>
+                    </Border>
+
+                    <Border Grid.Row="1" Grid.Column="0" Classes="detail-label">
+                        <TextBlock Text="Тип источника" />
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Classes="detail-value">
+                        <TextBlock Text="{Binding Source.TypeLabel}" />
+                    </Border>
+
+                    <Border Grid.Row="2" Grid.Column="0" Classes="detail-label">
+                        <TextBlock Text="Источник" />
+                    </Border>
+                    <Border Grid.Row="2" Grid.Column="1" Classes="detail-value">
+                        <StackPanel Spacing="2">
+                            <WrapPanel>
+                                <TextBlock Text="{Binding Source.Title}"
+                                           FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Source.Summary}"
+                                           Classes="caption" Margin="6,0,0,0" TextWrapping="Wrap" />
+                            </WrapPanel>
+
+                            <ItemsControl ItemsSource="{Binding Source.Streams}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TrackSummary">
+                                        <WrapPanel>
+                                            <TextBlock Text="{Binding Codec}"
+                                                       Classes.span-video="{Binding Kind, Converter={StaticResource MediaTypeEquals}, ConverterParameter=Video}"
+                                                       Classes.span-audio="{Binding Kind, Converter={StaticResource MediaTypeEquals}, ConverterParameter=Audio}" />
+                                            <TextBlock Text="{Binding Details}"
+                                                       Classes="caption" Margin="6,0,0,0" />
+                                        </WrapPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="3" Grid.Column="0" Classes="detail-label"
+                            IsVisible="{Binding Source.CanTranscode}">
+                        <TextBlock Text="Перекодирование" />
+                    </Border>
+                    <Border Grid.Row="3" Grid.Column="1" Classes="detail-value"
+                            IsVisible="{Binding Source.CanTranscode}">
+                        <Panel>
+                            <TextBlock Text="нет"
+                                       IsVisible="{Binding !Source.HasTranscoding}" />
+
+                            <StackPanel Spacing="2" IsVisible="{Binding Source.HasTranscoding}">
+                                <WrapPanel IsVisible="{Binding Source.Video, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <TextBlock Text="{Binding Source.Video.Codec}" Classes="span-video" />
+                                    <TextBlock Text="{Binding Source.Video.Details}"
+                                               Classes="caption" Margin="6,0,0,0" />
+                                </WrapPanel>
+
+                                <WrapPanel IsVisible="{Binding Source.Audio, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <TextBlock Text="{Binding Source.Audio.Codec}" Classes="span-audio" />
+                                    <TextBlock Text="{Binding Source.Audio.Details}"
+                                               Classes="caption" Margin="6,0,0,0" />
+                                </WrapPanel>
+
+                                <TextBlock Text="{Binding Source.FilterCount, StringFormat='+{0} фильтр(а)'}"
+                                           Classes="caption"
+                                           IsVisible="{Binding Source.FilterCount, Converter={StaticResource Positive}}" />
+                            </StackPanel>
+                        </Panel>
+                    </Border>
+                </Grid>
             </Border>
 
-            <Border Classes="card" IsVisible="{Binding HasDetails}">
-                <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
-                    <TextBlock Classes="title" Text="Подписчики" />
-                    <Grid Classes="table-head" ColumnSpacing="10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubProtocol" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubAddress" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubSent" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubReceived" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubDropped" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Classes="table-header" Text="Подписчик" />
-                        <TextBlock Grid.Column="1" Classes="table-header" Text="Протокол" />
-                        <TextBlock Grid.Column="2" Classes="table-header" Text="Адрес" />
-                        <TextBlock Grid.Column="3" Classes="table-header" Text="Отправлено" />
-                        <TextBlock Grid.Column="4" Classes="table-header" Text="Получено" />
-                        <TextBlock Grid.Column="5" Classes="table-header" Text="Потери" />
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding Details.Subscribers}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="resp:SubscriberMetricsResponse">
-                                <Border Classes="table-row">
-                                    <Grid ColumnSpacing="10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="2*" />
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubProtocol" />
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubAddress" />
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubSent" />
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubReceived" />
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="SubDropped" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding SubscriberId}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Protocol}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding RemoteEndPoint}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="3"
-                                                   Text="{Binding BytesSent, Converter={StaticResource Bytes}}" />
-                                        <TextBlock Grid.Column="4"
-                                                   Text="{Binding BytesReceived, Converter={StaticResource Bytes}}" />
-                                        <TextBlock Grid.Column="5" Text="{Binding DroppedPackets}" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
+            <!-- Ниже позже: TabControl с вкладками «Метрики», «Подписчики», «Логи». -->
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -1,14 +1,10 @@
-using System.Drawing;
+﻿using System.Drawing;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Core.Helpers;
 
-/// <summary>
-/// Размер кадра для подсказок интерфейса («≈960×540»): считается до сохранения, когда сервера рядом нет.</summary>
-/// <remarks>
-/// Правило то же, что у серверного <c>VideoSizeResolver</c>, но по снимку MediaInfo, а не по живой
-/// дорожке, - отсюда «≈» в подписях.</remarks>
+/// <summary> Размер кадра для подсказок интерфейса («≈960×540»)</summary>
 public static class VideoSizePreview
 {
     /// <summary>Размеры видеодорожки из снимка файла; null, если файл не распознан или видео в нём нет.</summary>
@@ -19,8 +15,7 @@ public static class VideoSizePreview
         return video is { Width: > 0, Height: > 0 } ? new Size(video.Width, video.Height) : null;
     }
 
-    /// <summary>Целевой размер масштабом источника, включая увеличение (его дробью не выразить -
-    /// значение больше 1 на проводе читается как пиксели). null, если размеры источника неизвестны.</summary>
+    /// <summary>Целевой размер масштабом источника, включая увеличение</summary>
     public static Size? Scale(int sourceWidth, int sourceHeight, double factor)
     {
         if (sourceWidth <= 0 || sourceHeight <= 0 || !double.IsFinite(factor) || factor <= 0)

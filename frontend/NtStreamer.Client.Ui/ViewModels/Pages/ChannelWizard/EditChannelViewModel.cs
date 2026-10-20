@@ -1,4 +1,4 @@
-using NtStreamer.Client.Core.Abstractions;
+﻿using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -6,7 +6,7 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>
-/// Мастер правки канала: <c>/channels/edit/{path}</c>. Тот же каркас и те же шаги, что при создании
+/// Мастер правки канала: /channels/edit/{path}. Тот же каркас и те же шаги, что при создании
 /// </summary>
 public sealed class EditChannelViewModel : ChannelWizardViewModel
 {

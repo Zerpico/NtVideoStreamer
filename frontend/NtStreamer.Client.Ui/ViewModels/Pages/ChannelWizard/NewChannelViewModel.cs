@@ -1,12 +1,11 @@
-using NtStreamer.Client.Core.Abstractions;
+﻿using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard;
 
 /// <summary>
-/// Мастер нового канала: <c>/channels/new</c>. Начинается с шага типа источника и заканчивается
-/// <c>POST /channels</c>.
+/// Мастер нового канала: <c>/channels/new</c>. Начинается с шага типа источника и заканчивается POST /channels
 /// </summary>
 public sealed class NewChannelViewModel : ChannelWizardViewModel
 {
@@ -31,7 +30,6 @@ public sealed class NewChannelViewModel : ChannelWizardViewModel
             await Api.Client.AddSourceAsync(Draft.BuildSourceConfig(TranscodeSupport), cancellationToken);
 
         // Сервер проглатывает сбой запуска источника: канал создаётся, даже если продюсер не поднялся.
-        // Не проверить это - показать «создан» и оставить пользователя с мёртвым каналом.
         if (created is { Enabled: true, IsActive: false })
         {
             Notifications.Warning("Канал создан, но источник не запустился", created.Path);

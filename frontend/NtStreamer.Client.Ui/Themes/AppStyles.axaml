@@ -259,8 +259,6 @@
         <Setter Property="Margin" Value="8,0" />
     </Style>
 
-    <!-- Rich key/value table (channel source): shaded label column, zebra separators, tinted value
-         segments by kind (strong name/codec, muted params, video/audio colour). -->
     <Style Selector="Grid.detail-row">
         <Setter Property="MinHeight" Value="38" />
     </Style>
@@ -278,9 +276,6 @@
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-    </Style>
-    <Style Selector="TextBlock.span-strong">
-        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.span-muted">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />

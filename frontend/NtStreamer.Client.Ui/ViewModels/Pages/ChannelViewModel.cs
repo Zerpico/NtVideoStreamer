@@ -10,64 +10,64 @@ using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
-/// <summary>
-/// Страница канала: плеер, дорожки, подробности источника и подписчики. При открытии показывает
-/// анимацию загрузки (<see cref="IsLoading"/>), собирает снимок канала в <see cref="Details"/> и
-/// дальше раз в 3 с обновляет его без анимации.
-/// </summary>
 public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 {
-    /// <summary>Page key: registration, menu icon (MainView.axaml), links.</summary>
     public const string PageKey = "channel";
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
 
     private readonly IPlayerFactory _playerFactory;
+    private readonly IClipboardService _clipboard;
 
-    // Кэш описания файла источника: id последнего запроса и его результат (null - файла нет или он удалён).
     private Guid _fileId;
     private UploadFileResponse? _sourceFile;
 
     private bool _playerSelected;
+    private bool _playbackLoaded;
+    private bool _wasActive;
 
-    public ChannelViewModel(IPlayerFactory playerFactory, ShellOverlayState shellState)
+    public ChannelViewModel(IPlayerFactory playerFactory, ShellOverlayState shellState, IClipboardService clipboard)
     {
         _playerFactory = playerFactory;
+        _clipboard = clipboard;
         ShellOverlayState = shellState;
     }
 
-    /// <summary>Платформенный плеер; страница передаёт его в VideoPlayer вместе с источником.</summary>
     public IPlayerFactory PlayerFactory => _playerFactory;
 
-    /// <summary>Общее состояние оболочки: плеер сообщает в него о полноэкранном режиме (back).</summary>
     public ShellOverlayState ShellOverlayState { get; }
 
-    /// <summary>Есть ли на этой платформе плеер (иначе показывается заглушка).</summary>
     public bool PlayerSupported => _playerFactory.SupportedTransports.Count > 0;
 
-    /// <summary>Анимация загрузки: показывается только пока нет первого снимка.</summary>
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
 
-    /// <summary>Готовый к отображению снимок канала; null, пока не загружен.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDetails))]
+    public partial IReadOnlyList<TrackSummary> Tracks { get; private set; } = [];
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditCommand))]
-    [NotifyPropertyChangedFor(nameof(HasTracks))]
-    public partial ChannelDetails? Details { get; private set; }
+    public partial ChannelSource? Source { get; private set; }
 
-    public bool HasDetails => Details is not null;
-    public bool HasTracks => Details != null && Details.Tracks.Any();
+    [ObservableProperty]
+    public partial IReadOnlyList<PlaybackLink> Links { get; private set; } = [];
 
-    /// <summary>Выбранный платформенным плеером источник; null - потока нет или плеер не поддерживается.</summary>
     [ObservableProperty]
     public partial PlayerSource? Player { get; private set; }
 
-    /// <summary>Открывает общий мастер с настройками текущего канала.</summary>
-    [RelayCommand(CanExecute = nameof(HasDetails))]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Edit()
     {
         Navigation.NavigateTo(ChannelWizard.EditChannelViewModel.PageKey, new ChannelArgs(Args.Path));
+    }
+
+    private bool CanEdit() => Source is not null;
+
+    [RelayCommand]
+    private async Task CopyLinkAsync(PlaybackLink link)
+    {
+        await _clipboard.SetTextAsync(link.Url);
+        Notifications.Success("Ссылка скопирована", link.Url);
     }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
@@ -76,13 +76,9 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         await PollAsync(PollInterval, LoadAsync, cancellationToken);
     }
 
-    /// <summary>
-    /// Загружает снимок канала и метрики и собирает <see cref="Details"/>. Анимацию загрузки показывает
-    /// только пока снимка ещё нет (первый запуск); фоновый поллинг обновляет данные молча.
-    /// </summary>
     private async Task LoadAsync(CancellationToken ct)
     {
-        var showLoading = Details is null;
+        var showLoading = Source is null;
         if (showLoading)
         {
             IsLoading = true;
@@ -98,31 +94,29 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
             if (channel is null)
             {
-                Details = null;
+                Clear();
                 Error = "Канал не найден";
                 return;
             }
 
-            ChannelMetricsResponse? metrics = await Api.Client.GetChannelMetricsAsync(Args.Path, ct);
+            UploadFileResponse? file = await ResolveSourceFileAsync(channel.Source, ct);
             if (ct.IsCancellationRequested)
             {
                 return;
             }
 
-            await ApplySnapshotAsync(channel, metrics, ct);
+            Tracks = (channel.Tracks ?? []).Select(TrackSummary.From).ToList();
+            Source = ChannelSourceSummary.Build(channel.Source, file);
+            Title = channel.Path;
+            Error = null;
 
-            // Источник воспроизведения не меняется по ходу поллинга - выбираем его один раз.
-            if (!_playerSelected)
-            {
-                await SelectPlayerAsync(ct);
-            }
+            await EnsurePlaybackAsync(channel, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
         catch (Exception)
         {
-            // Тихий сбой поллинга: следующий тик попробует снова.
         }
         finally
         {
@@ -133,38 +127,30 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         }
     }
 
-    private async Task ApplySnapshotAsync(ChannelInfoResponse channel, ChannelMetricsResponse? metrics,
-        CancellationToken ct)
+    private async Task EnsurePlaybackAsync(ChannelInfoResponse channel, CancellationToken ct)
     {
-        var tracks = (channel.Tracks ?? []).Select(TrackRow.From).ToList();
-        string bitrate = FormatHelpers.FormatBitrate(metrics?.TotalBitrate ?? 0);
+        bool active = channel.Enabled && channel.IsActive;
+        if (_playbackLoaded && (!active || _wasActive))
+        {
+            _wasActive = active;
+            return;
+        }
 
-        // Строки источника собирает общий с мастером канала код: файл резолвим отдельно (см. ниже).
-        UploadFileResponse? file = await ResolveSourceFileAsync(channel.Source, ct);
-        IReadOnlyList<SourceRow> sourceRows = ChannelConfigSummary.Build(channel.Source, file, bitrate);
-        IReadOnlyList<SubscriberMetricsResponse> subscribers = metrics?.Subscribers ?? [];
-
-        Details = new ChannelDetails(tracks, sourceRows, subscribers);
-        Error = null;
-        Title = channel.Path;
-    }
-
-    private async Task SelectPlayerAsync(CancellationToken ct)
-    {
         PlaybackOptionsResponse? options = await Api.Client.GetPlaybackOptionsAsync(Args.Path, ct);
         ServerEndpointsResponse endpoints = await Api.Client.GetServerEndpointsAsync(ct);
 
-        // Плеер сам выбирает из всех кандидатов (включая MSE/Ws) тот, что умеет его платформа.
-        Player = _playerFactory.Select(PlaybackSourceBuilder.Build(options, endpoints));
-        _playerSelected = true;
+        Links = PlaybackSourceBuilder.BuildExternalLinks(options, endpoints);
+
+        if (!_playerSelected)
+        {
+            Player = _playerFactory.Select(PlaybackSourceBuilder.Build(options, endpoints));
+            _playerSelected = Player is not null;
+        }
+
+        _playbackLoaded = true;
+        _wasActive = active;
     }
 
-    /// <summary>
-    /// Снимок файла источника из медиахранилища: <see cref="ChannelConfigSummary"/> умеет описать только
-    /// то, что знает хранилище, а конфиг канала содержит лишь <see cref="FileSourceConfig.StorageFileId"/>.
-    /// Резолв кэшируется по идентификатору - поллинг канала идёт каждые 3 с, и каждый раз тянуть файл
-    /// через сеть незачем. Удалённый файл тоже остаётся в кэше как null, чтобы не спрашивать его снова.
-    /// </summary>
     private async Task<UploadFileResponse?> ResolveSourceFileAsync(SourceConfig? source, CancellationToken ct)
     {
         Guid? id = (source as FileSourceConfig)?.StorageFileId;
@@ -190,19 +176,25 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         }
         catch (Exception)
         {
-            // Файл могли удалить: канал показываем без его описания и больше не спрашиваем.
             _sourceFile = null;
         }
 
         return _sourceFile;
     }
 
-    protected override void OnDeactivated()
+    private void Clear()
     {
-        // Drop the snapshot while the page is hidden; it is reloaded on return. Clearing the source
-        // makes VideoPlayer close the platform session (releases the subscriber slot).
-        Details = null;
+        Source = null;
+        Tracks = [];
+        Links = [];
         Player = null;
         _playerSelected = false;
+        _playbackLoaded = false;
+        _wasActive = false;
+    }
+
+    protected override void OnDeactivated()
+    {
+        Clear();
     }
 }
