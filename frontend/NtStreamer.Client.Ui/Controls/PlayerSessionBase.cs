@@ -22,6 +22,11 @@ public abstract class PlayerSessionBase : ObservableObject, IPlayerSession
     private bool _isMuted;
     private bool _isFullscreen;
     private double _volume = 1;
+    private bool _hasVideo;
+    private bool _hasAudio;
+    private bool _isVideoUnsupported;
+    private bool _isAudioUnsupported;
+    private string? _unsupportedText;
     private bool _disposed;
 
     protected PlayerSessionBase(IUiDispatcher dispatcher)
@@ -52,6 +57,7 @@ public abstract class PlayerSessionBase : ObservableObject, IPlayerSession
         PlayerStatus.Paused => "Пауза",
         PlayerStatus.Ended => "Завершено",
         PlayerStatus.Error => Error ?? "Ошибка",
+        PlayerStatus.Unsupported => UnsupportedText ?? "Не поддерживается",
         _ => string.Empty
     };
 
@@ -66,6 +72,50 @@ public abstract class PlayerSessionBase : ObservableObject, IPlayerSession
             {
                 OnPropertyChanged(nameof(StatusText));
             }
+        }
+    }
+
+    public bool HasVideo
+    {
+        get => _hasVideo;
+        protected set => SetProperty(ref _hasVideo, value);
+    }
+
+    public bool HasAudio
+    {
+        get => _hasAudio;
+        protected set
+        {
+            if (SetProperty(ref _hasAudio, value))
+                OnPropertyChanged(nameof(CanControlAudio));
+        }
+    }
+
+    public bool IsVideoUnsupported
+    {
+        get => _isVideoUnsupported;
+        protected set => SetProperty(ref _isVideoUnsupported, value);
+    }
+
+    public bool IsAudioUnsupported
+    {
+        get => _isAudioUnsupported;
+        protected set
+        {
+            if (SetProperty(ref _isAudioUnsupported, value))
+                OnPropertyChanged(nameof(CanControlAudio));
+        }
+    }
+
+    public bool CanControlAudio => HasAudio && !IsAudioUnsupported;
+
+    public string? UnsupportedText
+    {
+        get => _unsupportedText;
+        protected set
+        {
+            if (SetProperty(ref _unsupportedText, value))
+                OnPropertyChanged(nameof(StatusText));
         }
     }
 
@@ -228,6 +278,7 @@ public abstract class PlayerSessionBase : ObservableObject, IPlayerSession
         OnUiThread(() =>
         {
             Error = null;
+            UnsupportedText = null;
             IsPlaying = false;
             Status = PlayerStatus.Connecting;
         });
@@ -266,8 +317,31 @@ public abstract class PlayerSessionBase : ObservableObject, IPlayerSession
         OnUiThread(() =>
         {
             IsPlaying = false;
+            UnsupportedText = null;
             Error = message;
             Status = PlayerStatus.Error;
+        });
+    }
+
+    protected void ReportUnsupported(string message)
+    {
+        OnUiThread(() =>
+        {
+            IsPlaying = false;
+            Error = null;
+            UnsupportedText = message;
+            Status = PlayerStatus.Unsupported;
+        });
+    }
+
+    protected void ReportMedia(bool hasVideo, bool hasAudio, bool videoUnsupported, bool audioUnsupported)
+    {
+        OnUiThread(() =>
+        {
+            HasVideo = hasVideo;
+            HasAudio = hasAudio;
+            IsVideoUnsupported = videoUnsupported;
+            IsAudioUnsupported = audioUnsupported;
         });
     }
 }

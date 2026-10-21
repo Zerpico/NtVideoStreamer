@@ -20,4 +20,7 @@ public enum PlayerStatus
 
     /// <summary>Ошибка подключения или декодирования.</summary>
     Error,
+
+    /// <summary>Ни один из способов воспроизведения не поддержан.</summary>
+    Unsupported,
 }

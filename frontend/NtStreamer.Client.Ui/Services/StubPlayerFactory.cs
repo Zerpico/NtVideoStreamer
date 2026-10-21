@@ -19,12 +19,12 @@ internal sealed class StubPlayerFactory(IUiDispatcher dispatcher) : IPlayerFacto
 
     public IReadOnlySet<StreamTransport> SupportedTransports => NoTransports;
 
-    public PlayerSource? Select(IEnumerable<PlayerSource> candidates)
+    public PlaybackPlan? Select(PlaybackPlan plan)
     {
         return null;
     }
 
-    public IPlayerSession Create(PlayerSource source)
+    public IPlayerSession Create(PlaybackPlan plan)
     {
         return new StubPlayerSession(dispatcher);
     }

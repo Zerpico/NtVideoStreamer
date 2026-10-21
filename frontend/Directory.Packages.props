@@ -27,7 +27,11 @@
              (NU1608) with the Lifecycle 2.10 that Avalonia.Android's AppCompat pins. 1.10.0 stays on
              Annotation 1.9.1.7 and keeps the existing AndroidX graph consistent. -->
     <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.10.0" />
-    <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer.Rtsp" Version="1.10.0" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.Ui" Version="1.10.0" />
+    <PackageVersion Include="FFmpeg.AutoGen" Version="6.1.0.1" />
+    <PackageVersion Include="FFMpeg.runtime" Version="6.1.1" />
+    <PackageVersion Include="NAudio.Core" Version="3.3.0" />
+    <PackageVersion Include="NAudio.Wasapi" Version="3.3.0" />
+    <PackageVersion Include="NAudio.Alsa" Version="3.3.0" />
   </ItemGroup>
 </Project>

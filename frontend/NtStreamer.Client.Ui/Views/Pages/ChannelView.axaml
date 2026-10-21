@@ -68,6 +68,7 @@
 
                         <controls:VideoPlayer Height="320" IsVisible="{Binding PlayerSupported}"
                                               Factory="{Binding PlayerFactory}" Source="{Binding Player}"
+                                              PlaceholderText="{Binding PlayerPlaceholder}"
                                               ShellOverlayState="{Binding ShellOverlayState}" />
                     </StackPanel>
                 </Border>

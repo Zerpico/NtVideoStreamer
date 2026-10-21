@@ -3,7 +3,9 @@ using Avalonia;
 using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Services;
+using NtStreamer.Client.Desktop.Playback;
 using NtStreamer.Client.Ui;
+using NtStreamer.Client.Ui.Abstractions;
 
 namespace NtStreamer.Client.Desktop;
 
@@ -29,5 +31,6 @@ internal sealed class Program
         services.AddSingleton<INavigationPlatform, InAppNavigationPlatform>();
         services.AddSingleton<IServerStore, FileServerStore>();
         services.AddSingleton(DesktopInteractionHints.Create());
+        services.AddSingleton<IPlayerFactory, DesktopPlayerFactory>();
     }
 }

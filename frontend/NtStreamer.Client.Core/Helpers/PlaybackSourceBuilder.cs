@@ -24,17 +24,32 @@ public static class PlaybackSourceBuilder
         var links = new List<PlaybackLink>();
         foreach (var option in options.Options)
         {
-            var protocol = endpoints.Protocols.FirstOrDefault(item => item.Name == option.Transport);
-            if (protocol is null || string.IsNullOrEmpty(protocol.Scheme))
+            var url = BuildUrl(option, endpoints);
+            if (url is null)
             {
                 continue;
             }
 
-            var url = $"{protocol.Scheme}://{endpoints.Host}:{protocol.Port}{option.Path}";
             links.Add(new PlaybackLink(option.Transport, option.Container, url, BuildMime(option)));
         }
 
         return links;
+    }
+
+    public static string? BuildUrl(PlaybackOptionResponse option, ServerEndpointsResponse? endpoints)
+    {
+        if (endpoints is null)
+        {
+            return null;
+        }
+
+        var protocol = endpoints.Protocols.FirstOrDefault(item => item.Name == option.Transport);
+        if (protocol is null || string.IsNullOrEmpty(protocol.Scheme))
+        {
+            return null;
+        }
+
+        return $"{protocol.Scheme}://{endpoints.Host}:{protocol.Port}{option.Path}";
     }
 
     public static IReadOnlyList<PlaybackLink> BuildExternalLinks(
@@ -42,14 +57,6 @@ public static class PlaybackSourceBuilder
     {
         return BuildLinks(options, endpoints)
             .Where(link => AllowedLinkTransports.Contains(link.Transport))
-            .ToArray();
-    }
-
-    public static IReadOnlyList<PlayerSource> Build(
-        PlaybackOptionsResponse? options, ServerEndpointsResponse? endpoints)
-    {
-        return BuildLinks(options, endpoints)
-            .Select(link => new PlayerSource(link.Transport, link.Url, link.Mime))
             .ToArray();
     }
 
@@ -61,7 +68,7 @@ public static class PlaybackSourceBuilder
         }
 
         var baseType = container == StreamContainer.Fmp4 ? "video/mp4" : "video/webm";
-        var codecs = option.Tracks
+        var codecs = (option.Tracks ?? [])
             .Select(track => track.CodecHint)
             .Where(hint => !string.IsNullOrWhiteSpace(hint))
             .ToArray();

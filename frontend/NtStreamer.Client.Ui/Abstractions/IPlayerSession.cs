@@ -25,6 +25,19 @@ public interface IPlayerSession : INotifyPropertyChanged, IDisposable
 
     string? Error { get; }
 
+    bool HasVideo { get; }
+
+    bool HasAudio { get; }
+
+    bool IsVideoUnsupported { get; }
+
+    bool IsAudioUnsupported { get; }
+
+    /// <summary>Можно ли управлять звуком: аудио есть и оно реально играет.</summary>
+    bool CanControlAudio { get; }
+
+    string? UnsupportedText { get; }
+
     bool IsPlaying { get; }
 
     bool IsMuted { get; }

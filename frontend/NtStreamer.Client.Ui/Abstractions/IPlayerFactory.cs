@@ -5,8 +5,8 @@ using NtStreamer.SDK.Models;
 namespace NtStreamer.Client.Ui.Abstractions;
 
 /// <summary>
-/// Фабрика плеера конкретной платформы: какие транспорты она умеет, выбор лучшего источника
-/// из кандидатов сервера и создание сессии. Реализации живут в head-проектах (Browser, Android);
+/// Фабрика плеера конкретной платформы: какие транспорты она умеет, какой набор кандидатов
+/// сможет воспроизвести и создание сессии. Реализации живут в head-проектах (Browser, Android);
 /// Desktop/iOS пока получают заглушку из <c>AddUiServices</c>.
 /// </summary>
 public interface IPlayerFactory
@@ -15,11 +15,10 @@ public interface IPlayerFactory
     IReadOnlySet<StreamTransport> SupportedTransports { get; }
 
     /// <summary>
-    /// Выбирает лучший источник из кандидатов (например, браузер проверяет MIME через
-    /// MediaSource.isTypeSupported). null, если ни один источник не подходит.
+    /// Фильтрует кандидатов под возможности платформы. null, если не подходит ни один.
     /// </summary>
-    PlayerSource? Select(IEnumerable<PlayerSource> candidates);
+    PlaybackPlan? Select(PlaybackPlan plan);
 
-    /// <summary>Создаёт сессию воспроизведения выбранного источника.</summary>
-    IPlayerSession Create(PlayerSource source);
+    /// <summary>Создаёт сессию воспроизведения по подготовленному плану.</summary>
+    IPlayerSession Create(PlaybackPlan plan);
 }

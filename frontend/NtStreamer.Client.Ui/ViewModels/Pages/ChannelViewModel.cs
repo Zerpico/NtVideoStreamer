@@ -53,7 +53,10 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     public partial IReadOnlyList<PlaybackLink> Links { get; private set; } = [];
 
     [ObservableProperty]
-    public partial PlayerSource? Player { get; private set; }
+    public partial PlaybackPlan? Player { get; private set; }
+
+    [ObservableProperty]
+    public partial string PlayerPlaceholder { get; private set; } = "Поток недоступен";
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Edit()
@@ -143,8 +146,17 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
         if (!_playerSelected)
         {
-            Player = _playerFactory.Select(PlaybackSourceBuilder.Build(options, endpoints));
+            PlaybackPlan plan = PlaybackCandidateSelector.Build(options, endpoints);
+            Player = _playerFactory.Select(plan);
             _playerSelected = Player is not null;
+
+            PlayerPlaceholder = Player is not null
+                ? "Поток недоступен"
+                : !active
+                    ? "Канал не запущен"
+                    : plan.IsEmpty
+                        ? "Сервер не предлагает способов воспроизведения"
+                        : "Кодек не поддерживается";
         }
 
         _playbackLoaded = true;
@@ -188,6 +200,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         Tracks = [];
         Links = [];
         Player = null;
+        PlayerPlaceholder = "Поток недоступен";
         _playerSelected = false;
         _playbackLoaded = false;
         _wasActive = false;

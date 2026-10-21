@@ -5,13 +5,13 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.Media3.Common;
 using AndroidX.Media3.ExoPlayer;
-using AndroidX.Media3.ExoPlayer.Rtsp;
 using AndroidX.Media3.ExoPlayer.Source;
 using AndroidX.Media3.UI;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using NtStreamer.Client.Android.Playback;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Ui.Controls;
 using NtStreamer.Client.Core.Models.Playback;
@@ -21,8 +21,8 @@ using NtStreamer.Client.Ui.Services;
 namespace NtStreamer.Client.Android;
 
 /// <summary>
-/// Android session on top of Media3 ExoPlayer: RTSP source, native video surface, native audio and a
-/// native control bar drawn over the video by the PlayerView controller (see Resources/layout).
+/// Android session on top of Media3 ExoPlayer: fMP4 over WebSocket, native video surface, native
+/// audio and a native control bar drawn over the video by the PlayerView controller.
 /// The player is created together with the native host view (both need the Android main thread) and
 /// released on close. Playback state is polled for the status text; the controller keeps play/pause
 /// in sync by itself.
@@ -281,8 +281,9 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
 
     private (int L, int T, int R, int B)? ComputeClipBounds()
     {
-        // Navigation pane is drawn by Avalonia above the video: clip the video away entirely.
-        if (_shellState.IsNavigationPaneOpen)
+        // Avalonia overlays (navigation pane, dialogs, notifications) draw below the native video:
+        // clip the video away entirely while any of them is open.
+        if (_shellState.IsOverlayOpen)
         {
             return (0, 0, 0, 0);
         }
@@ -320,8 +321,7 @@ internal sealed class AndroidPlayerSession : PlayerSessionBase
             return;
         }
 
-        var factory = new RtspMediaSource.Factory();
-        factory.SetForceUseRtpTcp(true);
+        var factory = new ProgressiveMediaSource.Factory(new WebSocketDataSourceFactory(_source.Url));
         IMediaSource? source = factory.CreateMediaSource(MediaItem.FromUri(_source.Url));
         _player.SetMediaSource(source);
     }

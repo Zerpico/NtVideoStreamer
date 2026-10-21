@@ -10,17 +10,27 @@ using NtStreamer.SDK.Models;
 namespace NtStreamer.Client.Android;
 
 /// <summary>
-/// Android player: Media3 ExoPlayer over RTSP. Picks the RTSP option (native decoders handle video
-/// and audio, so the server needs to do no MSE muxing for this platform).
+/// Android player: Media3 ExoPlayer fed by the fMP4 WebSocket stream.
 /// </summary>
 internal sealed class AndroidPlayerFactory(IUiDispatcher dispatcher, ShellOverlayState shellState) : IPlayerFactory
 {
-    private static readonly IReadOnlySet<StreamTransport> Transports = new HashSet<StreamTransport> { StreamTransport.Rtsp };
+    private static readonly IReadOnlySet<StreamTransport> Transports = new HashSet<StreamTransport> { StreamTransport.Ws };
 
     public IReadOnlySet<StreamTransport> SupportedTransports => Transports;
 
-    public PlayerSource? Select(IEnumerable<PlayerSource> candidates) =>
-        candidates.FirstOrDefault(candidate => candidate.Transport == StreamTransport.Rtsp);
+    public PlaybackPlan? Select(PlaybackPlan plan)
+    {
+        PlaybackCandidate[] candidates = plan.Candidates
+            .Where(candidate =>
+                candidate.Transport == StreamTransport.Ws &&
+                candidate.Container == StreamContainer.Fmp4)
+            .ToArray();
 
-    public IPlayerSession Create(PlayerSource source) => new AndroidPlayerSession(dispatcher, source, shellState);
+        return candidates.Length == 0
+            ? null
+            : new PlaybackPlan(candidates, plan.ChannelHasVideo, plan.ChannelHasAudio, plan.ChannelVideoCodec);
+    }
+
+    public IPlayerSession Create(PlaybackPlan plan) =>
+        new AndroidPlayerSession(dispatcher, plan.Candidates[0].Source, shellState);
 }

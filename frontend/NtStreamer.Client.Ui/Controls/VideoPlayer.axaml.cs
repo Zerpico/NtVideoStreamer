@@ -25,8 +25,8 @@ public partial class VideoPlayer : UserControl
     public static readonly StyledProperty<IPlayerFactory?> FactoryProperty =
         AvaloniaProperty.Register<VideoPlayer, IPlayerFactory?>(nameof(Factory));
 
-    public static readonly StyledProperty<PlayerSource?> SourceProperty =
-        AvaloniaProperty.Register<VideoPlayer, PlayerSource?>(nameof(Source));
+    public static readonly StyledProperty<PlaybackPlan?> SourceProperty =
+        AvaloniaProperty.Register<VideoPlayer, PlaybackPlan?>(nameof(Source));
 
     /// <summary>Текст заглушки, когда источника нет (канал выключен/удалён).</summary>
     public static readonly StyledProperty<string> PlaceholderTextProperty =
@@ -53,7 +53,7 @@ public partial class VideoPlayer : UserControl
         set => SetValue(FactoryProperty, value);
     }
 
-    public PlayerSource? Source
+    public PlaybackPlan? Source
     {
         get => GetValue(SourceProperty);
         set => SetValue(SourceProperty, value);
@@ -105,13 +105,13 @@ public partial class VideoPlayer : UserControl
 
         DisposeSession();
 
-        if (Factory is not { } factory || Source is not { } source)
+        if (Factory is not { } factory || Source is not { } plan || plan.IsEmpty)
         {
             Placeholder.IsVisible = true;
             return;
         }
 
-        var session = factory.Create(source);
+        var session = factory.Create(plan);
         _session = session;
         SurfaceHost.Content = session.View;
         Placeholder.IsVisible = false;

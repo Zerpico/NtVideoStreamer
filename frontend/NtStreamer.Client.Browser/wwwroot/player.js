@@ -12,6 +12,9 @@
 //
 // Registered as the "player" JS module; C# talks to it through [JSImport] (see BrowserPlayerSession).
 
+const LIVE_EDGE_TOLERANCE = 3;
+const BUFFER_KEEP = 10;
+
 export function registerPlayer(dotnetRuntime) {
     const sessions = new Map();
     let nextHandle = 1;
@@ -25,6 +28,7 @@ export function registerPlayer(dotnetRuntime) {
         reconnect: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>',
         fullscreen: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>',
         exitFullscreen: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h2v6H5V7h4V3zm4 0h2v4h4v2h-6V3zM5 15h6v6H9v-4H5v-2zm10 0h4v2h-4v4h-2v-6h2z"/></svg>',
+        audio: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>',
     };
 
     function notify(session, state) {
@@ -47,10 +51,13 @@ export function registerPlayer(dotnetRuntime) {
             container: null,
             video: null,
             bar: null,
+            audioOnlyEl: null,
+            audioOnlyCaptionEl: null,
             playBtn: null,
             muteBtn: null,
             volumeEl: null,
             statusEl: null,
+            mediaStatusEl: null,
             fsBtn: null,
             hideTimer: null,
             ws: null,
@@ -58,7 +65,9 @@ export function registerPlayer(dotnetRuntime) {
             sb: null,
             queue: [],
             url: null,
+            generation: 0,
             closing: true,
+            hasError: false,
             volume: 1,
             muted: false,
         });
@@ -103,27 +112,39 @@ export function registerPlayer(dotnetRuntime) {
         video.muted = session.muted;
         video.volume = session.volume;
 
+        const audioOnly = document.createElement("div");
+        audioOnly.className = "nt-audio-only";
+        audioOnly.innerHTML =
+            '<div class="nt-audio-only-icon">' + ICON.audio + '</div>' +
+            '<div class="nt-audio-only-text">Только звук</div>' +
+            '<div class="nt-audio-only-caption"></div>';
+
         const bar = document.createElement("div");
         bar.className = "nt-player-bar";
         bar.innerHTML =
             '<button type="button" class="nt-btn nt-play" title="Пауза / воспроизведение"></button>' +
             '<button type="button" class="nt-btn nt-mute" title="Звук"></button>' +
             '<input type="range" class="nt-volume" min="0" max="1" step="0.01" value="' + session.volume + '" title="Громкость">' +
+            '<span class="nt-media-status"></span>' +
             '<span class="nt-status"></span>' +
             '<button type="button" class="nt-btn nt-reconnect" title="Переподключить"></button>' +
             '<button type="button" class="nt-btn nt-fullscreen" title="Во весь экран"></button>';
 
         container.appendChild(video);
+        container.appendChild(audioOnly);
         container.appendChild(bar);
         document.body.appendChild(container);
 
         session.container = container;
         session.video = video;
         session.bar = bar;
+        session.audioOnlyEl = audioOnly;
+        session.audioOnlyCaptionEl = audioOnly.querySelector(".nt-audio-only-caption");
         session.playBtn = bar.querySelector(".nt-play");
         session.muteBtn = bar.querySelector(".nt-mute");
         session.volumeEl = bar.querySelector(".nt-volume");
         session.statusEl = bar.querySelector(".nt-status");
+        session.mediaStatusEl = bar.querySelector(".nt-media-status");
         session.fsBtn = bar.querySelector(".nt-fullscreen");
 
         session.playBtn.innerHTML = ICON.play;
@@ -165,22 +186,29 @@ export function registerPlayer(dotnetRuntime) {
         video.addEventListener("playing", () => {
             updatePlayIcon(session);
             setStatus(session, "В эфире", false);
+            notify(session, "playing");
             scheduleHide(session);
         });
         video.addEventListener("pause", () => {
             updatePlayIcon(session);
             setStatus(session, "Пауза", false);
+            notify(session, "paused");
             showBar(session);
         });
         video.addEventListener("waiting", () => {
             setStatus(session, "Подключение…", false);
+            showBar(session);
+            notify(session, "connecting");
         });
         video.addEventListener("ended", () => {
             setStatus(session, "Завершено", false);
+            notify(session, "ended");
             showBar(session);
         });
         video.addEventListener("error", () => {
+            if (session.closing) return;
             setStatus(session, "Ошибка воспроизведения", true);
+            notify(session, "decoderError:ошибка воспроизведения");
             showBar(session);
         });
         video.addEventListener("volumechange", () => {
@@ -233,6 +261,8 @@ export function registerPlayer(dotnetRuntime) {
             session.hideTimer = null;
         }
         if (!session.video || session.video.paused || session.video.ended) return;
+        if (session.hasError || session.mediaStatusEl?.textContent) return;
+        if (session.statusEl?.textContent === "Подключение…") return;
         session.hideTimer = setTimeout(() => {
             session.hideTimer = null;
             if (session.video && !session.video.paused && !session.video.ended)
@@ -243,6 +273,7 @@ export function registerPlayer(dotnetRuntime) {
     function open(handle, url) {
         const session = sessions.get(handle);
         if (!session) return;
+        teardown(session);
         session.url = url;
         session.closing = false;
         connect(session);
@@ -250,7 +281,9 @@ export function registerPlayer(dotnetRuntime) {
 
     function connect(session) {
         ensureElements(session);
+        session.hasError = false;
         setStatus(session, "Подключение…", false);
+        showBar(session);
         notify(session, "connecting");
 
         let socket;
@@ -264,8 +297,10 @@ export function registerPlayer(dotnetRuntime) {
 
         socket.binaryType = "arraybuffer";
         session.ws = socket;
+        const generation = ++session.generation;
 
         socket.onmessage = (event) => {
+            if (generation !== session.generation || session.closing) return;
             if (typeof event.data === "string")
                 handleControl(session, event.data);
             else {
@@ -274,15 +309,16 @@ export function registerPlayer(dotnetRuntime) {
             }
         };
         socket.onerror = () => {
+            if (generation !== session.generation || session.closing) return;
             setStatus(session, "Ошибка соединения с сервером", true);
             notify(session, "error:ошибка соединения с сервером");
         };
         socket.onclose = () => {
-            if (session.ws !== socket) return;
+            if (generation !== session.generation || session.ws !== socket) return;
             session.ws = null;
             if (!session.closing) {
                 setStatus(session, "Соединение закрыто", true);
-                notify(session, "error:соединение закрыто");
+                notify(session, "closed");
             }
         };
     }
@@ -297,18 +333,20 @@ export function registerPlayer(dotnetRuntime) {
 
         if (message.type === "unsupported") {
             const reason = message.reason || "канал не поддерживается";
-            setStatus(session, "Ошибка: " + reason, true);
-            notify(session, "error:" + reason);
+            setStatus(session, "Не поддерживается", false);
+            notify(session, "serverUnsupported:" + reason);
+            session.closing = true;
             closeSocket(session);
             return;
         }
         if (message.type !== "ready") return;
 
         const mime = message.mime || "";
+        notify(session, "ready:" + JSON.stringify({ mime: mime, selection: message.selection || "" }));
+
         if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported(mime)) {
-            const reason = "браузер не поддерживает " + mime;
-            setStatus(session, "Ошибка: " + reason, true);
-            notify(session, "error:" + reason);
+            notify(session, "clientUnsupported:" + mime);
+            session.closing = true;
             closeSocket(session);
             return;
         }
@@ -326,7 +364,9 @@ export function registerPlayer(dotnetRuntime) {
                 session.video.play().catch(() => { /* autoplay may be blocked until a gesture */ });
             } catch (error) {
                 setStatus(session, "Ошибка: " + error.message, true);
-                notify(session, "error:" + error.message);
+                notify(session, "decoderError:" + error.message);
+                session.closing = true;
+                closeSocket(session);
             }
         });
     }
@@ -337,7 +377,7 @@ export function registerPlayer(dotnetRuntime) {
         if (!session.ms || session.ms.readyState !== "open") return;
 
         if (session.queue.length === 0) {
-            prune(session);
+            keepAtLiveEdge(session);
             return;
         }
 
@@ -349,20 +389,34 @@ export function registerPlayer(dotnetRuntime) {
         }
     }
 
-    // Keeps the live buffer bounded: drop everything except the last ~15s.
-    function prune(session) {
+    // Keeps the live position near the right edge and drops the old buffer tail.
+    function keepAtLiveEdge(session) {
         const sourceBuffer = session.sb;
         const video = session.video;
         if (!sourceBuffer || sourceBuffer.updating || !video || sourceBuffer.buffered.length === 0) return;
 
-        const bufferedStart = sourceBuffer.buffered.start(0);
-        const bufferedEnd = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
-        if (bufferedEnd - video.currentTime > 15 && video.currentTime - bufferedStart > 3) {
+        const start = sourceBuffer.buffered.start(0);
+        const end = sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1);
+        let position = video.currentTime;
+
+        if (position < start || position > end) {
+            position = start;
+            video.currentTime = position;
+        } else if (end - position > LIVE_EDGE_TOLERANCE) {
+            position = end;
+            video.currentTime = position;
+        }
+
+        if (!sourceBuffer.updating && position - start > BUFFER_KEEP) {
             try {
-                sourceBuffer.remove(bufferedStart, video.currentTime - 2);
+                sourceBuffer.remove(start, position - LIVE_EDGE_TOLERANCE);
             } catch {
                 // Remove can race with appends on some browsers; harmless.
             }
+        }
+
+        if (video.paused && video.readyState >= 2) {
+            video.play().catch(() => { /* autoplay may need a gesture */ });
         }
     }
 
@@ -452,6 +506,61 @@ export function registerPlayer(dotnetRuntime) {
         }
     }
 
+    // Hides the HTML layer while an Avalonia overlay (menu, dialog, notification) covers the content.
+    function setVisible(handle, visible) {
+        const session = sessions.get(handle);
+        if (!session?.container) return;
+        session.container.style.visibility = visible ? "visible" : "hidden";
+        if (!visible) session.bar?.classList.remove("visible");
+    }
+
+    function setMediaStatus(handle, text) {
+        const session = sessions.get(handle);
+        if (!session?.mediaStatusEl) return;
+        session.mediaStatusEl.textContent = text || "";
+        session.mediaStatusEl.style.display = text ? "inline-flex" : "none";
+        if (text) showBar(session);
+    }
+
+    function setAudioState(handle, available, unsupported) {
+        const session = sessions.get(handle);
+        if (!session) return;
+
+        const title = available
+            ? "Звук"
+            : unsupported
+                ? "Звук не поддерживается"
+                : "В канале нет звука";
+
+        if (session.muteBtn) {
+            session.muteBtn.disabled = !available;
+            session.muteBtn.title = title;
+        }
+
+        if (session.volumeEl) {
+            session.volumeEl.disabled = !available;
+            session.volumeEl.title = title;
+        }
+    }
+
+    function setVideoState(handle, audioOnly, caption) {
+        const session = sessions.get(handle);
+        if (!session?.audioOnlyEl) return;
+
+        session.audioOnlyEl.classList.toggle("visible", audioOnly);
+        if (session.audioOnlyCaptionEl) {
+            session.audioOnlyCaptionEl.textContent = audioOnly ? caption : "";
+        }
+    }
+
+    function setError(handle, message) {
+        const session = sessions.get(handle);
+        if (!session) return;
+        session.hasError = true;
+        setStatus(session, message, true);
+        showBar(session);
+    }
+
     // Places the video over the control: rect is in Avalonia DIP, which maps 1:1 to CSS pixels.
     // Ignored while the container is the fullscreen element (the browser owns its size then).
     function setBounds(handle, x, y, width, height) {
@@ -489,6 +598,11 @@ export function registerPlayer(dotnetRuntime) {
         reconnect,
         close,
         setBounds,
+        setVisible,
+        setMediaStatus,
+        setAudioState,
+        setVideoState,
+        setError,
         isTypeSupported,
     });
 }

@@ -39,7 +39,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>App-level toast notifications for the shell overlay.</summary>
     public INotificationCenter Notifications { get; }
 
-    /// <summary>Shared shell state for overlays above the content (native video).</summary>
+    /// <summary>Shared shell state for overlays above the content (native/HTML video).</summary>
     public ShellOverlayState ShellOverlayState { get; }
 
     public IReadOnlyList<PageDescriptor> MenuItems { get; }

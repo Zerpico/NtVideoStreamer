@@ -142,6 +142,42 @@
     object-fit: contain;
 }
 
+/* Audio-only mode: the video track is absent or unsupported, but audio keeps playing. */
+.nt-audio-only {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #000;
+    color: #fff;
+    text-align: center;
+    pointer-events: none;
+}
+
+.nt-audio-only.visible {
+    display: flex;
+}
+
+.nt-audio-only-icon svg {
+    width: 48px;
+    height: 48px;
+    opacity: 0.9;
+}
+
+.nt-audio-only-text {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.nt-audio-only-caption {
+    font-size: 12px;
+    opacity: 0.65;
+}
+
 /* Control bar overlaid on the video, inside .nt-player (same layer as the <video>). It is driven
    entirely by player.js: hidden until the pointer is over the player, then fades after a few seconds. */
 .nt-player-bar {
@@ -149,6 +185,7 @@
     left: 0;
     right: 0;
     bottom: 0;
+    z-index: 2;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -186,6 +223,12 @@
     background: rgba(255, 255, 255, 0.18);
 }
 
+.nt-btn:disabled,
+.nt-volume:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .nt-btn svg {
     width: 20px;
     height: 20px;
@@ -195,6 +238,16 @@
     width: 110px;
     accent-color: #fff;
     cursor: pointer;
+}
+
+.nt-media-status {
+    display: none;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.16);
+    font-size: 11px;
+    white-space: nowrap;
 }
 
 .nt-status {
