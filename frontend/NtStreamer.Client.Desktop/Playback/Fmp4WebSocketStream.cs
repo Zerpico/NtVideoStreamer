@@ -1,5 +1,5 @@
-using System;
-using System.Collections.Concurrent;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -8,18 +8,29 @@ using System.Threading.Tasks;
 
 namespace NtStreamer.Client.Desktop.Playback;
 
-/// <summary>WebSocket fMP4 stream exposed as a blocking <see cref="Stream"/> for FFmpeg's AVIO.</summary>
+/// <summary>
+/// WebSocket fMP4 bytes exposed as a blocking <see cref="Stream"/> for FFmpeg's AVIO.
+/// The producer never waits: if the fragment queue is full, the oldest fragment is dropped.
+/// </summary>
 internal sealed class Fmp4WebSocketStream : Stream
 {
-    private readonly string _url;
+    private const int FragmentQueueCapacity = 256;
 
-    private BlockingCollection<byte[]> _chunks = CreateQueue();
+    private readonly string _url;
+    private readonly object _gate = new();
+    private readonly Queue<byte[]> _fragments = new();
+    private readonly SemaphoreSlim _available = new(0);
+
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
+    private byte[]? _initSegment;
+    private bool _initConsumed;
+    private bool _completed;
     private byte[]? _current;
     private int _offset;
     private Exception? _error;
     private bool _closing;
+    private long _droppedFragments;
 
     public Fmp4WebSocketStream(string url)
     {
@@ -30,8 +41,19 @@ internal sealed class Fmp4WebSocketStream : Stream
     public override bool CanSeek => false;
     public override bool CanWrite => false;
 
-    /// <summary>Messages received but not yet taken by the demuxer/decoder.</summary>
-    public int QueuedMessages => _chunks.Count;
+    public int QueuedMessages
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _fragments.Count + (!_initConsumed && _initSegment is not null ? 1 : 0);
+            }
+        }
+    }
+
+    public long DroppedFragments => Interlocked.Read(ref _droppedFragments);
+
     public override long Length => throw new NotSupportedException();
     public override long Position
     {
@@ -46,11 +68,6 @@ internal sealed class Fmp4WebSocketStream : Stream
             return;
         }
 
-        _chunks = CreateQueue();
-        _current = null;
-        _offset = 0;
-        _error = null;
-        _closing = false;
         _cts = new CancellationTokenSource();
         _socket = new ClientWebSocket();
 
@@ -91,12 +108,36 @@ internal sealed class Fmp4WebSocketStream : Stream
                 throw new IOException(error.Message, error);
             }
 
-            if (!_chunks.TryTake(out var chunk, Timeout.Infinite))
+            byte[]? chunk = null;
+            bool completed;
+
+            lock (_gate)
+            {
+                if (!_initConsumed && _initSegment is not null)
+                {
+                    chunk = _initSegment;
+                    _initConsumed = true;
+                }
+                else if (_fragments.Count > 0)
+                {
+                    chunk = _fragments.Dequeue();
+                }
+
+                completed = _completed && chunk is null;
+            }
+
+            if (chunk is not null)
+            {
+                _current = chunk;
+                continue;
+            }
+
+            if (completed)
             {
                 return 0;
             }
 
-            _current = chunk;
+            _available.Wait();
         }
     }
 
@@ -118,14 +159,48 @@ internal sealed class Fmp4WebSocketStream : Stream
             _cts?.Cancel();
             _socket?.Dispose();
             _socket = null;
-            _chunks.CompleteAdding();
+
+            lock (_gate)
+            {
+                _completed = true;
+                _fragments.Clear();
+                _initSegment = null;
+                _current = null;
+            }
+
+            _available.Release();
         }
 
         base.Dispose(disposing);
     }
 
-    private static BlockingCollection<byte[]> CreateQueue() =>
-        new(new ConcurrentQueue<byte[]>());
+    private void Enqueue(byte[] data)
+    {
+        lock (_gate)
+        {
+            if (_completed)
+            {
+                return;
+            }
+
+            if (_initSegment is null)
+            {
+                _initSegment = data;
+            }
+            else
+            {
+                if (_fragments.Count >= FragmentQueueCapacity)
+                {
+                    _fragments.Dequeue();
+                    Interlocked.Increment(ref _droppedFragments);
+                }
+
+                _fragments.Enqueue(data);
+            }
+        }
+
+        _available.Release();
+    }
 
     private async Task ReadLoopAsync(ClientWebSocket socket, CancellationToken ct)
     {
@@ -166,7 +241,7 @@ internal sealed class Fmp4WebSocketStream : Stream
                 message.SetLength(0);
                 if (data.Length > 0)
                 {
-                    _chunks.Add(data);
+                    Enqueue(data);
                 }
             }
         }
@@ -185,7 +260,12 @@ internal sealed class Fmp4WebSocketStream : Stream
         }
         finally
         {
-            _chunks.CompleteAdding();
+            lock (_gate)
+            {
+                _completed = true;
+            }
+
+            _available.Release();
         }
     }
 }

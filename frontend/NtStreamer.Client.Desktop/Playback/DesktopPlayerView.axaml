@@ -13,38 +13,47 @@
             <Setter Property="Template">
                 <ControlTemplate>
                     <Grid Height="20">
-                        <Border Height="4"
+                        <Border Name="TrackBackground"
+                                Height="4"
                                 CornerRadius="2"
                                 VerticalAlignment="Center"
                                 Background="#55FFFFFF" />
+
                         <Track x:Name="PART_Track"
                                Minimum="{TemplateBinding Minimum}"
                                Maximum="{TemplateBinding Maximum}"
                                Value="{TemplateBinding Value, Mode=TwoWay}"
                                Orientation="Horizontal">
                             <Track.DecreaseButton>
-                                <RepeatButton Name="PART_DecreaseButton" Focusable="False">
+                                <RepeatButton Name="PART_DecreaseButton"
+                                              Focusable="False"
+                                              Background="#99FFFFFF">
                                     <RepeatButton.Template>
                                         <ControlTemplate>
                                             <Border Height="4" CornerRadius="2"
                                                     VerticalAlignment="Center"
-                                                    Background="#99FFFFFF" />
+                                                    Background="{TemplateBinding Background}" />
                                         </ControlTemplate>
                                     </RepeatButton.Template>
                                 </RepeatButton>
                             </Track.DecreaseButton>
                             <Track.IncreaseButton>
-                                <RepeatButton Name="PART_IncreaseButton" Focusable="False">
+                                <RepeatButton Name="PART_IncreaseButton"
+                                              Focusable="False"
+                                              Background="#55FFFFFF">
                                     <RepeatButton.Template>
                                         <ControlTemplate>
                                             <Border Height="4" CornerRadius="2"
                                                     VerticalAlignment="Center"
-                                                    Background="#55FFFFFF" />
+                                                    Background="{TemplateBinding Background}" />
                                         </ControlTemplate>
                                     </RepeatButton.Template>
                                 </RepeatButton>
                             </Track.IncreaseButton>
-                            <Thumb Name="thumb" Width="14" Height="14" Background="#FFFFFFFF">
+                            <Thumb Name="thumb"
+                                   Width="14"
+                                   Height="14"
+                                   Background="#FFFFFFFF">
                                 <Thumb.Template>
                                     <ControlTemplate>
                                         <Border Background="{TemplateBinding Background}"
@@ -102,8 +111,23 @@
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontSize" Value="11" />
         </Style>
+        <Style Selector="Slider.player-volume">
+            <Setter Property="Height" Value="20" />
+        </Style>
         <Style Selector="Slider.player-volume:disabled">
-            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Slider.player-volume:disabled /template/ Border#TrackBackground">
+            <Setter Property="Background" Value="#3C3C3C" />
+        </Style>
+        <Style Selector="Slider.player-volume:disabled /template/ RepeatButton#PART_DecreaseButton">
+            <Setter Property="Background" Value="#6A6A6A" />
+        </Style>
+        <Style Selector="Slider.player-volume:disabled /template/ RepeatButton#PART_IncreaseButton">
+            <Setter Property="Background" Value="#444444" />
+        </Style>
+        <Style Selector="Slider.player-volume:disabled /template/ Thumb">
+            <Setter Property="Background" Value="#9A9A9A" />
         </Style>
     </UserControl.Styles>
 
@@ -182,26 +206,18 @@
                     </Panel>
                 </Button>
 
-                <Panel Grid.Column="2"
-                       Width="55"
-                       Height="20"
-                       VerticalAlignment="Center">
-                    <Border Height="4"
-                            CornerRadius="2"
-                            VerticalAlignment="Center"
-                            Background="#77FFFFFF" />
-
-                    <Slider Classes="player-volume"
-                            Theme="{StaticResource PlayerVolumeSlider}"
-                            Width="55"
-                            Height="20"
-                            Background="Transparent"
-                            Minimum="0"
-                            Maximum="1"
-                            Value="{Binding Volume, Mode=TwoWay}"
-                            IsEnabled="{Binding CanControlAudio}"
-                            ToolTip.Tip="{Binding AudioControlTip}" />
-                </Panel>
+                <Slider x:Name="VolumeSlider"
+                        Grid.Column="2"
+                        Classes="player-volume"
+                        Theme="{StaticResource PlayerVolumeSlider}"
+                        Width="55"
+                        Height="20"
+                        VerticalAlignment="Center"
+                        Minimum="0"
+                        Maximum="1"
+                        Value="{Binding Volume, Mode=TwoWay}"
+                        IsEnabled="{Binding CanAdjustVolume}"
+                        ToolTip.Tip="{Binding AudioControlTip}" />
 
                 <Border Grid.Column="3"
                         Classes="player-media-status"

@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -21,6 +22,12 @@ public partial class DesktopPlayerView : UserControl
         };
         _hideTimer.Tick += OnHideTimerTick;
         Loaded += (_, _) => ShowControls();
+
+        VolumeSlider.AddHandler(
+            PointerPressedEvent,
+            OnVolumePointerPressed,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
     }
 
     public DesktopPlayerView(DesktopPlayerSession session) : this()
@@ -30,6 +37,12 @@ public partial class DesktopPlayerView : UserControl
     }
 
     public Image VideoImageControl => VideoImage;
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _hideTimer.Stop();
+        base.OnDetachedFromVisualTree(e);
+    }
 
     private DesktopPlayerSession? Session => DataContext as DesktopPlayerSession;
 
@@ -113,6 +126,19 @@ public partial class DesktopPlayerView : UserControl
     {
         Session?.ToggleMute();
         ShowControls();
+    }
+
+    private void OnVolumePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Slider slider || !slider.IsEnabled ||
+            DataContext is not DesktopPlayerSession session ||
+            slider.Bounds.Width <= 0)
+        {
+            return;
+        }
+
+        double position = e.GetPosition(slider).X / slider.Bounds.Width;
+        session.Volume = Math.Clamp(position, 0d, 1d);
     }
 
     private void OnReconnectClick(object? sender, RoutedEventArgs e)

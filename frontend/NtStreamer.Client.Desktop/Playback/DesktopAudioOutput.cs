@@ -101,7 +101,7 @@ internal sealed class DesktopAudioOutput : IDisposable
         }
     }
 
-    public void Enqueue(DecodedAudioFrame frame)
+    public void Enqueue(DecodedAudioFrame frame, CancellationToken ct = default)
     {
         if (!IsAvailable || _disposed || Volatile.Read(ref _paused) == 1)
         {
@@ -179,6 +179,14 @@ internal sealed class DesktopAudioOutput : IDisposable
 
         try
         {
+            _task?.Wait(500);
+        }
+        catch
+        {
+        }
+
+        try
+        {
             _queue.CompleteAdding();
         }
         catch (InvalidOperationException)
@@ -187,6 +195,17 @@ internal sealed class DesktopAudioOutput : IDisposable
 
         Cleanup();
         DrainQueue();
+
+        try
+        {
+            _queue.Dispose();
+        }
+        catch
+        {
+        }
+
+        _cts?.Dispose();
+        _cts = null;
     }
 
     private async Task FeedLoopAsync(CancellationToken ct)

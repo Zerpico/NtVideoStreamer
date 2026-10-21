@@ -17,8 +17,9 @@ namespace NtStreamer.Client.Desktop.Playback;
 
 public sealed class DesktopPlayerSession : PlayerSessionBase
 {
-    private const int QueueCapacity = 10;
-    private const int StartFrames = 5;
+    private const int FrameQueueCapacity = 3;
+    private const int PacketQueueCapacity = 32;
+    private const int StartFrames = 3;
     private const double StartWaitSeconds = 0.5;
     private const double DropThresholdSeconds = 0.35;
     private const double MaxLeadSeconds = 0.50;
@@ -30,9 +31,15 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
     private DesktopPlayerView? _view;
     private Image? _image;
     private WriteableBitmap? _bitmap;
-    private FfmpegFmp4Decoder? _decoder;
+    private Fmp4PacketSource? _packetSource;
+    private VideoDecodeWorker? _videoDecoder;
+    private AudioDecodeWorker? _audioDecoder;
     private DesktopAudioOutput? _audio;
     private BlockingCollection<DecodedVideoFrame>? _frames;
+    private PacketQueue? _videoPackets;
+    private PacketQueue? _audioPackets;
+    private CancellationTokenSource? _pipelineCts;
+    private Task? _pipelineTask;
     private CancellationTokenSource? _presenterCts;
     private Task? _presenterTask;
     private bool _hasFrame;
@@ -66,10 +73,18 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
             {
                 OnPropertyChanged(nameof(ShowReconnect));
             }
+
+            if (e.PropertyName is nameof(IsMuted) or nameof(CanControlAudio))
+            {
+                OnPropertyChanged(nameof(CanAdjustVolume));
+                OnPropertyChanged(nameof(AudioControlTip));
+            }
         };
     }
 
     public bool ShowReconnect => IsError || Status == PlayerStatus.Ended;
+
+    public bool CanAdjustVolume => CanControlAudio && !IsMuted;
 
     public bool IsBuffering
     {
@@ -141,7 +156,7 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         {
             if (_hasAudioStream && !_audioUnavailable)
             {
-                return "Звук";
+                return IsMuted ? "Звук выключен" : "Звук";
             }
 
             return _plan.ChannelHasAudio
@@ -159,7 +174,7 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
 
     protected override void OnPlay()
     {
-        if (_decoder is null || _presenterTask is { IsCompleted: true })
+        if (_packetSource is null || _presenterTask is { IsCompleted: true })
         {
             StopDecoder();
             StartDecoder();
@@ -217,7 +232,7 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
 
     private void StartDecoder()
     {
-        if (_closed || _decoder is not null)
+        if (_closed || _packetSource is not null)
         {
             return;
         }
@@ -226,24 +241,32 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         {
             var frames = new BlockingCollection<DecodedVideoFrame>(
                 new ConcurrentQueue<DecodedVideoFrame>(),
-                QueueCapacity);
+                FrameQueueCapacity);
+
+            var videoPackets = new PacketQueue(PacketQueueCapacity, dropWholeGops: true);
+            var audioPackets = new PacketQueue(PacketQueueCapacity, dropWholeGops: false);
 
             long generation = Interlocked.Increment(ref _generation);
-            var decoder = new FfmpegFmp4Decoder(
-                new Fmp4WebSocketStream(_source.Url),
-                frame => EnqueueFrame(frames, frame),
-                () => Volatile.Read(ref _paused) == 0 &&
-                      generation == Volatile.Read(ref _generation),
-                frame => OnAudioFrame(generation, frame),
-                (hasVideo, hasAudio) => OnMediaInfo(generation, hasVideo, hasAudio),
-                message => OnAudioError(generation, message),
-                message => OnDecoderError(generation, message));
+            var source = new Fmp4PacketSource(_source.Url);
 
             _frames = frames;
-            _decoder = decoder;
+            _videoPackets = videoPackets;
+            _audioPackets = audioPackets;
+            _packetSource = source;
+
             var presenterCts = new CancellationTokenSource();
             _presenterCts = presenterCts;
             _presenterTask = Task.Run(() => PresentLoopAsync(frames, presenterCts.Token, generation));
+
+            var pipelineCts = new CancellationTokenSource();
+            _pipelineCts = pipelineCts;
+            _pipelineTask = Task.Run(() => RunPipelineAsync(
+                source,
+                frames,
+                videoPackets,
+                audioPackets,
+                pipelineCts.Token,
+                generation));
 
             _hasFrame = false;
             _mediaReady = false;
@@ -258,8 +281,6 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
             SetBuffering(true);
             RaiseMediaProperties();
             ReportConnecting();
-
-            decoder.Start();
         }
         catch (Exception exception)
         {
@@ -268,16 +289,184 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         }
     }
 
+    private async Task RunPipelineAsync(
+        Fmp4PacketSource source,
+        BlockingCollection<DecodedVideoFrame> frames,
+        PacketQueue videoPackets,
+        PacketQueue audioPackets,
+        CancellationToken ct,
+        long generation)
+    {
+        VideoDecodeWorker? video = null;
+        AudioDecodeWorker? audio = null;
+
+        try
+        {
+            await source.StartAsync(ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested || generation != Volatile.Read(ref _generation))
+            {
+                return;
+            }
+
+            MediaSourceInfo info = source.Info
+                ?? throw new InvalidOperationException("Media source info is unavailable");
+
+            OnMediaInfo(generation, info.HasVideo, info.HasAudio);
+
+            if (ct.IsCancellationRequested || generation != Volatile.Read(ref _generation))
+            {
+                return;
+            }
+
+            MediaTrackInfo? videoTrack = null;
+            MediaTrackInfo? audioTrack = null;
+
+            foreach (MediaTrackInfo track in info.Tracks)
+            {
+                if (track.MediaType == FFmpeg.AutoGen.AVMediaType.AVMEDIA_TYPE_VIDEO)
+                {
+                    videoTrack ??= track;
+                }
+                else if (track.MediaType == FFmpeg.AutoGen.AVMediaType.AVMEDIA_TYPE_AUDIO)
+                {
+                    audioTrack ??= track;
+                }
+            }
+
+            if (videoTrack is not null)
+            {
+                video = new VideoDecodeWorker(
+                    videoTrack,
+                    videoPackets,
+                    frame => EnqueueFrame(frames, frame),
+                    message => OnDecoderError(generation, message));
+                video.Start();
+                _videoDecoder = video;
+            }
+
+            if (audioTrack is not null)
+            {
+                audio = new AudioDecodeWorker(
+                    audioTrack,
+                    audioPackets,
+                    frame => EnqueueDecodedAudio(generation, frame, ct),
+                    message => OnAudioError(generation, message));
+                audio.Start();
+                _audioDecoder = audio;
+            }
+
+            if (ct.IsCancellationRequested || generation != Volatile.Read(ref _generation))
+            {
+                video?.Dispose();
+                audio?.Dispose();
+                return;
+            }
+
+            while (!ct.IsCancellationRequested)
+            {
+                CompressedPacket? packet = await source.ReadPacketAsync(ct).ConfigureAwait(false);
+                if (packet is null)
+                {
+                    break;
+                }
+
+                if (packet.MediaType == FFmpeg.AutoGen.AVMediaType.AVMEDIA_TYPE_VIDEO)
+                {
+                    AddPacket(videoPackets, packet, ct);
+                }
+                else if (packet.MediaType == FFmpeg.AutoGen.AVMediaType.AVMEDIA_TYPE_AUDIO)
+                {
+                    AddPacket(audioPackets, packet, ct);
+                }
+                else
+                {
+                    packet.Dispose();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!ct.IsCancellationRequested && !_closed &&
+                generation == Volatile.Read(ref _generation))
+            {
+                OnDecoderError(generation, exception.Message);
+            }
+        }
+        finally
+        {
+            videoPackets.CompleteAdding();
+            audioPackets.CompleteAdding();
+        }
+    }
+
+    private void AddPacket(
+        PacketQueue queue,
+        CompressedPacket packet,
+        CancellationToken ct)
+    {
+        if (packet.MediaType == FFmpeg.AutoGen.AVMediaType.AVMEDIA_TYPE_AUDIO &&
+            _audioUnavailable)
+        {
+            packet.Dispose();
+            return;
+        }
+
+        queue.TryEnqueue(packet);
+    }
+
+    private void EnqueueDecodedAudio(
+        long generation,
+        DecodedAudioFrame frame,
+        CancellationToken ct)
+    {
+        if (_closed || generation != Volatile.Read(ref _generation) || _audioUnavailable)
+        {
+            frame.Dispose();
+            return;
+        }
+
+        if (!_hasVideoStream && Volatile.Read(ref _paused) == 0 && !_clock.IsRunning)
+        {
+            _clock.Start(frame.Pts);
+        }
+
+        if (_audio is null)
+        {
+            frame.Dispose();
+            return;
+        }
+
+        _audio.Enqueue(frame, ct);
+    }
+
     private void StopDecoder()
     {
-        FfmpegFmp4Decoder? decoder = _decoder;
-        _decoder = null;
+        Fmp4PacketSource? source = _packetSource;
+        _packetSource = null;
 
         BlockingCollection<DecodedVideoFrame>? frames = _frames;
         _frames = null;
 
+        PacketQueue? videoPackets = _videoPackets;
+        _videoPackets = null;
+
+        PacketQueue? audioPackets = _audioPackets;
+        _audioPackets = null;
+
+        CancellationTokenSource? pipelineCts = _pipelineCts;
+        _pipelineCts = null;
+
+        Task? pipelineTask = _pipelineTask;
+        _pipelineTask = null;
+
         CancellationTokenSource? presenterCts = _presenterCts;
         _presenterCts = null;
+
+        Task? presenterTask = _presenterTask;
+        _presenterTask = null;
 
         Interlocked.Increment(ref _generation);
         Interlocked.Increment(ref _epoch);
@@ -286,27 +475,67 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         Interlocked.Exchange(ref _renderPending, 0);
 
         _clock.Reset();
-        _audio?.Dispose();
+
+        _bitmap?.Dispose();
+        _bitmap = null;
+        if (_image is not null)
+        {
+            _image.Source = null;
+        }
+
+        pipelineCts?.Cancel();
+        presenterCts?.Cancel();
+        source?.Abort();
+
+        Complete(videoPackets);
+        Complete(audioPackets);
+
+        try
+        {
+            pipelineTask?.Wait(1000);
+            presenterTask?.Wait(300);
+        }
+        catch
+        {
+        }
+
+        if (pipelineTask is null or { IsCompleted: true })
+        {
+            pipelineCts?.Dispose();
+        }
+
+        if (presenterTask is null or { IsCompleted: true })
+        {
+            presenterCts?.Dispose();
+        }
+
+        VideoDecodeWorker? videoDecoder = _videoDecoder;
+        _videoDecoder = null;
+
+        AudioDecodeWorker? audioDecoder = _audioDecoder;
+        _audioDecoder = null;
+
+        DesktopAudioOutput? audio = _audio;
         _audio = null;
 
-        presenterCts?.Cancel();
-        decoder?.Dispose();
+        videoDecoder?.Dispose();
+        audioDecoder?.Dispose();
+
+        DrainPackets(videoPackets);
+        DrainPackets(audioPackets);
+
+        source?.Dispose();
 
         if (frames is not null)
         {
-            try
-            {
-                frames.CompleteAdding();
-            }
-            catch (InvalidOperationException)
-            {
-            }
-
+            Complete(frames);
             while (frames.TryTake(out DecodedVideoFrame? frame))
             {
                 frame.Dispose();
             }
         }
+
+        audio?.Dispose();
 
         _hasFrame = false;
         _mediaReady = false;
@@ -316,6 +545,32 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         _audioUnavailable = false;
         SetBuffering(false);
         RaiseMediaProperties();
+    }
+
+    private static void Complete<T>(BlockingCollection<T>? queue)
+    {
+        if (queue is null)
+        {
+            return;
+        }
+
+        try
+        {
+            queue.CompleteAdding();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private static void Complete(PacketQueue? queue)
+    {
+        queue?.CompleteAdding();
+    }
+
+    private static void DrainPackets(PacketQueue? queue)
+    {
+        queue?.Dispose();
     }
 
     private void EnqueueFrame(
@@ -334,7 +589,7 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
 
         try
         {
-            if (!frames.TryAdd(frame, 200))
+            if (!frames.TryAdd(frame, 100))
             {
                 frame.Dispose();
             }
@@ -625,30 +880,6 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         });
     }
 
-    private void OnAudioFrame(long generation, DecodedAudioFrame frame)
-    {
-        if (_closed || generation != Volatile.Read(ref _generation) || _audioUnavailable)
-        {
-            frame.Dispose();
-            return;
-        }
-
-        _hasAudioStream = true;
-        if (!_hasVideoStream && Volatile.Read(ref _paused) == 0 && !_clock.IsRunning)
-        {
-            _clock.Start(frame.Pts);
-        }
-
-        EnsureAudioOutput(generation);
-        if (_audio is null)
-        {
-            frame.Dispose();
-            return;
-        }
-
-        _audio.Enqueue(frame);
-    }
-
     private void EnsureAudioOutput(long generation)
     {
         if (_audio is not null || _audioUnavailable)
@@ -761,6 +992,7 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         OnPropertyChanged(nameof(ShowNoMediaPlate));
         OnPropertyChanged(nameof(AudioOnlyCaption));
         OnPropertyChanged(nameof(AudioControlTip));
+        OnPropertyChanged(nameof(CanAdjustVolume));
     }
 
     private void DrainFrames()
