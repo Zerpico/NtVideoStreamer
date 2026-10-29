@@ -17,6 +17,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     public CommonConfig Common { get; set; } = new();
     public StorageConfig Storage { get; set; } = new();
     public MuxerConfig Muxer { get; set; } = new();
+    public RealtimeConfig Realtime { get; set; } = new();
     public List<SourceConfig> Sources { get; set; } = [];
 
     public ServerConfig() { }
@@ -28,6 +29,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
         Common = new(),
         Storage = new(),
         Muxer = new(),
+        Realtime = new(),
         Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
 

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.Application.Abstractions;
+using NtStreamer.Application.Realtime;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Telemetry;
@@ -14,6 +15,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
     private readonly ILoggerFactory _loggerFactory;
     private readonly IOptions<CommonConfig> _options;
     private readonly IMetricsSink _metricsSink;
+    private readonly IChannelChangeBus _changes;
     private readonly ILogger<ChannelRegistryService> _logger;
 
     public event Action<string>? ChannelRemoved;
@@ -21,10 +23,15 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
     // Канал получил треки от продьюсера - на это событие ждёт IChannelRegistry.WaitForProducerAsync.
     private event Action<MediaChannel>? ChannelReady;
 
-    public ChannelRegistryService(IOptions<CommonConfig> options, IMetricsSink metricsSink, ILoggerFactory loggerFactory)
+    public ChannelRegistryService(
+        IOptions<CommonConfig> options,
+        IMetricsSink metricsSink,
+        IChannelChangeBus changes,
+        ILoggerFactory loggerFactory)
     {
         _options = options;
         _metricsSink = metricsSink;
+        _changes = changes;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<ChannelRegistryService>();
     }
@@ -93,6 +100,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
 
         ChannelRemoved?.Invoke(path);
         channel.Dispose();
+        _changes.Publish(new ChannelChange(path, ChannelChangeKind.Removed));
         _logger.LogInformation("Channel '{Path}' removed", path);
         return true;
     }
@@ -113,7 +121,11 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
         var logger = _loggerFactory.CreateLogger($"NtStreamer.Application.MediaChannel({path})");
         _logger.LogInformation("Channel '{Path}' created", path);
         var channel = new MediaChannel(path, _options.Value, _metricsSink, logger);
-        channel.Ready += c => ChannelReady?.Invoke(c);
+        channel.Ready += c =>
+        {
+            ChannelReady?.Invoke(c);
+            _changes.Publish(new ChannelChange(c.Path, ChannelChangeKind.Updated));
+        };
         return channel;
     }
 }
