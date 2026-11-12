@@ -3,7 +3,7 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.SDK.Realtime;
 
 /// <summary>Пути realtime-хабов, общие для сервера и клиентов.</summary>
-public static class RealtimeRoutes
+public static partial class RealtimeRoutes
 {
     public const string Channels = "/hubs/channels";
 }
