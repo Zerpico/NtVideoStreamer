@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Helpers;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.Client.Core.Models.Playback;
@@ -7,6 +8,7 @@ using NtStreamer.Client.Core.Services;
 using NtStreamer.Client.Ui.Abstractions;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Realtime;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
@@ -14,11 +16,12 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 {
     public const string PageKey = "channel";
 
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
-
     private readonly IPlayerFactory _playerFactory;
     private readonly IClipboardService _clipboard;
+    private readonly IUiDispatcher _ui;
 
+    private IDisposable? _channelsSubscription;
+    private CancellationToken _activeToken;
     private Guid _fileId;
     private UploadFileResponse? _sourceFile;
 
@@ -26,10 +29,15 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     private bool _playbackLoaded;
     private bool _wasActive;
 
-    public ChannelViewModel(IPlayerFactory playerFactory, ShellOverlayState shellState, IClipboardService clipboard)
+    public ChannelViewModel(
+        IPlayerFactory playerFactory,
+        ShellOverlayState shellState,
+        IClipboardService clipboard,
+        IUiDispatcher ui)
     {
         _playerFactory = playerFactory;
         _clipboard = clipboard;
+        _ui = ui;
         ShellOverlayState = shellState;
     }
 
@@ -75,8 +83,54 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
+        _activeToken = cancellationToken;
         await LoadAsync(cancellationToken);
-        await PollAsync(PollInterval, LoadAsync, cancellationToken);
+        _channelsSubscription = await Api.Client.Realtime.SubscribeChannelsAsync(
+            OnChannelChanged, OnReconnected, cancellationToken);
+    }
+
+    private void OnChannelChanged(ChannelChangedEvent change)
+    {
+        _ui.Post(() => ApplyChannelChange(change));
+    }
+
+    private void ApplyChannelChange(ChannelChangedEvent change)
+    {
+        if (!IsActive)
+        {
+            return;
+        }
+
+        bool affects = change.Path.Equals(Args.Path, StringComparison.OrdinalIgnoreCase)
+                       || (change.PreviousPath is { } previous
+                           && previous.Equals(Args.Path, StringComparison.OrdinalIgnoreCase));
+
+        if (affects)
+        {
+            _ = ReloadAsync();
+        }
+    }
+
+    private void OnReconnected()
+    {
+        _ui.Post(() =>
+        {
+            if (IsActive)
+            {
+                _ = ReloadAsync();
+            }
+        });
+    }
+
+    private async Task ReloadAsync()
+    {
+        try
+        {
+            await LoadAsync(_activeToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task LoadAsync(CancellationToken ct)
@@ -133,9 +187,14 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     private async Task EnsurePlaybackAsync(ChannelInfoResponse channel, CancellationToken ct)
     {
         bool active = channel.Enabled && channel.IsActive;
-        if (_playbackLoaded && (!active || _wasActive))
+        if (!active)
         {
-            _wasActive = active;
+            StopPlayback();
+            return;
+        }
+
+        if (_playbackLoaded && _wasActive)
+        {
             return;
         }
 
@@ -152,15 +211,22 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
             PlayerPlaceholder = Player is not null
                 ? "Поток недоступен"
-                : !active
-                    ? "Канал не запущен"
-                    : plan.IsEmpty
-                        ? "Сервер не предлагает способов воспроизведения"
-                        : "Кодек не поддерживается";
+                : plan.IsEmpty
+                    ? "Сервер не предлагает способов воспроизведения"
+                    : "Кодек не поддерживается";
         }
 
         _playbackLoaded = true;
-        _wasActive = active;
+        _wasActive = true;
+    }
+
+    private void StopPlayback()
+    {
+        Player = null;
+        PlayerPlaceholder = "Канал не запущен";
+        _playerSelected = false;
+        _playbackLoaded = false;
+        _wasActive = false;
     }
 
     private async Task<UploadFileResponse?> ResolveSourceFileAsync(SourceConfig? source, CancellationToken ct)
@@ -208,6 +274,9 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     protected override void OnDeactivated()
     {
+        _channelsSubscription?.Dispose();
+        _channelsSubscription = null;
+        _activeToken = CancellationToken.None;
         Clear();
     }
 }

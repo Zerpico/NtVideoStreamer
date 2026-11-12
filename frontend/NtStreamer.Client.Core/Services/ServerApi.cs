@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,8 @@ public sealed class ServerApi : IDisposable
         Client = new NtStreamerClient(Http, jsonOptions);
     }
 
-    public INtStreamerClient Client { get; }
+    /// <summary>REST-запросы и realtime-соединение сервера: одна точка входа.</summary>
+    public NtStreamerClient Client { get; }
 
     public ServerInfo Server { get; }
 
@@ -33,8 +34,9 @@ public sealed class ServerApi : IDisposable
     /// <summary>Client with <see cref="BaseAddress"/> set: use relative paths, e.g. <c>Http.GetFromJsonAsync&lt;T&gt;("api/channels", ct)</c>.</summary>
     public HttpClient Http { get; }
 
-    /// <summary>Absolute URI on this server, e.g. for a SignalR hub: <c>GetUri("hubs/channels")</c>.</summary>
-    public Uri GetUri(string relativePath) => new(BaseAddress, relativePath.TrimStart('/'));
-
-    public void Dispose() => Http.Dispose();
+    public void Dispose()
+    {
+        Client.Dispose();
+        Http.Dispose();
+    }
 }

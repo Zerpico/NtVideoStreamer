@@ -5,33 +5,41 @@ using Microsoft.Extensions.DependencyInjection;
 using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Channels;
 using NtStreamer.Client.Core.Services;
+using NtStreamer.Client.Core.Services.Realtime;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Realtime;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 /// <summary>
-/// Мастер-страница каналов: слева список (карточка с путём, источником, статусом и метриками),
+/// Мастер-страница каналов: слева список (карточка с путём, источником и статусом),
 /// справа - подробности выбранного канала (дочерняя <see cref="ChannelViewModel"/>). Выбор канала
 /// меняет маршрут "/channels/{path}", поэтому работает адресная строка и история браузера.
 /// В минимальном (телефонном) режиме меню страница схлопывается в одну колонку: список либо, если
-/// канал выбран, его подробности. Снимок списка + метрики обновляются раз в 5 с.
+/// канал выбран, его подробности. Снимок читается при активации, дальше список обновляют события.
 /// </summary>
 public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<ChannelArgs>
 {
     /// <summary>Page key: registration, menu icon (MainView.axaml), links.</summary>
     public const string PageKey = "channels";
 
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
-
     private readonly IDialogService _dialogs;
     private readonly IServiceProvider _services;
+    private readonly IUiDispatcher _ui;
 
     private string? _currentPath;
+    private IDisposable? _channelsSubscription;
+    private CancellationToken _activeToken;
 
-    public ChannelsViewModel(IDialogService dialogs, IServiceProvider services, ShellOverlayState shellState)
+    public ChannelsViewModel(
+        IDialogService dialogs,
+        IServiceProvider services,
+        ShellOverlayState shellState,
+        IUiDispatcher ui)
     {
         _dialogs = dialogs;
         _services = services;
+        _ui = ui;
         ShellOverlayState = shellState;
         IsSinglePane = shellState.IsNavigationMinimal;
         shellState.Changed += OnShellChanged;
@@ -234,26 +242,25 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
+        _activeToken = cancellationToken;
         await LoadAsync(cancellationToken);
         ApplySelection();
-        await PollAsync(PollInterval, LoadAsync, cancellationToken);
+        _channelsSubscription = await Api.Client.Realtime.SubscribeChannelsAsync(
+            OnChannelChanged, OnReconnected, cancellationToken);
     }
 
     private async Task LoadAsync(CancellationToken ct)
     {
-        // Do not flash the loading bar on background polls; it shifts the whole page.
+        // Do not flash the loading bar when the list is already shown.
         IsLoading = Channels.Count == 0;
 
         try
         {
             IReadOnlyList<ChannelInfoResponse> channels = await Api.Client.GetChannelsAsync(ct);
-            ServerMetricsResponse metrics = await Api.Client.GetServerMetricsAsync(ct);
             if (ct.IsCancellationRequested)
             {
                 return;
             }
-
-            var metricsByPath = metrics.Channels.ToDictionary(c => c.ChannelPath);
 
             var alive = new HashSet<string>(StringComparer.Ordinal);
             foreach (ChannelInfoResponse channel in channels)
@@ -278,7 +285,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
                     Channels.Add(item);
                 }
 
-                item.Update(channel, metricsByPath.GetValueOrDefault(channel.Path));
+                item.UpdateChannel(channel);
             }
 
             ApplyFilter();
@@ -289,7 +296,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         }
         catch (Exception)
         {
-            // Тихий сбой поллинга: следующий тик попробует снова.
+            // Тихий сбой загрузки: страница останется на текущих данных.
         }
         finally
         {
@@ -297,8 +304,68 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         }
     }
 
+    private void OnChannelChanged(ChannelChangedEvent change)
+    {
+        _ui.Post(() => ApplyChannelChange(change));
+    }
+
+    private void ApplyChannelChange(ChannelChangedEvent change)
+    {
+        if (!IsActive)
+        {
+            return;
+        }
+
+        bool selectedRenamed = change.PreviousPath is { } previous
+                               && SelectedPath is { } selected
+                               && previous.Equals(selected, StringComparison.OrdinalIgnoreCase);
+
+        bool rebuilt = ChannelListUpdater.Apply(Channels, change);
+
+        if (selectedRenamed && change.Channel is { } renamed)
+        {
+            Navigation.NavigateTo(PageKey, new ChannelArgs(renamed.Path));
+        }
+        else if (change.Kind == ChannelChangeKind.Removed
+                 && SelectedPath is { } removed
+                 && change.Path.Equals(removed, StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(PageKey, null);
+        }
+
+        if (rebuilt)
+        {
+            ApplyFilter();
+            ApplySelectionFlags();
+        }
+    }
+
+    private void OnReconnected()
+    {
+        _ui.Post(() =>
+        {
+            if (IsActive)
+            {
+                _ = ReloadAsync(_activeToken);
+            }
+        });
+    }
+
+    private async Task ReloadAsync(CancellationToken ct)
+    {
+        await LoadAsync(ct);
+        if (!ct.IsCancellationRequested)
+        {
+            ApplySelection();
+        }
+    }
+
     protected override void OnDeactivated()
     {
+        _channelsSubscription?.Dispose();
+        _channelsSubscription = null;
+        _activeToken = CancellationToken.None;
+
         if (CurrentChannel is { } child)
         {
             ((IPage)child).OnNavigatedFrom();

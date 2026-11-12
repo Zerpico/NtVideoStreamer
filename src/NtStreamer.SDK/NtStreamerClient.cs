@@ -5,11 +5,12 @@ using Microsoft.Extensions.Options;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Serialization;
 
 namespace NtStreamer.SDK;
 
-public class NtStreamerClient : INtStreamerClient
+public class NtStreamerClient : INtStreamerClient, IDisposable
 {
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
@@ -20,7 +21,12 @@ public class NtStreamerClient : INtStreamerClient
         // Правила (enum-строки и пр.) регистрирует AddNtStreamerClient; фолбэк - на случай
         // ручного создания клиента вне DI.
         _jsonOptions = jsonOptions?.Value ?? NtStreamerJsonOptions.Create();
+        Realtime = new RealtimeClient(httpClient.BaseAddress
+            ?? throw new InvalidOperationException("HttpClient.BaseAddress is required for realtime."));
     }
+
+    /// <summary>Realtime-соединение этого сервера: REST и события — одна точка входа.</summary>
+    public RealtimeClient Realtime { get; }
 
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)
     {
@@ -299,6 +305,8 @@ public class NtStreamerClient : INtStreamerClient
         var response = await _httpClient.DeleteAsync($"api/v1/storage/files/{id}", ct);
         return response.StatusCode != HttpStatusCode.NotFound;
     }
+
+    public void Dispose() => Realtime.Dispose();
 }
 
 /// <summary>
