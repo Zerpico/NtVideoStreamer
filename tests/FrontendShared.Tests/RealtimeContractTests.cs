@@ -69,4 +69,61 @@ public class RealtimeContractTests
         round.Path.Should().Be("cam");
         round.Channel.Should().BeNull();
     }
+
+    [Fact]
+    public void MetricsSubscription_RoundTripsTimeSpanAndTopic()
+    {
+        var request = new MetricsSubscriptionRequest
+        {
+            SubscriptionId = Guid.NewGuid(),
+            Topic = MetricsTopic.ChannelDetail,
+            ChannelPath = "cam",
+            Interval = TimeSpan.FromSeconds(2),
+            IncludeSubscribers = true
+        };
+
+        string json = JsonSerializer.Serialize(request, Json);
+        MetricsSubscriptionRequest? round = JsonSerializer.Deserialize<MetricsSubscriptionRequest>(json, Json);
+
+        round.Should().NotBeNull();
+        round!.SubscriptionId.Should().Be(request.SubscriptionId);
+        round.Topic.Should().Be(MetricsTopic.ChannelDetail);
+        round.ChannelPath.Should().Be("cam");
+        round.Interval.Should().Be(TimeSpan.FromSeconds(2));
+        round.IncludeSubscribers.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MetricsUpdate_RoundTripsSummary()
+    {
+        var update = new MetricsUpdate<ChannelsSummaryResponse>
+        {
+            Topic = MetricsTopic.ChannelsSummary,
+            Interval = TimeSpan.FromSeconds(2),
+            CapturedAtUtc = DateTimeOffset.UtcNow,
+            Data = new ChannelsSummaryResponse
+            {
+                TotalChannels = 1,
+                TotalSubscribers = 2,
+                TotalBitrate = 1234,
+                Channels =
+                [
+                    new ChannelMetricsSummaryResponse
+                    {
+                        ChannelPath = "cam",
+                        TotalBitrate = 1234,
+                        SubscriberCount = 2
+                    }
+                ]
+            }
+        };
+
+        MetricsUpdate<ChannelsSummaryResponse>? round = JsonSerializer.Deserialize<MetricsUpdate<ChannelsSummaryResponse>>(
+            JsonSerializer.Serialize(update, Json), Json);
+
+        round.Should().NotBeNull();
+        round!.Topic.Should().Be(MetricsTopic.ChannelsSummary);
+        round.Data.TotalSubscribers.Should().Be(2);
+        round.Data.Channels.Should().ContainSingle().Which.SubscriberCount.Should().Be(2);
+    }
 }

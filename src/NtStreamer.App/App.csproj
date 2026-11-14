@@ -18,6 +18,17 @@
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     </PropertyGroup>
 
+    <!-- SignalR hub methods use Task/Task<T>; custom awaitable reflection is unnecessary and not AOT-safe. -->
+    <PropertyGroup Condition="'$(PublishTrimmed)' == 'true' Or '$(PublishAot)' == 'true'">
+        <SignalRCustomAwaitableSupport>false</SignalRCustomAwaitableSupport>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(SignalRCustomAwaitableSupport)' != ''">
+        <RuntimeHostConfigurationOption Include="Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported"
+                                        Value="$(SignalRCustomAwaitableSupport)"
+                                        Trim="true" />
+    </ItemGroup>
+
     <PropertyGroup>
         <ApplicationIcon>..\..\resources\icon.ico</ApplicationIcon>
     </PropertyGroup>

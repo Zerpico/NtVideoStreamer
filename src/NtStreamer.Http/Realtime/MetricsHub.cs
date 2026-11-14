@@ -11,7 +11,7 @@ using NtStreamer.Telemetry.Abstractions;
 namespace NtStreamer.Http.Realtime;
 
 /// <summary>Клиентские подписки на готовые снимки метрик.</summary>
-public sealed class MetricsHub : Hub<IMetricsClient>, IMetricsHub
+public sealed class MetricsHub : Hub, IMetricsHub
 {
     private readonly IStreamMetricsCatalog _catalog;
     private readonly ISystemMetricsCollector _systemMetrics;
@@ -156,7 +156,7 @@ public sealed class MetricsHub : Hub<IMetricsClient>, IMetricsHub
         switch (key.Topic)
         {
             case MetricsTopic.ChannelsSummary:
-                await Clients.Caller.ChannelsSummaryUpdated(new MetricsUpdate<ChannelsSummaryResponse>
+                await Clients.Caller.SendAsync(nameof(IMetricsClient.ChannelsSummaryUpdated), new MetricsUpdate<ChannelsSummaryResponse>
                 {
                     Topic = key.Topic,
                     Interval = key.Interval,
@@ -166,7 +166,7 @@ public sealed class MetricsHub : Hub<IMetricsClient>, IMetricsHub
                 break;
 
             case MetricsTopic.System:
-                await Clients.Caller.SystemMetricsUpdated(new MetricsUpdate<SDK.Models.Responses.SystemMetricsResponse>
+                await Clients.Caller.SendAsync(nameof(IMetricsClient.SystemMetricsUpdated), new MetricsUpdate<SDK.Models.Responses.SystemMetricsResponse>
                 {
                     Topic = key.Topic,
                     Interval = key.Interval,
@@ -176,7 +176,7 @@ public sealed class MetricsHub : Hub<IMetricsClient>, IMetricsHub
                 break;
 
             case MetricsTopic.ChannelDetail:
-                await Clients.Caller.ChannelDetailUpdated(new MetricsUpdate<SDK.Models.Responses.ChannelMetricsResponse>
+                await Clients.Caller.SendAsync(nameof(IMetricsClient.ChannelDetailUpdated), new MetricsUpdate<SDK.Models.Responses.ChannelMetricsResponse>
                 {
                     Topic = key.Topic,
                     ChannelPath = key.ChannelPath,

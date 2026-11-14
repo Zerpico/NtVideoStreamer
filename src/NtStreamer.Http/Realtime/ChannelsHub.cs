@@ -10,7 +10,7 @@ namespace NtStreamer.Http.Realtime;
 /// Каналы: снимок по запросу и события изменений всем подключённым.
 /// Подписка не нужна - список каналов один на сервер.
 /// </summary>
-public sealed class ChannelsHub : Hub<IChannelsClient>, IChannelsHub
+public sealed class ChannelsHub : Hub, IChannelsHub
 {
     private readonly IChannelService _channels;
 

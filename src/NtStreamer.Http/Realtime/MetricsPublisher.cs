@@ -18,7 +18,7 @@ namespace NtStreamer.Http.Realtime;
 public sealed class MetricsPublisher : BackgroundService
 {
     private readonly MetricsSubscriptionRegistry _subscriptions;
-    private readonly IHubContext<MetricsHub, IMetricsClient> _hub;
+    private readonly IHubContext<MetricsHub> _hub;
     private readonly IStreamMetricsCatalog _catalog;
     private readonly ISystemMetricsCollector _systemMetrics;
     private readonly IChannelService _channels;
@@ -26,7 +26,7 @@ public sealed class MetricsPublisher : BackgroundService
 
     public MetricsPublisher(
         MetricsSubscriptionRegistry subscriptions,
-        IHubContext<MetricsHub, IMetricsClient> hub,
+        IHubContext<MetricsHub> hub,
         IStreamMetricsCatalog catalog,
         ISystemMetricsCollector systemMetrics,
         IChannelService channels,
@@ -78,26 +78,26 @@ public sealed class MetricsPublisher : BackgroundService
                     case MetricsTopic.ChannelsSummary:
                         summary ??= MetricsDtoMapper.ToChannelsSummary(_catalog);
                         await _hub.Clients.Group(key.GroupName)
-                            .ChannelsSummaryUpdated(new MetricsUpdate<ChannelsSummaryResponse>
+                            .SendAsync(nameof(IMetricsClient.ChannelsSummaryUpdated), new MetricsUpdate<ChannelsSummaryResponse>
                             {
                                 Topic = key.Topic,
                                 Interval = key.Interval,
                                 CapturedAtUtc = capturedAtUtc,
                                 Data = summary
-                            })
+                            }, cancellationToken)
                             .ConfigureAwait(false);
                         break;
 
                     case MetricsTopic.System:
                         system ??= SystemMetricsDtoMapper.ToResponse(_systemMetrics);
                         await _hub.Clients.Group(key.GroupName)
-                            .SystemMetricsUpdated(new MetricsUpdate<SystemMetricsResponse>
+                            .SendAsync(nameof(IMetricsClient.SystemMetricsUpdated), new MetricsUpdate<SystemMetricsResponse>
                             {
                                 Topic = key.Topic,
                                 Interval = key.Interval,
                                 CapturedAtUtc = capturedAtUtc,
                                 Data = system
-                            })
+                            }, cancellationToken)
                             .ConfigureAwait(false);
                         break;
 
@@ -121,7 +121,7 @@ public sealed class MetricsPublisher : BackgroundService
                         }
 
                         await _hub.Clients.Group(key.GroupName)
-                            .ChannelDetailUpdated(new MetricsUpdate<ChannelMetricsResponse>
+                            .SendAsync(nameof(IMetricsClient.ChannelDetailUpdated), new MetricsUpdate<ChannelMetricsResponse>
                             {
                                 Topic = key.Topic,
                                 ChannelPath = channelPath,
@@ -129,7 +129,7 @@ public sealed class MetricsPublisher : BackgroundService
                                 IncludeSubscribers = key.IncludeSubscribers,
                                 CapturedAtUtc = capturedAtUtc,
                                 Data = detail
-                            })
+                            }, cancellationToken)
                             .ConfigureAwait(false);
                         break;
                 }

@@ -15,13 +15,13 @@ public sealed class ChannelChangeNotifier : BackgroundService
 {
     private readonly IChannelChangeBus _changes;
     private readonly IChannelService _channels;
-    private readonly IHubContext<ChannelsHub, IChannelsClient> _hub;
+    private readonly IHubContext<ChannelsHub> _hub;
     private readonly ILogger<ChannelChangeNotifier> _logger;
 
     public ChannelChangeNotifier(
         IChannelChangeBus changes,
         IChannelService channels,
-        IHubContext<ChannelsHub, IChannelsClient> hub,
+        IHubContext<ChannelsHub> hub,
         ILogger<ChannelChangeNotifier> logger)
     {
         _changes = changes;
@@ -44,7 +44,9 @@ public sealed class ChannelChangeNotifier : BackgroundService
 
                     foreach (ChannelChangedEvent changeEvent in events)
                     {
-                        await _hub.Clients.All.ChannelChanged(changeEvent).ConfigureAwait(false);
+                        await _hub.Clients.All
+                            .SendAsync(nameof(IChannelsClient.ChannelChanged), changeEvent, stoppingToken)
+                            .ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
