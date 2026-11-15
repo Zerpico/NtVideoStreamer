@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Serialization;
@@ -11,6 +12,30 @@ namespace FrontendShared.Tests;
 public class RealtimeContractTests
 {
     private static readonly JsonSerializerOptions Json = NtStreamerJsonOptions.Create();
+
+    [Fact]
+    public void MetricsHubRoutes_AreSeparatedByRole()
+    {
+        RealtimeRoutes.MetricSystem.Should().Be("/hubs/metrics/system");
+        RealtimeRoutes.MetricChannels.Should().Be("/hubs/metrics/channels");
+    }
+
+    [Fact]
+    public void SystemMetricsSubscription_RoundTripsWithoutChannelOptions()
+    {
+        var request = new SystemMetricsSubscriptionRequest
+        {
+            SubscriptionId = Guid.NewGuid(),
+            Interval = TimeSpan.FromSeconds(3)
+        };
+
+        SystemMetricsSubscriptionRequest? round = JsonSerializer.Deserialize<SystemMetricsSubscriptionRequest>(
+            JsonSerializer.Serialize(request, Json), Json);
+
+        round.Should().NotBeNull();
+        round!.SubscriptionId.Should().Be(request.SubscriptionId);
+        round.Interval.Should().Be(TimeSpan.FromSeconds(3));
+    }
 
     [Fact]
     public void ChannelChangedEvent_RoundTripsPolymorphicSource()
@@ -71,23 +96,21 @@ public class RealtimeContractTests
     }
 
     [Fact]
-    public void MetricsSubscription_RoundTripsTimeSpanAndTopic()
+    public void ChannelDetailSubscription_RoundTripsIntervalAndOptions()
     {
-        var request = new MetricsSubscriptionRequest
+        var request = new ChannelDetailSubscriptionRequest
         {
             SubscriptionId = Guid.NewGuid(),
-            Topic = MetricsTopic.ChannelDetail,
             ChannelPath = "cam",
             Interval = TimeSpan.FromSeconds(2),
             IncludeSubscribers = true
         };
 
         string json = JsonSerializer.Serialize(request, Json);
-        MetricsSubscriptionRequest? round = JsonSerializer.Deserialize<MetricsSubscriptionRequest>(json, Json);
+        ChannelDetailSubscriptionRequest? round = JsonSerializer.Deserialize<ChannelDetailSubscriptionRequest>(json, Json);
 
         round.Should().NotBeNull();
         round!.SubscriptionId.Should().Be(request.SubscriptionId);
-        round.Topic.Should().Be(MetricsTopic.ChannelDetail);
         round.ChannelPath.Should().Be("cam");
         round.Interval.Should().Be(TimeSpan.FromSeconds(2));
         round.IncludeSubscribers.Should().BeTrue();
@@ -98,7 +121,7 @@ public class RealtimeContractTests
     {
         var update = new MetricsUpdate<ChannelsSummaryResponse>
         {
-            Topic = MetricsTopic.ChannelsSummary,
+            SubscriptionId = Guid.NewGuid(),
             Interval = TimeSpan.FromSeconds(2),
             CapturedAtUtc = DateTimeOffset.UtcNow,
             Data = new ChannelsSummaryResponse
@@ -122,8 +145,30 @@ public class RealtimeContractTests
             JsonSerializer.Serialize(update, Json), Json);
 
         round.Should().NotBeNull();
-        round!.Topic.Should().Be(MetricsTopic.ChannelsSummary);
+        round!.SubscriptionId.Should().Be(update.SubscriptionId);
+        round.Interval.Should().Be(TimeSpan.FromSeconds(2));
         round.Data.TotalSubscribers.Should().Be(2);
         round.Data.Channels.Should().ContainSingle().Which.SubscriberCount.Should().Be(2);
+    }
+
+    [Fact]
+    public void ChannelDetailUpdate_RoundTripsIncludeSubscribers()
+    {
+        var update = new ChannelDetailMetricsUpdate
+        {
+            SubscriptionId = Guid.NewGuid(),
+            Interval = TimeSpan.FromSeconds(2),
+            IncludeSubscribers = true,
+            CapturedAtUtc = DateTimeOffset.UtcNow,
+            Data = new ChannelMetricsResponse { ChannelPath = "cam" }
+        };
+
+        ChannelDetailMetricsUpdate? round = JsonSerializer.Deserialize<ChannelDetailMetricsUpdate>(
+            JsonSerializer.Serialize(update, Json), Json);
+
+        round.Should().NotBeNull();
+        round!.SubscriptionId.Should().Be(update.SubscriptionId);
+        round.IncludeSubscribers.Should().BeTrue();
+        round.Data.ChannelPath.Should().Be("cam");
     }
 }

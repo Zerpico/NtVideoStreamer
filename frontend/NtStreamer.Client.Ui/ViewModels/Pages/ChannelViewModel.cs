@@ -85,7 +85,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     {
         _activeToken = cancellationToken;
         await LoadAsync(cancellationToken);
-        _channelsSubscription = await Api.Client.Realtime.SubscribeChannelsAsync(
+        _channelsSubscription = await Api.Client.Realtime.Channel.SubscribeAsync(
             OnChannelChanged, OnReconnected, cancellationToken);
     }
 

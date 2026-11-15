@@ -1,100 +1,63 @@
-using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.SDK.Realtime;
 
 public static partial class RealtimeRoutes
 {
-    public const string Metrics = "/hubs/metrics";
-}
-
-/// <summary>Вид метрик, на который подписывается клиент.</summary>
-public enum MetricsTopic
-{
-    ChannelsSummary,
-    System,
-    ChannelDetail
+    public const string MetricSystem = "/hubs/metrics/system";
+    public const string MetricChannels = "/hubs/metrics/channels";
 }
 
 public static class MetricsRealtimeLimits
 {
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan MaximumInterval = TimeSpan.FromSeconds(60);
+
+    public static void ValidateInterval(TimeSpan? interval)
+    {
+        if (interval is { } value && (value < MinimumInterval || value > MaximumInterval))
+        {
+            throw new ArgumentOutOfRangeException(nameof(interval),
+                $"Интервал должен быть от {MinimumInterval.TotalSeconds:0} до {MaximumInterval.TotalSeconds:0} секунд.");
+        }
+    }
 }
 
-/// <summary>Ошибка запроса подписки на метрики.</summary>
+/// <summary>Коды ошибок вызовов metrics hubs.</summary>
 public static class MetricsRealtimeErrorCodes
 {
     public const string InvalidSubscription = "invalid_subscription";
     public const string ChannelRequired = "channel_required";
-    public const string ChannelNotAllowed = "channel_not_allowed";
     public const string ChannelNotFound = "channel_not_found";
     public const string InvalidInterval = "invalid_interval";
     public const string SubscriptionLimitExceeded = "subscription_limit_exceeded";
 }
 
-/// <summary>
-/// Одна подписка на метрики. Interval равен null, если используется серверное значение по умолчанию.
-/// ChannelPath обязателен только для ChannelDetail. IncludeSubscribers действует только для ChannelDetail.
-/// </summary>
-public sealed class MetricsSubscriptionRequest
+/// <summary>Методы system metrics hub, вызываемые клиентом.</summary>
+public interface IMetricSystemHub
 {
-    public Guid SubscriptionId { get; set; }
-    public MetricsTopic Topic { get; set; }
-    public string? ChannelPath { get; set; }
-    public TimeSpan? Interval { get; set; }
-    public bool IncludeSubscribers { get; set; }
-}
-
-/// <summary>Принятая сервером подписка и реально используемый период обновления.</summary>
-public sealed class MetricsSubscriptionAck
-{
-    public Guid SubscriptionId { get; set; }
-    public TimeSpan Interval { get; set; }
-}
-
-/// <summary>Снимок метрик с контекстом подписки и временем его формирования.</summary>
-public sealed class MetricsUpdate<T>
-{
-    public MetricsTopic Topic { get; set; }
-    public string? ChannelPath { get; set; }
-    public TimeSpan Interval { get; set; }
-    public bool IncludeSubscribers { get; set; }
-    public DateTimeOffset CapturedAtUtc { get; set; }
-    public T Data { get; set; } = default!;
-}
-
-/// <summary>Компактная сводка метрик каналов; подробные стадии доступны в ChannelDetail.</summary>
-public sealed class ChannelsSummaryResponse
-{
-    public int TotalChannels { get; set; }
-    public int TotalSubscribers { get; set; }
-    public double TotalBitrate { get; set; }
-    public Dictionary<StreamTransport, int> SubscribersByProtocol { get; set; } = new();
-    public IReadOnlyList<ChannelMetricsSummaryResponse> Channels { get; set; } = Array.Empty<ChannelMetricsSummaryResponse>();
-}
-
-/// <summary>Лёгкие метрики одного канала для ChannelsSummary.</summary>
-public sealed class ChannelMetricsSummaryResponse
-{
-    public string ChannelPath { get; set; } = string.Empty;
-    public double TotalBitrate { get; set; }
-    public long SourceReconnects { get; set; }
-    public int SubscriberCount { get; set; }
-    public Dictionary<StreamTransport, int> SubscribersByProtocol { get; set; } = new();
-}
-
-/// <summary>Методы хаба метрик, вызываемые клиентом.</summary>
-public interface IMetricsHub
-{
-    Task<MetricsSubscriptionAck> Subscribe(MetricsSubscriptionRequest request);
+    Task<MetricsSubscriptionAck> Subscribe(SystemMetricsSubscriptionRequest request);
     Task Unsubscribe(Guid subscriptionId);
 }
 
-/// <summary>Методы, которыми сервер отправляет метрики клиенту.</summary>
-public interface IMetricsClient
+/// <summary>События, которыми system metrics hub отправляет снимки.</summary>
+public interface IMetricSystemClient
+{
+    Task SystemMetricsUpdated(MetricsUpdate<SystemMetricsResponse> update);
+}
+
+/// <summary>Методы channel metrics hub, вызываемые клиентом.</summary>
+public interface IMetricChannelsHub
+{
+    Task<MetricsSubscriptionAck> SubscribeSummary(ChannelsSummarySubscriptionRequest request);
+    Task<MetricsSubscriptionAck> SubscribeDetail(ChannelDetailSubscriptionRequest request);
+    Task Unsubscribe(Guid subscriptionId);
+}
+
+/// <summary>События, которыми channel metrics hub отправляет снимки.</summary>
+public interface IMetricChannelsClient
 {
     Task ChannelsSummaryUpdated(MetricsUpdate<ChannelsSummaryResponse> update);
-    Task SystemMetricsUpdated(MetricsUpdate<SystemMetricsResponse> update);
-    Task ChannelDetailUpdated(MetricsUpdate<ChannelMetricsResponse> update);
+    Task ChannelDetailUpdated(ChannelDetailMetricsUpdate update);
 }

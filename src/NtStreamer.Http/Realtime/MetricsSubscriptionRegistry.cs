@@ -7,7 +7,6 @@ using NtStreamer.SDK.Realtime;
 namespace NtStreamer.Http.Realtime;
 
 internal readonly record struct MetricsSubscriptionKey(
-    MetricsTopic Topic,
     string? ChannelPath,
     TimeSpan Interval,
     bool IncludeSubscribers)
@@ -16,13 +15,13 @@ internal readonly record struct MetricsSubscriptionKey(
     {
         get
         {
-            string value = $"{(int)Topic}\n{ChannelPath ?? string.Empty}\n{Interval.Ticks}\n{IncludeSubscribers}";
+            string value = $"{ChannelPath ?? string.Empty}\n{Interval.Ticks}\n{IncludeSubscribers}";
             return $"metrics:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))}";
         }
     }
 }
 
-public sealed class MetricsSubscriptionRegistry
+public abstract class MetricsSubscriptionRegistry
 {
     private sealed class GroupState(TimeSpan interval, DateTimeOffset firstSendAt)
     {
@@ -48,7 +47,7 @@ public sealed class MetricsSubscriptionRegistry
     private readonly SemaphoreSlim _changed = new(0, 1);
     private readonly int _maxSubscriptionsPerConnection;
 
-    public MetricsSubscriptionRegistry(IOptions<RealtimeConfig> config)
+    protected MetricsSubscriptionRegistry(IOptions<RealtimeConfig> config)
     {
         RealtimeConfig value = config.Value;
         MetricsSubscriptionPolicy.ResolveInterval(null, value.MetricsDefaultInterval);
@@ -59,7 +58,7 @@ public sealed class MetricsSubscriptionRegistry
         _maxSubscriptionsPerConnection = value.MaxMetricsSubscriptionsPerConnection;
     }
 
-    internal Registration Register(string connectionId, MetricsSubscriptionRequest request, MetricsSubscriptionKey key)
+    internal Registration Register(string connectionId, Guid subscriptionId, MetricsSubscriptionKey key)
     {
         lock (_gate)
         {
@@ -69,7 +68,7 @@ public sealed class MetricsSubscriptionRegistry
                 _byConnection.Add(connectionId, subscriptions);
             }
 
-            if (subscriptions.TryGetValue(request.SubscriptionId, out MetricsSubscriptionKey existing))
+            if (subscriptions.TryGetValue(subscriptionId, out MetricsSubscriptionKey existing))
             {
                 if (existing != key)
                     throw new InvalidOperationException("SubscriptionId is already used for a different subscription.");
@@ -80,7 +79,7 @@ public sealed class MetricsSubscriptionRegistry
             if (subscriptions.Count >= _maxSubscriptionsPerConnection)
                 throw new MetricsSubscriptionLimitException();
 
-            subscriptions.Add(request.SubscriptionId, key);
+            subscriptions.Add(subscriptionId, key);
 
             if (!_groups.TryGetValue(key, out GroupState? group))
             {
@@ -146,6 +145,16 @@ public sealed class MetricsSubscriptionRegistry
                     _groups.Remove(key);
             }
 
+            Pulse();
+        }
+    }
+
+    internal void Clear()
+    {
+        lock (_gate)
+        {
+            _byConnection.Clear();
+            _groups.Clear();
             Pulse();
         }
     }
@@ -224,6 +233,20 @@ public sealed class MetricsSubscriptionRegistry
         {
             // Changes are coalesced; the publisher re-reads the registry after waking.
         }
+    }
+}
+
+public sealed class SystemMetricsSubscriptionRegistry : MetricsSubscriptionRegistry
+{
+    public SystemMetricsSubscriptionRegistry(IOptions<RealtimeConfig> config) : base(config)
+    {
+    }
+}
+
+public sealed class ChannelMetricsSubscriptionRegistry : MetricsSubscriptionRegistry
+{
+    public ChannelMetricsSubscriptionRegistry(IOptions<RealtimeConfig> config) : base(config)
+    {
     }
 }
 

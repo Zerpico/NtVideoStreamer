@@ -245,7 +245,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         _activeToken = cancellationToken;
         await LoadAsync(cancellationToken);
         ApplySelection();
-        _channelsSubscription = await Api.Client.Realtime.SubscribeChannelsAsync(
+        _channelsSubscription = await Api.Client.Realtime.Channel.SubscribeAsync(
             OnChannelChanged, OnReconnected, cancellationToken);
     }
 

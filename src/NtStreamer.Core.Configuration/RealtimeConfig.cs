@@ -12,6 +12,6 @@ public class RealtimeConfig
     /// <summary>Частота отправки метрик по умолчанию, когда клиент её не указал.</summary>
     public TimeSpan MetricsDefaultInterval { get; set; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>Максимум активных метрик-подписок на одно SignalR-соединение.</summary>
+    /// <summary>Максимум активных подписок на одно metrics-hub соединение.</summary>
     public int MaxMetricsSubscriptionsPerConnection { get; set; } = 64;
 }

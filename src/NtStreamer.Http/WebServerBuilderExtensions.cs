@@ -53,8 +53,10 @@ public static class WebServerBuilderExtensions
         services.AddSignalR()
             .AddJsonProtocol(options => NtStreamerJsonOptions.Configure(options.PayloadSerializerOptions));
         services.AddHostedService<ChannelChangeNotifier>();
-        services.AddSingleton<MetricsSubscriptionRegistry>();
-        services.AddHostedService<MetricsPublisher>();
+        services.AddSingleton<SystemMetricsSubscriptionRegistry>();
+        services.AddSingleton<ChannelMetricsSubscriptionRegistry>();
+        services.AddHostedService<SystemMetricsPublisher>();
+        services.AddHostedService<ChannelMetricsPublisher>();
         /*
         services.AddAuthentication(opt =>
         {
@@ -137,7 +139,8 @@ public static class WebServerBuilderExtensions
         app.MapMinimalEndpoints(apiVersionSet);
 
         app.MapHub<ChannelsHub>(RealtimeRoutes.Channels);
-        app.MapHub<MetricsHub>(RealtimeRoutes.Metrics);
+        app.MapHub<MetricSystemHub>(RealtimeRoutes.MetricSystem);
+        app.MapHub<MetricChannelsHub>(RealtimeRoutes.MetricChannels);
 
         if (app.Environment.IsDevelopment())
         {
