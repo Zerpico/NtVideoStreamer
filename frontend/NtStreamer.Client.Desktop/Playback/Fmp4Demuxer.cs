@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using FFmpeg.AutoGen;
 
@@ -7,14 +8,14 @@ namespace NtStreamer.Client.Desktop.Playback;
 
 internal sealed unsafe class Fmp4Demuxer : IDisposable
 {
-    private readonly Fmp4WebSocketStream _stream;
+    private readonly Stream _stream;
     private readonly Dictionary<int, MediaTrackInfo> _tracks = new();
 
     private AvioContextRead? _avio;
     private AVFormatContext* _format;
     private bool _disposed;
 
-    public Fmp4Demuxer(Fmp4WebSocketStream stream)
+    public Fmp4Demuxer(Stream stream)
     {
         _stream = stream;
     }

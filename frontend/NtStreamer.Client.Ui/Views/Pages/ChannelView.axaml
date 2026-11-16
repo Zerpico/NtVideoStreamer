@@ -55,26 +55,25 @@
             </Button>
 
             <!-- ПЛЕЕР -->
-            <controls:ResponsiveGrid>
-                <Border Classes="card" Padding="3">
-                    <StackPanel Spacing="2">
-                        <Border Classes="video-placeholder" Height="320" IsVisible="{Binding !PlayerSupported}">
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-                                <ui:FASymbolIcon Symbol="Play" FontSize="28" HorizontalAlignment="Center" />
-                                <TextBlock Classes="caption" Text="Плеер не реализован на этой платформе"
-                                           HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+            <Border Classes="card" Padding="3">
+               <StackPanel Spacing="2">
+                   <Border Classes="video-placeholder" Height="320" IsVisible="{Binding !PlayerSupported}">
+                       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                           <ui:FASymbolIcon Symbol="Play" FontSize="28" HorizontalAlignment="Center" />
+                           <TextBlock Classes="caption" Text="Плеер не реализован на этой платформе"
+                                      HorizontalAlignment="Center" />
+                       </StackPanel>
+                   </Border>
 
-                        <controls:VideoPlayer Height="320" IsVisible="{Binding PlayerSupported}"
-                                              Factory="{Binding PlayerFactory}" Source="{Binding Player}"
-                                              PlaceholderText="{Binding PlayerPlaceholder}"
-                                              ShellOverlayState="{Binding ShellOverlayState}" />
-                    </StackPanel>
-                </Border>
+                   <controls:VideoPlayer Height="320" IsVisible="{Binding PlayerSupported}"
+                                         Factory="{Binding PlayerFactory}" Source="{Binding Player}"
+                                         PlaceholderText="{Binding PlayerPlaceholder}"
+                                         ShellOverlayState="{Binding ShellOverlayState}" />
+               </StackPanel>
+            </Border>
 
-                <!-- ТРЕКИ -->
-                <StackPanel IsVisible="{Binding Tracks.Count, Converter={StaticResource Positive}}">
+            <!-- ТРЕКИ -->
+            <StackPanel IsVisible="{Binding Tracks.Count, Converter={StaticResource Positive}}">
                 <Border Classes="card" Padding="0">
                     <StackPanel Grid.IsSharedSizeScope="True">
                         <ItemsControl ItemsSource="{Binding Tracks}">
@@ -101,8 +100,8 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-                </StackPanel>
-            </controls:ResponsiveGrid>
+            </StackPanel>
+            
 
             <!-- ИСТОЧНИК -->
             <Border Classes="card" Padding="0"
