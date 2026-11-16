@@ -25,25 +25,24 @@
 
     <ScrollViewer>
         <StackPanel Classes="page">
-            <controls:ResponsiveHeader>
-                <TextBlock Classes="h2" Text="Монитор сервера" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button VerticalAlignment="Center" Command="{Binding TogglePauseCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Pause" IsVisible="{Binding !IsPaused}" />
+                    <StackPanel Orientation="Horizontal">
+                        <ui:FASymbolIcon Symbol="Pause" IsVisible="{Binding !IsPaused}" Margin="0 0 5 0" />
                         <TextBlock Text="Пауза" IsVisible="{Binding !IsPaused}" VerticalAlignment="Center" />
-                        <ui:FASymbolIcon Symbol="Play" IsVisible="{Binding IsPaused}" />
+                        <ui:FASymbolIcon Symbol="Play" IsVisible="{Binding IsPaused}" Margin="0 0 5 0" />
                         <TextBlock Text="Продолжить" IsVisible="{Binding IsPaused}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button VerticalAlignment="Center"
                         IsEnabled="{Binding !IsRefreshing}"
                         Command="{Binding RefreshCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:FASymbolIcon Symbol="Refresh" />
+                    <StackPanel Orientation="Horizontal">
+                        <ui:FASymbolIcon Symbol="Refresh" Margin="0 0 5 0"/>
                         <TextBlock Text="Обновить" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-            </controls:ResponsiveHeader>
+            </StackPanel>
 
             <Panel Classes="loading-host">
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />

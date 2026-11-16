@@ -1,90 +1,65 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NtStreamer.Client.Core.Helpers;
-using NtStreamer.Client.Core.Models.Channels;
+using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
-/// <summary>
-/// Обзор сервера: версия/сборка, общие метрики (каналы, подписчики, битрейт) и таблица каналов
-/// с текущими метриками. Снимок поднимается при активации и по кнопке "Обновить".
-/// </summary>
+/// <summary>Краткая статическая сводка приложения, каналов и машины-сервера.</summary>
 public sealed partial class DashboardViewModel : ServerPageViewModel
 {
-    /// <summary>Page key: registration, menu icon (MainView.axaml), links.</summary>
     public const string PageKey = "dashboard";
 
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<DashboardChannelRow> Channels { get; private set; } = [];
-
-    [ObservableProperty]
     public partial string Version { get; private set; } = "-";
 
-    /// <summary>Время сборки · хэш коммита.</summary>
     [ObservableProperty]
-    public partial string Build { get; private set; } = "-";
+    public partial string ChannelSummary { get; private set; } = "0 / 0";
 
     [ObservableProperty]
-    public partial int TotalChannels { get; private set; }
+    public partial string OperatingSystem { get; private set; } = "-";
 
     [ObservableProperty]
-    public partial int ActiveChannels { get; private set; }
+    public partial string CpuName { get; private set; } = "-";
 
     [ObservableProperty]
-    public partial int TotalSubscribers { get; private set; }
+    public partial string TotalMemory { get; private set; } = "-";
 
     [ObservableProperty]
-    public partial string TotalBitrate { get; private set; } = "-";
+    public partial string GpuSummary { get; private set; } = "-";
 
     [RelayCommand]
     private async Task RefreshAsync() => await LoadAsync(CancellationToken.None);
 
-    protected override async Task OnActivatedAsync(CancellationToken cancellationToken) => await LoadAsync(cancellationToken);
+    protected override async Task OnActivatedAsync(CancellationToken cancellationToken) =>
+        await LoadAsync(cancellationToken);
 
-    private async Task LoadAsync(CancellationToken ct)
+    private async Task LoadAsync(CancellationToken cancellationToken)
     {
         IsLoading = true;
         try
         {
-            var infoTask = Api.Client.GetServerInfoAsync(ct);
-            var channelsTask = Api.Client.GetChannelsAsync(ct);
-            var metricsTask = Api.Client.GetServerMetricsAsync(ct);
-            await Task.WhenAll(infoTask, channelsTask, metricsTask);
+            Task<ServerInfoResponse> infoTask = Api.Client.GetServerInfoAsync(cancellationToken);
+            Task<IReadOnlyList<ChannelInfoResponse>> channelsTask = Api.Client.GetChannelsAsync(cancellationToken);
+            Task<SystemMetricsResponse> machineTask = Api.Client.GetSystemMetricsAsync(cancellationToken);
+            await Task.WhenAll(infoTask, channelsTask, machineTask);
 
-            var info = infoTask.Result;
-            var channels = channelsTask.Result;
-            var metrics = metricsTask.Result;
-            if (ct.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested)
                 return;
-            var metricsByPath = metrics.Channels.ToDictionary(c => c.ChannelPath);
 
-            Version = info.Version;
-
-            var parts = new List<string>();
-            if (DateTime.TryParse(info.BuildTime, out var buildTime))
-                parts.Add(buildTime.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
-            if (!string.IsNullOrEmpty(info.CommitHash))
-                parts.Add(info.CommitHash[..Math.Min(12, info.CommitHash.Length)]);
-            Build = parts.Count > 0 ? string.Join(" · ", parts) : "-";
-
-            TotalChannels = channels.Count;
-            ActiveChannels = channels.Count(c => c.Enabled && c.IsActive);
-            TotalSubscribers = metrics.TotalSubscribers;
-            TotalBitrate = FormatHelpers.FormatBitrate(metrics.TotalBitrate);
-
-            Channels = channels
-                .Select(c => new DashboardChannelRow(c, metricsByPath.GetValueOrDefault(c.Path)))
-                .ToArray();
+            ApplyServerInfo(infoTask.Result);
+            ApplyChannels(channelsTask.Result);
+            ApplyMachineInfo(machineTask.Result);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (Exception e)
+        catch (Exception exception)
         {
-            Notifications.Error("Не удалось загрузить данные сервера", e.Message);
+            Notifications.Error("Не удалось загрузить сводку сервера", exception.Message);
         }
         finally
         {
@@ -92,5 +67,39 @@ public sealed partial class DashboardViewModel : ServerPageViewModel
         }
     }
 
-    protected override void OnDeactivated() => Channels = [];
+    private void ApplyServerInfo(ServerInfoResponse info)
+    {
+        Version = info.Version;
+    }
+
+    private void ApplyChannels(IReadOnlyList<ChannelInfoResponse> channels)
+    {
+        int activeChannels = channels.Count(channel => channel.Enabled && channel.IsActive);
+        ChannelSummary = $"{channels.Count} / {activeChannels}";
+    }
+
+    private void ApplyMachineInfo(SystemMetricsResponse system)
+    {
+        OperatingSystem = system.Os.Type switch
+        {
+            OsType.windows => "Windows",
+            OsType.linux => "Linux",
+            OsType.macos => "macOS",
+            OsType.freebsd => "FreeBSD",
+            _ => "-"
+        };
+
+        CpuName = string.IsNullOrWhiteSpace(system.Cpu.Name)
+            ? "-"
+            : system.Cpu.Name.Replace(" Processor", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+
+        TotalMemory = system.Memory.TotalBytes > 0 ? FormatHelpers.FormatBytes(system.Memory.TotalBytes) : "-";
+
+        var gpus = system.Gpu ?? [];
+        GpuSummary = gpus.Count == 0
+            ? "Не обнаружена"
+            : gpus.Count == 1
+                ? gpus[0].Name
+                : $"{gpus[0].Name} и ещё {gpus.Count - 1}";
+    }
 }
