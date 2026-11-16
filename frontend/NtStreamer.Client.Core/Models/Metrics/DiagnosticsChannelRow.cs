@@ -1,45 +1,91 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Core.Helpers;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Core.Models.Metrics;
 
-/// <summary>
-/// Канал на странице диагностики: подписи из последнего снимка + история для графиков пайплайна.
-/// Обновляется на месте при каждом тике поллинга, разворот (расширенная карточка) сохраняется.
-/// </summary>
+/// <summary>Строка диагностики: лёгкая summary обновляется всегда, detail — пока карточка раскрыта.</summary>
 public sealed partial class DiagnosticsChannelRow : ObservableObject
 {
-    private ChannelMetricsResponse _metrics = null!;
+    private ChannelMetricsSummaryResponse? _summary;
+    private ChannelMetricsResponse? _detail;
+    private ChannelMetricsResponse _metrics = new();
 
-    /// <summary>История метрик сервера (задаёт VM) - источник точек графиков пайплайна.</summary>
+    /// <summary>История метрик сервера — источник точек графиков pipeline.</summary>
     public MetricsHistory? History { get; set; }
 
-    /// <summary>Режим графиков пайплайна (задаёт VM); меняется переключателем на странице.</summary>
+    /// <summary>Режим графиков pipeline (задаёт VM).</summary>
     public ChartMode Mode { get; private set; } = ChartMode.Latency;
 
     [ObservableProperty] public partial bool IsExpanded { get; set; }
 
+    /// <summary>Подробная модель для раскрытой карточки; в свёрнутом состоянии содержит summary-поля.</summary>
     public ChannelMetricsResponse Metrics => _metrics;
 
-    public string Path => _metrics.ChannelPath;
+    public string Path => _summary?.ChannelPath ?? _metrics.ChannelPath;
 
-    public string Bitrate => FormatHelpers.FormatBitrate(_metrics.TotalBitrate);
+    public string Bitrate => FormatHelpers.FormatBitrate(_summary?.TotalBitrate ?? _metrics.TotalBitrate);
 
-    public int SubscriberCount => _metrics.Subscribers.Count;
+    public int SubscriberCount => _summary?.SubscriberCount ?? _metrics.Subscribers.Count;
 
-    public string Protocols => _metrics.SubscribersByProtocol.Count > 0
-        ? string.Join(", ", _metrics.SubscribersByProtocol.Select(kv => $"{kv.Key}: {kv.Value}"))
-        : "-";
-
-    /// <summary>Треки с подписями и строками стадий для развёрнутой карточки.</summary>
-    public IReadOnlyList<PipelineTrackRow> Tracks =>
-        _metrics.Tracks.Select(BuildTrack).ToArray();
-
-    /// <summary>Обновить из свежего снимка; разворачивающая карточка и история сохраняются.</summary>
-    public void Update(ChannelMetricsResponse metrics)
+    public string Protocols
     {
-        _metrics = metrics;
+        get
+        {
+            IReadOnlyDictionary<StreamTransport, int>? byProtocol = _summary?.SubscribersByProtocol
+                ?? _metrics.SubscribersByProtocol;
+            return byProtocol.Count > 0
+                ? string.Join(", ", byProtocol.Select(kv => $"{kv.Key}: {kv.Value}"))
+                : "-";
+        }
+    }
+
+    /// <summary>Треки и стадии доступны только после получения ChannelDetail.</summary>
+    public IReadOnlyList<PipelineTrackRow> Tracks =>
+        _detail?.Tracks.Select(BuildTrack).ToArray() ?? Array.Empty<PipelineTrackRow>();
+
+    public void UpdateSummary(ChannelMetricsSummaryResponse summary)
+    {
+        _summary = summary;
+        if (_detail is null)
+        {
+            _metrics = CreateSummaryMetrics(summary);
+        }
+        else
+        {
+            // Summary is cheaper and can arrive while a detail subscription is active.
+            _detail.TotalBitrate = summary.TotalBitrate;
+            _detail.SourceReconnects = summary.SourceReconnects;
+            _detail.SubscribersByProtocol = summary.SubscribersByProtocol;
+            _metrics = _detail;
+        }
+
+        NotifyMetricsChanged();
+    }
+
+    public void UpdateDetail(ChannelMetricsResponse detail)
+    {
+        _detail = detail;
+        _metrics = detail;
+        NotifyMetricsChanged();
+    }
+
+    public void ClearDetail()
+    {
+        _detail = null;
+        _metrics = _summary is null ? new ChannelMetricsResponse() : CreateSummaryMetrics(_summary);
+        NotifyMetricsChanged();
+    }
+
+    public void UpdateMode(ChartMode mode)
+    {
+        Mode = mode;
+        OnPropertyChanged(nameof(Mode));
+    }
+
+    private void NotifyMetricsChanged()
+    {
         OnPropertyChanged(nameof(Metrics));
         OnPropertyChanged(nameof(Path));
         OnPropertyChanged(nameof(Bitrate));
@@ -48,41 +94,33 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
         OnPropertyChanged(nameof(Tracks));
     }
 
-    /// <summary>Обновить режим графиков и уведомить развёрнутые карточки (они перерисуются).</summary>
-    public void UpdateMode(ChartMode mode)
+    private static ChannelMetricsResponse CreateSummaryMetrics(ChannelMetricsSummaryResponse summary) => new()
     {
-        Mode = mode;
-        OnPropertyChanged(nameof(Mode));
-    }
+        ChannelPath = summary.ChannelPath,
+        TotalBitrate = summary.TotalBitrate,
+        SourceReconnects = summary.SourceReconnects,
+        SubscribersByProtocol = summary.SubscribersByProtocol
+    };
 
-    private static PipelineTrackRow BuildTrack(TrackMetricsResponse track)
-    {
-        return new PipelineTrackRow(
-            track.TrackIndex,
-            track.MediaType,
-            TypeLabel(track),
-            track.Codec,
-            Details(track),
-            track.Stages.Sum(s => s.Errors));
-    }
+    private static PipelineTrackRow BuildTrack(TrackMetricsResponse track) => new(
+        track.TrackIndex,
+        track.MediaType,
+        TypeLabel(track),
+        track.Codec,
+        Details(track),
+        track.Stages.Sum(stage => stage.Errors));
 
-    private static string TypeLabel(TrackMetricsResponse track)
+    private static string TypeLabel(TrackMetricsResponse track) => track switch
     {
-        return track switch
-        {
-            VideoTrackMetricsResponse => "Видео",
-            AudioTrackMetricsResponse => "Аудио",
-            _ => "Трек"
-        };
-    }
+        VideoTrackMetricsResponse => "Видео",
+        AudioTrackMetricsResponse => "Аудио",
+        _ => "Трек"
+    };
 
-    private static string Details(TrackMetricsResponse track)
+    private static string Details(TrackMetricsResponse track) => track switch
     {
-        return track switch
-        {
-            VideoTrackMetricsResponse v => FormatHelpers.FormatVideoDetails(v.Width, v.Height, v.FrameRate),
-            AudioTrackMetricsResponse a => FormatHelpers.FormatAudioDetails(a.SampleRate, a.Channels),
-            _ => ""
-        };
-    }
+        VideoTrackMetricsResponse video => FormatHelpers.FormatVideoDetails(video.Width, video.Height, video.FrameRate),
+        AudioTrackMetricsResponse audio => FormatHelpers.FormatAudioDetails(audio.SampleRate, audio.Channels),
+        _ => string.Empty
+    };
 }

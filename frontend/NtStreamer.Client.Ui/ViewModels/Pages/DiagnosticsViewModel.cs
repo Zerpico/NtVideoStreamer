@@ -1,24 +1,27 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Metrics;
+using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 /// <summary>
-/// Диагностика: метрики сервера (битрейт, подписчики) с поллингом раз в секунду и история для
-/// графиков, плюс разворачиваемые карточки каналов с пайплайном (битрейт/латентность по стадиям)
-/// и таблицей подписчиков.
+/// Диагностика: сводные метрики обновляются постоянно, детали канала запрашиваются только
+/// пока раскрыта его карточка.
 /// </summary>
 public sealed partial class DiagnosticsViewModel : ServerPageViewModel
 {
-    /// <summary>Page key: registration, menu icon (MainView.axaml), links.</summary>
     public const string PageKey = "diagnostics";
 
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan MetricsInterval = TimeSpan.FromSeconds(1);
 
-    /// <summary>Режим графиков пайплайна развёрнутых каналов.</summary>
+    private readonly IUiDispatcher _ui;
+    private readonly Dictionary<string, IDisposable> _detailSubscriptions = new(StringComparer.OrdinalIgnoreCase);
+    private IDisposable? _summarySubscription;
+
     [ObservableProperty]
     public partial ChartMode Mode { get; private set; } = ChartMode.Latency;
 
@@ -36,9 +39,9 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
-    public partial ServerMetricsResponse? Metrics { get; private set; }
+    public partial ChannelsSummaryResponse? Metrics { get; private set; }
 
-    /// <summary>История серверных метрик: битрейт/подписчики и стадии пайплайна каналов.</summary>
+    /// <summary>История сводки и detail-метрик раскрытых каналов.</summary>
     public MetricsHistory History { get; } = new(30);
 
     [ObservableProperty]
@@ -49,6 +52,12 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
 
     public ObservableCollection<DiagnosticsChannelRow> Rows { get; } = new();
 
+    public DiagnosticsViewModel() : this(new AvaloniaUiDispatcher())
+    {
+    }
+
+    public DiagnosticsViewModel(IUiDispatcher ui) => _ui = ui;
+
     [RelayCommand]
     private void LatencyMode() => SetMode(ChartMode.Latency);
 
@@ -56,81 +65,155 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
     private void BitrateMode() => SetMode(ChartMode.Bitrate);
 
     [RelayCommand]
-    private void ToggleExpand(DiagnosticsChannelRow row) => row.IsExpanded = !row.IsExpanded;
+    private async Task ToggleExpandAsync(DiagnosticsChannelRow row)
+    {
+        if (!IsActive)
+            return;
+
+        row.IsExpanded = !row.IsExpanded;
+        if (row.IsExpanded)
+            await SubscribeDetailAsync(row);
+        else
+            RemoveDetailSubscription(row, clearDetail: true);
+    }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
-        await LoadAsync(cancellationToken);
-        await PollAsync(PollInterval, LoadAsync, cancellationToken);
-    }
-
-    private async Task LoadAsync(CancellationToken ct)
-    {
-        // Do not flash the loading bar on background polls; it shifts the whole page.
         IsLoading = Metrics is null;
-        try
-        {
-            var metrics = await Api.Client.GetServerMetricsAsync(ct);
-            if (ct.IsCancellationRequested)
-                return;
-            Metrics = metrics;
-            History.Append(metrics);
-            ServerBitratePoints = History.ServerBitrate();
-            ServerSubscribersPoints = History.ServerSubscribers();
-            UpdateRows(metrics.Channels);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (Exception)
-        {
-            // Тихий сбой поллинга: следующий тик попробует снова.
-        }
-        finally
-        {
-            IsLoading = false;
-        }
+        _summarySubscription = await Api.Client.Realtime.MetricChannel.SubscribeSummaryAsync(
+            OnSummaryUpdated,
+            MetricsInterval,
+            onError: OnSummaryError);
     }
 
     protected override void OnDeactivated()
     {
-        // Drop the per-channel/track/stage history and the rows while the page is hidden.
+        _summarySubscription?.Dispose();
+        _summarySubscription = null;
+        foreach (IDisposable subscription in _detailSubscriptions.Values)
+            subscription.Dispose();
+        _detailSubscriptions.Clear();
+
         History.Clear();
         Metrics = null;
+        IsLoading = false;
         ServerBitratePoints = [];
         ServerSubscribersPoints = [];
         Rows.Clear();
     }
 
-    private void SetMode(ChartMode mode)
+    private void OnSummaryUpdated(MetricsUpdate<ChannelsSummaryResponse> update)
     {
-        if (Mode == mode)
-            return;
-        Mode = mode;
-        foreach (var row in Rows)
-            row.UpdateMode(mode);
+        _ui.Post(() => ApplySummary(update));
     }
 
-    private void UpdateRows(IReadOnlyList<ChannelMetricsResponse> channels)
+    private void ApplySummary(MetricsUpdate<ChannelsSummaryResponse> update)
     {
-        var alive = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var channel in channels)
-            alive.Add(channel.ChannelPath);
+        if (!IsActive)
+            return;
 
-        for (int i = Rows.Count - 1; i >= 0; i--)
-            if (!alive.Contains(Rows[i].Path))
-                Rows.RemoveAt(i);
+        Metrics = update.Data;
+        History.AppendSummary(update.Data, update.CapturedAtUtc);
+        ServerBitratePoints = History.ServerBitrate();
+        ServerSubscribersPoints = History.ServerSubscribers();
+        UpdateRows(update.Data.Channels);
+        IsLoading = false;
+    }
 
-        foreach (var channel in channels)
+    private void OnSummaryError(Exception exception)
+    {
+        _ui.Post(() =>
         {
-            var row = Rows.FirstOrDefault(r => r.Path == channel.ChannelPath);
+            if (IsActive && Metrics is null)
+                IsLoading = false;
+        });
+    }
+
+    private async Task SubscribeDetailAsync(DiagnosticsChannelRow row)
+    {
+        if (_detailSubscriptions.ContainsKey(row.Path))
+            return;
+
+        IDisposable subscription = await Api.Client.Realtime.MetricChannel.SubscribeDetailAsync(
+            row.Path,
+            update => OnDetailUpdated(row.Path, update),
+            includeSubscribers: true,
+            interval: MetricsInterval,
+            onError: OnDetailError);
+
+        if (!IsActive || !row.IsExpanded || !Rows.Contains(row))
+        {
+            subscription.Dispose();
+            return;
+        }
+
+        if (!_detailSubscriptions.TryAdd(row.Path, subscription))
+            subscription.Dispose();
+    }
+
+    private void OnDetailUpdated(string channelPath, ChannelDetailMetricsUpdate update)
+    {
+        _ui.Post(() =>
+        {
+            if (!IsActive)
+                return;
+
+            DiagnosticsChannelRow? row = FindRow(channelPath);
+            if (row is null || !row.IsExpanded)
+                return;
+
+            History.AppendChannelDetail(update.Data, update.CapturedAtUtc);
+            row.UpdateDetail(update.Data);
+        });
+    }
+
+    private void OnDetailError(Exception exception) =>
+        System.Diagnostics.Trace.TraceWarning($"Channel metrics subscription failed: {exception}");
+
+    private void UpdateRows(IReadOnlyList<ChannelMetricsSummaryResponse> channels)
+    {
+        var alive = new HashSet<string>(channels.Select(channel => channel.ChannelPath), StringComparer.OrdinalIgnoreCase);
+        for (int i = Rows.Count - 1; i >= 0; i--)
+        {
+            DiagnosticsChannelRow row = Rows[i];
+            if (alive.Contains(row.Path))
+                continue;
+
+            RemoveDetailSubscription(row, clearDetail: false);
+            Rows.RemoveAt(i);
+        }
+
+        foreach (ChannelMetricsSummaryResponse channel in channels)
+        {
+            DiagnosticsChannelRow? row = FindRow(channel.ChannelPath);
             if (row is null)
             {
                 row = new DiagnosticsChannelRow { History = History };
                 row.UpdateMode(Mode);
                 Rows.Add(row);
             }
-            row.Update(channel);
+
+            row.UpdateSummary(channel);
         }
+    }
+
+    private void RemoveDetailSubscription(DiagnosticsChannelRow row, bool clearDetail)
+    {
+        if (_detailSubscriptions.Remove(row.Path, out IDisposable? subscription))
+            subscription.Dispose();
+        if (clearDetail)
+            row.ClearDetail();
+    }
+
+    private DiagnosticsChannelRow? FindRow(string channelPath) =>
+        Rows.FirstOrDefault(row => string.Equals(row.Path, channelPath, StringComparison.OrdinalIgnoreCase));
+
+    private void SetMode(ChartMode mode)
+    {
+        if (Mode == mode)
+            return;
+        Mode = mode;
+        foreach (DiagnosticsChannelRow row in Rows)
+            row.UpdateMode(mode);
     }
 }

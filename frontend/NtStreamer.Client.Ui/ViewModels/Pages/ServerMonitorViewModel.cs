@@ -1,21 +1,29 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NtStreamer.Client.Core.Abstractions;
 using NtStreamer.Client.Core.Models.Metrics;
+using NtStreamer.Client.Ui.Services;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Realtime;
 
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 /// <summary>
-/// Монитор сервера: системные метрики машины/процесса/сети/GPU с поллингом раз в 2 с и историей
-/// за скользящее окно для графиков. Пауза приостанавливает получение снимков, история не растёт.
+/// Монитор сервера: системные метрики машины/процесса/сети/GPU и история за скользящее окно.
+/// Пауза снимает SignalR-подписку, возобновление получает новый initial snapshot.
 /// </summary>
 public sealed partial class ServerMonitorViewModel : ServerPageViewModel
 {
-    /// <summary>Page key: registration, menu icon (MainView.axaml), links.</summary>
     public const string PageKey = "server-monitor";
 
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan MetricsInterval = TimeSpan.FromSeconds(2);
+
+    private readonly IUiDispatcher _ui;
+    private IDisposable? _subscription;
+    private CancellationTokenSource? _oneShotCancellation;
+    private CancellationToken _activationToken;
+    private int _subscriptionGeneration;
 
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
@@ -23,7 +31,7 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
     [ObservableProperty]
     public partial bool IsRefreshing { get; private set; }
 
-    /// <summary>Пауза поллинга: снимки не запрашиваются и история не растёт.</summary>
+    /// <summary>Пауза получения снимков и накопления истории.</summary>
     [ObservableProperty]
     public partial bool IsPaused { get; private set; }
 
@@ -33,7 +41,6 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
     /// <summary>История системных метрик для графиков страницы.</summary>
     public SystemMetricsHistory History { get; } = new(30);
 
-    /// <summary>Time series of the machine charts; updated on every poll.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<ChartPoint> MachineCpuPoints { get; private set; } = [];
 
@@ -49,60 +56,157 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
     [ObservableProperty]
     public partial IReadOnlyList<ChartPoint> NetworkPoints { get; private set; } = [];
 
-    /// <summary>Video cards of the machine; kept between ticks so their charts animate in place.</summary>
+    /// <summary>Видеокарты сервера; строки сохраняются между обновлениями.</summary>
     public ObservableCollection<GpuRow> GpuRows { get; } = new();
 
     private string _gpuSignature = "";
 
-    [RelayCommand]
-    private void TogglePause() => IsPaused = !IsPaused;
+    public ServerMonitorViewModel() : this(new AvaloniaUiDispatcher())
+    {
+    }
+
+    public ServerMonitorViewModel(IUiDispatcher ui) => _ui = ui;
 
     [RelayCommand]
-    private async Task RefreshAsync() => await LoadAsync(CancellationToken.None, isExplicit: true);
+    private async Task TogglePauseAsync()
+    {
+        IsPaused = !IsPaused;
+        if (IsPaused)
+        {
+            StopSubscription();
+            IsRefreshing = false;
+            return;
+        }
+
+        if (IsActive)
+            await StartSubscriptionAsync(isExplicit: false, oneShot: false);
+    }
+
+    [RelayCommand]
+    private Task RefreshAsync() => StartSubscriptionAsync(isExplicit: true, oneShot: IsPaused);
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
-        await LoadAsync(cancellationToken, isExplicit: false);
-        await PollAsync(PollInterval,
-            ct => IsPaused ? Task.CompletedTask : LoadAsync(ct, isExplicit: false),
-            cancellationToken);
+        _activationToken = cancellationToken;
+        IsLoading = Metrics is null;
+        await StartSubscriptionAsync(isExplicit: false, oneShot: IsPaused);
     }
 
-    private async Task LoadAsync(CancellationToken ct, bool isExplicit)
+    private async Task StartSubscriptionAsync(bool isExplicit, bool oneShot)
     {
-        // The indeterminate bar must not flash on every background poll (it would shift the whole
-        // page, charts included). Show it only before the first snapshot or on an explicit refresh.
+        StopSubscription();
+        int generation = _subscriptionGeneration;
         IsLoading = isExplicit || Metrics is null;
         if (isExplicit)
             IsRefreshing = true;
+
+        TaskCompletionSource? firstSnapshot = oneShot
+            ? new(TaskCreationOptions.RunContinuationsAsynchronously)
+            : null;
+        CancellationTokenSource? oneShotCancellation = null;
+        if (oneShot)
+        {
+            oneShotCancellation = CancellationTokenSource.CreateLinkedTokenSource(_activationToken);
+            _oneShotCancellation = oneShotCancellation;
+        }
+
+        int reportedError = 0;
+        IDisposable? subscription = null;
         try
         {
-            var metrics = await Api.Client.GetSystemMetricsAsync(ct);
-            if (ct.IsCancellationRequested)
+            subscription = await Api.Client.Realtime.MetricSystem.SubscribeAsync(
+                update =>
+                {
+                    firstSnapshot?.TrySetResult();
+                    _ui.Post(() => ApplyUpdate(generation, update, isExplicit));
+                },
+                MetricsInterval,
+                onError: exception =>
+                {
+                    if (Interlocked.Exchange(ref reportedError, 1) != 0)
+                        return;
+
+                    firstSnapshot?.TrySetResult();
+                    _ui.Post(() => HandleSubscriptionError(generation, exception, isExplicit));
+                });
+
+            if (!IsGenerationActive(generation) || (!oneShot && IsPaused))
+            {
+                subscription.Dispose();
                 return;
-            Metrics = metrics;
-            History.Append(metrics);
-            UpdateSeries(metrics);
+            }
+
+            _subscription = subscription;
+            if (oneShot)
+                await firstSnapshot!.Task.WaitAsync(oneShotCancellation!.Token);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (oneShotCancellation?.IsCancellationRequested == true)
         {
         }
-        catch (Exception e)
+        catch (Exception exception)
         {
-            // Тихий сбой поллинга; громкая ошибка - только по явному действию пользователя.
-            if (isExplicit)
-                Notifications.Error("Не удалось обновить метрики", e.Message);
+            HandleSubscriptionError(generation, exception, isExplicit);
         }
         finally
         {
-            IsLoading = false;
-            IsRefreshing = false;
+            if (oneShot)
+            {
+                if (ReferenceEquals(_subscription, subscription))
+                    _subscription = null;
+                subscription?.Dispose();
+                if (ReferenceEquals(_oneShotCancellation, oneShotCancellation))
+                    _oneShotCancellation = null;
+                oneShotCancellation?.Dispose();
+            }
         }
+    }
+
+    private void ApplyUpdate(
+        int generation,
+        MetricsUpdate<SystemMetricsResponse> update,
+        bool isExplicit)
+    {
+        if (!IsGenerationActive(generation))
+            return;
+
+        Metrics = update.Data;
+        History.Append(update.Data, update.CapturedAtUtc);
+        UpdateSeries(update.Data);
+        IsLoading = false;
+        if (isExplicit)
+            IsRefreshing = false;
+    }
+
+    private void HandleSubscriptionError(int generation, Exception exception, bool isExplicit)
+    {
+        if (!IsGenerationActive(generation))
+            return;
+
+        if (Metrics is null)
+            IsLoading = false;
+        if (!isExplicit)
+            return;
+
+        IsRefreshing = false;
+        Notifications.Error("Не удалось обновить метрики", exception.Message);
+    }
+
+    private bool IsGenerationActive(int generation) => IsActive && generation == _subscriptionGeneration;
+
+    private void StopSubscription()
+    {
+        _subscriptionGeneration++;
+        _oneShotCancellation?.Cancel();
+        _oneShotCancellation = null;
+        _subscription?.Dispose();
+        _subscription = null;
     }
 
     protected override void OnDeactivated()
     {
-        // Stop accumulating and drop the history while the page is hidden; it refills on return.
+        StopSubscription();
+        IsLoading = false;
+        IsRefreshing = false;
         History.Clear();
         Metrics = null;
         MachineCpuPoints = [];
@@ -114,7 +218,6 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
         _gpuSignature = "";
     }
 
-    /// <summary>Push the new history to the charts and refresh the GPU cards.</summary>
     private void UpdateSeries(SystemMetricsResponse metrics)
     {
         MachineCpuPoints = History.MachineCpu();
@@ -124,18 +227,18 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
         NetworkPoints = History.Network();
 
         var gpus = metrics.Gpu ?? [];
-        var signature = string.Join("|", gpus.Select(g => g.Id));
+        var signature = string.Join("|", gpus.Select(gpu => gpu.Id));
         if (signature != _gpuSignature)
         {
             _gpuSignature = signature;
             GpuRows.Clear();
-            foreach (var gpu in gpus)
+            foreach (GpuMetricsResponse gpu in gpus)
                 GpuRows.Add(new GpuRow(gpu.Id));
         }
 
-        foreach (var gpu in gpus)
+        foreach (GpuMetricsResponse gpu in gpus)
         {
-            var row = GpuRows.FirstOrDefault(r => r.Id == gpu.Id);
+            GpuRow? row = GpuRows.FirstOrDefault(candidate => candidate.Id == gpu.Id);
             if (row is null)
                 continue;
 

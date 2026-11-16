@@ -4,8 +4,8 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Client.Core.Models.Metrics;
 
 /// <summary>
-/// Клиентский буфер истории системных метрик за скользящее окно (по умолчанию ~60с при поллинге).
-/// Сервер отдаёт только текущий снимок, историю для графиков копим здесь на каждый тик.
+/// Клиентский буфер истории системных метрик за скользящее окно (по умолчанию 30 snapshots).
+/// Сервер отдаёт снимки по SignalR, а историю для графиков копим здесь.
 /// Ряды разделены по смыслу: ресурсы машины (CPU/память), ресурсы процесса и загрузка каждого GPU
 /// по движкам (серия = движок). Исчезнувшие GPU вычищаются, чтобы буфер не рос.
 /// </summary>
@@ -33,11 +33,13 @@ public sealed class SystemMetricsHistory
         _netSent = new RingSeries(_capacity);
     }
 
-    /// <summary>Добавить точку по серверному снимку. Вызывается на каждый тик поллинга.</summary>
-    public void Append(SystemMetricsResponse metrics)
+    /// <summary>Добавить точку с локальным временем (REST/совместимый вызов).</summary>
+    public void Append(SystemMetricsResponse metrics) => Append(metrics, DateTimeOffset.UtcNow);
+
+    /// <summary>Добавить snapshot, используя время формирования, переданное сервером.</summary>
+    public void Append(SystemMetricsResponse metrics, DateTimeOffset capturedAtUtc)
     {
-        // Числовой X (epoch мс) - стабильный идентификатор точки во времени.
-        var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long ts = capturedAtUtc.ToUnixTimeMilliseconds();
 
         // Машина.
         _machineCpu.Add(ts, Math.Round(metrics.Cpu.UsagePercent, 1));

@@ -5,8 +5,8 @@ using NtStreamer.SDK.Models.Responses;
 namespace NtStreamer.Client.Core.Models.Metrics;
 
 /// <summary>
-/// Клиентский буфер истории метрик сервера за скользящее окно (по умолчанию ~30с при поллинге 1с).
-/// Сервер отдаёт только текущий снимок, историю для графиков копим здесь; старые точки
+/// Клиентский буфер истории диагностики за скользящее окно (по умолчанию около 30 снимков).
+/// Сервер отдаёт snapshots по SignalR, историю для графиков копим здесь; старые точки
 /// за пределами окна отбрасываются. Раскладка: сервер (битрейт, подписчики) и
 /// канал -> трек -> стадия (битрейт/латентность каждой стадии конвейера).
 /// Исчезнувшие каналы, треки и стадии вычищаются, чтобы буфер не рос.
@@ -29,56 +29,78 @@ public sealed class MetricsHistory
         _serverSubscribers = new RingSeries(_capacity);
     }
 
-    /// <summary>Добавить точку по серверному снимку. Вызывается на каждый тик поллинга.</summary>
+    /// <summary>Добавить историю из REST-снимка совместимости.</summary>
     public void Append(ServerMetricsResponse metrics)
     {
-        // Числовой X (epoch мс) - стабильный идентификатор точки во времени.
-        var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-        // Битрейт храним в мегабитах/с - читаемая величина для оси графика.
-        _serverBitrate.Add(ts, FormatHelpers.ToMbps(metrics.TotalBitrate));
-        _serverSubscribers.Add(ts, metrics.TotalSubscribers);
+        long ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        AppendServerTotals(ts, metrics.TotalBitrate, metrics.TotalSubscribers);
 
         var alive = new HashSet<string>(StringComparer.Ordinal);
         foreach (var channel in metrics.Channels)
         {
             alive.Add(channel.ChannelPath);
-            var tracks = GetOrAddChannel(channel.ChannelPath);
-
-            var aliveTracks = new HashSet<int>();
-            foreach (var track in channel.Tracks)
-            {
-                aliveTracks.Add(track.TrackIndex);
-                if (!tracks.TryGetValue(track.TrackIndex, out var stages))
-                {
-                    stages = new Dictionary<MetricsStage, StageSeries>();
-                    tracks[track.TrackIndex] = stages;
-                }
-
-                var aliveStages = new HashSet<MetricsStage>();
-                foreach (var stage in track.Stages)
-                {
-                    aliveStages.Add(stage.Stage);
-                    if (!stages.TryGetValue(stage.Stage, out var series))
-                    {
-                        series = new StageSeries(_capacity);
-                        stages[stage.Stage] = series;
-                    }
-                    series.Bitrate.Add(ts, FormatHelpers.ToMbps(stage.Bitrate));
-                    series.Latency.Add(ts, stage.AvgDuration.TotalMilliseconds);
-                }
-
-                // Вычистить стадии, исчезнувшие из снимка (напр. выключили транскодирование ->
-                // decode/encode больше не приходят). Иначе их старые точки "висели" бы на графике.
-                PruneMissing(stages, aliveStages);
-            }
-
-            // Вычистить треки, исчезнувшие из снимка.
-            PruneMissing(tracks, aliveTracks);
+            AppendChannelDetail(channel, ts);
         }
 
         // Вычистить каналы, которых больше нет в снимке.
         PruneMissing(_channelTrackStage, alive);
+    }
+
+    /// <summary>Добавить серверные точки и удалить историю исчезнувших каналов по summary snapshot.</summary>
+    public void AppendSummary(ChannelsSummaryResponse summary, DateTimeOffset capturedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        long ts = capturedAtUtc.ToUnixTimeMilliseconds();
+        AppendServerTotals(ts, summary.TotalBitrate, summary.TotalSubscribers);
+
+        var alive = summary.Channels.Select(channel => channel.ChannelPath).ToHashSet(StringComparer.Ordinal);
+        PruneMissing(_channelTrackStage, alive);
+    }
+
+    /// <summary>Добавить detail-снимок одного канала; X для графиков берётся с сервера.</summary>
+    public void AppendChannelDetail(ChannelMetricsResponse channel, DateTimeOffset capturedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        AppendChannelDetail(channel, capturedAtUtc.ToUnixTimeMilliseconds());
+    }
+
+    private void AppendServerTotals(long timestamp, double bitrate, int subscribers)
+    {
+        _serverBitrate.Add(timestamp, FormatHelpers.ToMbps(bitrate));
+        _serverSubscribers.Add(timestamp, subscribers);
+    }
+
+    private void AppendChannelDetail(ChannelMetricsResponse channel, long timestamp)
+    {
+        var tracks = GetOrAddChannel(channel.ChannelPath);
+        var aliveTracks = new HashSet<int>();
+        foreach (TrackMetricsResponse track in channel.Tracks)
+        {
+            aliveTracks.Add(track.TrackIndex);
+            if (!tracks.TryGetValue(track.TrackIndex, out var stages))
+            {
+                stages = new Dictionary<MetricsStage, StageSeries>();
+                tracks[track.TrackIndex] = stages;
+            }
+
+            var aliveStages = new HashSet<MetricsStage>();
+            foreach (StageMetricsResponse stage in track.Stages)
+            {
+                aliveStages.Add(stage.Stage);
+                if (!stages.TryGetValue(stage.Stage, out var series))
+                {
+                    series = new StageSeries(_capacity);
+                    stages[stage.Stage] = series;
+                }
+
+                series.Bitrate.Add(timestamp, FormatHelpers.ToMbps(stage.Bitrate));
+                series.Latency.Add(timestamp, stage.AvgDuration.TotalMilliseconds);
+            }
+
+            PruneMissing(stages, aliveStages);
+        }
+
+        PruneMissing(tracks, aliveTracks);
     }
 
     private static void PruneMissing<TKey, TValue>(Dictionary<TKey, TValue> map, ISet<TKey> alive)
@@ -167,6 +189,7 @@ public sealed class MetricsHistory
     {
         private readonly int _capacity;
         private readonly Queue<(long Ts, double Value)> _points;
+        private long _lastTs = long.MinValue;
 
         public RingSeries(int capacity)
         {
@@ -176,12 +199,20 @@ public sealed class MetricsHistory
 
         public void Add(long ts, double value)
         {
+            if (ts <= _lastTs)
+                return;
+            _lastTs = ts;
+
             if (_points.Count >= _capacity)
                 _points.Dequeue();
             _points.Enqueue((ts, value));
         }
 
-        public void Clear() => _points.Clear();
+        public void Clear()
+        {
+            _points.Clear();
+            _lastTs = long.MinValue;
+        }
 
         public IReadOnlyList<ChartPoint> ToPoints(string series)
         {
