@@ -11,7 +11,7 @@ internal static class NalBitReader
     /// <summary>Декодирование Exponential Golomb без знака (ue(v)) </summary>
     public static uint Ue(ReadOnlySpan<byte> buffer, uint nLen, ref uint nStartBit)
     {
-        if (nStartBit == nLen * 8)
+        if (nStartBit >= nLen * 8)
             return 0;
 
         uint nZeroNum = 0;
@@ -22,6 +22,13 @@ internal static class NalBitReader
             nZeroNum++;
             nStartBit++;
         }
+
+        if (nZeroNum > 31)
+        {
+            nStartBit = nLen * 8;
+            return 0;
+        }
+
         nStartBit++;
 
         ulong dwRet = 0;
@@ -55,7 +62,7 @@ internal static class NalBitReader
         uint lenInBits = nLen * 8;
         for (uint i = 0; i < bitCount; i++)
         {
-            if (nStartBit > lenInBits)
+            if (nStartBit >= lenInBits)
                 break;
             dwRet <<= 1;
             if ((buffer[(int)(nStartBit / 8)] & (0x80 >> (int)(nStartBit % 8))) != 0)
@@ -71,6 +78,10 @@ internal static class NalBitReader
         int i;
         int j;
         uint tmpBufSize = bufferSize;
+
+        // Меньше трёх байт - искать 0x000003 нечего;
+        if (tmpBufSize < 3)
+            return;
 
         for (i = 0; i < tmpBufSize - 2; i++)
         {

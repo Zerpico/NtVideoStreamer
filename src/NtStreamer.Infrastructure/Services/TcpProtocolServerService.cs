@@ -1,15 +1,13 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using NtStreamer.Core.Abstractions;
 using NtStreamer.Infrastructure.Contracts;
 
 namespace NtStreamer.Infrastructure.Services;
 
 public abstract class TcpProtocolServerService : IHostedService, IProtocolServer
 {
-    private Task? _task;
-    private readonly CancellationTokenSource _lifetime = new();
     private volatile bool _isRunning;
+    private int _stopped;
 
     protected TcpProtocolServerService(int port, ILogger logger)
     {
@@ -25,44 +23,48 @@ public abstract class TcpProtocolServerService : IHostedService, IProtocolServer
 
     public bool IsRunning => _isRunning;
 
-    protected abstract void StartListening();
+    protected abstract bool StartListening();
 
     protected abstract void StopListening();
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _task = Task.Factory
-            .StartNew(() => ExecuteAsync(_lifetime.Token),
-                _lifetime.Token,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default)
-            .Unwrap();
+        try
+        {
+            _isRunning = StartListening();
+            if (!_isRunning)
+            {
+                Logger.LogError("{Protocol} server failed to listen on port {Port}", ProtocolName, Port);
+            }
+        }
+        catch (Exception ex)
+        {
+            _isRunning = false;
+            Logger.LogError(ex, "{Protocol} server failed to start on port {Port}", ProtocolName, Port);
+        }
+
         return Task.CompletedTask;
     }
 
-    private async Task ExecuteAsync(CancellationToken stoppingToken)
+    public Task StopAsync(CancellationToken cancellationToken)
     {
-        await Task.Delay(300, stoppingToken);
-        var task = Interlocked.Exchange(ref _task, null);
-        if (task == null)
-            return;
+        if (Interlocked.Exchange(ref _stopped, 1) != 0)
+            return Task.CompletedTask;
 
-        StartListening();
-        _isRunning = true;
-    }
+        try
+        {
+            StopListening();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to stop {Protocol} server", ProtocolName);
+        }
+        finally
+        {
+            _isRunning = false;
+        }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        var task = Interlocked.Exchange(ref _task, null);
-        if (task == null)
-            return;
-
-        Logger.LogWarning("{Protocol} server has stopped", ProtocolName);
-
-        await _lifetime.CancelAsync();
-        StopListening();
-        _isRunning = false;
-        await task;
-        _lifetime.Dispose();
+        Logger.LogInformation("{Protocol} server has stopped", ProtocolName);
+        return Task.CompletedTask;
     }
 }

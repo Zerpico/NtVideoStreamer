@@ -55,7 +55,9 @@ internal static class MseEndpoint
         var logger = loggerFactory.CreateLogger("NtStreamer.Http.MseEndpoint");
 
         // Контейнер приходит строкой из маршрута - приводим к enum один раз.
-        if (!Enum.TryParse<StreamContainer>(container, ignoreCase: true, out var containerKind))
+        if (!Enum.TryParse<StreamContainer>(container, ignoreCase: true, out var containerKind)
+            || !Enum.IsDefined(containerKind)
+            || int.TryParse(container, out _))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -191,7 +193,13 @@ internal static class MseEndpoint
             using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token, client.StopToken);
 
             // Дальше единственный писатель в сокет - MseWebSocketClient (бинарный поток).
-            muxer.AddClient(client);
+            if (!muxer.AddClient(client))
+            {
+                // Канал/муксер закрылись между Acquire и подпиской - держать сокет незачем.
+                client.Stop();
+                return;
+            }
+
             await MseEndpointHelpers.ReceiveUntilClosedAsync(socket, connection, socketCts.Token);
         }
         finally

@@ -60,6 +60,31 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 $"Supported: {string.Join(", ", SupportedCodecs)}");
         }
 
+        // Защита от конфига, записанного в обход API: продьюсер не должен выделять
+        // гигабайты под кадр или делить на нулевой FPS.
+        if (config.Width is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide ||
+            config.Height is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide)
+        {
+            throw new ArgumentException(
+                $"Generator size {config.Width}x{config.Height} is outside " +
+                $"{GeneratorLimits.MinSide}..{GeneratorLimits.MaxSide}.",
+                nameof(config));
+        }
+
+        if (config.Width % 2 != 0 || config.Height % 2 != 0)
+        {
+            throw new ArgumentException(
+                $"Generator size {config.Width}x{config.Height} must be even (YUV 4:2:0).",
+                nameof(config));
+        }
+
+        if (config.Fps is < GeneratorLimits.MinFps or > GeneratorLimits.MaxFps)
+        {
+            throw new ArgumentException(
+                $"Generator frame rate {config.Fps} is outside {GeneratorLimits.MinFps}..{GeneratorLimits.MaxFps}.",
+                nameof(config));
+        }
+
         Path = _config.Path.Trim('/').Trim('\\');
         _encoderBuilder = encoderBuilder;
         _logger = logger ?? NullLogger<VideoGeneratorProducer>.Instance;

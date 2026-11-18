@@ -30,7 +30,8 @@ internal class RtspSession : TcpSession
     private ConnectionMetricsReporter? _connection;
     private readonly Action<string> _onChannelRemoved;
 
-    private int _nextDynamicPayloadType = 96;
+    // Стартовое значение на единицу меньше первого выдаваемого (96).
+    private int _nextDynamicPayloadType = 95;
     private readonly Dictionary<string, byte> _trackPayloadTypes = new(StringComparer.OrdinalIgnoreCase);
 
     // Последний абсолютный REQUEST-URI - якорь для относительных ссылок и "*"
@@ -100,6 +101,7 @@ internal class RtspSession : TcpSession
 
         _channelRegistry.ChannelRemoved -= _onChannelRemoved;
         TryUnsubscribe();
+        _parser.Dispose();
 
         if (_connection != null)
         {
@@ -265,14 +267,16 @@ internal class RtspSession : TcpSession
         sb.Append("t=0 0\r\n");
         sb.Append("a=control:*\r\n");
 
-        _trackPayloadTypes.Clear();
         bool any = false;
         foreach (var track in channel.Tracks)
         {
             if (!track.IsConfigReady)
                 continue;
 
-            int pt = track.StaticPayloadType ?? GetNextDynamicPayloadType();
+            int pt = track.StaticPayloadType
+                     ?? (_trackPayloadTypes.TryGetValue(track.TrackId, out var existing)
+                         ? existing
+                         : GetNextDynamicPayloadType());
             _trackPayloadTypes[track.TrackId] = (byte)pt;
             sb.Append(track.BuildSdpMediaSection(pt));
             any = true;
@@ -282,8 +286,9 @@ internal class RtspSession : TcpSession
 
     private int GetNextDynamicPayloadType()
     {
+        // RFC 3551: динамический диапазон 96..127.
         var current = Interlocked.Increment(ref _nextDynamicPayloadType);
-        return current - 1;
+        return 96 + (current % 32);
     }
 
     // SETUP
@@ -356,7 +361,7 @@ internal class RtspSession : TcpSession
         {
             payloadType = track.StaticPayloadType.HasValue
                 ? (byte)track.StaticPayloadType.Value
-                : (byte)Interlocked.Increment(ref _nextDynamicPayloadType);
+                : (byte)GetNextDynamicPayloadType();
             _trackPayloadTypes[trackId] = payloadType;
         }
 

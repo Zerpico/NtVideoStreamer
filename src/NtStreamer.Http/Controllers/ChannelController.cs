@@ -224,6 +224,39 @@ internal static class ChannelEndpoint
     /// <returns>Ответ с ошибкой либо null, если источник принят.</returns>
     private static IResult? ValidateSource(SourceConfig request, int apiVersion)
     {
+        // Размеры генератора уходят прямо в byte[W*H*3/2] и в TimeSpan.TicksPerSecond / Fps:
+        // без проверки API позволяет одним запросом съесть память или уронить продьюсер.
+        if (request is GeneratorSourceConfig generator)
+        {
+            if (generator.Width is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide ||
+                generator.Height is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide)
+            {
+                return Problem("Invalid generator size",
+                    $"Channel '{request.Path}': размеры генератора - {GeneratorLimits.MinSide}..{GeneratorLimits.MaxSide} пикселей.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (generator.Width % 2 != 0 || generator.Height % 2 != 0)
+            {
+                return Problem("Invalid generator size",
+                    $"Channel '{request.Path}': ширина и высота генератора должны быть чётными (YUV 4:2:0).",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (generator.Fps is < GeneratorLimits.MinFps or > GeneratorLimits.MaxFps)
+            {
+                return Problem("Invalid generator frame rate",
+                    $"Channel '{request.Path}': частота генератора - {GeneratorLimits.MinFps}..{GeneratorLimits.MaxFps} fps.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (!Enum.IsDefined(generator.Pattern))
+            {
+                return Problem("Invalid generator pattern",
+                    $"Channel '{request.Path}': неизвестный паттерн генератора.", StatusCodes.Status400BadRequest);
+            }
+        }
+
         // Файл берётся только из медиахранилища: без идентификатора продюсер не поднимется никогда.
         if (request is FileSourceConfig { StorageFileId: null })
         {

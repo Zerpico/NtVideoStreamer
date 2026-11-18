@@ -18,6 +18,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     private readonly object _clientsLock = new();
     private readonly List<MseWebSocketClient> _clients = new();
     private byte[]? _cachedInitSegment;
+    private bool _closed;
 
     public event Action? Closed;
 
@@ -82,17 +83,21 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
             client.Enqueue(data);
     }
 
-    public void AddClient(MseWebSocketClient client)
+    /// <summary>Подключает клиента. false - муксер уже закрыт, клиент никуда не добавлен.</summary>
+    public bool AddClient(MseWebSocketClient client)
     {
-        byte[]? initSegment;
+        // Init-сегмент кладём в очередь под тем же локом, что и регистрацию клиента
         lock (_clientsLock)
         {
-            _clients.Add(client);
-            initSegment = _cachedInitSegment;
-        }
+            if (_closed)
+                return false;
 
-        if (initSegment != null)
-            client.Enqueue(initSegment);
+            _clients.Add(client);
+            if (_cachedInitSegment is { } initSegment)
+                client.Enqueue(initSegment);
+
+            return true;
+        }
     }
 
     public void RemoveClient(MseWebSocketClient client)
@@ -114,6 +119,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         MseWebSocketClient[] snapshot;
         lock (_clientsLock)
         {
+            _closed = true;
             snapshot = _clients.ToArray();
             _clients.Clear();
         }

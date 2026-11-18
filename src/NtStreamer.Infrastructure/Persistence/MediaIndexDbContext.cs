@@ -7,7 +7,7 @@ namespace NtStreamer.Infrastructure.Persistence;
 
 public sealed class MediaIndexDbContext : DataConnection
 {
-    internal static readonly MappingSchema _mappingSchema = BuildMappingSchema();
+    private static readonly MappingSchema _mappingSchema = BuildMappingSchema();
     public ITable<FileRecord> Files => this.GetTable<FileRecord>();
     public ITable<FileThumbnailRecord> Thumbnails => this.GetTable<FileThumbnailRecord>();
 

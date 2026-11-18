@@ -47,13 +47,15 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
 
     public async Task SaveAsync(TConfigModel newConfig, CancellationToken cancellationToken)
     {
+        await _semaphoreSlim.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await _semaphoreSlim.WaitAsync(cancellationToken);
-            await using var stream = File.Create(_sourceConfigPath);
-            var jsonData = JsonSerializer.SerializeToUtf8Bytes(newConfig, _jsonOptions);
-            await stream.WriteAsync(jsonData, cancellationToken);
-            await stream.FlushAsync(cancellationToken);
+            await WriteAtomicallyAsync(newConfig, cancellationToken).ConfigureAwait(false);
+            Publish(newConfig);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -62,20 +64,19 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
         finally
         {
             _semaphoreSlim.Release();
-            _current = newConfig;
-            RaiseUpdatedEvent(newConfig);
         }
     }
 
     public void Save(TConfigModel newConfig, bool notifyOfChange = true)
     {
+        _semaphoreSlim.Wait();
         try
         {
-            _semaphoreSlim.Wait();
-            using var stream = File.Create(_sourceConfigPath);
-            var jsonData = JsonSerializer.SerializeToUtf8Bytes(newConfig, _jsonOptions);
-            stream.Write(jsonData);
-            stream.Flush();
+            WriteAtomically(newConfig);
+
+            _current = newConfig;
+            if (notifyOfChange)
+                RaiseUpdatedEvent(newConfig);
         }
         catch (Exception ex)
         {
@@ -84,8 +85,70 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
         finally
         {
             _semaphoreSlim.Release();
-            _current = newConfig;
-            if (notifyOfChange) RaiseUpdatedEvent(newConfig);
+        }
+    }
+
+    private void Publish(TConfigModel newConfig)
+    {
+        _current = newConfig;
+        RaiseUpdatedEvent(newConfig);
+    }
+
+    private async Task WriteAtomicallyAsync(TConfigModel config, CancellationToken cancellationToken)
+    {
+        var tempPath = PrepareTempPath(out var jsonData, config);
+        try
+        {
+            await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write,
+                             FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                await stream.WriteAsync(jsonData, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Move(tempPath, _sourceConfigPath, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(tempPath);
+            throw;
+        }
+    }
+
+    private void WriteAtomically(TConfigModel config)
+    {
+        var tempPath = PrepareTempPath(out var jsonData, config);
+        try
+        {
+            File.WriteAllBytes(tempPath, jsonData);
+            File.Move(tempPath, _sourceConfigPath, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(tempPath);
+            throw;
+        }
+    }
+
+    private string PrepareTempPath(out byte[] jsonData, TConfigModel config)
+    {
+        var directory = Path.GetDirectoryName(_sourceConfigPath);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+
+        jsonData = JsonSerializer.SerializeToUtf8Bytes(config, _jsonOptions);
+        return _sourceConfigPath + ".tmp";
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch
+        {
+            // Временный файл не критичен: перезапишется при следующем сохранении.
         }
     }
 

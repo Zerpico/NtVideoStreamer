@@ -30,7 +30,8 @@ public sealed class MetricsSink : IMetricsSink
                 FullMode = BoundedChannelFullMode.DropWrite,
                 SingleReader = true,
                 SingleWriter = false
-            });
+            },
+            itemDropped: _ => Interlocked.Increment(ref _dropped));
     }
 
     /// <summary> События, отброшенные из-за переполнения очереди (само по себе - метрика перегрузки) </summary>
@@ -46,10 +47,9 @@ public sealed class MetricsSink : IMetricsSink
         if (!_config.CurrentValue.Enabled)
             return;
 
-        // TryWrite на bounded+DropWrite не блокирует: при заполнении отбрасывает входящее
-        // событие и возвращает false - считаем это перегрузкой (потерей метрики).
-        if (!_channel.Writer.TryWrite(evt))
-            Interlocked.Increment(ref _dropped);
+        // TryWrite на bounded+DropWrite не блокирует: при заполнении входящее событие отбрасывается,
+        // потерю считает itemDropped
+        _channel.Writer.TryWrite(evt);
     }
 
     /// <summary> Читатель очереди - для агрегатора, не для внешних потребителей </summary>
