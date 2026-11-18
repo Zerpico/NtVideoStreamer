@@ -126,16 +126,21 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
 
                     _lastPacketPts = packet.PtsSeconds;
 
-                    int result = ffmpeg.avcodec_send_packet(_video, packet.Packet);
-                    if (result < 0 && result != ffmpeg.AVERROR(ffmpeg.EAGAIN))
+                    while (true)
                     {
-                        continue;
-                    }
+                        int send = ffmpeg.avcodec_send_packet(_video, packet.Packet);
+                        if (send == ffmpeg.AVERROR(ffmpeg.EAGAIN))
+                        {
+                            // Выходной буфер полон: вычитываем кадры и повторяем отправку того же пакета, иначе кадр теряется.
+                            ReceiveFrames();
+                            continue;
+                        }
 
-                    while ((result = ffmpeg.avcodec_receive_frame(_video, _frame)) >= 0)
-                    {
-                        HandleFrame();
-                        ffmpeg.av_frame_unref(_frame);
+                        if (send < 0)
+                            break;
+
+                        ReceiveFrames();
+                        break;
                     }
                 }
                 finally
@@ -156,6 +161,15 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
             {
                 _onError(exception.Message);
             }
+        }
+    }
+
+    private void ReceiveFrames()
+    {
+        while (ffmpeg.avcodec_receive_frame(_video, _frame) >= 0)
+        {
+            HandleFrame();
+            ffmpeg.av_frame_unref(_frame);
         }
     }
 

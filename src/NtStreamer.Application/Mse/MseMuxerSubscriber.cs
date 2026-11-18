@@ -20,6 +20,8 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     private byte[]? _cachedInitSegment;
     private bool _closed;
     private long _processErrors;
+    private readonly TaskCompletionSource<string?> _codecStringReady =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public event Action? Closed;
 
@@ -62,13 +64,42 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     /// <summary>
     /// RFC 6381 codec-строка потока (для mime клиенту); null, пока муксер не разобрал треки.
     /// </summary>
-    public string? TryGetCodecString() => _muxer.TryGetCodecString();
+    public string? TryGetCodecString()
+    {
+        var codecs = _muxer.TryGetCodecString();
+        if (codecs is not null)
+            _codecStringReady.TrySetResult(codecs);
+
+        return codecs;
+    }
+
+    /// <summary>
+    /// Ждёт появления codec-строки (SPS может прийти позже подписки), не опрашивая
+    /// муксер по таймеру. Таймаут - потому что MIME можно отдать и без codecs.
+    /// </summary>
+    public async Task<string?> WaitForCodecStringAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var codecs = TryGetCodecString();
+        if (codecs is not null)
+            return codecs;
+
+        try
+        {
+            return await _codecStringReady.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return TryGetCodecString();
+        }
+    }
 
     protected override ValueTask SendPacketAsync(PooledMediaPacket packet, CancellationToken cancellationToken)
     {
         try
         {
             _muxer.ProcessPacket(packet);
+            // Первый SPS может появиться только здесь
+            TryGetCodecString();
         }
         catch (ObjectDisposedException)
         {
@@ -147,6 +178,9 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
         foreach (var client in snapshot)
             client.CloseDueToChannelClosed();
+
+        // Незавершённое ожидание codec-строки не должно висеть до таймаута.
+        _codecStringReady.TrySetResult(null);
 
         _muxer.Dispose();
         Closed?.Invoke();

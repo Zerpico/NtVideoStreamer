@@ -117,16 +117,20 @@ internal sealed unsafe class AudioDecodeWorker : IDisposable
 
                     _lastPacketPts = packet.PtsSeconds;
 
-                    int result = ffmpeg.avcodec_send_packet(_audio, packet.Packet);
-                    if (result < 0 && result != ffmpeg.AVERROR(ffmpeg.EAGAIN))
+                    while (true)
                     {
-                        continue;
-                    }
+                        int send = ffmpeg.avcodec_send_packet(_audio, packet.Packet);
+                        if (send == ffmpeg.AVERROR(ffmpeg.EAGAIN))
+                        {
+                            ReceiveFrames();
+                            continue;
+                        }
 
-                    while ((result = ffmpeg.avcodec_receive_frame(_audio, _frame)) >= 0)
-                    {
-                        HandleFrame();
-                        ffmpeg.av_frame_unref(_frame);
+                        if (send < 0)
+                            break;
+
+                        ReceiveFrames();
+                        break;
                     }
                 }
                 finally
@@ -147,6 +151,15 @@ internal sealed unsafe class AudioDecodeWorker : IDisposable
             {
                 _onError(exception.Message);
             }
+        }
+    }
+
+    private void ReceiveFrames()
+    {
+        while (ffmpeg.avcodec_receive_frame(_audio, _frame) >= 0)
+        {
+            HandleFrame();
+            ffmpeg.av_frame_unref(_frame);
         }
     }
 

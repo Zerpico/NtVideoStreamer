@@ -24,6 +24,19 @@ internal sealed unsafe class Fmp4Demuxer : IDisposable
 
     public void Open()
     {
+        try
+        {
+            OpenCore();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private void OpenCore()
+    {
         _avio = new AvioContextRead(_stream);
         _format = ffmpeg.avformat_alloc_context();
         if (_format == null)

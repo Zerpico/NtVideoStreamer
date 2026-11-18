@@ -42,14 +42,15 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
     private Task? _pipelineTask;
     private CancellationTokenSource? _presenterCts;
     private Task? _presenterTask;
-    private bool _hasFrame;
-    private bool _closed;
-    private bool _mediaReady;
+    // Пишутся из pipeline/presenter-потоков, читаются UI-потоком.
+    private volatile bool _hasFrame;
+    private volatile bool _closed;
+    private volatile bool _mediaReady;
     private bool _isBuffering;
-    private bool _needsPlayingReport;
-    private bool _hasVideoStream;
-    private bool _hasAudioStream;
-    private bool _audioUnavailable;
+    private volatile bool _needsPlayingReport;
+    private volatile bool _hasVideoStream;
+    private volatile bool _hasAudioStream;
+    private volatile bool _audioUnavailable;
     private int _paused;
     private int _resync;
     private int _renderPending;
@@ -88,7 +89,7 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
 
     public bool IsBuffering
     {
-        get => _isBuffering;
+        get => Volatile.Read(ref _isBuffering);
         private set => SetProperty(ref _isBuffering, value);
     }
 
@@ -335,24 +336,41 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
 
             if (videoTrack is not null)
             {
-                video = new VideoDecodeWorker(
-                    videoTrack,
-                    videoPackets,
-                    frame => EnqueueFrame(frames, frame),
-                    message => OnDecoderError(generation, message));
-                video.Start();
-                _videoDecoder = video;
+                try
+                {
+                    video = new VideoDecodeWorker(
+                        videoTrack,
+                        videoPackets,
+                        frame => EnqueueFrame(frames, frame),
+                        message => OnDecoderError(generation, message));
+                    video.Start();
+                    _videoDecoder = video;
+                }
+                catch
+                {
+                    // Open() мог успеть выделить AVCodecContext до исключения: без Dispose он утечёт.
+                    video?.Dispose();
+                    throw;
+                }
             }
 
             if (audioTrack is not null)
             {
-                audio = new AudioDecodeWorker(
-                    audioTrack,
-                    audioPackets,
-                    frame => EnqueueDecodedAudio(generation, frame, ct),
-                    message => OnAudioError(generation, message));
-                audio.Start();
-                _audioDecoder = audio;
+                try
+                {
+                    audio = new AudioDecodeWorker(
+                        audioTrack,
+                        audioPackets,
+                        frame => EnqueueDecodedAudio(generation, frame, ct),
+                        message => OnAudioError(generation, message));
+                    audio.Start();
+                    _audioDecoder = audio;
+                }
+                catch
+                {
+                    audio?.Dispose();
+                    throw;
+                }
             }
 
             if (ct.IsCancellationRequested || generation != Volatile.Read(ref _generation))
@@ -399,6 +417,16 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
         {
             videoPackets.CompleteAdding();
             audioPackets.CompleteAdding();
+
+            // Источник закончился (non-seekable/ошибка): закрываем очередь кадров,
+            // чтобы презентер вышел и показал «Завершено», а не буферизацию навсегда.
+            try
+            {
+                frames.CompleteAdding();
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
     }
 
@@ -975,12 +1003,12 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
 
     private void SetBuffering(bool value)
     {
-        if (_isBuffering == value)
+        if (Volatile.Read(ref _isBuffering) == value)
         {
             return;
         }
 
-        _isBuffering = value;
+        Volatile.Write(ref _isBuffering, value);
         OnUiThread(() => OnPropertyChanged(nameof(IsBuffering)));
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,7 +11,7 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
 {
     private readonly Channel<PooledMediaPacket> _queue;
     private readonly HashSet<int> _trackFilter;
-    private readonly Dictionary<int, bool> _keyFrameSeen;
+    private readonly ConcurrentDictionary<int, bool> _keyFrameSeen;
 
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _workerTask;
@@ -52,7 +53,7 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
         if (_trackFilter.Count == 0)
             throw new ArgumentException("At least one track must be subscribed.", nameof(trackIndices));
 
-        _keyFrameSeen = new Dictionary<int, bool>(_trackFilter.Count);
+        _keyFrameSeen = new ConcurrentDictionary<int, bool>();
         foreach (var idx in _trackFilter)
         {
             var track = channel.GetTrackByIndex(idx);

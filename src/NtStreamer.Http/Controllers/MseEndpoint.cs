@@ -27,7 +27,6 @@ internal static class MseEndpoint
     // и MIME деградирует до "голого" video/mp4 - часть браузеров такой не принимает.
     // Ждём её ограниченное время перед ready; не дождалась - шлём как есть.
     private static readonly TimeSpan CodecStringWait = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan CodecStringPollInterval = TimeSpan.FromMilliseconds(100);
 
     internal static IEndpointRouteBuilder MapMse(this IEndpointRouteBuilder builder)
     {
@@ -162,7 +161,7 @@ internal static class MseEndpoint
         {
             // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
             // Шлём ДО AddClient - пока писателя в сокет ещё нет, гонки не будет.
-            var codecs = await WaitForCodecStringAsync(muxer, shutdownCts.Token);
+            var codecs = await muxer.WaitForCodecStringAsync(CodecStringWait, shutdownCts.Token);
             var mime = BuildMime(containerKind, codecs);
 
             // Муксер мог отдать меньше кодеков, чем выбрано (напр. трек не инициализировался) -
@@ -227,30 +226,4 @@ internal static class MseEndpoint
         return string.IsNullOrEmpty(codecs) ? baseType : $"{baseType}; codecs=\"{codecs}\"";
     }
 
-    /// <summary>
-    /// Небольшое ожидание codec-строки муксера: у живых каналов конфигурация трека
-    /// появляется в первых пакетах. Отмена или таймаут - отдаём что есть (может быть null).
-    /// </summary>
-    private static async Task<string?> WaitForCodecStringAsync(
-        MseMuxerSubscriber muxer, CancellationToken ct)
-    {
-        var codecs = muxer.TryGetCodecString();
-        var deadline = DateTime.UtcNow + CodecStringWait;
-
-        while (codecs is null && DateTime.UtcNow < deadline)
-        {
-            try
-            {
-                await Task.Delay(CodecStringPollInterval, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-
-            codecs = muxer.TryGetCodecString();
-        }
-
-        return codecs;
-    }
 }

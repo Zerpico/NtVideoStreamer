@@ -19,7 +19,7 @@ internal sealed class Fmp4WebSocketStream : Stream
     private readonly string _url;
     private readonly object _gate = new();
     private readonly Queue<byte[]> _fragments = new();
-    private readonly SemaphoreSlim _available = new(0);
+    private readonly SemaphoreSlim _available = new(0, 1);
 
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
@@ -168,7 +168,7 @@ internal sealed class Fmp4WebSocketStream : Stream
                 _current = null;
             }
 
-            _available.Release();
+            SignalAvailable();
         }
 
         base.Dispose(disposing);
@@ -176,6 +176,8 @@ internal sealed class Fmp4WebSocketStream : Stream
 
     private void Enqueue(byte[] data)
     {
+        bool signal = false;
+
         lock (_gate)
         {
             if (_completed)
@@ -186,6 +188,7 @@ internal sealed class Fmp4WebSocketStream : Stream
             if (_initSegment is null)
             {
                 _initSegment = data;
+                signal = true;
             }
             else
             {
@@ -195,11 +198,25 @@ internal sealed class Fmp4WebSocketStream : Stream
                     Interlocked.Increment(ref _droppedFragments);
                 }
 
+                signal = _fragments.Count == 0;
                 _fragments.Enqueue(data);
             }
         }
 
-        _available.Release();
+        if (signal)
+            _available.Release();
+    }
+
+    private void SignalAvailable()
+    {
+        try
+        {
+            _available.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // Сигнал уже взведён - читателю и так есть что проверить.
+        }
     }
 
     private async Task ReadLoopAsync(ClientWebSocket socket, CancellationToken ct)
@@ -265,7 +282,7 @@ internal sealed class Fmp4WebSocketStream : Stream
                 _completed = true;
             }
 
-            _available.Release();
+            SignalAvailable();
         }
     }
 }

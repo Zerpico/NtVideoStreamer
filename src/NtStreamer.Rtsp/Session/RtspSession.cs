@@ -409,7 +409,11 @@ internal class RtspSession : TcpSession
             return Task.CompletedTask;
         }
 
-        if (_subscriber != null)
+        bool alreadySubscribed;
+        lock (_stateLock)
+            alreadySubscribed = _subscriber != null;
+
+        if (alreadySubscribed)
         {
             SendSimpleResponse(message, 200);
             return Task.CompletedTask;

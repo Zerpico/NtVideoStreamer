@@ -14,6 +14,9 @@
 
 const LIVE_EDGE_TOLERANCE = 3;
 const BUFFER_KEEP = 10;
+// Очередь фрагментов до SourceBuffer. Без предела медленный append (или вкладка в фоне)
+// копит память: сеть продолжает получать фрагменты, а буфер не успевает их принимать.
+const MAX_QUEUED_FRAGMENTS = 32;
 
 export function registerPlayer(dotnetRuntime) {
     const sessions = new Map();
@@ -97,6 +100,19 @@ export function registerPlayer(dotnetRuntime) {
             const touch = event.touches[0];
             if (touch) overPlayer({ clientX: touch.clientX, clientY: touch.clientY }, showBar);
         }, { passive: true });
+
+        // Один слушатель на страницу: раньше он добавлялся на каждую сессию и никогда
+        // не снимался, из-за чего закрытые сессии оставались в памяти.
+        document.addEventListener("fullscreenchange", () => {
+            for (const session of sessions.values()) {
+                if (document.fullscreenElement === session.container) {
+                    session.bar?.classList.add("visible");
+                    scheduleHide(session);
+                }
+                updateFullscreenIcon(session);
+                notify(session, "fullscreen:" + (document.fullscreenElement !== null));
+            }
+        });
     }
 
     function ensureElements(session) {
@@ -218,14 +234,6 @@ export function registerPlayer(dotnetRuntime) {
             notify(session, "volume:" + session.video.volume);
         });
 
-        document.addEventListener("fullscreenchange", () => {
-            if (document.fullscreenElement === session.container) {
-                session.bar.classList.add("visible");
-                scheduleHide(session);
-            }
-            updateFullscreenIcon(session);
-            notify(session, "fullscreen:" + (document.fullscreenElement !== null));
-        });
     }
 
     function updatePlayIcon(session) {
@@ -240,7 +248,8 @@ export function registerPlayer(dotnetRuntime) {
 
     function updateFullscreenIcon(session) {
         if (!session.fsBtn) return;
-        session.fsBtn.innerHTML = document.fullscreenElement ? ICON.exitFullscreen : ICON.fullscreen;
+        session.fsBtn.innerHTML =
+            document.fullscreenElement === session.container ? ICON.exitFullscreen : ICON.fullscreen;
     }
 
     function setStatus(session, text, isError) {
@@ -305,6 +314,8 @@ export function registerPlayer(dotnetRuntime) {
                 handleControl(session, event.data);
             else {
                 session.queue.push(new Uint8Array(event.data));
+                if (session.queue.length > MAX_QUEUED_FRAGMENTS)
+                    session.queue.shift(); // дропаем самый старый фрагмент, память важнее
                 flush(session);
             }
         };
@@ -385,6 +396,23 @@ export function registerPlayer(dotnetRuntime) {
         try {
             sourceBuffer.appendBuffer(next);
         } catch (error) {
+            if (error && error.name === "QuotaExceededError") {
+                // Буфер MSE переполнен: сбрасываем очередь и освобождаем хвост.
+                // updateend после remove снова вызовет flush.
+                session.queue.length = 0;
+                try {
+                    const buffered = sourceBuffer.buffered;
+                    if (session.video && buffered.length > 0) {
+                        const start = buffered.start(0);
+                        const position = session.video.currentTime;
+                        sourceBuffer.remove(start, Math.max(start, position - BUFFER_KEEP));
+                    }
+                } catch {
+                    // remove может конфликтовать с текущим append - не критично
+                }
+                setStatus(session, "Буфер переполнен", true);
+                return;
+            }
             notify(session, "error:" + error.message);
         }
     }
@@ -448,7 +476,7 @@ export function registerPlayer(dotnetRuntime) {
         if (!session?.container) return;
         // Fullscreen the player container itself, so the video and the HTML bar fill the screen.
         if (document.fullscreenElement)
-            document.exitFullscreen();
+            void document.exitFullscreen().catch(() => { /* not allowed */ });
         else
             session.container.requestFullscreen?.().catch(() => { /* not allowed */ });
     }
