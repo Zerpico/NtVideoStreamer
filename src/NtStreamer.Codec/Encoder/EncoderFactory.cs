@@ -139,8 +139,7 @@ internal static unsafe class EncoderFactory
         codecContext->sample_rate = parameters.AudioParameter.SampleRate;
         codecContext->sample_fmt = sampleFormat;
         codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate };
-        ffmpeg.av_channel_layout_from_mask(
-            &codecContext->ch_layout, parameters.AudioParameter.Channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
+        ffmpeg.av_channel_layout_default(&codecContext->ch_layout, Math.Max(1, parameters.AudioParameter.Channels));
         codecContext->bit_rate = parameters.Bitrate ?? 128000;
 
         // G.726 encodes at a bit rate that is part of the format: 2/3/4/5 bits per sample (16/24/32/40 kbit/s).

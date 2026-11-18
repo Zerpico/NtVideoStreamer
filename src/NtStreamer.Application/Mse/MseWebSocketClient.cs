@@ -22,7 +22,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
     private readonly Task _writerTask;
 
     private long _droppedPackets;
-    private volatile bool _stopped;
+    private int _stopped;
 
     public string RemoteEndPoint { get; }
     public string SubscriberId { get; }
@@ -63,7 +63,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
     /// <summary>Кладёт готовый init-сегмент или фрагмент; не блокирует.</summary>
     public void Enqueue(byte[] data)
     {
-        if (_stopped)
+        if (Volatile.Read(ref _stopped) != 0)
             return;
 
         _queue.Writer.TryWrite(data);
@@ -106,13 +106,43 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
 
     public void Stop()
     {
-        if (_stopped)
+        if (Interlocked.Exchange(ref _stopped, 1) != 0)
             return;
-        _stopped = true;
 
         _queue.Writer.TryComplete();
         try
         { _cts.Cancel(); }
         catch (ObjectDisposedException) { }
+    }
+
+    /// <summary> Останавливает клиента и ждёт завершения writer'а, чтобы не закрывать сокет под активным SendAsync </summary>
+    public async Task StopAsync(TimeSpan timeout)
+    {
+        Stop();
+
+        try
+        {
+            await _writerTask.WaitAsync(timeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogDebug("MSE client '{RemoteEndPoint}' writer did not stop in {Timeout}", RemoteEndPoint, timeout);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (_writerTask.IsCompleted)
+            {
+                try
+                {
+                    _cts.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+        }
     }
 }

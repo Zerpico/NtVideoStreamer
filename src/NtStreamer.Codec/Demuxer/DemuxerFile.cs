@@ -1,4 +1,6 @@
 ﻿using FFmpeg.AutoGen;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Bitstream;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Codec.Demuxer.Helpers;
@@ -14,6 +16,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
     private AVFormatContext* _fmtCtx;
     private AvioContextRead? _avioContext = null;
     private AVPacket* _packet, _filteredPacket;
+    private readonly ILogger _logger;
 
     private bool _isDisposed;
     private Dictionary<int, IntPtr> _bsfContexts = new();
@@ -29,27 +32,39 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
 
     private readonly IReadOnlyList<MediaStream> _streams = [];
 
-    public IReadOnlyList<MediaTrack> Tracks { get; private set; }
-    public DemuxerFile(AVFormatContext* fmtCtx, AvioContextRead? avioContext = null)
+    public IReadOnlyList<MediaTrack> Tracks { get; private set; } = [];
+
+    public DemuxerFile(AVFormatContext* fmtCtx, AvioContextRead? avioContext = null, ILogger? logger = null)
     {
         _fmtCtx = fmtCtx;
         _avioContext = avioContext;
+        _logger = logger ?? NullLogger.Instance;
 
-        _streams = FillStreams(_fmtCtx);
-        _bsfContexts = FillFilters(_streams);
-        Tracks = FillTracks();
+        try
+        {
+            _streams = FillStreams(_fmtCtx);
+            _bsfContexts = FillFilters(_streams);
+            Tracks = FillTracks();
 
-        var videoStream = _streams.FirstOrDefault(s => s.CodecType == AVMediaType.AVMEDIA_TYPE_VIDEO);
-        if (videoStream == null)
-            throw new InvalidOperationException("No video stream found in the file");
+            var videoStream = _streams.FirstOrDefault(s => s.CodecType == AVMediaType.AVMEDIA_TYPE_VIDEO);
+            if (videoStream == null)
+                throw new InvalidOperationException("No video stream found in the file");
 
-        // Небольшой зазор между циклами проигрывания (≈ один видеокадр), чтобы первый
-        // пакет нового прохода был строго позже последнего пакета предыдущего.
-        double fps = (videoStream as VideoStream)?.Fps ?? 0;
-        _loopGap = fps > 1 ? TimeSpan.FromSeconds(1.0 / fps) : TimeSpan.FromMilliseconds(33);
+            // Небольшой зазор между циклами проигрывания (≈ один видеокадр), чтобы первый
+            // пакет нового прохода был строго позже последнего пакета предыдущего.
+            double fps = (videoStream as VideoStream)?.Fps ?? 0;
+            _loopGap = fps > 1 ? TimeSpan.FromSeconds(1.0 / fps) : TimeSpan.FromMilliseconds(33);
 
-        _packet = ffmpeg.av_packet_alloc();
-        _filteredPacket = ffmpeg.av_packet_alloc();
+            _packet = ffmpeg.av_packet_alloc();
+            _filteredPacket = ffmpeg.av_packet_alloc();
+            if (_packet == null || _filteredPacket == null)
+                throw new InvalidOperationException("Failed to allocate AVPacket");
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public void Dispose()
@@ -337,9 +352,19 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
             {
                 if (result == ffmpeg.AVERROR_EOF)
                 {
+                    int seekResult;
                     unsafe
                     {
-                        ffmpeg.av_seek_frame(_fmtCtx, -1, 0, ffmpeg.AVSEEK_FLAG_BACKWARD);
+                        seekResult = ffmpeg.av_seek_frame(_fmtCtx, -1, 0, ffmpeg.AVSEEK_FLAG_BACKWARD);
+                    }
+
+                    if (seekResult < 0)
+                    {
+                        // Non-seekable источник (custom IO/сеть): повтор не начать
+                        _logger.LogWarning(
+                            "Demuxer cannot rewind for loop playback: {Error}",
+                            StringConverter.DecodeMessage(seekResult));
+                        break;
                     }
 
                     // Сдвигаем общее смещение на длительность пройденного цикла
@@ -353,7 +378,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                 }
                 else
                 {
-                    Console.WriteLine($"Error reading frame: {result}");
+                    _logger.LogWarning("Error reading frame: {Error}", StringConverter.DecodeMessage(result));
                 }
                 break;
             }
@@ -371,7 +396,7 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
                     var bsf = (AVBSFContext*)bsfPtr;
                     if (ffmpeg.av_bsf_send_packet(bsf, _packet) != 0)
                     {
-                        Console.WriteLine("Failed to send packet to bitstream filter.");
+                        _logger.LogWarning("Failed to send packet to bitstream filter");
                         ffmpeg.av_packet_unref(_packet);
                         continue;
                     }

@@ -64,10 +64,6 @@ public class MjpegTrack : TrackBase
                 Height = height;
                 _dimensionsParsed = true;
             }
-            else
-            {
-                throw new InvalidOperationException("Failed to parse JPEG dimensions from sample. JPEG must contain SOF0, SOF1, or SOF2 marker.");
-            }
         }
 
         output = sample;

@@ -12,7 +12,8 @@ namespace NtStreamer.Sources.File;
 
 public class FileSource : IMediaProducer
 {
-    private bool _isDisposed;
+    private int _disposed;
+    private int _stopRequested;
     private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
@@ -36,7 +37,7 @@ public class FileSource : IMediaProducer
     private readonly Dictionary<int, ITranscoder> _transcoders = new();
 
     public string Path { get; init; }
-    public IReadOnlyList<MediaTrack> Tracks { get; }
+    public IReadOnlyList<MediaTrack> Tracks { get; } = [];
 
     public FileSource(
         string path,
@@ -53,19 +54,28 @@ public class FileSource : IMediaProducer
         _stream = stream;
         _metricsSink = metricsSink;
 
-        var sourceTracks = _demuxer.Tracks;
+        try
+        {
+            var sourceTracks = _demuxer.Tracks;
 
-        if (!sourceTracks.Any(s => s.MediaType == MediaType.Video))
-            throw new InvalidOperationException("No video stream found in the file");
+            if (sourceTracks.All(s => s.MediaType != MediaType.Video))
+                throw new InvalidOperationException("No video stream found in the file");
 
-        Tracks = BuildTracks(sourceTracks, transcoding, loggerFactory);
+            Tracks = BuildTracks(sourceTracks, transcoding, loggerFactory);
 
-        // Индексы объявленных треков - публикуем только их пакеты.
-        _trackIndices = [.. Tracks.Select(t => t.Index)];
+            // Индексы объявленных треков - публикуем только их пакеты.
+            _trackIndices = [.. Tracks.Select(t => t.Index)];
 
-        // Якорь пейсинга: видео-трек, если он есть; иначе первый трек (аудио-only).
-        _primaryTrackIndex = Tracks.FirstOrDefault(t => t.MediaType == MediaType.Video)?.Index
-                             ?? Tracks[0].Index;
+            // Якорь пейсинга: видео-трек, если он есть; иначе первый трек (audio-only).
+            _primaryTrackIndex = Tracks.FirstOrDefault(t => t.MediaType == MediaType.Video)?.Index
+                                 ?? Tracks[0].Index;
+        }
+        catch
+        {
+            // Синхронная очистка: объект ещё никому не отдан, цикла чтения нет.
+            DisposeCore();
+            throw;
+        }
     }
 
     /// <summary>
@@ -111,9 +121,9 @@ public class FileSource : IMediaProducer
         return result;
     }
 
-    public void Dispose()
+    private void DisposeCore()
     {
-        if (_isDisposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
         foreach (var transcoder in _transcoders.Values)
@@ -122,7 +132,9 @@ public class FileSource : IMediaProducer
 
         _demuxer.Dispose();
         _stream?.Dispose();
-        _isDisposed = true;
+
+        _runCts?.Dispose();
+        _runCts = null;
     }
 
     async Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
@@ -140,20 +152,39 @@ public class FileSource : IMediaProducer
             Path, Tracks.First().CodecType);
     }
 
+    /// <summary>
+    /// Останавливает чтение файла. Ресурсы не освобождает: за это отвечает
+    /// <see cref="DisposeAsync"/>. Повторный вызов безопасен и просто дожидается цикла.
+    /// </summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        try
-        { _runCts?.Cancel(); }
-        catch (ObjectDisposedException) { }
-
-        if (_runTask != null)
+        if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
         {
             try
-            { await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { _logger.LogWarning(ex, "Generator stop wait failed"); }
+            {
+                if (_runCts is { } cts)
+                    await cts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException) { }
         }
-        Dispose();
+
+        Task? runTask = _runTask;
+        if (runTask != null)
+        {
+            try
+            {
+                await runTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Ожидание прервали по токену: DisposeAsync потом дождётся с None.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "File source stop wait failed");
+            }
+        }
+
         _channel = null;
     }
 
@@ -296,10 +327,10 @@ public class FileSource : IMediaProducer
         await Task.Delay(wait, ct);
     }
 
+    /// <summary> Полная очистка гарантированно останавливает читающий цикл </summary>
     public async ValueTask DisposeAsync()
     {
-        await ((IMediaProducer)this).StopAsync(CancellationToken.None).ConfigureAwait(false);
-        _runCts?.Dispose();
-        _runCts = null;
+        await StopAsync(CancellationToken.None).ConfigureAwait(false);
+        DisposeCore();
     }
 }

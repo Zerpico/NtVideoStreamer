@@ -38,11 +38,10 @@ internal sealed unsafe class AvCodecContextWrapper : UnsafeWrapper<AVCodecContex
 
     protected override void OnDisposing()
     {
-        var ptr = Pointer;
+        var ptr = TakePointer();
         if (ptr == null)
             return;
 
         ffmpeg.avcodec_free_context(&ptr);
-        UpdatePointer(ptr);
     }
 }

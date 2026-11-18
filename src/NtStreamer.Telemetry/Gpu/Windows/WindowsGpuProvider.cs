@@ -89,7 +89,11 @@ internal sealed class WindowsGpuProvider : IGpuMetricsProvider
         // PDH нужен для нагрузки по движкам; без него карты всё равно покажем
         _pdh.TryInitialize(out _);
 
-        var nvmlDevices = _nvml.TryOpen() ? _nvml.QueryAll(cancellationToken) : Array.Empty<NvmlDevice>();
+        // NVML трогаем только если среди адаптеров реально есть NVIDIA
+        var hasNvidiaAdapter = _dxgi.Adapters.Any(a => !a.IsSoftware && a.VendorId == NvidiaVendorId);
+        var nvmlDevices = hasNvidiaAdapter && _nvml.TryOpen()
+            ? _nvml.QueryAll(cancellationToken)
+            : Array.Empty<NvmlDevice>();
         var usedNvml = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var adapter in _dxgi.Adapters)

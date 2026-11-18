@@ -57,5 +57,5 @@ public sealed class MetricSystemRealtimeClient : IDisposable, IAsyncDisposable
 
     public ValueTask DisposeAsync() => _supervisor.DisposeAsync();
 
-    public void Dispose() => _ = DisposeAsync();
+    public void Dispose() => _supervisor.Dispose();
 }

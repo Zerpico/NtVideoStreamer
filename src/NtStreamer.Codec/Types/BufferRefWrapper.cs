@@ -26,11 +26,10 @@ internal sealed unsafe class BufferRefWrapper : UnsafeWrapper<AVBufferRef>
         if (!_needDispose)
             return;
 
-        var ptr = Pointer;
+        var ptr = TakePointer();
         if (ptr == null)
             return;
 
         ffmpeg.av_buffer_unref(&ptr);
-        UpdatePointer(ptr);
     }
 }

@@ -67,9 +67,10 @@ public sealed class TranscoderFactory
             track.Index, $"{Side(config.Width)}:{Side(config.Height)}", targetWidth, targetHeight, config.Codec,
             config.Bitrate is { } bps ? $"{bps} bps" : "encoder default");
 
+        VideoTranscoder? transcoder = null;
         try
         {
-            var transcoder = new VideoTranscoder(
+            transcoder = new VideoTranscoder(
                 track.Index,
                 track.CodecType,
                 config.Codec,
@@ -94,6 +95,7 @@ public sealed class TranscoderFactory
         }
         catch (Exception ex)
         {
+            transcoder?.Dispose();
             _logger.LogError(ex, "Failed to create video transcoder for track {Index}; falling back to passthrough", track.Index);
             return null;
         }
@@ -128,12 +130,13 @@ public sealed class TranscoderFactory
         var targetAudio = new AudioParameter(targetSampleRate, targetChannels, targetFormat);
         var extradata = (track as AACTrack)?.AudioSpecificConfig ?? [];
 
+        AudioTranscoder? transcoder = null;
         try
         {
             var decoderParam = new AudioDecoderParameter(track.CodecType.ToAvCodecId(), sourceAudio, extradata);
             var encoderParam = new AudioEncoderParameter(config.Codec.ToAvCodecId(), targetAudio, config.Bitrate);
 
-            var transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory, metrics);
+            transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory, metrics);
 
             // Prefer the encoder's real extradata (exact AudioSpecificConfig) so SDP advertises what the stream
             // actually carries; TrackFactory falls back to a synthesized config when it is empty.
@@ -144,6 +147,7 @@ public sealed class TranscoderFactory
         }
         catch (Exception ex)
         {
+            transcoder?.Dispose();
             _logger.LogError(ex, "Failed to create audio transcoder for track {Index}; falling back to passthrough", track.Index);
             return null;
         }

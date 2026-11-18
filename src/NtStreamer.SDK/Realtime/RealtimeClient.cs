@@ -45,5 +45,16 @@ public sealed class RealtimeClient : IDisposable, IAsyncDisposable
         await MetricSystem.DisposeAsync().ConfigureAwait(false);
     }
 
-    public void Dispose() => _ = DisposeAsync();
+    public void Dispose()
+    {
+        try
+        {
+            if (!DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)))
+                System.Diagnostics.Trace.TraceWarning("Realtime client dispose timed out");
+        }
+        catch (AggregateException exception)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Realtime client dispose failed: {exception.GetBaseException()}");
+        }
+    }
 }

@@ -1,5 +1,7 @@
 ﻿
 using FFmpeg.AutoGen;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 using NtStreamer.Core.Abstractions.Codecs;
 
@@ -7,12 +9,19 @@ namespace NtStreamer.Codec.Demuxer;
 
 public unsafe class FileDemuxerFactory : IFileDemuxerFactory
 {
+    private readonly ILogger<DemuxerFile> _demuxerLogger;
+
+    public FileDemuxerFactory(ILoggerFactory? loggerFactory = null)
+    {
+        _demuxerLogger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<DemuxerFile>();
+    }
+
     public IDemuxerFile Create(string filepath)
     {
         AVFormatContext* fmtCtx = null;
+        AVDictionary* avopt = null;
         try
         {
-            AVDictionary* avopt = null;
             foreach (var optKv in MuxerConsts.VideoFormatOpt)
                 ffmpeg.av_dict_set(&avopt, optKv.Key, optKv.Value, 0);
 
@@ -22,7 +31,9 @@ public unsafe class FileDemuxerFactory : IFileDemuxerFactory
             ffmpeg.avformat_find_stream_info(fmtCtx, null)
                 .ThrowIfError("Cannot find stream info");
 
-            return new DemuxerFile(fmtCtx);
+            var ownedCtx = fmtCtx;
+            fmtCtx = null;
+            return new DemuxerFile(ownedCtx, logger: _demuxerLogger);
         }
         catch (Exception)
         {
@@ -32,15 +43,23 @@ public unsafe class FileDemuxerFactory : IFileDemuxerFactory
             }
             throw;
         }
+        finally
+        {
+            ffmpeg.av_dict_free(&avopt);
+        }
     }
 
     public IDemuxerFile Create(Stream stream)
     {
+        AvioContextRead? avioWrapper = null;
         AVFormatContext* fmtCtx = null;
         try
         {
-            var avioWrapper = new AvioContextRead(stream);
+            avioWrapper = new AvioContextRead(stream);
             fmtCtx = ffmpeg.avformat_alloc_context();
+            if (fmtCtx == null)
+                throw new InvalidOperationException("Failed to allocate AVFormatContext");
+
             fmtCtx->pb = avioWrapper.AvioContext;
             fmtCtx->flags |= ffmpeg.AVFMT_FLAG_DISCARD_CORRUPT;
             fmtCtx->flags |= ffmpeg.AVFMT_FLAG_CUSTOM_IO;
@@ -51,7 +70,11 @@ public unsafe class FileDemuxerFactory : IFileDemuxerFactory
             ffmpeg.avformat_find_stream_info(fmtCtx, null)
                 .ThrowIfError("Cannot find stream info");
 
-            return new DemuxerFile(fmtCtx, avioWrapper);
+            var ownedCtx = fmtCtx;
+            var ownedAvio = avioWrapper;
+            fmtCtx = null;
+            avioWrapper = null;
+            return new DemuxerFile(ownedCtx, ownedAvio, _demuxerLogger);
         }
         catch (Exception)
         {
@@ -59,6 +82,7 @@ public unsafe class FileDemuxerFactory : IFileDemuxerFactory
             {
                 ffmpeg.avformat_close_input(&fmtCtx);
             }
+            avioWrapper?.Dispose();
             throw;
         }
     }

@@ -21,7 +21,7 @@ internal sealed class ChannelMetricsPublisher : MetricsSubscriptionPublisherBase
         IHubContext<MetricChannelsHub> hub,
         IStreamMetricsCatalog catalog,
         IChannelService channels,
-        ILogger<ChannelMetricsPublisher> logger) : base(subscriptions)
+        ILogger<ChannelMetricsPublisher> logger) : base(subscriptions, logger)
     {
         _hub = hub;
         _catalog = catalog;

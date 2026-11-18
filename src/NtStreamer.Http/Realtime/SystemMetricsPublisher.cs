@@ -18,7 +18,7 @@ internal sealed class SystemMetricsPublisher : MetricsSubscriptionPublisherBase
         SystemMetricsSubscriptionRegistry subscriptions,
         IHubContext<MetricSystemHub> hub,
         ISystemMetricsCollector systemMetrics,
-        ILogger<SystemMetricsPublisher> logger) : base(subscriptions)
+        ILogger<SystemMetricsPublisher> logger) : base(subscriptions, logger)
     {
         _hub = hub;
         _systemMetrics = systemMetrics;

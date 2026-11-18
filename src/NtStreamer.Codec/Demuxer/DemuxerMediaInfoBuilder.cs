@@ -97,6 +97,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
             {
                 ffmpeg.avformat_close_input(&fmtCtx);
             }
+            ffmpeg.av_dict_free(&avopt);
         }
     }
 
@@ -107,9 +108,10 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
             ffmpeg.av_dict_set(&avopt, optKv.Key, optKv.Value, 0);
 
         AVFormatContext* fmtCtx = null;
+        AvioContextRead? avioWrapper = null;
         try
         {
-            using var avioWrapper = new AvioContextRead(stream);
+            avioWrapper = new AvioContextRead(stream);
             fmtCtx = ffmpeg.avformat_alloc_context();
             fmtCtx->pb = avioWrapper.AvioContext;
             fmtCtx->flags |= ffmpeg.AVFMT_FLAG_DISCARD_CORRUPT;
@@ -137,11 +139,26 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
         }
         finally
         {
+            // Сначала закрываем вход (демуксер может обращаться к pb), только потом освобождаем AVIO-обёртку.
             if (fmtCtx != null)
             {
                 ffmpeg.avformat_close_input(&fmtCtx);
             }
-            stream.Seek(0, SeekOrigin.Begin);
+
+            avioWrapper?.Dispose();
+            ffmpeg.av_dict_free(&avopt);
+
+            if (stream.CanSeek)
+            {
+                try
+                {
+                    stream.Seek(0, SeekOrigin.Begin);
+                }
+                catch (Exception ex) when (ex is IOException or NotSupportedException)
+                {
+                    // Поток могли закрыть раньше
+                }
+            }
         }
     }
 

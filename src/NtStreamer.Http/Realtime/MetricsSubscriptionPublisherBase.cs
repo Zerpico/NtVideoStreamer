@@ -1,14 +1,20 @@
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace NtStreamer.Http.Realtime;
 
 /// <summary>Общий cadence и shutdown для publishers метрик одного hub.</summary>
 internal abstract class MetricsSubscriptionPublisherBase : BackgroundService
 {
+    private readonly ILogger _logger;
+
     protected MetricsSubscriptionRegistry Subscriptions { get; }
 
-    protected MetricsSubscriptionPublisherBase(MetricsSubscriptionRegistry subscriptions) =>
+    protected MetricsSubscriptionPublisherBase(MetricsSubscriptionRegistry subscriptions, ILogger logger)
+    {
         Subscriptions = subscriptions;
+        _logger = logger;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -16,13 +22,24 @@ internal abstract class MetricsSubscriptionPublisherBase : BackgroundService
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                DateTimeOffset now = DateTimeOffset.UtcNow;
-                IReadOnlyList<MetricsSubscriptionKey> due = Subscriptions.TakeDue(now);
-                if (due.Count > 0)
-                    await PublishDueAsync(due, now, stoppingToken).ConfigureAwait(false);
+                try
+                {
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    IReadOnlyList<MetricsSubscriptionKey> due = Subscriptions.TakeDue(now);
+                    if (due.Count > 0)
+                        await PublishDueAsync(due, now, stoppingToken).ConfigureAwait(false);
 
-                TimeSpan? delay = Subscriptions.GetDelayUntilNextSend(DateTimeOffset.UtcNow);
-                await Subscriptions.WaitForChangeAsync(delay, stoppingToken).ConfigureAwait(false);
+                    TimeSpan? delay = Subscriptions.GetDelayUntilNextSend(DateTimeOffset.UtcNow);
+                    await Subscriptions.WaitForChangeAsync(delay, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Metrics publish iteration failed; continuing");
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

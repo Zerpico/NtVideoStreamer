@@ -53,12 +53,29 @@ internal sealed class LinuxGpuProvider : IGpuMetricsProvider
                 continue;
             }
 
+            // NVIDIA сам помечает GPU, которые не отдаёт через NVML (например, в MIG/vGPU).
+            if (IsNvidia(device) && NvidiaProcInfo.IsExcluded(device.Bdf))
+            {
+                continue;
+            }
+
             _devicesByBdf[device.Bdf] = device;
         }
 
         _nvml.Dispose();
         _nvml = new NvmlGpuBackend();
-        _nvml.TryOpen();
+
+        // Библиотеку NVML ищем только при наличии NVIDIA-карты и проприетарного драйвера
+        var nvidiaDevices = _devicesByBdf.Values.Where(d => d.VendorId == NvidiaVendorId).ToArray();
+        if (nvidiaDevices.Length > 0)
+        {
+            var nvidiaDriverLoaded = NvidiaProcInfo.DriverVersion() is not null;
+            var hasNvidiaDevice = nvidiaDevices.Any(device =>
+                nvidiaDriverLoaded || device.Driver.Equals("nvidia", StringComparison.OrdinalIgnoreCase));
+
+            if (hasNvidiaDevice)
+                _nvml.TryOpen();
+        }
 
         var engines = new HashSet<GpuEngine>();
 

@@ -44,8 +44,7 @@ internal sealed unsafe class AudioDecoder : IDisposable
             throw new InvalidOperationException($"Failed to allocate audio codec context for {codecId}");
 
         _codecContext->sample_rate = sampleRate;
-        ffmpeg.av_channel_layout_from_mask(
-            &_codecContext->ch_layout, channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
+        ffmpeg.av_channel_layout_default(&_codecContext->ch_layout, Math.Max(1, channels));
 
         // Format is not set - the decoder determines it from the stream.
 

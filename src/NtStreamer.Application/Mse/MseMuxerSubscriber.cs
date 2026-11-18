@@ -19,6 +19,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     private readonly List<MseWebSocketClient> _clients = new();
     private byte[]? _cachedInitSegment;
     private bool _closed;
+    private long _processErrors;
 
     public event Action? Closed;
 
@@ -65,7 +66,27 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     protected override ValueTask SendPacketAsync(PooledMediaPacket packet, CancellationToken cancellationToken)
     {
-        _muxer.ProcessPacket(packet);
+        try
+        {
+            _muxer.ProcessPacket(packet);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Муксер освободили (канал выключили) - пусть воркер штатно завершится.
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Один битый пакет не должен закрывать подписку всем зрителям канала
+            long errors = Interlocked.Increment(ref _processErrors);
+            if (errors <= 3 || errors % 100 == 0)
+            {
+                Logger.LogWarning(ex,
+                    "Muxer '{Container}' failed to process packet on '{Path}' (error #{Count}); packet dropped",
+                    Container, Channel.Path, errors);
+            }
+        }
+
         return ValueTask.CompletedTask;
     }
 

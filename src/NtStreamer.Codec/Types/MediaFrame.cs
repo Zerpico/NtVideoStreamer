@@ -58,11 +58,10 @@ internal unsafe class MediaFrame : UnsafeWrapper<AVFrame>
 
     protected override void OnDisposing()
     {
-        var ptr = Pointer;
+        var ptr = TakePointer();
         if (ptr == null)
             return;
 
         ffmpeg.av_frame_free(&ptr);
-        UpdatePointer(ptr);
     }
 }

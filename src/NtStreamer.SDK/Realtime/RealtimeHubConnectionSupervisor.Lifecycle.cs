@@ -180,5 +180,16 @@ internal sealed partial class RealtimeHubConnectionSupervisor
         }
     }
 
-    public void Dispose() => _ = DisposeAsync();
+    public void Dispose()
+    {
+        try
+        {
+            if (!DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)))
+                Trace.TraceWarning("Realtime supervisor dispose timed out");
+        }
+        catch (AggregateException exception)
+        {
+            Trace.TraceWarning($"Realtime supervisor dispose failed: {exception.GetBaseException()}");
+        }
+    }
 }

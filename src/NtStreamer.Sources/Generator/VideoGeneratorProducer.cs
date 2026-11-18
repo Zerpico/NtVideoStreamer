@@ -25,6 +25,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
+    private int _stopRequested;
     private readonly GeneratorSourceConfig _config;
     private readonly IEncoderBuilder _encoderBuilder;
     private readonly IMetricsSink? _metricsSink;
@@ -177,13 +178,21 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         await Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Останавливает генерацию. Ресурсы (энкодер) не освобождает - это делает
+    /// <see cref="DisposeAsync"/>. Повторный вызов безопасен.
+    /// </summary>
     async Task IMediaProducer.StopAsync(CancellationToken cancellationToken)
     {
-        try
+        if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
         {
-            _runCts?.Cancel();
+            try
+            {
+                if (_runCts is { } cts)
+                    await cts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException) { }
         }
-        catch (ObjectDisposedException) { }
 
         if (_runTask != null)
         {
@@ -195,14 +204,17 @@ public sealed class VideoGeneratorProducer : IMediaProducer
             catch (Exception ex) { _logger.LogWarning(ex, "Generator stop wait failed"); }
         }
 
-        _generator?.Dispose();
-        _generator = null;
         _channel = null;
     }
 
+    /// <summary>Полная очистка: останавливает генерацию и освобождает энкодер/CTS.</summary>
     public async ValueTask DisposeAsync()
     {
         await ((IMediaProducer)this).StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+        _generator?.Dispose();
+        _generator = null;
+
         _runCts?.Dispose();
         _runCts = null;
     }

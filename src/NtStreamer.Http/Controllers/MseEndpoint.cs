@@ -207,7 +207,8 @@ internal static class MseEndpoint
             if (client != null)
             {
                 muxer.RemoveClient(client);
-                client.Stop();
+                // Дожидаемся writer'а, иначе сокет закроется под активным SendAsync.
+                await client.StopAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
 
             muxerRegistry.Release(decodedPath, muxer);

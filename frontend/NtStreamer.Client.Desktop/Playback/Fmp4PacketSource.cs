@@ -57,10 +57,13 @@ internal sealed class Fmp4PacketSource : IMediaPacketSource
         _stream?.Dispose();
     }
 
+    /// <summary>
+    /// Прекращает чтение, но не освобождает демуксер/поток - это делает
+    /// <see cref="Dispose"/> / <see cref="DisposeAsync"/>.
+    /// </summary>
     public Task StopAsync(CancellationToken ct)
     {
         Abort();
-        Dispose();
         return Task.CompletedTask;
     }
 

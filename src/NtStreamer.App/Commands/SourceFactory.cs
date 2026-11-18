@@ -35,10 +35,14 @@ public sealed class SourceFactory : ISourceFactory
         var metricsSink = _services.GetRequiredService<IMetricsSink>();
 
         // Файл из медиахранилища задаётся StorageFileId: открываем поток через хранилище.
-        if (config.StorageFileId is Guid storageId)
+        if (config.StorageFileId is { } storageId)
         {
-            var storage = _services.CreateAsyncScope().ServiceProvider.GetRequiredService<IFileStorageRepository>();
-            Stream stream = await storage.DownloadAsync(storageId, cancellationToken);
+            Stream stream;
+            await using (var scope = _services.CreateAsyncScope())
+            {
+                var storage = scope.ServiceProvider.GetRequiredService<IFileStorageRepository>();
+                stream = await storage.DownloadAsync(storageId, cancellationToken);
+            }
 
             try
             {
@@ -47,7 +51,7 @@ public sealed class SourceFactory : ISourceFactory
             }
             catch
             {
-                stream.Dispose();
+                await stream.DisposeAsync();
                 throw;
             }
         }
