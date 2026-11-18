@@ -21,6 +21,7 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
     private readonly IUiDispatcher _ui;
     private readonly Dictionary<string, IDisposable> _detailSubscriptions = new(StringComparer.OrdinalIgnoreCase);
     private IDisposable? _summarySubscription;
+    private int _summaryGeneration;
 
     [ObservableProperty]
     public partial ChartMode Mode { get; private set; } = ChartMode.Latency;
@@ -80,14 +81,27 @@ public sealed partial class DiagnosticsViewModel : ServerPageViewModel
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
         IsLoading = Metrics is null;
-        _summarySubscription = await Api.Client.Realtime.MetricChannel.SubscribeSummaryAsync(
+        int generation = ++_summaryGeneration;
+
+        IDisposable subscription = await Api.Client.Realtime.MetricChannel.SubscribeSummaryAsync(
             OnSummaryUpdated,
             MetricsInterval,
             onError: OnSummaryError);
+
+        // SDK сейчас возвращает подписку синхронно, но контракт не гарантирует этого:
+        // не оставляем живой подписку, если страницу уже закрыли.
+        if (generation != _summaryGeneration || !IsActive)
+        {
+            subscription.Dispose();
+            return;
+        }
+
+        _summarySubscription = subscription;
     }
 
     protected override void OnDeactivated()
     {
+        _summaryGeneration++;
         _summarySubscription?.Dispose();
         _summarySubscription = null;
         foreach (IDisposable subscription in _detailSubscriptions.Values)

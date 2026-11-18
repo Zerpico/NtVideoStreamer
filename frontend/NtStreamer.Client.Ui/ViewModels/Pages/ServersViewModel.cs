@@ -7,7 +7,7 @@ using NtStreamer.Client.Core.Models;
 namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 /// <summary>App page: list of servers, adding and removing them.</summary>
-public sealed partial class ServersViewModel(IServerRegistry servers) : PageViewModel
+public sealed partial class ServersViewModel(IServerRegistry servers, IDialogService dialogs) : PageViewModel
 {
     /// <summary>Page key: registration, menu icon (MainView.axaml), links.</summary>
     public const string PageKey = "servers";
@@ -33,17 +33,44 @@ public sealed partial class ServersViewModel(IServerRegistry servers) : PageView
             return;
 
         var name = string.IsNullOrWhiteSpace(NewName) ? address.Authority : NewName.Trim();
-        var server = servers.Add(name, address);
-        NewName = "";
-        NewAddress = "";
-        Navigation.SelectServer(server);
+
+        try
+        {
+            var server = servers.Add(name, address);
+            NewName = "";
+            NewAddress = "";
+            Navigation.SelectServer(server);
+        }
+        catch (Exception exception)
+        {
+            Notifications.Error("Не удалось сохранить сервер", exception.Message);
+        }
     }
 
     [RelayCommand]
     private void Open(ServerSession server) => Navigation.SelectServer(server);
 
     [RelayCommand]
-    private void Remove(ServerSession server) => servers.Remove(server);
+    private async Task RemoveAsync(ServerSession server)
+    {
+        bool confirmed = await dialogs.ConfirmAsync(
+            "Удалить сервер",
+            $"Удалить «{server.Name}»? Каналы и загрузки этого сервера будут закрыты.",
+            "Удалить",
+            CancellationToken.None);
+
+        if (!confirmed)
+            return;
+
+        try
+        {
+            servers.Remove(server);
+        }
+        catch (Exception exception)
+        {
+            Notifications.Error("Не удалось удалить сервер", exception.Message);
+        }
+    }
 
     private static bool TryParseAddress(string text, out Uri address) =>
         Uri.TryCreate(text.Trim(), UriKind.Absolute, out address!) &&

@@ -22,6 +22,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     private IDisposable? _channelsSubscription;
     private CancellationToken _activeToken;
+    private int _subscriptionGeneration;
     private Guid _fileId;
     private UploadFileResponse? _sourceFile;
 
@@ -84,9 +85,24 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
         _activeToken = cancellationToken;
+        int generation = ++_subscriptionGeneration;
+
         await LoadAsync(cancellationToken);
-        _channelsSubscription = await Api.Client.Realtime.Channel.SubscribeAsync(
+
+        // Пока грузили канал, страницу могли закрыть: не оставляем живую подписку.
+        if (generation != _subscriptionGeneration || !IsActive)
+            return;
+
+        IDisposable subscription = await Api.Client.Realtime.Channel.SubscribeAsync(
             OnChannelChanged, OnReconnected, cancellationToken);
+
+        if (generation != _subscriptionGeneration || !IsActive)
+        {
+            subscription.Dispose();
+            return;
+        }
+
+        _channelsSubscription = subscription;
     }
 
     private void OnChannelChanged(ChannelChangedEvent change)
@@ -274,6 +290,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     protected override void OnDeactivated()
     {
+        _subscriptionGeneration++;
         _channelsSubscription?.Dispose();
         _channelsSubscription = null;
         _activeToken = CancellationToken.None;

@@ -35,7 +35,17 @@ public sealed class ServerRegistry : IServerRegistry
 
         var server = new ServerSession(new ServerInfo(Guid.NewGuid().ToString("N"), name, address), _scopes);
         _servers.Add(server);
-        Save();
+
+        try
+        {
+            Save();
+        }
+        catch
+        {
+            _servers.Remove(server);
+            throw;
+        }
+
         ServerAdded?.Invoke(this, server);
         return server;
     }
@@ -44,12 +54,31 @@ public sealed class ServerRegistry : IServerRegistry
     {
         EnsureEditable();
 
-        if (!_servers.Remove(server))
+        int index = _servers.IndexOf(server);
+        if (index < 0)
             return;
 
-        Save();
-        ServerRemoved?.Invoke(this, server);
-        server.Close();
+        _servers.RemoveAt(index);
+
+        try
+        {
+            Save();
+        }
+        catch
+        {
+            // Возвращаем на прежнее место: иначе сервер исчез из UI, но остался на диске.
+            _servers.Insert(index, server);
+            throw;
+        }
+
+        try
+        {
+            ServerRemoved?.Invoke(this, server);
+        }
+        finally
+        {
+            server.Close();
+        }
     }
 
     private void EnsureEditable()

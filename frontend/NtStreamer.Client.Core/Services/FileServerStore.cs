@@ -23,20 +23,60 @@ public sealed class FileServerStore : IServerStore
     {
         try
         {
-            using var stream = File.OpenRead(FilePath);
-            return JsonSerializer.Deserialize(stream, ServerJsonContext.Default.ServerInfoArray) ?? [];
+            return Read(FilePath);
         }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            return [];
+            try
+            {
+                return Read(FilePath + ".bak");
+            }
+            catch
+            {
+                return [];
+            }
         }
+    }
+
+    private static IReadOnlyList<ServerInfo> Read(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return JsonSerializer.Deserialize(stream, ServerJsonContext.Default.ServerInfoArray) ?? [];
     }
 
     public void Save(IReadOnlyList<ServerInfo> servers)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        using var stream = File.Create(FilePath);
-        JsonSerializer.Serialize(stream, servers.ToArray(), ServerJsonContext.Default.ServerInfoArray);
+        var directory = Path.GetDirectoryName(FilePath)!;
+        Directory.CreateDirectory(directory);
+
+        var tempPath = FilePath + ".tmp";
+        try
+        {
+            // Пишем рядом и подменяем атомарно: падение/нехватка места не оставят пустой servers.json
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, servers.ToArray(), ServerJsonContext.Default.ServerInfoArray);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (File.Exists(FilePath))
+                File.Copy(FilePath, FilePath + ".bak", overwrite: true);
+
+            File.Move(tempPath, FilePath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(tempPath);
+            }
+            catch
+            {
+                // ignored
+            }
+
+            throw;
+        }
     }
 }
 

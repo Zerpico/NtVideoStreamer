@@ -158,21 +158,33 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PatchAsync($"api/v1/channels/{encoded}/enable", null, ct);
-        return response.StatusCode != HttpStatusCode.NotFound;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+
+        await EnsureSuccessAsync(response, ct);
+        return true;
     }
 
     public async Task<bool> DisableChannelAsync(string path, CancellationToken ct = default)
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PatchAsync($"api/v1/channels/{encoded}/disable", null, ct);
-        return response.StatusCode != HttpStatusCode.NotFound;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+
+        await EnsureSuccessAsync(response, ct);
+        return true;
     }
 
     public async Task<bool> RemoveSourceAsync(string path, CancellationToken ct = default)
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.DeleteAsync($"api/v1/channels/{encoded}", ct);
-        return response.StatusCode != HttpStatusCode.NotFound;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+
+        await EnsureSuccessAsync(response, ct);
+        return true;
     }
 
     public async Task<ServerMetricsResponse> GetServerMetricsAsync(CancellationToken ct = default)
@@ -303,7 +315,11 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _httpClient.DeleteAsync($"api/v1/storage/files/{id}", ct);
-        return response.StatusCode != HttpStatusCode.NotFound;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+
+        await EnsureSuccessAsync(response, ct);
+        return true;
     }
 
     public void Dispose() => Realtime.Dispose();

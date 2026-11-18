@@ -153,6 +153,27 @@ internal static class MseEndpoint
             await MseEndpointHelpers.CloseSocketAsync(socket);
             return;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Муксер может не разобрать конкретный поток (например, SPS/параметры,
+            // которые не понимает текущая библиотека). Это не 500: клиенту нужен
+            // внятный отказ, а не оборванный WebSocket.
+            logger.LogError(ex, "MSE muxer initialization failed for '{Path}' [{Container}]", decodedPath, container);
+            try
+            {
+                await MseEndpointHelpers.SendUnsupportedAsync(
+                    socket, classification.UnsupportedCodecs, containerKind, shutdownCts.Token,
+                    "Не удалось подготовить поток: сервер не смог разобрать параметры кодека.");
+                await MseEndpointHelpers.CloseSocketAsync(socket);
+            }
+            catch (Exception notifyException)
+            {
+                logger.LogWarning(notifyException, "Failed to notify MSE client about muxer failure for '{Path}'",
+                    decodedPath);
+            }
+
+            return;
+        }
 
         MseWebSocketClient? client = null;
         ConnectionMetricsReporter? connection = null;

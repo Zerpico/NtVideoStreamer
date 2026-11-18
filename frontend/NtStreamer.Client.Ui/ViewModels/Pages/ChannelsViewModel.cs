@@ -30,6 +30,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     private string? _currentPath;
     private IDisposable? _channelsSubscription;
     private CancellationToken _activeToken;
+    private int _subscriptionGeneration;
 
     public ChannelsViewModel(
         IDialogService dialogs,
@@ -243,10 +244,27 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
     {
         _activeToken = cancellationToken;
+        int generation = ++_subscriptionGeneration;
+
         await LoadAsync(cancellationToken);
+
+        // Пока грузили список, страницу могли закрыть (или активировать заново):
+        // подписка, созданная после этого, осталась бы без владельца.
+        if (generation != _subscriptionGeneration || !IsActive)
+            return;
+
         ApplySelection();
-        _channelsSubscription = await Api.Client.Realtime.Channel.SubscribeAsync(
+
+        IDisposable subscription = await Api.Client.Realtime.Channel.SubscribeAsync(
             OnChannelChanged, OnReconnected, cancellationToken);
+
+        if (generation != _subscriptionGeneration || !IsActive)
+        {
+            subscription.Dispose();
+            return;
+        }
+
+        _channelsSubscription = subscription;
     }
 
     private async Task LoadAsync(CancellationToken ct)
@@ -362,6 +380,7 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
 
     protected override void OnDeactivated()
     {
+        _subscriptionGeneration++;
         _channelsSubscription?.Dispose();
         _channelsSubscription = null;
         _activeToken = CancellationToken.None;

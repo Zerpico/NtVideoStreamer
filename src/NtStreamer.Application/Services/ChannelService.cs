@@ -15,6 +15,10 @@ internal sealed class ChannelService : IChannelService
     private readonly IChannelChangeBus _changes;
     private readonly ILogger<ChannelService> _logger;
 
+    // Все изменения Sources - read-modify-write: без сериализации два параллельных
+    // enable/disable/update теряют изменения друг друга.
+    private readonly SemaphoreSlim _mutations = new(1, 1);
+
     public ChannelService(
         ISourceManager sourceManager,
         IChannelRegistry channelRegistry,
@@ -55,7 +59,35 @@ internal sealed class ChannelService : IChannelService
         return Task.FromResult<ChannelState?>(new ChannelState(source, channel));
     }
 
-    public async Task<bool> EnableAsync(string path, CancellationToken ct)
+    public Task<bool> EnableAsync(string path, CancellationToken ct) =>
+        MutateAsync(() => EnableCoreAsync(path, ct), ct);
+
+    public Task<bool> DisableAsync(string path, CancellationToken ct) =>
+        MutateAsync(() => DisableCoreAsync(path, ct), ct);
+
+    public Task<ChannelState?> AddSourceAsync(SourceConfig config, CancellationToken ct) =>
+        MutateAsync(() => AddSourceCoreAsync(config, ct), ct);
+
+    public Task<bool> RemoveSourceAsync(string path, CancellationToken ct) =>
+        MutateAsync(() => RemoveSourceCoreAsync(path, ct), ct);
+
+    public Task<ChannelState?> UpdateSourceAsync(string path, SourceConfig newConfig, CancellationToken ct) =>
+        MutateAsync(() => UpdateSourceCoreAsync(path, newConfig, ct), ct);
+
+    private async Task<T> MutateAsync<T>(Func<Task<T>> action, CancellationToken ct)
+    {
+        await _mutations.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            _mutations.Release();
+        }
+    }
+
+    private async Task<bool> EnableCoreAsync(string path, CancellationToken ct)
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         var source = FindSource(normalizedPath);
@@ -85,7 +117,7 @@ internal sealed class ChannelService : IChannelService
         return true;
     }
 
-    public async Task<bool> DisableAsync(string path, CancellationToken ct)
+    private async Task<bool> DisableCoreAsync(string path, CancellationToken ct)
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         var source = FindSource(normalizedPath);
@@ -94,7 +126,8 @@ internal sealed class ChannelService : IChannelService
         if (!source.Enabled)
             return false;
 
-        await _sourceManager.DetachAsync(normalizedPath, ct);
+        if (!await _sourceManager.DetachAsync(normalizedPath, ct))
+            return false;
 
         var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = false; return c; });
         await SaveConfigAsync(newSources, ct);
@@ -104,7 +137,7 @@ internal sealed class ChannelService : IChannelService
         return true;
     }
 
-    public async Task<ChannelState?> AddSourceAsync(SourceConfig config, CancellationToken ct)
+    private async Task<ChannelState?> AddSourceCoreAsync(SourceConfig config, CancellationToken ct)
     {
         config.Path = SourceConfig.NormalizePath(config.Path);
         var existing = FindSource(config.Path);
@@ -133,7 +166,7 @@ internal sealed class ChannelService : IChannelService
         return new ChannelState(config, channel);
     }
 
-    public async Task<bool> RemoveSourceAsync(string path, CancellationToken ct)
+    private async Task<bool> RemoveSourceCoreAsync(string path, CancellationToken ct)
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         var source = FindSource(normalizedPath);
@@ -152,7 +185,7 @@ internal sealed class ChannelService : IChannelService
         return true;
     }
 
-    public async Task<ChannelState?> UpdateSourceAsync(string path, SourceConfig newConfig, CancellationToken ct)
+    private async Task<ChannelState?> UpdateSourceCoreAsync(string path, SourceConfig newConfig, CancellationToken ct)
     {
         var normalizedPath = SourceConfig.NormalizePath(path);
         newConfig.Path = SourceConfig.NormalizePath(newConfig.Path);

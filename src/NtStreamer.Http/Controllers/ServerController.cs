@@ -40,9 +40,20 @@ internal static class ServerEndpoint
     {
         StreamTransport[] AllowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp];
 
+        if (request.Protocols is null || request.Protocols.Count == 0)
+        {
+            return Results.BadRequest("At least one protocol is required.");
+        }
+
         if (!request.Protocols.All(p => AllowedProtocols.Contains(p.Name)))
         {
             return Results.BadRequest("Only HTTP and RTSP protocols are supported.");
+        }
+
+        // Порт 0 отдал бы эфемерный порт и сломал сохранённый конфиг; ushort уже не даёт >65535.
+        if (request.Protocols.Any(p => p.Port == 0))
+        {
+            return Results.BadRequest("Protocol ports must be between 1 and 65535.");
         }
 
         var current = configProvider.Current;
@@ -69,10 +80,10 @@ internal static class ServerEndpoint
     /// </summary>
     private static Task<IResult> GetEndpoints(
         PublicHostResolver hostResolver,
-        IOptions<ServerConfig> config)
+        IAppConfigurationProvider<ServerConfig> configProvider)
     {
-        var server = config.Value;
-        ServerEndpointsResponse response = CreateEndpointsResponse(hostResolver, server);
+        // Не IOptions: тот регистрируется как снимок на старте и после сохранения врёт.
+        ServerEndpointsResponse response = CreateEndpointsResponse(hostResolver, configProvider.Current);
         return Task.FromResult(Results.Ok(response));
     }
 

@@ -29,21 +29,23 @@ internal static class MseEndpointHelpers
         if (socket.State != WebSocketState.Open)
             return;
 
-        var dto = new MsePlaybackStatusResponse
-        {
-            Type = SupportType.ready,
-            Container = DtoMapper.ToSdkStreamContainer(container),
-            Mime = mime,
-            Selection = selection
-        };
-
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);
-
         try
         {
+            var dto = new MsePlaybackStatusResponse
+            {
+                Type = SupportType.ready,
+                Container = DtoMapper.ToSdkStreamContainer(container),
+                Mime = mime,
+                Selection = selection
+            };
+
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);
             await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
         }
-        catch { /* соединение могло оборваться - не критично */ }
+        catch
+        {
+            // Соединение могло оборваться или DTO не сериализовался - не критично.
+        }
     }
 
     /// <summary>
@@ -51,29 +53,32 @@ internal static class MseEndpointHelpers
     /// Дальше сокет закрывается.
     /// </summary>
     public static async Task SendUnsupportedAsync(
-        WebSocket socket, IReadOnlyList<CodecType> codecs, StreamContainer container, CancellationToken ct)
+        WebSocket socket, IReadOnlyList<CodecType> codecs, StreamContainer container, CancellationToken ct,
+        string? reason = null)
     {
         if (socket.State != WebSocketState.Open)
             return;
 
-        var containerName = container.ToString().ToLowerInvariant();
-        var dto = new MsePlaybackStatusResponse
-        {
-            Type = SupportType.unsupported,
-            Container = DtoMapper.ToSdkStreamContainer(container),
-            Reason = codecs.Count > 0
-                ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {containerName}"
-                : $"Канал не содержит треков, воспроизводимых через {containerName}",
-            Codecs = codecs.Select(DtoMapper.ToSdkCodecType).ToList()
-        };
-
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);
-
         try
         {
+            var containerName = container.ToString().ToLowerInvariant();
+            var dto = new MsePlaybackStatusResponse
+            {
+                Type = SupportType.unsupported,
+                Container = DtoMapper.ToSdkStreamContainer(container),
+                Reason = reason ?? (codecs.Count > 0
+                    ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {containerName}"
+                    : $"Канал не содержит треков, воспроизводимых через {containerName}"),
+                Codecs = codecs.Select(DtoMapper.ToSdkCodecType).ToList()
+            };
+
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);
             await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
         }
-        catch { /* соединение могло оборваться - не критично */ }
+        catch
+        {
+            // Соединение могло оборваться или DTO не сериализовался - не критично.
+        }
     }
 
     public static async Task CloseSocketAsync(WebSocket socket)

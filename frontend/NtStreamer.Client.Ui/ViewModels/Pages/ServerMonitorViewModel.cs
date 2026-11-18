@@ -196,8 +196,10 @@ public sealed partial class ServerMonitorViewModel : ServerPageViewModel
     private void StopSubscription()
     {
         _subscriptionGeneration++;
+
         _oneShotCancellation?.Cancel();
         _oneShotCancellation = null;
+
         _subscription?.Dispose();
         _subscription = null;
     }

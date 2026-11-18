@@ -13,9 +13,10 @@ internal sealed class SourceManager : IHostedService, ISourceManager
     private readonly IProducerRegistry _registry;
     private readonly IOptions<ServerConfig> _serverConfig;
     private readonly ILogger<SourceManager> _logger;
-    private readonly List<IMediaProducer> _activeProducers = [];
 
-    public IReadOnlyList<SourceConfig> Sources => _serverConfig.Value.Sources;
+    // HTTP-запросы enable/disable/update приходят параллельно: List здесь давал гонки.
+    private readonly object _producersGate = new();
+    private readonly Dictionary<string, IMediaProducer> _activeProducers = new(StringComparer.OrdinalIgnoreCase);
 
     public SourceManager(
         ISourceFactory factory,
@@ -46,10 +47,7 @@ internal sealed class SourceManager : IHostedService, ISourceManager
 
             try
             {
-                var producer = await _factory.CreateAsync(src, ct).ConfigureAwait(false);
-                await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);
-                _activeProducers.Add(producer);
-                _logger.LogInformation("Source '{Path}' ({Type}) started", src.Path, src.GetType().Name);
+                await AttachAsync(src, ct).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -60,7 +58,14 @@ internal sealed class SourceManager : IHostedService, ISourceManager
 
     public async Task StopAsync(CancellationToken ct)
     {
-        foreach (var producer in _activeProducers)
+        IMediaProducer[] snapshot;
+        lock (_producersGate)
+        {
+            snapshot = _activeProducers.Values.ToArray();
+            _activeProducers.Clear();
+        }
+
+        foreach (var producer in snapshot)
         {
             try
             {
@@ -73,29 +78,6 @@ internal sealed class SourceManager : IHostedService, ISourceManager
                 _logger.LogWarning(ex, "Failed to stop source '{Path}'", producer.Path);
             }
         }
-        _activeProducers.Clear();
-    }
-
-    public async Task<IReadOnlyList<SourceConfig>> StartAllAsync(CancellationToken ct)
-    {
-        var started = new List<SourceConfig>();
-        foreach (var src in _serverConfig.Value.Sources)
-        {
-            if (!src.Enabled)
-                continue;
-            try
-            {
-                var producer = await _factory.CreateAsync(src, ct).ConfigureAwait(false);
-                await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);
-                _activeProducers.Add(producer);
-                started.Add(src);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to start source '{Path}'", src.Path);
-            }
-        }
-        return started;
     }
 
     public async Task<IMediaProducer?> AttachAsync(SourceConfig config, CancellationToken ct)
@@ -104,7 +86,8 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         try
         {
             await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);
-            _activeProducers.Add(producer);
+            lock (_producersGate)
+                _activeProducers[producer.Path] = producer;
             _logger.LogInformation("Source '{Path}' attached", config.Path);
             return producer;
         }
@@ -118,20 +101,32 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         }
     }
 
-    public async Task DetachAsync(string path, CancellationToken ct)
+    public async Task<bool> DetachAsync(string path, CancellationToken ct)
     {
-        var producer = _activeProducers.FirstOrDefault(p =>
-            p.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        IMediaProducer? producer;
+        lock (_producersGate)
+            _activeProducers.TryGetValue(path, out producer);
+
         if (producer == null)
         {
             _logger.LogWarning("No active source found with path '{Path}'", path);
-            return;
+            return true; // останавливать нечего - для вызывающего это успех
         }
 
         try
         {
             await _registry.DetachProducerAsync(producer, ct).ConfigureAwait(false);
-            _activeProducers.Remove(producer);
+
+            // Удаляем только свой экземпляр: параллельно путь могли уже пересоздать.
+            lock (_producersGate)
+            {
+                if (_activeProducers.TryGetValue(producer.Path, out var current) &&
+                    ReferenceEquals(current, producer))
+                {
+                    _activeProducers.Remove(producer.Path);
+                }
+            }
+
             // Detach отдаёт продьюсера нам обратно и больше о нём не помнит: если его не
             // освободить здесь, ресурсы источника (файл, сокет к камере) переживут выключение
             // канала и могут помешать повторному включению того же пути.
@@ -140,10 +135,13 @@ internal sealed class SourceManager : IHostedService, ISourceManager
                 await producer.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception ex) { _logger.LogWarning(ex, "Failed to dispose source '{Path}'", path); }
+
+            return true;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to detach source '{Path}'", path);
+            return false;
         }
     }
 }
