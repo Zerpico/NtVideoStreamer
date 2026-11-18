@@ -95,10 +95,20 @@ public record CommonConfig
 public record StorageConfig
 {
     public string RootPath { get; init; } = "media";
+
+    /// <summary>Максимальный размер одного загружаемого файла, байт. 0 - без ограничения.</summary>
+    public long MaxUploadBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>Максимальный суммарный объём хранилища, байт. 0 - без ограничения.</summary>
+    public long MaxTotalBytes { get; init; } = 0;
+
     public StorageConfig() { }
-    public StorageConfig(string rootPath)
+
+    public StorageConfig(string rootPath, long maxUploadBytes = 2L * 1024 * 1024 * 1024, long maxTotalBytes = 0)
     {
         RootPath = rootPath;
+        MaxUploadBytes = maxUploadBytes;
+        MaxTotalBytes = maxTotalBytes;
     }
 }
 

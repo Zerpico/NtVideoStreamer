@@ -10,6 +10,7 @@ using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.Infrastructure.Persistence;
 using NtStreamer.Infrastructure.Serialization;
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -36,7 +37,9 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     private readonly IOptions<StorageConfig> _options;
     private readonly ILogger<MediaFileStorageRepository> _logger;
     private readonly SemaphoreSlim _initLock = new(1, 1);
-    private static volatile bool _initialized;
+
+    // Флаг экземпляра: статический с instance-семафором давал гонку инициализации.
+    private int _initialized;
 
     public MediaFileStorageRepository(IOptions<StorageConfig> options, MediaIndexDbContext db,
         ILogger<MediaFileStorageRepository> logger)
@@ -57,9 +60,24 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
 
         await EnsureInitializedAsync(cancellationToken);
 
-        var filepath = Path.Combine(_options.Value.RootPath, Path.GetFileName(Path.GetRandomFileName()));
+        var maxUpload = _options.Value.MaxUploadBytes;
+        var maxTotal = _options.Value.MaxTotalBytes;
+        var expected = content.CanSeek ? Math.Max(0, content.Length - content.Position) : 0;
 
-        var tmpPath = GetAbsoluteFilePath(filepath + ".tmp");
+        if (maxUpload > 0 && expected > maxUpload)
+            throw new StorageLimitExceededException($"Файл больше допустимого размера ({expected} > {maxUpload} байт).");
+
+        long totalBytes = 0;
+        if (maxTotal > 0)
+        {
+            totalBytes = await db.Files.SumAsync(x => (long?)x.Length, cancellationToken).ConfigureAwait(false) ?? 0;
+            if (expected > 0 && totalBytes + expected > maxTotal)
+                throw new StorageLimitExceededException($"Хранилище заполнено: {totalBytes + expected} > {maxTotal} байт.");
+        }
+
+        var filepath = Path.Combine(_options.Value.RootPath, Path.GetFileName(Path.GetRandomFileName()));
+        var absolutePath = GetAbsoluteFilePath(filepath);
+        var tmpPath = absolutePath + ".tmp";
         var sha256 = string.Empty;
         long length = 0;
 
@@ -70,24 +88,33 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
                 await using (var fileStream = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None,
                                  BufferSize, FileOptions.Asynchronous))
                 {
-                    var buffer = new byte[BufferSize];
-                    while (true)
+                    var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+                    try
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var read = await content.ReadAsync(buffer, cancellationToken);
-                        if (read == 0)
+                        while (true)
                         {
-                            break;
-                        }
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var read = await content.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken);
+                            if (read == 0)
+                                break;
 
-                        await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                        hash.AppendData(buffer, 0, read);
-                        length += read;
+                            length += read;
+                            if (maxUpload > 0 && length > maxUpload)
+                                throw new StorageLimitExceededException($"Файл больше допустимого размера ({maxUpload} байт).");
+                            if (maxTotal > 0 && totalBytes + length > maxTotal)
+                                throw new StorageLimitExceededException($"Превышена квота хранилища ({maxTotal} байт).");
+
+                            await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                            hash.AppendData(buffer, 0, read);
+                        }
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(buffer);
                     }
                 }
 
                 sha256 = Convert.ToHexString(hash.GetHashAndReset());
-                File.Move(tmpPath, GetAbsoluteFilePath(filepath), true);
             }
             catch
             {
@@ -109,10 +136,11 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             Sha256 = sha256,
             MetadataJson = jsonMetadata
         };
+        var thumbnail = info.Thumbnail is { Length: > 0 } ? info.Thumbnail : null;
+
+        File.Move(tmpPath, absolutePath, overwrite: true);
 
         await db.InsertOrReplaceAsync(record, token: cancellationToken);
-
-        var thumbnail = info.Thumbnail is { Length: > 0 } ? info.Thumbnail : null;
         if (thumbnail != null)
         {
             await db.InsertOrReplaceAsync(
@@ -135,7 +163,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             throw new KeyNotFoundException($"File '{id}' not found");
         }
 
-        var absolutePath = GetAbsoluteFilePath(record.Filepath);
+        var absolutePath = GetAbsoluteFilePathForRecord(record.Filepath);
         if (!File.Exists(absolutePath))
         {
             throw new FileNotFoundException($"File '{id}' not found on disk", absolutePath);
@@ -222,7 +250,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             throw new KeyNotFoundException($"File '{id}' not found");
         }
 
-        return GetAbsoluteFilePath(record.Filepath);
+        return GetAbsoluteFilePathForRecord(record.Filepath);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -235,15 +263,21 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             return false;
         }
 
+        var absolutePath = GetAbsoluteFilePathForRecord(record.Filepath);
+
+        // Сначала диск, потом БД: если файл сейчас играет, File.Delete бросит IOException
+        // и запись останется (HTTP-слой отдаст 409).
+        if (File.Exists(absolutePath))
+            File.Delete(absolutePath);
+
         await db.Files.Where(x => x.Id == id).DeleteAsync(cancellationToken);
         await db.Thumbnails.Where(x => x.FileId == id).DeleteAsync(cancellationToken);
-        TryDeleteFile(GetAbsoluteFilePath(record.Filepath));
         return true;
     }
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _initialized))
+        if (Volatile.Read(ref _initialized) != 0)
         {
             return;
         }
@@ -251,7 +285,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         await _initLock.WaitAsync(cancellationToken);
         try
         {
-            if (_initialized)
+            if (Volatile.Read(ref _initialized) != 0)
             {
                 return;
             }
@@ -261,7 +295,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             db.CreateTable<FileThumbnailRecord>(tableOptions: TableOptions.CheckExistence);
             EnsurePaginationIndex();
 
-            Volatile.Write(ref _initialized, true);
+            Volatile.Write(ref _initialized, 1);
         }
         finally
         {
@@ -326,6 +360,22 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             record.Length,
             record.UploadDate,
             mediaInfo);
+    }
+
+    /// <summary>Путь записи БД с проверкой, что он не выходит за корень хранилища.</summary>
+    private string GetAbsoluteFilePathForRecord(string? path)
+    {
+        var fullPath = GetAbsoluteFilePath(path);
+        var root = GetAbsoluteFilePath(_options.Value.RootPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Путь '{path}' из индекса хранилища выходит за пределы '{_options.Value.RootPath}'.");
+        }
+
+        return fullPath;
     }
 
     private static string GetAbsoluteFilePath(string? path)

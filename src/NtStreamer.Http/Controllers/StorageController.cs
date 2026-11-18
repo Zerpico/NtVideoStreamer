@@ -1,17 +1,17 @@
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
-using System.Security.Cryptography;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -31,7 +31,6 @@ internal static class StorageEndpoint
         storageV1.MapPost("/files", UploadFile)
             .DisableAntiforgery()
             .WithFormOptions(multipartBodyLengthLimit: long.MaxValue)
-            .WithMetadata(new DisableRequestSizeLimitAttribute())
             .Produces<UploadFileResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
@@ -115,34 +114,63 @@ internal static class StorageEndpoint
         if (info == null)
             return Results.NotFound();
 
-        Stream content = await storage.DownloadAsync(id, cancellationToken);
-        return Results.File(content, info.MimeType, info.Filename);
+        Stream content;
+        try
+        {
+            content = await storage.DownloadAsync(id, cancellationToken);
+        }
+        catch (FileNotFoundException)
+        {
+            // Запись в индексе есть, файла на диске нет: для клиента это 404.
+            return Results.NotFound();
+        }
+
+        // Range обязателен для перемотки/докачки в браузере и плеерах.
+        return Results.File(content, info.MimeType, info.Filename, enableRangeProcessing: true);
     }
 
     /// <summary>
     /// JPEG-превью файла. Отдельный эндпоинт, чтобы список файлов не тянул блобы и
     /// картинка кэшировалась браузером по ETag. 404 - превью нет (UI покажет сплэш).
     /// </summary>
-    private static async Task<IResult> GetThumbnail(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static async Task<IResult> GetThumbnail(
+        Guid id, HttpContext httpContext, IFileStorageRepository storage, CancellationToken cancellationToken)
     {
         byte[]? content = await storage.GetThumbnailAsync(id, cancellationToken);
         if (content is null || content.Length == 0)
             return Results.NotFound();
 
-        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(content))}\"");
+        var etag = new EntityTagHeaderValue($"\"thumb-{id:N}\"");
+        httpContext.Response.Headers[HeaderNames.CacheControl] = "public, max-age=3600";
         return Results.File(content, "image/jpeg", entityTag: etag);
     }
 
-    private static async Task<IResult> DeleteFile(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static async Task<IResult> DeleteFile(Guid id, HttpContext httpContext, IFileStorageRepository storage, CancellationToken cancellationToken)
     {
-        bool deleted = await storage.DeleteAsync(id, cancellationToken);
-        return deleted ? Results.Ok() : Results.NotFound();
+        try
+        {
+            bool deleted = await storage.DeleteAsync(id, cancellationToken);
+            return deleted ? Results.Ok() : Results.NotFound();
+        }
+        catch (IOException ex)
+        {
+            return Results.Problem(
+                title: "File is in use",
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
     }
 
-    private static async Task<IResult> UploadFile(IFormFile file, IMediaFileBuilder mediaFileService, IFileStorageRepository storage,
-        ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    private static async Task<IResult> UploadFile(
+        IFormFile file,
+        IMediaFileBuilder mediaFileService,
+        IFileStorageRepository storage,
+        IOptions<StorageConfig> storageOptions,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
     {
         var logger = loggerFactory.CreateLogger(nameof(StorageEndpoint));
+        long maxUploadBytes = storageOptions.Value.MaxUploadBytes;
 
         if (file.Length == 0)
         {
@@ -152,12 +180,22 @@ internal static class StorageEndpoint
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        if (maxUploadBytes > 0 && file.Length > maxUploadBytes)
+        {
+            return Results.Problem(
+                title: "File is too large",
+                detail: $"Файл больше допустимого размера ({maxUploadBytes} байт).",
+                statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
+
         string filename = SanitizeFileName(file.FileName);
 
         try
         {
             await using Stream content = file.OpenReadStream();
-            var mediaFileInfo = mediaFileService.Build(content);
+
+            // Демуксинг/превью - CPU-работа FFmpeg: не держим на ней поток обработки запроса.
+            var mediaFileInfo = await Task.Run(() => mediaFileService.Build(content), cancellationToken);
             if (mediaFileInfo == null)
                 throw new NotSupportedException("Not supported media file");
 
@@ -173,6 +211,22 @@ internal static class StorageEndpoint
             // Клиент оборвал загрузку: отвечать уже некому, хранилище само удалило недописанный файл.
             logger.LogInformation("Upload of '{Filename}' cancelled by client", filename);
             throw;
+        }
+        catch (StorageLimitExceededException ex)
+        {
+            logger.LogWarning(ex, "Rejected '{Filename}': storage limit exceeded", filename);
+            return Results.Problem(
+                title: "Storage limit exceeded",
+                detail: ex.Message,
+                statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            logger.LogWarning(ex, "Rejected '{Filename}': request body too large", filename);
+            return Results.Problem(
+                title: "File is too large",
+                detail: "Размер загружаемого файла превышает лимит сервера.",
+                statusCode: StatusCodes.Status413PayloadTooLarge);
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
         {
