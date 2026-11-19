@@ -54,6 +54,14 @@ internal static class Program
             var rtspLogLevel = (LogEventLevel)config.Rtsp.LogLevel;
             var commonLogLevel = (LogEventLevel)config.Common.LogLevel;
 
+            const string shortContext =
+                "Replace(Substring(Coalesce(SourceContext, ''), " +
+                "LastIndexOf(Coalesce(SourceContext, ''), '.') + 1), 'Middleware', '')";
+            const string displayContext =
+                "if Length(" + shortContext + ") > 22 " +
+                "then Concat(Substring(" + shortContext + ", 0, 20), '..') " +
+                "else " + shortContext;
+
             loggerConfiguration
                 .MinimumLevel.Is(commonLogLevel)
                 .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", LogEventLevel.Warning)
@@ -65,13 +73,13 @@ internal static class Program
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
                 .MinimumLevel.Override("Serilog.AspNetCore.RequestLoggingMiddleware", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
-                .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
-                    "[{@t:HH:mm:ss} {@l:u3}]" +
-                    "{#if SourceContext is not null} [{Replace(Substring(SourceContext, LastIndexOf(SourceContext, '.') + 1),'Middleware','')}]\t{#end}" +
-                    "{@m}\n{@x}"
-                    , theme: Serilog.Templates.Themes.TemplateTheme.Sixteen))
                 .Enrich.FromLogContext()
-                .Enrich.WithMachineName();
+                .Enrich.WithMachineName()
+                .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
+                    "[{@t:HH:mm:ss} {@l:u3}] " +
+                    "{Concat('[', (" + displayContext + "), ']'),-24} " +
+                    "{@m}\n{@x}",
+                    theme: Serilog.Templates.Themes.TemplateTheme.Sixteen));
         });
 
         builder.UseStreamingCore();
