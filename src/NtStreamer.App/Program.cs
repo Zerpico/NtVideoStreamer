@@ -60,8 +60,10 @@ internal static class Program
                 .MinimumLevel.Override("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning)
+                .MinimumLevel.Override("Microsoft.AspNetCore.Routing.EndpointMiddleware", LogEventLevel.Warning)
                 .MinimumLevel.Override("NtStreamer.App.FFmpegEngine", LogEventLevel.Warning)
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
+                .MinimumLevel.Override("Serilog.AspNetCore.RequestLoggingMiddleware", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
                     "[{@t:HH:mm:ss} {@l:u3}]" +
