@@ -249,6 +249,9 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
     private bool Drain(List<FfMediaPacket> packets, CancellationToken cancellationToken)
     {
+        if (_context is not { IsDisposed: false })
+            return true;
+
         while (!cancellationToken.IsCancellationRequested)
         {
             var ret = ffmpeg.avcodec_receive_packet(_context, _packet);
@@ -263,7 +266,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
             _packet.MediaType = AVMediaType.AVMEDIA_TYPE_VIDEO;
             _packet.VideoCodecType = CodecId.ToCodecType();
-            _packet.CodecTimeBase = _context!.TimeBase;
+            _packet.CodecTimeBase = _context.TimeBase;
             packets.Add(_packet);
             _packet = FfMediaPacket.AllocateEmpty();
         }

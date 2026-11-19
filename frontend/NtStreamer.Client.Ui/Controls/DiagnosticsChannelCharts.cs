@@ -23,6 +23,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
 
     private readonly StackPanel _root = new() { Spacing = 12 };
     private readonly List<TrackView> _views = new();
+    private readonly Dictionary<int, PipelineTrackRow> _tracksByIndex = new();
     private DiagnosticsChannelRow? _row;
     private string _structure = "";
     private ChartMode? _renderedMode;
@@ -110,6 +111,8 @@ public sealed class DiagnosticsChannelCharts : UserControl
             return;
         }
 
+        // Tracks пересобираются на каждый detail-тик, поэтому сравниваем структуру по индексам,
+        // а не ссылку: иначе CartesianChart пересоздавался бы каждую секунду и не успевал отрисоваться.
         IReadOnlyList<PipelineTrackRow> tracks = _row.Tracks;
         var signature = string.Join(",", tracks.Select(t => t.TrackIndex));
         if (signature != _structure)
@@ -118,6 +121,12 @@ public sealed class DiagnosticsChannelCharts : UserControl
             _renderedMode = null;
             RebuildStructure(tracks);
         }
+
+        // PipelineTrackRow пересобирается на каждый detail-тик: обновляем карту,
+        // иначе заголовки (размеры/fps/ошибки) останутся с первого тика.
+        _tracksByIndex.Clear();
+        foreach (PipelineTrackRow track in tracks)
+            _tracksByIndex[track.TrackIndex] = track;
 
         // Switching latency <-> bitrate changes the Y scale a lot; let it be recomputed once.
         if (_renderedMode != _row.Mode)
@@ -131,11 +140,8 @@ public sealed class DiagnosticsChannelCharts : UserControl
 
         foreach (TrackView view in _views)
         {
-            PipelineTrackRow? track = tracks.FirstOrDefault(t => t.TrackIndex == view.TrackIndex);
-            if (track is null)
-            {
+            if (!_tracksByIndex.TryGetValue(view.TrackIndex, out PipelineTrackRow? track))
                 continue;
-            }
 
             view.Type.Text = track.Type;
             view.Codec.Text = track.Codec.ToString();
@@ -161,6 +167,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
 
         _root.Children.Clear();
         _views.Clear();
+        _tracksByIndex.Clear();
         _structure = "";
         _renderedMode = null;
     }
@@ -169,6 +176,7 @@ public sealed class DiagnosticsChannelCharts : UserControl
     {
         _root.Children.Clear();
         _views.Clear();
+        _tracksByIndex.Clear();
 
         foreach (PipelineTrackRow track in tracks)
         {

@@ -12,11 +12,11 @@ namespace NtStreamer.Telemetry.Cpu.Windows;
 /// физические ядра из GetLogicalProcessorInformation, потоки из числа устройств.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed class Win32CpuInfoProvider : ICpuInfoProvider
+internal sealed partial class Win32CpuInfoProvider : ICpuInfoProvider
 {
-    private static readonly Regex ClockRegex = new(
-        @"@\s*([0-9]+(?:[.,][0-9]+)?)\s*(GHz|MHz)",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"@\s*([0-9]+(?:[.,][0-9]+)?)\s*(GHz|MHz)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex ClockRegex();
 
     public CpuInfo? TryRead()
     {
@@ -140,7 +140,7 @@ internal sealed class Win32CpuInfoProvider : ICpuInfoProvider
             return null;
         }
 
-        Match match = ClockRegex.Match(name);
+        Match match = ClockRegex().Match(name);
         if (!match.Success)
         {
             return null;

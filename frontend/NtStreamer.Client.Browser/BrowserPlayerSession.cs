@@ -42,6 +42,12 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
     private string? _lastFailure;
     private PlaybackCandidate? _candidate;
 
+    // LayoutUpdated приходит часто; повторный JS-вызов с теми же координатами не нужен.
+    private double _lastX = double.NaN;
+    private double _lastY = double.NaN;
+    private double _lastWidth = double.NaN;
+    private double _lastHeight = double.NaN;
+
     public BrowserPlayerSession(IUiDispatcher dispatcher, ShellOverlayState shellState, PlaybackPlan plan) :
         base(dispatcher)
     {
@@ -82,7 +88,24 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
             return;
         }
 
-        SetBounds(_handle, origin.X, origin.Y, view.Bounds.Width, view.Bounds.Height);
+        double width = view.Bounds.Width;
+        double height = view.Bounds.Height;
+        if (width <= 0 || height <= 0)
+            return;
+
+        if (Math.Abs(origin.X - _lastX) < 0.5 &&
+            Math.Abs(origin.Y - _lastY) < 0.5 &&
+            Math.Abs(width - _lastWidth) < 0.5 &&
+            Math.Abs(height - _lastHeight) < 0.5)
+        {
+            return;
+        }
+
+        _lastX = origin.X;
+        _lastY = origin.Y;
+        _lastWidth = width;
+        _lastHeight = height;
+        SetBounds(_handle, origin.X, origin.Y, width, height);
     }
 
     protected override void OnPlay()
@@ -200,18 +223,39 @@ internal sealed partial class BrowserPlayerSession : PlayerSessionBase
 
     private async Task ReconnectAfterDelayAsync(TimeSpan delay)
     {
-        if (delay > TimeSpan.Zero)
+        try
         {
-            await Task.Delay(delay);
-        }
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay);
+            }
 
-        _reconnectScheduled = false;
-        if (_closed)
+            if (_closed)
+            {
+                return;
+            }
+
+            OnUiThread(StartCurrentCandidate);
+        }
+        catch (Exception exception)
         {
-            return;
-        }
+            // Задача запускается без await: без перехвата исключение станет unobserved,
+            // а _reconnectScheduled навсегда останется true.
+            System.Diagnostics.Trace.TraceError($"Browser reconnect failed: {exception}");
 
-        OnUiThread(StartCurrentCandidate);
+            try
+            {
+                OnUiThread(() => Fail("Не удалось переподключиться к потоку"));
+            }
+            catch (Exception failException)
+            {
+                System.Diagnostics.Trace.TraceError($"Browser reconnect reporting failed: {failException}");
+            }
+        }
+        finally
+        {
+            _reconnectScheduled = false;
+        }
     }
 
     private void Fail(string message)

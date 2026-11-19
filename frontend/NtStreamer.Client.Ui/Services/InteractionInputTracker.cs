@@ -15,12 +15,13 @@ internal sealed class InteractionInputTracker
 {
     /// <summary>Mouse travel that counts as "the user took the mouse", in device-independent pixels.</summary>
     private const double MouseMoveDistance = 16;
+    private const double MouseMoveDistanceSquared = MouseMoveDistance * MouseMoveDistance;
 
     private readonly Control _root;
     private readonly Func<InteractionMode> _getMode;
     private readonly Action<InteractionMode> _report;
     private Point? _lastMousePosition;
-    private double _mouseDistance;
+    private double _mouseDistanceSquared;
 
     public InteractionInputTracker(Control root, Func<InteractionMode> getMode, Action<InteractionMode> report)
     {
@@ -54,12 +55,12 @@ internal sealed class InteractionInputTracker
         if (_lastMousePosition is { } last)
         {
             Point delta = point.Position - last;
-            _mouseDistance += Math.Sqrt(delta.X * delta.X + delta.Y * delta.Y);
+            _mouseDistanceSquared += delta.X * delta.X + delta.Y * delta.Y;
         }
 
         _lastMousePosition = point.Position;
 
-        if (_mouseDistance >= MouseMoveDistance)
+        if (_mouseDistanceSquared >= MouseMoveDistanceSquared)
         {
             ResetMouseTravel();
             _report(InteractionMode.Pointer);
@@ -69,6 +70,6 @@ internal sealed class InteractionInputTracker
     private void ResetMouseTravel()
     {
         _lastMousePosition = null;
-        _mouseDistance = 0;
+        _mouseDistanceSquared = 0;
     }
 }

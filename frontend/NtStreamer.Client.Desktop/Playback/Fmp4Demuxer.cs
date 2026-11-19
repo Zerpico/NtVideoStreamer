@@ -176,7 +176,6 @@ internal sealed unsafe class Fmp4Demuxer : IDisposable
 
         _disposed = true;
 
-        Info?.Dispose();
         Info = null;
 
         foreach (MediaTrackInfo track in _tracks.Values)

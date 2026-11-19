@@ -45,7 +45,6 @@ internal static class Program
         builder.Services.Configure<MuxerConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Muxer)));
         builder.Services.Configure<RealtimeConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Realtime)));
 
-        builder.Services.AddHttpClient();
         builder.Services.AddSerilog((c, loggerConfiguration) =>
         {
             ServerConfig config = c.GetRequiredService<IOptions<ServerConfig>>().Value;

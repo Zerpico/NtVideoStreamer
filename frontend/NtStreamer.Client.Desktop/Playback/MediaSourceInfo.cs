@@ -66,7 +66,8 @@ internal sealed unsafe class MediaTrackInfo : IDisposable
     }
 }
 
-internal sealed class MediaSourceInfo : IDisposable
+/// <summary>Набор треков демуксера. Не владеет треками: освобождает их <see cref="Fmp4Demuxer"/>.</summary>
+internal sealed class MediaSourceInfo
 {
     private readonly List<MediaTrackInfo> _tracks;
 
@@ -78,14 +79,4 @@ internal sealed class MediaSourceInfo : IDisposable
     public IReadOnlyList<MediaTrackInfo> Tracks => _tracks;
     public bool HasVideo => _tracks.Exists(track => track.MediaType == AVMediaType.AVMEDIA_TYPE_VIDEO);
     public bool HasAudio => _tracks.Exists(track => track.MediaType == AVMediaType.AVMEDIA_TYPE_AUDIO);
-
-    public void Dispose()
-    {
-        foreach (MediaTrackInfo track in _tracks)
-        {
-            track.Dispose();
-        }
-
-        _tracks.Clear();
-    }
 }

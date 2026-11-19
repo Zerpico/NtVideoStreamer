@@ -55,7 +55,7 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     [RelayCommand]
     private async Task RefreshAsync()
     {
-        await LoadAsync(CancellationToken.None);
+        await LoadAsync(ActivationToken);
     }
 
     [RelayCommand]
@@ -82,13 +82,14 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     [RelayCommand]
     private async Task DeleteAsync(StorageFileItem item)
     {
+        CancellationToken ct = ActivationToken;
         if (await _dialogs.ConfirmAsync(
                 "Удалить файл",
                 $"Удалить файл «{item.Name}»? Действие необратимо.",
                 "Удалить",
-                CancellationToken.None))
+                ct))
         {
-            await DeleteConfirmedAsync(item);
+            await DeleteConfirmedAsync(item, ct);
         }
     }
 
@@ -96,9 +97,14 @@ public sealed partial class StorageViewModel : ServerPageViewModel
     [RelayCommand]
     private async Task PickAndUploadAsync()
     {
+        CancellationToken ct = ActivationToken;
         try
         {
-            foreach (PickedFile file in await _picker.PickMultipleAsync(CancellationToken.None))
+            IReadOnlyList<PickedFile> files = await _picker.PickMultipleAsync(ct);
+            if (ct.IsCancellationRequested)
+                return;
+
+            foreach (PickedFile file in files)
             {
                 EnqueueUpload(file.Name, file.Length, file.OpenAsync);
             }
@@ -279,6 +285,8 @@ public sealed partial class StorageViewModel : ServerPageViewModel
         try
         {
             IReadOnlyList<UploadFileResponse> files = await Api.Client.GetStorageFilesAsync(ct);
+            if (ct.IsCancellationRequested)
+                return;
 
             var byId = files.ToDictionary(f => f.Id);
             foreach (StorageFileItem item in Files.ToArray())
@@ -319,11 +327,14 @@ public sealed partial class StorageViewModel : ServerPageViewModel
         }
     }
 
-    private async Task DeleteConfirmedAsync(StorageFileItem item)
+    private async Task DeleteConfirmedAsync(StorageFileItem item, CancellationToken ct)
     {
         try
         {
-            var removed = await Api.Client.DeleteStorageFileAsync(item.Id);
+            var removed = await Api.Client.DeleteStorageFileAsync(item.Id, ct);
+            if (ct.IsCancellationRequested)
+                return;
+
             if (removed)
             {
                 Files.Remove(item);
@@ -334,6 +345,9 @@ public sealed partial class StorageViewModel : ServerPageViewModel
 
                 Notifications.Success("Файл удалён", item.Name);
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
         catch (Exception e)
         {

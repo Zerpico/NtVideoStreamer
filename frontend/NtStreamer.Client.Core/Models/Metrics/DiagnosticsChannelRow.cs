@@ -11,6 +11,7 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
     private ChannelMetricsSummaryResponse? _summary;
     private ChannelMetricsResponse? _detail;
     private ChannelMetricsResponse _metrics = new();
+    private IReadOnlyList<PipelineTrackRow> _tracks = Array.Empty<PipelineTrackRow>();
 
     /// <summary>История метрик сервера — источник точек графиков pipeline.</summary>
     public MetricsHistory? History { get; set; }
@@ -42,8 +43,8 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
     }
 
     /// <summary>Треки и стадии доступны только после получения ChannelDetail.</summary>
-    public IReadOnlyList<PipelineTrackRow> Tracks =>
-        _detail?.Tracks.Select(BuildTrack).ToArray() ?? Array.Empty<PipelineTrackRow>();
+    /// <remarks>Массив пересобирается только при новом detail, а не на каждое чтение в UI.</remarks>
+    public IReadOnlyList<PipelineTrackRow> Tracks => _tracks;
 
     public void UpdateSummary(ChannelMetricsSummaryResponse summary)
     {
@@ -68,6 +69,7 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
     {
         _detail = detail;
         _metrics = detail;
+        _tracks = BuildTracks();
         NotifyMetricsChanged();
     }
 
@@ -75,8 +77,12 @@ public sealed partial class DiagnosticsChannelRow : ObservableObject
     {
         _detail = null;
         _metrics = _summary is null ? new ChannelMetricsResponse() : CreateSummaryMetrics(_summary);
+        _tracks = Array.Empty<PipelineTrackRow>();
         NotifyMetricsChanged();
     }
+
+    private IReadOnlyList<PipelineTrackRow> BuildTracks() =>
+        _detail?.Tracks.Select(BuildTrack).ToArray() ?? Array.Empty<PipelineTrackRow>();
 
     public void UpdateMode(ChartMode mode)
     {

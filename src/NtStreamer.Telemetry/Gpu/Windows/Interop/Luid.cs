@@ -7,15 +7,13 @@ namespace NtStreamer.Telemetry.Gpu.Windows.Interop;
 /// Утилиты для LUID адаптера. DXGI отдаёт LUID как {HighPart, LowPart},
 /// а PDH печатает его в именах инстансов как "luid_0x{High}_0x{Low}_phys_N"
 /// </summary>
-internal static class Luid
+internal static partial class Luid
 {
-    private static readonly Regex MemoryInstanceRegex = new(
-        @"^luid_0x([0-9a-fA-F]+)_0x([0-9a-fA-F]+)_phys_(\d+)$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^luid_0x([0-9a-fA-F]+)_0x([0-9a-fA-F]+)_phys_(\d+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex MemoryInstanceRegex();
 
-    private static readonly Regex EngineInstanceRegex = new(
-        @"^pid_(\d+)_luid_0x([0-9a-fA-F]+)_0x([0-9a-fA-F]+)_phys_(\d+)_eng_(\d+)_engtype_(.+)$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^pid_(\d+)_luid_0x([0-9a-fA-F]+)_0x([0-9a-fA-F]+)_phys_(\d+)_eng_(\d+)_engtype_(.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex EngineInstanceRegex();
 
     /// <summary>Упаковать LUID в 64-битное значение: высокие 4 байта это HighPart, низкие это LowPart</summary>
     public static ulong Pack(uint high, uint low) => ((ulong)high << 32) | low;
@@ -24,7 +22,7 @@ internal static class Luid
     public static bool TryParseMemoryInstance(string instance, out ulong luid)
     {
         luid = 0;
-        var match = MemoryInstanceRegex.Match(instance);
+        var match = MemoryInstanceRegex().Match(instance);
         if (!match.Success)
         {
             return false;
@@ -48,7 +46,7 @@ internal static class Luid
         engineIndex = 0;
         engineType = string.Empty;
 
-        var match = EngineInstanceRegex.Match(instance);
+        var match = EngineInstanceRegex().Match(instance);
         if (!match.Success)
         {
             return false;

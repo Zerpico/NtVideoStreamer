@@ -105,16 +105,23 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     [RelayCommand]
     private async Task ToggleAsync(ChannelListItem item)
     {
+        CancellationToken ct = ActivationToken;
         try
         {
             var changed = item.Channel.Enabled
-                ? await Api.Client.DisableChannelAsync(item.Path)
-                : await Api.Client.EnableChannelAsync(item.Path);
+                ? await Api.Client.DisableChannelAsync(item.Path, ct)
+                : await Api.Client.EnableChannelAsync(item.Path, ct);
+            if (ct.IsCancellationRequested)
+                return;
+
             if (changed)
             {
                 Notifications.Success(item.Channel.Enabled ? "Канал выключен" : "Канал включён", item.Path);
-                await LoadAsync(CancellationToken.None);
+                await LoadAsync(ct);
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
         catch (Exception e)
         {
@@ -126,19 +133,23 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
     [RelayCommand]
     private async Task DeleteAsync(ChannelListItem item)
     {
+        CancellationToken ct = ActivationToken;
         if (!await _dialogs.ConfirmAsync(
                 "Удалить канал",
                 $"Удалить канал «{item.Path}»? Источник будет остановлен.",
                 "Удалить",
-                CancellationToken.None))
+                ct))
         {
             return;
         }
 
         try
         {
-            if (await Api.Client.RemoveSourceAsync(item.Path))
+            if (await Api.Client.RemoveSourceAsync(item.Path, ct))
             {
+                if (ct.IsCancellationRequested)
+                    return;
+
                 Notifications.Success("Канал удалён", item.Path);
                 Channels.Remove(item);
                 if (SelectedPath == item.Path)
@@ -146,6 +157,9 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
                     Navigation.NavigateTo(PageKey, null);
                 }
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
         catch (Exception e)
         {
@@ -312,9 +326,10 @@ public sealed partial class ChannelsViewModel : ServerMasterPageViewModel<Channe
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // Тихий сбой загрузки: страница останется на текущих данных.
+            System.Diagnostics.Trace.TraceError($"{GetType().Name} load failed: {exception}");
+            Notifications.Error("Не удалось загрузить список каналов", exception.Message);
         }
         finally
         {

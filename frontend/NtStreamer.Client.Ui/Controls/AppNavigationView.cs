@@ -207,10 +207,18 @@ public class AppNavigationView : FANavigationView
 
         _swipeStart = e.GetPosition(this);
         _swipeStartedWithPaneOpen = IsPaneOpen;
+
+        // Без захвата отпускание указателя вне контрола не придёт и жест «зависнет».
+        e.Pointer.Capture(this);
     }
 
     private void OnSwipePointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        // Отпускаем только захват самого свайпа. Безусловный Capture(null) здесь выполняется
+        // в tunnel-фазе до Button и отбирает его capture — тогда Click не срабатывает.
+        if (_swipeStart is not null)
+            e.Pointer.Capture(null);
+
         if (_swipeStart is not { } start || !IsMinimalMode)
             return;
         _swipeStart = null;

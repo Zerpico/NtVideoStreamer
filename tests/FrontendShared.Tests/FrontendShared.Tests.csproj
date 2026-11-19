@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\frontend\NtStreamer.Client.Core\Client.Core.csproj" />
+    <ProjectReference Include="..\..\frontend\NtStreamer.Client.Ui\Client.Ui.csproj" />
   </ItemGroup>
 
   <ItemGroup>

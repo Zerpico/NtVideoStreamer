@@ -32,7 +32,7 @@ public sealed partial class DashboardViewModel : ServerPageViewModel
     public partial string GpuSummary { get; private set; } = "-";
 
     [RelayCommand]
-    private async Task RefreshAsync() => await LoadAsync(CancellationToken.None);
+    private async Task RefreshAsync() => await LoadAsync(ActivationToken);
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken) =>
         await LoadAsync(cancellationToken);

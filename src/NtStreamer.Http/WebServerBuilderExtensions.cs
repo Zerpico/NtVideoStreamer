@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.SignalR;
@@ -112,10 +111,6 @@ public static class WebServerBuilderExtensions
         services.Configure<JsonOptions>(options => NtStreamerJsonOptions.Configure(options.JsonSerializerOptions));
         services.Configure<JsonSerializerOptions>(NtStreamerJsonOptions.Configure);
 
-        services.Configure<HttpLoggingOptions>(options =>
-        {
-            options.LoggingFields = HttpLoggingFields.Request;
-        });
         services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
         services.AddSwaggerGen(options =>
         {

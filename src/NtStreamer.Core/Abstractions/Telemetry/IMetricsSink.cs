@@ -9,7 +9,7 @@ public interface IMetricsSink
 {
     /// <summary>
     /// Обработать событие. Не блокирует: при переполнении очередь может отбросить событие
-    /// (с учётом числа отброшенных), чтобы не тормозить вызывающего
+    /// (с учётом числа отброшенных), чтобы не тормозить вызывающего.
     /// </summary>
-    void Record(IMetricEvent evt);
+    void Record<T>(T evt) where T : struct, IMetricEvent;
 }

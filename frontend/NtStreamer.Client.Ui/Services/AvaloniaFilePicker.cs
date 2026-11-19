@@ -11,12 +11,6 @@ internal sealed class AvaloniaFilePicker(RootProvider roots) : IFilePicker
         return PickAsync("Выберите файлы для загрузки", allowMultiple: true);
     }
 
-    public async Task<PickedFile?> PickSingleAsync(CancellationToken cancellationToken)
-    {
-        IReadOnlyList<PickedFile> files = await PickAsync("Выберите файл", allowMultiple: false);
-        return files.Count > 0 ? files[0] : null;
-    }
-
     /// <summary>
     /// The platform provider takes no cancellation token of its own: the dialog is modal and the caller
     /// cannot abandon it halfway, so <c>cancellationToken</c> only keeps the abstraction's signature.

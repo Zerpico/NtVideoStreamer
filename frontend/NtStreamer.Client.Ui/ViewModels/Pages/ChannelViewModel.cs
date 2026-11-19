@@ -14,8 +14,6 @@ namespace NtStreamer.Client.Ui.ViewModels.Pages;
 
 public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 {
-    public const string PageKey = "channel";
-
     private readonly IPlayerFactory _playerFactory;
     private readonly IClipboardService _clipboard;
     private readonly IUiDispatcher _ui;
@@ -188,8 +186,10 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            System.Diagnostics.Trace.TraceError($"{GetType().Name} load failed: {exception}");
+            Notifications.Error("Не удалось загрузить канал", exception.Message);
         }
         finally
         {

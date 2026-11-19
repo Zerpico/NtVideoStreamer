@@ -19,6 +19,13 @@ namespace NtStreamer.Rtp;
 /// </summary>
 public sealed class H264RtpPacketizer : RtpPacketizer
 {
+    private const int NalUnitTypeMask = 0x1F;
+    private const int NalUnitRefIdcMask = 0xE0;
+
+    private const int NalUnitTypeSps = 7;
+    private const int NalUnitTypePps = 8;
+    private const int NalUnitTypeFuA = 28;
+
     private readonly IReadOnlyList<byte[]> _parameterSets;
     private bool _parameterSetsSent;
 
@@ -45,14 +52,24 @@ public sealed class H264RtpPacketizer : RtpPacketizer
             foreach (var n in nalus)
             {
                 if (n.IsEmpty) continue;
-                int t = n.Span[0] & 0x1F;
-                if (t == 7) hasSps = true;        // SPS
-                else if (t == 8) hasPps = true;   // PPS
+                int t = n.Span[0] & NalUnitTypeMask;
+                if (t == NalUnitTypeSps) hasSps = true;
+                else if (t == NalUnitTypePps) hasPps = true;
             }
 
             var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + _parameterSets.Count);
             foreach (var ps in _parameterSets)
+            {
+                if (ps.Length == 0)
+                    continue;
+
+                int type = ps[0] & NalUnitTypeMask;
+                if ((type == NalUnitTypeSps && hasSps) || (type == NalUnitTypePps && hasPps))
+                    continue;
+
                 injected.Add(ps.AsMemory());
+            }
+
             injected.AddRange(nalus);
             nalus = injected;
 
@@ -133,8 +150,8 @@ public sealed class H264RtpPacketizer : RtpPacketizer
         // FU indicator = (NAL header & 0xE0) | 28
         // FU header    = [S|E|R|Type5] - S на первом, E на последнем фрагменте, R=0.
         byte naluHeader = nalu[0];
-        byte fuIndicator = (byte)((naluHeader & 0xE0) | 28);
-        byte naluType = (byte)(naluHeader & 0x1F);
+        byte fuIndicator = (byte)((naluHeader & NalUnitRefIdcMask) | NalUnitTypeFuA);
+        byte naluType = (byte)(naluHeader & NalUnitTypeMask);
 
         var payload = nalu.Slice(1); // NALU без 1-байтового заголовка
         int maxFragment = MaxPayloadSize - RtpHeader.HeaderSize - 2; // 2 байта FU indicator+header

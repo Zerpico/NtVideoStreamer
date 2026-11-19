@@ -446,12 +446,6 @@ internal unsafe sealed class DemuxerFile : IDemuxerFile
         }
     }
 
-    private long GetTicksFromPacket(AVRational timebase, long pts)
-    {
-        var ts = ffmpeg.av_q2d(timebase);
-        return (long)(ts * TimeSpan.TicksPerSecond * pts);
-    }
-
     /// <summary>
     /// Выходное время пакета = сырой PTS + _loopOffset. Смещение общее для всех треков,
     /// так что A/V-синхронизация не едет при зацикливании. Заодно копим максимум raw PTS

@@ -169,9 +169,9 @@ internal class RtspSession : TcpSession
 
     private void OnNewRtspMessage(RtspRequestMessage message)
     {
-        _logger.LogDebug("RTSP < {Method} {Uri} CSeq={CSeq}", message.Method, message.RtspUri, message.CSeq);
+        _logger.LogDebug("RTSP < {Method} {Uri} CSeq={CSeq}", message.Request, message.RtspUri, message.CSeq);
 
-        if (_rtspMessageHandle.TryGetValue(message.Method, out var handler))
+        if (_rtspMessageHandle.TryGetValue(message.Request, out var handler))
         {
             try
             {
@@ -179,13 +179,13 @@ internal class RtspSession : TcpSession
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error handling RTSP {Method} from client {Id}", message.Method, Id);
+                _logger.LogError(ex, "Error handling RTSP {Method} from client {Id}", message.Request, Id);
                 SendSimpleResponse(message, 500);
             }
         }
         else
         {
-            _logger.LogWarning("Unsupported RTSP method {Method} from client {Id}", message.Method, Id);
+            _logger.LogWarning("Unsupported RTSP method {Method} from client {Id}", message.Request, Id);
             SendSimpleResponse(message, 501); // Not Implemented
         }
     }

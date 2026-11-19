@@ -112,40 +112,6 @@ public static class FrameGenerator
         }
     }
 
-    // Радужный градиент (Rainbow Gradient)
-    public static void GenerateRainbowGradientYuvFrame(Span<byte> buffer, int width, int height)
-    {
-        int yPlaneSize = width * height;
-        int uvPlaneSize = width / 2 * (height / 2);
-        int halfW = (width / 2) > 0 ? width / 2 : 1;
-        int halfH = (height / 2) > 0 ? height / 2 : 1;
-
-        // Y plane: Вертикальный градиент яркости (сверху темно, снизу светло)
-        for (int y = 0; y < height; y++)
-        {
-            byte yVal = (byte)(16 + (y * 219 / height));
-            for (int x = 0; x < width; x++)
-            {
-                buffer[y * width + x] = yVal;
-            }
-        }
-
-        // U and V planes: Цветовой спектр
-        for (int y = 0; y < halfH; y++)
-        {
-            for (int x = 0; x < halfW; x++)
-            {
-                int uPos = yPlaneSize + y * halfW + x;
-                int vPos = uPos + uvPlaneSize;
-
-                // U: градиент слева направо (оттенки зеленого/красного)
-                buffer[uPos] = (byte)(16 + (x * 224 / halfW));
-                // V: градиент сверху вниз (оттенки синего/желтого)
-                buffer[vPos] = (byte)(240 - (y * 224 / halfH));
-            }
-        }
-    }
-
     // Движущийся мяч (Moving Ball)
     public static void GenerateMovingBallYuvFrame(Span<byte> buffer, int index, int width, int height)
     {

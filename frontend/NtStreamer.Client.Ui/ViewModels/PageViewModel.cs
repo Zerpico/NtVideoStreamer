@@ -22,6 +22,13 @@ public abstract partial class PageViewModel : ObservableObject, IPage
     /// <summary>True while the page is shown.</summary>
     public bool IsActive => _active is not null;
 
+    /// <summary>
+    /// Token of the current activation: cancelled when the page is left. Commands started from the page
+    /// pass it to the API and check it before changing state, so a late response does not touch a page
+    /// the user has already left.
+    /// </summary>
+    protected CancellationToken ActivationToken => _active?.Token ?? CancellationToken.None;
+
     /// <summary>Error of the last activation, if it failed.</summary>
     [ObservableProperty]
     public partial string? Error { get; protected set; }
@@ -70,24 +77,6 @@ public abstract partial class PageViewModel : ObservableObject, IPage
     /// The token is cancelled when the page is left; cancellation exceptions are ignored.
     /// </summary>
     protected virtual Task OnActivatedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    /// <summary>
-    /// Runs <paramref name="tick"/> every <paramref name="interval"/> until the page is left. Await it at the
-    /// end of <see cref="OnActivatedAsync"/> with the activation token, after the first load.
-    /// </summary>
-    protected static async Task PollAsync(TimeSpan interval, Func<CancellationToken, Task> tick,
-        CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(interval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-                await tick(cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
 
     /// <summary>Called when the page is left, after the activation token has been cancelled.</summary>
     protected virtual void OnDeactivated()

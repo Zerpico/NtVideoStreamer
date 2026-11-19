@@ -18,11 +18,10 @@ internal sealed record WindowsVideoController(
 /// Читает инфу о видеоконтроллерах через SetupAPI/CfgMgr32 (PnP), без WMI и COM совместимо с NativeAOT.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal static class WindowsVideoControllerQuery
+internal static partial class WindowsVideoControllerQuery
 {
-    private static readonly Regex PnpIdRegex = new(
-        @"VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})", RegexOptions.CultureInvariant)]
+    private static partial Regex PnpIdRegex();
 
     public static IReadOnlyList<WindowsVideoController> Query()
     {
@@ -54,14 +53,14 @@ internal static class WindowsVideoControllerQuery
 
                 // HardwareIds список; первый, где есть PCI VEN_/DEV_
                 var hardwareIds = GetStrings(devices, data, SetupAPI.DEVPKEY_Device_HardwareIds);
-                var pnpId = hardwareIds?.FirstOrDefault(id => PnpIdRegex.IsMatch(id))
+                var pnpId = hardwareIds?.FirstOrDefault(id => PnpIdRegex().IsMatch(id))
                             ?? hardwareIds?.FirstOrDefault();
 
                 uint? vendorId = null;
                 uint? deviceId = null;
                 if (pnpId is not null)
                 {
-                    Match match = PnpIdRegex.Match(pnpId);
+                    Match match = PnpIdRegex().Match(pnpId);
                     if (match.Success)
                     {
                         vendorId = Convert.ToUInt32(match.Groups[1].Value, 16);

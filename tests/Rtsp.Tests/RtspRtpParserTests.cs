@@ -49,7 +49,7 @@ public class RtspRtpParserTests
         var (messages, frames) = Run(wire, chunkSize: int.MaxValue);
 
         Assert.Equal(2, messages.Count);
-        Assert.All(messages, m => Assert.Equal("OPTIONS", m.Method));
+        Assert.All(messages, m => Assert.Equal("OPTIONS", m.Request));
         Assert.Equal(1, messages[0].CSeq);
         Assert.Equal(2, messages[1].CSeq);
 

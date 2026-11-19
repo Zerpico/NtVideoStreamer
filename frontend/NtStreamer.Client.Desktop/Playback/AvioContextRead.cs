@@ -74,7 +74,8 @@ internal sealed class AvioContextRead : IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[AVIO READ] {ex}");
+            // Нативные колбэки FFmpeg не должны бросать; Console.Error в GUI-приложении не виден.
+            System.Diagnostics.Trace.TraceError($"[AVIO READ] {ex}");
             return ffmpeg.AVERROR_EXTERNAL;
         }
     }
@@ -107,7 +108,7 @@ internal sealed class AvioContextRead : IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[AVIO SEEK] {ex}");
+            System.Diagnostics.Trace.TraceError($"[AVIO SEEK] {ex}");
             return ffmpeg.AVERROR_EXTERNAL;
         }
     }

@@ -90,20 +90,6 @@ public static class FormatHelpers
         return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
     }
 
-    /// <summary>Длительность -> "1ч 5м" / "4м 3с" / "12с"; "-", если нет данных.</summary>
-    public static string FormatDuration(TimeSpan? duration)
-    {
-        if (duration == null)
-        {
-            return "-";
-        }
-
-        TimeSpan d = duration.Value;
-        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}ч {d.Minutes}м" :
-            d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}м {d.Seconds}с" :
-            $"{d.Seconds}с";
-    }
-
     public static string FormatUptime(double seconds)
     {
         var ts = TimeSpan.FromSeconds(seconds);

@@ -1049,14 +1049,16 @@ public sealed class DesktopPlayerSession : PlayerSessionBase
                 return;
             }
 
-            if (remaining > 0.005)
+            // Спин только на последних ~2 мс: иначе на 30 fps одно ядро грелось
+            // до нескольких десятых секунды CPU каждую секунду.
+            if (remaining > 0.002)
             {
-                await Task.Delay(TimeSpan.FromSeconds(remaining - 0.004), ct)
+                await Task.Delay(TimeSpan.FromSeconds(remaining - 0.002), ct)
                     .ConfigureAwait(false);
             }
             else
             {
-                Thread.SpinWait(100);
+                Thread.SpinWait(50);
             }
         }
     }

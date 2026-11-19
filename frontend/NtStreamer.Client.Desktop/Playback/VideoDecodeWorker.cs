@@ -28,6 +28,10 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
     private bool _waitingForKeyframe;
     private bool _disposed;
 
+    // sws_scale принимает массивы плоскостей; держим их между кадрами, а не аллоцируем 30 раз в секунду.
+    private readonly byte*[] _destinationData = new byte*[4];
+    private readonly int[] _destinationLines = new int[4];
+
     public VideoDecodeWorker(
         MediaTrackInfo track,
         PacketQueue packets,
@@ -61,8 +65,11 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
         }
 
         _video->pkt_timebase = _track.TimeBase;
-        _video->thread_count = Math.Clamp(Environment.ProcessorCount, 1, 8);
-        _video->thread_type = ffmpeg.FF_THREAD_FRAME | ffmpeg.FF_THREAD_SLICE;
+
+        // FFmpeg на Windows при создании декодерных потоков поднимает MS_VC_EXCEPTION
+        // (0x406d1388) в thread-naming; процесс падает внутри avcodec_open2. До исправления
+        // сборки FFmpeg декодируем в одном потоке - без создания нативных потоков.
+        _video->thread_count = 1;
 
         int result = ffmpeg.avcodec_parameters_to_context(_video, _track.Parameters);
         if (result < 0)
@@ -81,6 +88,24 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
         {
             throw new InvalidOperationException("Failed to allocate video frame");
         }
+
+        _frameDuration = ResolveFrameDuration();
+    }
+
+    /// <summary>Длительность кадра для восстановления PTS, когда поток его не прислал.</summary>
+    private double ResolveFrameDuration()
+    {
+        foreach (AVRational rate in new[] { _video->framerate, _track.Parameters->framerate })
+        {
+            if (rate.num <= 0 || rate.den <= 0)
+                continue;
+
+            double fps = rate.num / (double)rate.den;
+            if (fps is > 0 and < 1000)
+                return 1.0 / fps;
+        }
+
+        return 0.04;
     }
 
     private void RunAsync(CancellationToken ct)
@@ -111,6 +136,7 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
                     {
                         ffmpeg.avcodec_flush_buffers(_video);
                         _waitingForKeyframe = !packet.IsKeyFrame;
+                        _lastPts = double.NegativeInfinity;
                     }
 
                     if (_waitingForKeyframe)
@@ -122,6 +148,7 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
 
                         _waitingForKeyframe = false;
                         ffmpeg.avcodec_flush_buffers(_video);
+                        _lastPts = double.NegativeInfinity;
                     }
 
                     _lastPacketPts = packet.PtsSeconds;
@@ -220,8 +247,14 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
         {
             fixed (byte* destination = pixels)
             {
-                byte*[] destinationData = new byte*[] { destination, null, null, null };
-                int[] destinationLines = new[] { width * 4, 0, 0, 0 };
+                _destinationData[0] = destination;
+                _destinationData[1] = null;
+                _destinationData[2] = null;
+                _destinationData[3] = null;
+                _destinationLines[0] = width * 4;
+                _destinationLines[1] = 0;
+                _destinationLines[2] = 0;
+                _destinationLines[3] = 0;
 
                 ffmpeg.sws_scale(
                     _sws,
@@ -229,8 +262,8 @@ internal sealed unsafe class VideoDecodeWorker : IDisposable
                     _frame->linesize,
                     0,
                     height,
-                    destinationData,
-                    destinationLines);
+                    _destinationData,
+                    _destinationLines);
             }
 
             _onFrame(frame);
