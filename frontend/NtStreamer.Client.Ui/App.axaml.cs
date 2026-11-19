@@ -19,6 +19,8 @@ public partial class App : Application
 
     public IServiceProvider Services { get; private set; } = null!;
 
+    private int _servicesDisposed;
+
     public override void Initialize()
     {
         // LiveCharts2 (charts are Skia-drawn, not controls): register the Skia back-end, the built-in
@@ -59,6 +61,9 @@ public partial class App : Application
                 MainWindow window = interaction.Track(new MainWindow { DataContext = mainViewModel });
                 rootProvider.Root = window;
                 desktop.MainWindow = window;
+
+                // Иначе SignalR-соединения и server-scope'ы живут до убийства процесса.
+                desktop.Exit += (_, _) => DisposeServices();
                 break;
             case IActivityApplicationLifetime activity:
                 // Android may create several activities during the app lifetime, each with its own view.
@@ -77,6 +82,21 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private void DisposeServices()
+    {
+        if (Interlocked.Exchange(ref _servicesDisposed, 1) != 0)
+            return;
+
+        try
+        {
+            (Services as IDisposable)?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.TraceError($"Service provider dispose failed: {exception}");
+        }
     }
 
     private IServiceProvider BuildServices()

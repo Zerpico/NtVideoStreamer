@@ -115,10 +115,21 @@
             </ui:FANavigationView.MenuItemTemplate>
 
             <Panel>
-                <!-- Visited pages stay in the visual tree and are only hidden (see PageHost). -->
-                <controls:PageHost Navigation="{Binding Navigation}"
-                               Container.Name="page"
-                               Container.Sizing="Width" />
+                <Grid RowDefinitions="Auto,*">
+                    <!-- Ошибка активации текущей страницы: одна полоса на всё приложение. -->
+                    <ui:FAInfoBar Grid.Row="0"
+                                  Severity="Error"
+                                  IsClosable="False"
+                                  Margin="12,8,12,0"
+                                  IsOpen="{Binding Navigation.CurrentPage.HasError}"
+                                  Message="{Binding Navigation.CurrentPage.Error}" />
+
+                    <!-- Visited pages stay in the visual tree and are only hidden (see PageHost). -->
+                    <controls:PageHost Grid.Row="1"
+                                   Navigation="{Binding Navigation}"
+                                   Container.Name="page"
+                                   Container.Sizing="Width" />
+                </Grid>
 
                 <!-- Dims the content while the menu is open over it. Taps go through to the light-dismiss layer. -->
                 <Border Classes="scrim" />

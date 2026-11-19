@@ -85,6 +85,10 @@ public sealed class StoragePreviewService : IDisposable
         ++_version;
         CancelRequest();
 
+        // Снимаем картинку с экрана: иначе Release ниже пропустит именно её,
+        // и пиксели Skia останутся жить до конца сессии.
+        Preview.Clear();
+
         // Кадры держат пиксели за пределами кучи: после закрытого мастера их некому показать.
         foreach (IImage image in _images.Values)
         {

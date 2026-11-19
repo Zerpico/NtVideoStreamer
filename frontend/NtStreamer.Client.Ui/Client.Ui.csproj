@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>NtStreamer.Client.Ui</AssemblyName>
     <RootNamespace>NtStreamer.Client.Ui</RootNamespace>
+    <!-- Проверяем биндинги на этапе сборки: без этого ошибки вида !Servers.Count
+         всплывают только в рантайме (и по-разному в Desktop/WASM). -->
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <ItemGroup>

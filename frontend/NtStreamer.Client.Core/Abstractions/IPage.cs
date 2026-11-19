@@ -21,6 +21,12 @@ public interface IPage : INotifyPropertyChanged, IDisposable
     /// </summary>
     string? Title { get; }
 
+    /// <summary>Error of the last activation, if it failed. Shown by the shell above the page.</summary>
+    string? Error { get; }
+
+    /// <summary>True when <see cref="Error"/> is set.</summary>
+    bool HasError { get; }
+
     /// <summary>
     /// Attaches the navigation, notifications, server and parameter. Called once, before the page is
     /// shown for the first time (a kept-alive page is initialized once, not on every visit).

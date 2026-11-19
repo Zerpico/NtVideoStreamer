@@ -11,6 +11,8 @@ namespace NtStreamer.Client.Ui.ViewModels;
 /// </summary>
 public abstract partial class PageViewModel : ObservableObject, IPage
 {
+    private readonly SemaphoreSlim _activationGate = new(1, 1);
+
     private CancellationTokenSource? _active;
     private INavigationService? _navigation;
     private INotificationCenter? _notifications;
@@ -23,6 +25,10 @@ public abstract partial class PageViewModel : ObservableObject, IPage
     /// <summary>Error of the last activation, if it failed.</summary>
     [ObservableProperty]
     public partial string? Error { get; protected set; }
+
+    public bool HasError => !string.IsNullOrEmpty(Error);
+
+    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
     /// <summary>Page header and browser tab title; null shows the title from the page registration.</summary>
     [ObservableProperty]
@@ -109,25 +115,42 @@ public abstract partial class PageViewModel : ObservableObject, IPage
 
     private async void Activate()
     {
-        if (_disposed || _active is not null)
+        if (_disposed)
             return;
 
-        var active = new CancellationTokenSource();
-        _active = active;
-        Error = null;
-        OnPropertyChanged(nameof(IsActive));
-
+        // Deactivate может прийти, пока OnActivatedAsync ещё выполняется (например, пользователь
+        // сразу ушёл со страницы). Без гейта повторный OnNavigatedTo запустил бы второй
+        // OnActivatedAsync параллельно первому.
+        await _activationGate.WaitAsync();
         try
         {
-            await OnActivatedAsync(active.Token);
+            if (_disposed || _active is not null)
+                return;
+
+            var active = new CancellationTokenSource();
+            _active = active;
+            Error = null;
+            OnPropertyChanged(nameof(IsActive));
+
+            try
+            {
+                await OnActivatedAsync(active.Token);
+            }
+            catch (OperationCanceledException) when (active.IsCancellationRequested)
+            {
+            }
+            catch (Exception e)
+            {
+                if (_disposed || active.IsCancellationRequested)
+                    return;
+
+                Trace.TraceError($"{GetType().Name} activation failed: {e}");
+                Error = e.Message;
+            }
         }
-        catch (OperationCanceledException) when (active.IsCancellationRequested)
+        finally
         {
-        }
-        catch (Exception e)
-        {
-            Trace.TraceError($"{GetType().Name} activation failed: {e}");
-            Error = e.Message;
+            _activationGate.Release();
         }
     }
 
