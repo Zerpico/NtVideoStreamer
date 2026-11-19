@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -55,7 +56,9 @@ public static class WebServerBuilderExtensions
         services.AddAntiforgery();
         services.AddSingleton<PublicHostResolver>();
 
-        services.AddSignalR()
+        services.AddSingleton<SignalRConnectionRegistry>();
+        services.AddSingleton<SignalRShutdownFilter>();
+        services.AddSignalR(options => options.AddFilter<SignalRShutdownFilter>())
             .AddJsonProtocol(options => NtStreamerJsonOptions.Configure(options.PayloadSerializerOptions));
         services.AddHostedService<ChannelChangeNotifier>();
         services.AddSingleton<SystemMetricsSubscriptionRegistry>();
