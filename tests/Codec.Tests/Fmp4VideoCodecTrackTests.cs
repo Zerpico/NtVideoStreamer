@@ -1,7 +1,6 @@
 using FluentAssertions;
 using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Core.Models;
-using SharpMP4.Tracks;
 
 namespace Codec.Tests;
 
@@ -32,7 +31,7 @@ public class Fmp4VideoCodecTrackTests
         var fragments = new List<byte[]>();
         using (var engine = new Fmp4Muxer(300, fragments.Add))
         {
-            engine.InitializeTrack(new TestVideoTrack
+            var sourceTrack = new TestVideoTrack
             {
                 Index = 0,
                 TrackId = "v0",
@@ -41,7 +40,9 @@ public class Fmp4VideoCodecTrackTests
                 Height = Height,
                 FrameRate = Fps,
                 TimebaseDen = 90000
-            });
+            };
+            sourceTrack.SetDimensions(Width, Height, Fps);
+            engine.InitializeTrack(sourceTrack);
 
             for (int i = 0; i < packets.Length; i++)
             {
@@ -123,7 +124,7 @@ public class Fmp4VideoCodecTrackTests
     public void Mpeg2Track_InitSegmentHasMp4vEntryAndDimensions()
     {
         var init = MuxTrack(CodecType.MPEG2VIDEO, LoadPackets("mpeg2.pkts"));
-        var entry = FindFirstSampleEntry(init, "mp4v");
+        var entry = FindFirstSampleEntry(init, "mp2v");
         Mp4BoxReader.ReadUInt16(init, entry.BodyStart + 24).Should().Be(Width);
         Mp4BoxReader.ReadUInt16(init, entry.BodyStart + 26).Should().Be(Height);
     }
@@ -132,7 +133,7 @@ public class Fmp4VideoCodecTrackTests
     public void Mpeg2Track_EsdsCarriesMpeg2Oti()
     {
         var init = MuxTrack(CodecType.MPEG2VIDEO, LoadPackets("mpeg2.pkts"));
-        var entry = FindFirstSampleEntry(init, "mp4v");
+        var entry = FindFirstSampleEntry(init, "mp2v");
         var esds = SampleEntryChildren(init, entry).Should().ContainSingle(b => b.Type == "esds").Subject;
 
         var body = init[(esds.BodyStart - 8)..esds.End];

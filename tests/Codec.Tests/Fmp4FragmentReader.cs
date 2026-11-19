@@ -18,8 +18,8 @@ internal sealed class Fmp4Fragment
 internal static class Fmp4FragmentReader
 {
     /// <summary>
-    /// Наш мьюксер пишет по одному moof+mdat на трек, поэтому каждый фрагмент разбирается
-    /// независимо. Сегменты без moof (init-сегмент) пропускаются.
+    /// Mp4BoxKit пишет общий moof с отдельным traf для каждой дорожки. Сегменты без moof
+    /// (init-сегмент) пропускаются.
     /// </summary>
     public static List<Fmp4Fragment> Read(IEnumerable<byte[]> segments)
     {
@@ -33,61 +33,61 @@ internal static class Fmp4FragmentReader
             if (moof == null || mdat == null)
                 continue;
 
-            var traf = Mp4BoxReader.FindPath(segment, moof, "traf");
-            if (traf == null)
-                continue;
-
-            var tfhd = Mp4BoxReader.FindPath(segment, traf, "tfhd");
-            var tfdt = Mp4BoxReader.FindPath(segment, traf, "tfdt");
-            var trun = Mp4BoxReader.FindPath(segment, traf, "trun");
-            if (tfhd == null || trun == null)
-                continue;
-
-            // tfhd: version+flags (4), track_ID (4).
-            var trackId = Mp4BoxReader.ReadUInt32(segment, tfhd.BodyStart + 4);
-
-            ulong baseMediaDecodeTime = 0;
-            if (tfdt != null)
+            foreach (var traf in Mp4BoxReader.FindAll(segment, moof, "traf"))
             {
-                var version = segment[tfdt.BodyStart];
-                baseMediaDecodeTime = version == 1
-                    ? ((ulong)Mp4BoxReader.ReadUInt32(segment, tfdt.BodyStart + 4) << 32)
-                      | Mp4BoxReader.ReadUInt32(segment, tfdt.BodyStart + 8)
-                    : Mp4BoxReader.ReadUInt32(segment, tfdt.BodyStart + 4);
+                var tfhd = Mp4BoxReader.FindPath(segment, traf, "tfhd");
+                var tfdt = Mp4BoxReader.FindPath(segment, traf, "tfdt");
+                var trun = Mp4BoxReader.FindPath(segment, traf, "trun");
+                if (tfhd == null || trun == null)
+                    continue;
+
+                var trackId = Mp4BoxReader.ReadUInt32(segment, tfhd.BodyStart + 4);
+                ulong baseMediaDecodeTime = 0;
+                if (tfdt != null)
+                {
+                    var version = segment[tfdt.BodyStart];
+                    baseMediaDecodeTime = version == 1
+                        ? ((ulong)Mp4BoxReader.ReadUInt32(segment, tfdt.BodyStart + 4) << 32)
+                          | Mp4BoxReader.ReadUInt32(segment, tfdt.BodyStart + 8)
+                        : Mp4BoxReader.ReadUInt32(segment, tfdt.BodyStart + 4);
+                }
+
+                var (durations, sizes, dataOffset) = ReadTrun(segment, trun);
+
+                var samples = new List<byte[]>(sizes.Count);
+                var offset = dataOffset is { } relativeOffset
+                    ? moof.BodyStart - 8 + relativeOffset
+                    : mdat.BodyStart;
+                foreach (var size in sizes)
+                {
+                    if (offset + size > mdat.End)
+                        break;
+                    samples.Add(segment[offset..(offset + (int)size)]);
+                    offset += (int)size;
+                }
+
+                fragments.Add(new Fmp4Fragment
+                {
+                    TrackId = trackId,
+                    BaseMediaDecodeTime = baseMediaDecodeTime,
+                    SampleDurations = durations,
+                    Samples = samples
+                });
             }
-
-            var (durations, sizes) = ReadTrun(segment, trun);
-
-            var samples = new List<byte[]>(sizes.Count);
-            var offset = mdat.BodyStart;
-            foreach (var size in sizes)
-            {
-                if (offset + size > mdat.End)
-                    break;
-                samples.Add(segment[offset..(offset + (int)size)]);
-                offset += (int)size;
-            }
-
-            fragments.Add(new Fmp4Fragment
-            {
-                TrackId = trackId,
-                BaseMediaDecodeTime = baseMediaDecodeTime,
-                SampleDurations = durations,
-                Samples = samples
-            });
         }
 
         return fragments;
     }
 
-    private static (List<uint> Durations, List<uint> Sizes) ReadTrun(byte[] data, Mp4Box trun)
+    private static (List<uint> Durations, List<uint> Sizes, int? DataOffset) ReadTrun(byte[] data, Mp4Box trun)
     {
         var flags = Mp4BoxReader.ReadUInt32(data, trun.BodyStart) & 0x00FFFFFF;
         var sampleCount = Mp4BoxReader.ReadUInt32(data, trun.BodyStart + 4);
 
         var offset = trun.BodyStart + 8;
+        int? dataOffset = null;
         if ((flags & 0x000001) != 0)
-            offset += 4; // data-offset
+        { dataOffset = unchecked((int)Mp4BoxReader.ReadUInt32(data, offset)); offset += 4; }
         if ((flags & 0x000004) != 0)
             offset += 4; // first-sample-flags
 
@@ -111,7 +111,7 @@ internal static class Fmp4FragmentReader
                 offset += 4;
         }
 
-        return (durations, sizes);
+        return (durations, sizes, dataOffset);
     }
 
     /// <summary>track_ID дорожки, у которой в moov прописан заданный handler_type</summary>

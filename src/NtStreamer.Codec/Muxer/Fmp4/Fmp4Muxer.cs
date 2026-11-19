@@ -1,397 +1,435 @@
-using SharpMP4.Builders;
-using SharpMP4.Tracks;
+using Mp4BoxKit;
+using Mp4BoxKit.Codecs;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
 using NtStreamer.Codec.Bitstream;
-
-// Имена треков совпадают в NtStreamer.Codec.Media и SharpMP4.Tracks, поэтому здесь
-// подтягиваем из Media только то, что действительно нужно, по псевдониму.
+using NtStreamer.Codec.Media;
+using Mp4Codec = Mp4BoxKit.Codec;
+using Mp4Flags = Mp4BoxKit.SampleFlags;
+using CoreMediaType = NtStreamer.Core.Models.MediaType;
 using TimedTextTrack = NtStreamer.Codec.Media.TimedTextTrack;
 
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
 public sealed class Fmp4Muxer : IMseMuxer
 {
-    private const double FallbackFps = 25.0;
-
-    // Сколько показывать реплику, если источник не сообщил длительность
+    private const double FallbackFps = 25;
     private static readonly TimeSpan DefaultCueDuration = TimeSpan.FromSeconds(2);
 
     private sealed class TrackCtx
     {
-        public required uint TrackId { get; init; }
-        public required MediaType MediaType { get; init; }
-        public required CodecType CodecType { get; init; }
+        public required MediaTrack Source { get; init; }
+        public required TrackId Id { get; init; }
         public required uint Timescale { get; init; }
-        public required int NominalSampleDuration { get; init; }
-        public required ITrack Track { get; init; }
-        public Queue<(TimeSpan Dts, TimeSpan Pts)> PendingTimings { get; } = new();
-
-        // Только для субтитров: реплики, ещё не выданные в билдер
-        public Queue<(long StartTicks, long DurationTicks, byte[] Payload)> PendingCues { get; } = new();
-
-        // Только для субтитров: до какой отметки на шкале трека уже выданы сэмплы
-        // Текстовая дорожка обязана быть непрерывной, поэтому это и позиция следующего сэмпла
+        public required int NominalDuration { get; init; }
+        public Queue<(long Start, long Duration, byte[] Payload)> Cues { get; } = new();
         public long EmittedEnd { get; set; }
     }
 
-    private readonly FragmentedBlobOutput _output;
-    private readonly CustomFragmentedMp4Builder _builder;
-    private readonly Dictionary<int, TrackCtx> _tracks = new();
+    private sealed record QueuedPacket(int StreamIndex, byte[]? Data, TimeSpan Pts,
+        TimeSpan Dts, TimeSpan? Duration, bool IsKeyFrame);
+
+    private readonly ulong _fragmentMs;
     private readonly Action<byte[]> _onFragmentReady;
-    private readonly ulong _maxFragmentLengthInMs;
-
-    // Исходные треки в порядке добавления - из них лениво строится codec-строка для MSE
-    // (у live SPS/профиль появляются позже InitializeTrack)
+    private readonly Dictionary<int, MediaTrack> _sourceTracks = new();
+    private readonly Dictionary<int, TrackCtx> _tracks = new();
+    private readonly Dictionary<int, object> _sampleProcessors = new();
     private readonly List<MediaTrack> _mediaTracks = new(2);
-
-    // Общее начало отсчёта - DTS самого первого пакета. Билдер копит время каждого трека с нуля,
-    // поэтому позиции субтитровых сэмплов надо считать от той же точки, иначе текст разъедется с видео
+    private Mp4FragmentedWriter? _writer;
     private TimeSpan? _epoch;
-
-    // Последний известный DTS не-субтитровых треков - часы для подкачки текста
     private TimeSpan _mediaClock;
+    private bool _flushed;
 
     public Fmp4Muxer(ulong maxFragmentLengthInMs, Action<byte[]> onFragmentReady)
     {
+        _fragmentMs = maxFragmentLengthInMs;
         _onFragmentReady = onFragmentReady;
-        _maxFragmentLengthInMs = maxFragmentLengthInMs;
-        _output = new FragmentedBlobOutput();
-        _output.OnFragmentReady += OnFragmentReady;
-        _builder = new CustomFragmentedMp4Builder(_output, maxFragmentLengthInMs);
     }
 
     public void InitializeTrack(MediaTrack track)
     {
-        var timescale = (uint)Math.Max(1, track.TimebaseDen);
-        ITrack? sharpTrack = null;
-
-        if (track is VideoTrack videoTrack)
+        _sourceTracks[track.Index] = track;
+        if (track.CodecType == CodecType.MPEG2VIDEO)
         {
-            var fps = videoTrack.FrameRate > 0 ? videoTrack.FrameRate : FallbackFps;
-            var defaultSampleDuration = (int)Math.Round(timescale / fps);
-
-            sharpTrack = videoTrack.CodecType switch
-            {
-                CodecType.H264 => new H264Track(timescale, defaultSampleDuration),
-                CodecType.HEVC => new H265Track(timescale, defaultSampleDuration),
-                CodecType.VVC => new H266Track(timescale, defaultSampleDuration),
-                CodecType.AV1 => new AV1Track(timescale, defaultSampleDuration),
-                CodecType.MJPEG => new MjpegTrack(
-                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
-                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
-                    timescale,
-                    defaultSampleDuration),
-                CodecType.VP9 => new Vp9Track(
-                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
-                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
-                    timescale,
-                    defaultSampleDuration),
-                CodecType.MPEG2VIDEO => new Mpeg2Track(
-                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
-                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
-                    timescale,
-                    defaultSampleDuration),
-                CodecType.MPEG4 => new Mpeg4Track(
-                    videoTrack.Width > 0 ? (ushort)videoTrack.Width : (ushort)0,
-                    videoTrack.Height > 0 ? (ushort)videoTrack.Height : (ushort)0,
-                    timescale,
-                    defaultSampleDuration),
-                _ => null
-            };
+            _sampleProcessors[track.Index] = new Mpeg2Track(
+                (ushort)Math.Max(0, (track as VideoTrack)?.Width ?? 0),
+                (ushort)Math.Max(0, (track as VideoTrack)?.Height ?? 0),
+                (uint)Math.Max(1, track.TimebaseDen), 1);
         }
-        else if (track is AudioTrack audioTrack)
+        else if (track.CodecType == CodecType.MPEG4)
         {
-            sharpTrack = audioTrack.CodecType switch
-            {
-                CodecType.AAC => new AACTrack(
-                    (byte)Math.Max(1, audioTrack.Channels),
-                    timescale,
-                    (ushort)Math.Max(8, audioTrack.BitsPerSample)),
-                CodecType.OPUS => CreateOpusTrack(audioTrack),
-                // MPEG audio (MP3/MP2) shares the "mp4a"/OTI 0x6B sample entry.
-                CodecType.MP3 or CodecType.MP2 => new Mp3MuxTrack(
-                    (byte)Math.Max(1, audioTrack.Channels),
-                    Math.Max(8000u, (uint)audioTrack.SampleRate)),
-                _ => null
-            };
+            _sampleProcessors[track.Index] = new Mpeg4Track(
+                (ushort)Math.Max(0, (track as VideoTrack)?.Width ?? 0),
+                (ushort)Math.Max(0, (track as VideoTrack)?.Height ?? 0),
+                (uint)Math.Max(1, track.TimebaseDen), 1);
         }
-        else if (track is SubtitleTrack subtitleTrack)
-        {
-            sharpTrack = CreateSubtitleTrack(subtitleTrack, timescale);
-        }
-
-        if (sharpTrack == null)
-            return;
-
-        foreach (var parameterSet in track.ParameterSets)
-        {
-            sharpTrack.ProcessSample(parameterSet, out _, out _);
-        }
-
-        _builder.AddTrack(sharpTrack);
-
-        _tracks[track.Index] = new TrackCtx
-        {
-            TrackId = sharpTrack.TrackID,
-            MediaType = track.MediaType,
-            CodecType = track.CodecType,
-            Timescale = Math.Max(1u, sharpTrack.Timescale),
-            NominalSampleDuration = Math.Max(1, sharpTrack.DefaultSampleDuration),
-            Track = sharpTrack
-        };
-
-        // Субтитры в MSE codec-строку не входят.
-        if (track.MediaType is MediaType.Video or MediaType.Audio)
-            _mediaTracks.Add(track);
     }
 
-    /// <summary>
-    /// RFC 6381 codec-строка для mime (например "avc1.42c01e,mp4a.40.2").
-    /// Строится лениво у live профиль/SPS появляются позже подписки. null, пока не определён ни один кодек
-    /// </summary>
     public string? TryGetCodecString()
     {
         var parts = new List<string>(_mediaTracks.Count);
         foreach (var track in _mediaTracks)
         {
-            var s = Fmp4CodecStrings.TryBuild(track);
-            if (!string.IsNullOrEmpty(s))
-                parts.Add(s!);
+            var codec = Fmp4CodecStrings.TryBuild(track);
+            if (!string.IsNullOrEmpty(codec))
+                parts.Add(codec);
         }
-        return parts.Count > 0 ? string.Join(",", parts) : null;
-    }
-
-    private static ITrack CreateOpusTrack(AudioTrack audioTrack)
-        => new OpusMuxTrack((byte)Math.Max(1, audioTrack.Channels));
-
-    private static ITrack? CreateSubtitleTrack(SubtitleTrack track, uint timescale)
-    {
-        if (track is not TimedTextTrack timedText)
-            return null;
-
-        var sharpTrack = new Tx3gTrack(
-            timescale,
-            (int)Math.Max(1, timescale * DefaultCueDuration.TotalSeconds),
-            timedText.PayloadKind,
-            timedText.Width > 0 ? (ushort)timedText.Width : (ushort)0,
-            timedText.Height > 0 ? (ushort)timedText.Height : (ushort)0);
-
-        sharpTrack.Language = timedText.Language;
-        return sharpTrack;
+        return parts.Count == 0 ? null : string.Join(',', parts);
     }
 
     public void ProcessPacket(PooledMediaPacket packet)
     {
-        if (!_tracks.TryGetValue(packet.StreamIndex, out var ctx))
+        if (_flushed || !_sourceTracks.TryGetValue(packet.StreamIndex, out var source))
             return;
 
-        var packetDts = packet.DecodeTimestamp ?? packet.Timestamp;
-        _epoch ??= ctx.MediaType == MediaType.Subtitle ? packet.Timestamp : packetDts;
+        source.TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket);
+        var sourceDts = packet.DecodeTimestamp ?? packet.Timestamp;
+        if (_writer is null && (_epoch is null || sourceDts < _epoch.Value))
+            _epoch = sourceDts;
+        else
+            _epoch ??= source.MediaType == CoreMediaType.Subtitle ? packet.Timestamp : sourceDts;
 
-        if (ctx.MediaType == MediaType.Subtitle)
+        var rawData = packet.DataMemory.ToArray();
+        var processedData = ProcessCodecSample(source, rawData, out var detectedKeyFrame);
+        var queued = new QueuedPacket(packet.StreamIndex, processedData,
+            packet.Timestamp, packet.DecodeTimestamp ?? packet.Timestamp, packet.Duration,
+            packet.IsKeyPacket || detectedKeyFrame || DetectRandomAccess(source.CodecType, packet.DataMemory.Span));
+
+        TryInitializeWriter();
+        if (_writer is null)
+            return;
+
+        ProcessQueued(queued);
+    }
+
+    public void Flush()
+    {
+        if (_flushed)
+            return;
+
+        _flushed = true;
+        if (_writer is not null)
+        {
+            PumpSubtitles(TimeSpan.MaxValue);
+            _writer.Complete();
+        }
+    }
+
+    private void TryInitializeWriter()
+    {
+        if (_writer is not null || _sourceTracks.Count == 0)
+            return;
+
+        foreach (var source in _sourceTracks.Values)
+        {
+            var configuration = CreateConfiguration(source);
+            var canCreate = source switch
+            {
+                VideoTrack video => video.Width > 0 && video.Height > 0 &&
+                    (!ConfigurationRequired(source.CodecType) || !configuration.IsEmpty),
+                AudioTrack audio => audio.SampleRate > 0 && audio.Channels > 0 &&
+                    (source.CodecType == CodecType.AAC || !ConfigurationRequired(source.CodecType) || !configuration.IsEmpty),
+                TimedTextTrack => true,
+                _ => false
+            };
+            if (!canCreate)
+                return;
+        }
+
+        var options = new Mp4FragmentedWriterOptions
+        {
+            FragmentBoundary = Fmp4FragmentBoundary.KeyFrameAfterTargetDuration,
+            TargetFragmentDuration = TimeSpan.FromMilliseconds(Math.Max(1, _fragmentMs)),
+            WriteSegmentType = false
+        };
+        var writer = new Mp4FragmentedWriter(options, OnSegmentReady);
+
+        foreach (var source in _sourceTracks.Values.OrderBy(x => x.Index))
+        {
+            if (!TryAddTrack(writer, source, out var ctx))
+            {
+                return;
+            }
+            _tracks.Add(source.Index, ctx);
+            if (source.MediaType is CoreMediaType.Video or CoreMediaType.Audio)
+                _mediaTracks.Add(source);
+        }
+
+        _writer = writer;
+    }
+
+    private bool TryAddTrack(Mp4FragmentedWriter writer, MediaTrack source, out TrackCtx context)
+    {
+        var timescale = (uint)Math.Max(1, source.TimebaseDen);
+        var fps = source is VideoTrack sourceVideo && sourceVideo.FrameRate > 0 ? sourceVideo.FrameRate : FallbackFps;
+        var nominalDuration = Math.Max(1, (int)Math.Round(timescale / fps));
+        var config = CreateConfiguration(source);
+        TrackId id;
+
+        switch (source)
+        {
+            case VideoTrack video:
+                if (video.Width <= 0 || video.Height <= 0 || ConfigurationRequired(source.CodecType) && config.IsEmpty)
+                {
+                    context = null!;
+                    return false;
+                }
+                id = writer.AddVideo(new VideoTrackOptions(ToMp4Codec(source.CodecType), video.Width,
+                    video.Height, timescale, config));
+                break;
+            case AudioTrack audio:
+                if (audio.SampleRate <= 0 || audio.Channels <= 0 ||
+                    source.CodecType != CodecType.AAC && ConfigurationRequired(source.CodecType) && config.IsEmpty)
+                {
+                    context = null!;
+                    return false;
+                }
+                id = writer.AddAudio(new AudioTrackOptions(ToMp4Codec(source.CodecType), audio.Channels,
+                    audio.SampleRate, Math.Max(8, audio.BitsPerSample), timescale, config));
+                nominalDuration = source.CodecType switch
+                {
+                    CodecType.OPUS => 960,
+                    CodecType.MP3 => audio.SampleRate > 24000 ? 1152 : 576,
+                    _ => 1024
+                };
+                break;
+            case TimedTextTrack text:
+                id = writer.AddSubtitle(new SubtitleTrackOptions(Mp4Codec.Tx3g, timescale,
+                    Width: text.Width, Height: text.Height, Language: text.Language));
+                break;
+            default:
+                context = null!;
+                return false;
+        }
+
+        context = new TrackCtx
+        {
+            Source = source,
+            Id = id,
+            Timescale = timescale,
+            NominalDuration = nominalDuration
+        };
+        return true;
+    }
+
+    private ReadOnlyMemory<byte> CreateConfiguration(MediaTrack track)
+    {
+        var parameters = track.ParameterSets;
+        switch (track.CodecType)
+        {
+            case CodecType.H264 when GetParameterSet(parameters, 7) is { } sps && GetParameterSet(parameters, 8) is { } pps:
+                return AvcConfiguration.CreateFromSpsPps(sps, pps);
+            case CodecType.HEVC when GetHevcParameterSet(parameters, 32) is { } vps && GetHevcParameterSet(parameters, 33) is { } hsps && GetHevcParameterSet(parameters, 34) is { } hpps:
+                return HvcConfiguration.CreateFromParameterSets(vps, hsps, hpps);
+            case CodecType.AAC when track is AACTrack aac && aac.AudioSpecificConfig is { } asc:
+                return AacConfiguration.CreateEsdsFromAudioSpecificConfig(asc);
+            case CodecType.OPUS:
+                return OpusConfiguration.CreateDops(
+                    (byte)Math.Clamp(track is AudioTrack opus ? opus.Channels : 2, 1, byte.MaxValue),
+                    preSkip: 3840,
+                    inputSampleRate: 48_000);
+            case CodecType.MP3 or CodecType.MP2:
+                return EsdsConfiguration.Create(
+                    (byte)(track.CodecType == CodecType.MP2 ? 0x69 : 0x6B),
+                    streamType: 5);
+            case CodecType.VP9:
+                return Vp9Configuration.CreateVpcC(
+                    profile: (byte)(track is NtStreamer.Codec.Media.Vp9Track vp9 ? vp9.Profile : 0),
+                    level: 31,
+                    bitDepth: 8,
+                    chromaSubsampling: 0,
+                    videoFullRange: false);
+            case CodecType.AV1:
+                return new byte[] { 0x81, 0x00, 0x0C, 0x00 };
+            case CodecType.MPEG2VIDEO:
+                return _sampleProcessors.GetValueOrDefault(track.Index) is Mpeg2Track mpeg2 && mpeg2.DecoderSpecificInfo is { Length: > 0 } mpeg2Config
+                    ? EsdsConfiguration.Create(0x61, 4, mpeg2Config)
+                    : ReadOnlyMemory<byte>.Empty;
+            case CodecType.MPEG4:
+                return _sampleProcessors.GetValueOrDefault(track.Index) is Mpeg4Track mpeg4 && mpeg4.DecoderSpecificInfo is { Length: > 0 } mpeg4Config
+                    ? EsdsConfiguration.Create(0x20, 4, mpeg4Config)
+                    : ReadOnlyMemory<byte>.Empty;
+            case CodecType.VVC:
+                return CreateVvcConfiguration(parameters);
+            default:
+                return ReadOnlyMemory<byte>.Empty;
+        }
+    }
+
+    private static byte[]? GetParameterSet(IReadOnlyList<byte[]> sets, int type) =>
+        sets.FirstOrDefault(x => x.Length > 0 && (x[0] & 0x1f) == type);
+
+    private static byte[]? GetHevcParameterSet(IReadOnlyList<byte[]> sets, int type) =>
+        sets.FirstOrDefault(x => x.Length >= 2 && ((x[0] >> 1) & 0x3f) == type);
+
+    private void ProcessQueued(QueuedPacket packet)
+    {
+        if (_writer is null || !_tracks.TryGetValue(packet.StreamIndex, out var ctx))
+        {
+            return;
+        }
+
+        if (ctx.Source.MediaType == CoreMediaType.Subtitle)
         {
             EnqueueCue(ctx, packet);
             return;
         }
 
-        if (packetDts > _mediaClock)
-            _mediaClock = packetDts;
+        if (packet.Data is not { Length: > 0 } sampleData)
+            return;
 
-        if (ctx.MediaType == MediaType.Video)
+        if (packet.Dts > _mediaClock)
+            _mediaClock = packet.Dts;
+
+        var dts = ToTicks(packet.Dts - (_epoch ?? TimeSpan.Zero), ctx.Timescale);
+        var pts = ToTicks(packet.Pts - (_epoch ?? TimeSpan.Zero), ctx.Timescale);
+        var duration = packet.Duration is { } packetDuration && packetDuration > TimeSpan.Zero
+            ? checked((int)Math.Clamp(ToTicks(packetDuration, ctx.Timescale), 1, int.MaxValue))
+            : ctx.NominalDuration;
+        var flags = packet.IsKeyFrame ? Mp4Flags.KeyFrame : Mp4Flags.None;
+
+        if (ctx.Source.CodecType is CodecType.H264 or CodecType.HEVC)
         {
-            var pts = packet.Timestamp;
-            var dts = packet.DecodeTimestamp ?? pts;
-            ctx.PendingTimings.Enqueue((dts, pts));
-
-            // Only NAL-container codecs are split into per-NAL samples. MPEG-2/4 elementary
-            // streams must keep their start codes - each access unit goes out as one sample
-            if (ctx.CodecType == CodecType.H264 || ctx.CodecType == CodecType.HEVC || ctx.CodecType == CodecType.VVC)
-            {
-                foreach (var nal in NalUnitReader.ExtractNalus(packet.DataMemory))
-                {
-                    ctx.Track.ProcessSample(nal.ToArray(), out var processedSample, out var isRandomAccessPoint);
-                    if (processedSample == null)
-                        continue;
-
-                    var (duration, compositionOffset) = DequeueSampleTiming(ctx);
-                    _builder.ProcessRawSample(ctx.TrackId, processedSample, duration, isRandomAccessPoint, compositionOffset);
-                }
-            }
-            else
-            {
-                ctx.Track.ProcessSample(packet.DataMemory.ToArray(), out var processedSample, out var isRandomAccessPoint);
-                if (processedSample != null)
-                {
-                    var (duration, compositionOffset) = DequeueSampleTiming(ctx);
-                    _builder.ProcessRawSample(ctx.TrackId, processedSample, duration, isRandomAccessPoint, compositionOffset);
-                }
-                else if (ctx.PendingTimings.Count > 0)
-                {
-                    // Track dropped the access unit (pure configuration packet) - drain its
-                    // timing entry so the queue stays aligned with produced samples.
-                    ctx.PendingTimings.Dequeue();
-                }
-            }
+            var nalus = NalUnitReader.ExtractNalus(sampleData);
+            _writer.WriteSampleNalUnits(ctx.Id, nalus, pts, dts, flags, duration);
         }
         else
         {
-            ctx.Track.ProcessSample(packet.DataMemory.ToArray(), out var processedSample, out var isRandomAccessPoint);
-            if (processedSample != null)
-            {
-                _builder.ProcessRawSample(ctx.TrackId, processedSample, -1, isRandomAccessPoint);
-            }
+            _writer.WriteSample(ctx.Id, sampleData, pts, dts, flags, duration);
         }
 
         PumpSubtitles(SafeSubtitleClock());
     }
 
-    public void Flush()
+    private byte[]? ProcessCodecSample(MediaTrack track, byte[] sample, out bool isRandomAccessPoint)
     {
-        // Дотягиваем текст до конца последней реплики, иначе она осталась бы в очереди.
-        PumpSubtitles(TimeSpan.MaxValue);
-        _builder.FinalizeMedia();
+        isRandomAccessPoint = false;
+        switch (_sampleProcessors.GetValueOrDefault(track.Index))
+        {
+            case Mpeg2Track mpeg2:
+                mpeg2.ProcessSample(sample, out var mpeg2Output, out isRandomAccessPoint);
+                return mpeg2Output;
+            case Mpeg4Track mpeg4:
+                mpeg4.ProcessSample(sample, out var mpeg4Output, out isRandomAccessPoint);
+                return mpeg4Output;
+            default:
+                return sample;
+        }
     }
 
-    private void EnqueueCue(TrackCtx ctx, PooledMediaPacket packet)
+    private void EnqueueCue(TrackCtx ctx, QueuedPacket packet)
     {
-        if (packet.DataLength == 0)
+        if (packet.Data is not { Length: > 0 } cueData)
             return;
 
-        var start = packet.Timestamp - (_epoch ?? TimeSpan.Zero);
+        var start = packet.Pts - (_epoch ?? TimeSpan.Zero);
         if (start < TimeSpan.Zero)
             start = TimeSpan.Zero;
-
         var duration = packet.Duration is { } d && d > TimeSpan.Zero ? d : DefaultCueDuration;
-
-        ctx.Track.ProcessSample(packet.DataMemory.ToArray(), out var sample, out _);
-        if (sample == null || sample.Length == 0)
-            return;
-
-        ctx.PendingCues.Enqueue((
-            ToTimescale64(start, ctx.Timescale),
-            Math.Max(1, ToTimescale64(duration, ctx.Timescale)),
-            sample));
+        var payload = ctx.Source is TimedTextTrack { PayloadKind: SubtitlePayloadKind.Tx3gRaw }
+            ? cueData
+            : Tx3gTrack.Frame(cueData);
+        ctx.Cues.Enqueue((ToTicks(start, ctx.Timescale), Math.Max(1, ToTicks(duration, ctx.Timescale)), payload));
+        PumpSubtitles(SafeSubtitleClock());
     }
 
-    /// <summary>
-    /// До какой отметки безопасно достраивать текстовую дорожку. Отстаём от медиачасов на длину
-    /// фрагмента: реплика может прийти чуть позже видеокадра и должна успеть в ещё не записанный
-    /// фрагмент
-    /// </summary>
     private TimeSpan SafeSubtitleClock()
     {
         if (_epoch is not { } epoch)
             return TimeSpan.Zero;
-
-        var elapsed = _mediaClock - epoch - TimeSpan.FromMilliseconds(_maxFragmentLengthInMs);
+        var elapsed = _mediaClock - epoch - TimeSpan.FromMilliseconds(_fragmentMs);
         return elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
     }
 
-    /// <summary>
-    /// Достроить текстовые дорожки до отметки target: выдать созревшие реплики, промежутки
-    /// закрыть пустыми сэмплами. Разрывов в текстовой дорожке быть не должно - именно эта
-    /// плотность не даёт разрежённому треку затормозить выдачу фрагментов видео и звука
-    /// </summary>
     private void PumpSubtitles(TimeSpan target)
     {
-        foreach (var ctx in _tracks.Values)
+        if (_writer is null)
+            return;
+        foreach (var ctx in _tracks.Values.Where(x => x.Source.MediaType == CoreMediaType.Subtitle))
         {
-            if (ctx.MediaType != MediaType.Subtitle)
-                continue;
-
-            long targetTicks = target == TimeSpan.MaxValue
-                ? long.MaxValue
-                : ToTimescale64(target, ctx.Timescale);
-
-            while (ctx.PendingCues.Count > 0 && ctx.PendingCues.Peek().StartTicks <= targetTicks)
+            var targetTicks = target == TimeSpan.MaxValue ? long.MaxValue : ToTicks(target, ctx.Timescale);
+            while (ctx.Cues.Count > 0 && ctx.Cues.Peek().Start <= targetTicks)
             {
-                var cue = ctx.PendingCues.Dequeue();
-
-                // Опоздавшая реплика: её начало уже проехали - показываем с текущей отметки.
-                var start = Math.Max(cue.StartTicks, ctx.EmittedEnd);
+                var cue = ctx.Cues.Dequeue();
+                var start = Math.Max(cue.Start, ctx.EmittedEnd);
                 if (start > ctx.EmittedEnd)
-                    EmitSubtitleSample(ctx, Tx3gTrack.EmptySample, start - ctx.EmittedEnd);
-
-                var duration = cue.DurationTicks;
-
-                // Перекрытие: tx3g показывает ровно один сэмпл за раз, поэтому предыдущую
-                // реплику обрезаем по началу следующей.
-                if (ctx.PendingCues.Count > 0)
+                    EmitSubtitle(ctx, [0, 0], start - ctx.EmittedEnd);
+                var duration = cue.Duration;
+                if (ctx.Cues.Count > 0)
                 {
-                    var nextStart = Math.Max(ctx.PendingCues.Peek().StartTicks, start);
+                    var nextStart = Math.Max(ctx.Cues.Peek().Start, start);
                     if (nextStart > start)
                         duration = Math.Min(duration, nextStart - start);
                 }
-
-                EmitSubtitleSample(ctx, cue.Payload, Math.Max(1, duration));
+                EmitSubtitle(ctx, cue.Payload, Math.Max(1, duration));
             }
-
-            if (targetTicks == long.MaxValue)
-                continue;
-
-            // Паузу закрываем одним сэмплом на фрагмент, а не одним на видеокадр: перед
-            // самой репликой отставание всё равно добирается точно (выше), поэтому здесь
-            // спешить некуда, а лишние сэмплы только раздувают trun.
             var shortfall = targetTicks - ctx.EmittedEnd;
-            if (shortfall >= FragmentTicks(ctx))
-                EmitSubtitleSample(ctx, Tx3gTrack.EmptySample, shortfall);
+            if (targetTicks != long.MaxValue && shortfall >= Math.Max(1, (long)(_fragmentMs * ctx.Timescale / 1000)))
+                EmitSubtitle(ctx, [0, 0], shortfall);
         }
     }
 
-    /// <summary>Длина одного фрагмента на шкале трека, минимум один тик.</summary>
-    private long FragmentTicks(TrackCtx ctx) =>
-        Math.Max(1, (long)(_maxFragmentLengthInMs * ctx.Timescale / 1000));
-
-    private void EmitSubtitleSample(TrackCtx ctx, byte[] sample, long durationTicks)
+    private void EmitSubtitle(TrackCtx ctx, byte[] sample, long duration)
     {
-        if (durationTicks <= 0)
-            return;
-
-        // Длительность сэмпла в trun - 32-битная, поэтому длинную паузу режем на куски
-        while (durationTicks > 0)
+        while (duration > 0)
         {
-            var chunk = (int)Math.Min(durationTicks, int.MaxValue);
-            _builder.ProcessRawSample(ctx.TrackId, sample, chunk, isRandomAccessPoint: true, compositionTimeOffset: 0);
+            var chunk = (int)Math.Min(duration, int.MaxValue);
+            _writer!.WriteSample(ctx.Id, sample, ctx.EmittedEnd, ctx.EmittedEnd, Mp4Flags.KeyFrame, chunk);
             ctx.EmittedEnd += chunk;
-            durationTicks -= chunk;
+            duration -= chunk;
         }
     }
 
-    private static (int Duration, int CompositionOffset) DequeueSampleTiming(TrackCtx ctx)
+    private void OnSegmentReady(Fmp4Segment segment)
     {
-        if (ctx.PendingTimings.Count == 0)
-            return (ctx.NominalSampleDuration, 0);
-
-        var sample = ctx.PendingTimings.Dequeue();
-
-        var duration = ctx.NominalSampleDuration;
-        if (ctx.PendingTimings.Count > 0)
-        {
-            var next = ctx.PendingTimings.Peek();
-            var ticks = ToTimescale(next.Dts - sample.Dts, ctx.Timescale);
-            if (ticks > 0)
-                duration = ticks;
-        }
-
-        var compositionOffset = Math.Max(0, ToTimescale(sample.Pts - sample.Dts, ctx.Timescale));
-        return (duration, compositionOffset);
+        if (segment.Kind is Fmp4SegmentKind.Initialization or Fmp4SegmentKind.Media)
+            _onFragmentReady(segment.Data.ToArray());
     }
 
-    private static int ToTimescale(TimeSpan value, uint timescale) =>
-        (int)Math.Round(value.TotalSeconds * timescale);
-
-    private static long ToTimescale64(TimeSpan value, uint timescale) =>
-        (long)Math.Round(value.TotalSeconds * timescale);
-
-    private void OnFragmentReady(object? sender, FragmentBlobEventArgs e)
+    private static Mp4Codec ToMp4Codec(CodecType codec) => codec switch
     {
-        _onFragmentReady(e.Data);
+        CodecType.H264 => Mp4Codec.H264,
+        CodecType.HEVC => Mp4Codec.H265,
+        CodecType.VVC => Mp4Codec.Vvc,
+        CodecType.AV1 => Mp4Codec.Av1,
+        CodecType.VP9 => Mp4Codec.Vp9,
+        CodecType.MPEG2VIDEO => Mp4Codec.Mpeg2Video,
+        CodecType.MPEG4 => Mp4Codec.Mpeg4Video,
+        CodecType.MJPEG => Mp4Codec.Jpeg,
+        CodecType.AAC => Mp4Codec.Aac,
+        CodecType.OPUS => Mp4Codec.Opus,
+        CodecType.MP3 => Mp4Codec.Mp3,
+        CodecType.MP2 => Mp4Codec.Mpeg1Audio,
+        _ => throw new NotSupportedException($"Codec {codec} cannot be written to fMP4.")
+    };
+
+    private static bool ConfigurationRequired(CodecType codec) => codec is
+        CodecType.H264 or CodecType.HEVC or CodecType.VVC or CodecType.AV1 or CodecType.VP9 or
+        CodecType.MPEG2VIDEO or CodecType.MPEG4 or CodecType.AAC or CodecType.OPUS or CodecType.MP3 or CodecType.MP2;
+
+    private static bool DetectRandomAccess(CodecType codec, ReadOnlySpan<byte> data)
+    {
+        if (codec == CodecType.H264)
+            return NalUnitReader.ExtractNalus(data.ToArray()).Any(n => !n.IsEmpty && (n.Span[0] & 0x1f) == 5);
+        if (codec == CodecType.HEVC)
+            return NalUnitReader.ExtractNalus(data.ToArray()).Any(n => n.Length >= 2 && ((n.Span[0] >> 1) & 0x3f) is >= 16 and <= 21);
+        if (codec == CodecType.VP9)
+            return data.Length >= 4 && data[1] == 0x49 && data[2] == 0x83 && data[3] == 0x42;
+        return codec is CodecType.AAC or CodecType.OPUS or CodecType.MP3 or CodecType.MP2 or CodecType.MJPEG;
     }
+
+    private static ReadOnlyMemory<byte> CreateVvcConfiguration(IReadOnlyList<byte[]> parameterSets) =>
+        parameterSets.Count == 1 && parameterSets[0].Length >= 4 && parameterSets[0][0] == 1
+            ? parameterSets[0]
+            : ReadOnlyMemory<byte>.Empty;
+
+    private static long ToTicks(TimeSpan value, uint timescale) =>
+        checked((long)Math.Round(value.TotalSeconds * timescale));
 
     public void Dispose()
     {
-        _output.OnFragmentReady -= OnFragmentReady;
-        _output.Dispose();
+        if (!_flushed)
+            Flush();
+        _writer?.Dispose();
     }
 }

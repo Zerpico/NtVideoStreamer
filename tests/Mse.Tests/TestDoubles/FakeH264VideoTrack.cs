@@ -4,8 +4,8 @@ namespace Mse.Tests.TestDoubles;
 
 /// <summary>
 /// Минимальный double <see cref="VideoTrack"/>, отдаёт заранее собранные SPS/PPS как
-/// <see cref="ParameterSets"/> - именно это MseMuxerSubscriber передаёт в H264Track из
-/// SharpMP4 при создании, без живых пакетов.
+/// <see cref="ParameterSets"/>; размеры выставлены явно, чтобы трек можно было сериализовать
+/// через Mp4BoxKit до поступления видеопакетов.
 /// </summary>
 internal sealed class FakeH264VideoTrack : VideoTrack
 {
@@ -17,6 +17,7 @@ internal sealed class FakeH264VideoTrack : VideoTrack
         if (sps != null) list.Add(sps);
         if (pps != null) list.Add(pps);
         _parameterSets = list;
+        SetDimensions(640, 360);
     }
 
     public override CodecType CodecType => CodecType.H264;

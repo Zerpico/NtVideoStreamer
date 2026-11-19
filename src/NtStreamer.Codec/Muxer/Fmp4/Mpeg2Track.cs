@@ -1,73 +1,36 @@
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
-/// <summary>
-/// MPEG-2 video track (mp4v-es, objectTypeIndication 0x61, Main Profile). sequence/sequence-
-/// extension headers первого access unit уходят в esds DecSpecificInfo и остаются in-band;
-/// GOP header отмечает random access
-/// </summary>
 public sealed class Mpeg2Track : MpegVideoTrackBase
 {
-    // MPEG-2 Main Profile @ Main Level (то же значение, что пишет movenc FFmpeg)
-    private const byte Mp2vMainOti = 0x61;
+    private readonly MemoryStream _configuration = new();
 
-    private const byte PictureStartCode = 0x00;
-    private const byte SequenceStartCode = 0xB3;
+    public Mpeg2Track(ushort width, ushort height, uint timescale, int sampleDuration) : base(width, height) { }
 
-    public Mpeg2Track(ushort width, ushort height, uint timescale, int sampleDuration)
-        : base(Mp2vMainOti, width, height, timescale, sampleDuration)
+    public override void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
     {
-    }
-
-    protected override bool TryExtractConfig(byte[] accessUnit)
-    {
-        // Sequence headers may arrive as a leading unit of their own (encoders emit
-        // B3/B8 before the first picture), so parse dimensions from the header whenever
-        // it is present, but only mark config extraction complete once a picture follows.
+        var picture = FindStartCode(sample, 0x00);
+        var sequence = FindStartCode(sample, 0xB3);
+        isRandomAccessPoint = sequence >= 0 || picture >= 0 && picture + 6 < sample.Length && ((sample[picture + 5] >> 3) & 7) == 1;
         if (Width == 0 || Height == 0)
-            TryParseDimensions(accessUnit);
-
-        var pictureAt = FindStartCode(accessUnit, PictureStartCode);
-        if (pictureAt < 0)
-            return false; // headers-only unit so far, wait for the first picture
-
-        if (pictureAt > 0)
-            DecoderSpecificInfo = accessUnit[..pictureAt];
-
-        return true;
-    }
-
-    protected override bool IsRandomAccessUnit(byte[] accessUnit)
-    {
-        // A new sequence header opens a self-contained GOP; an I-picture restarts decoding.
-        if (FindStartCode(accessUnit, SequenceStartCode) >= 0)
-            return true;
-
-        var pictureAt = FindStartCode(accessUnit, PictureStartCode);
-        if (pictureAt < 0 || pictureAt + 6 >= accessUnit.Length)
-            return false;
-
-        // picture_coding_type: 3 bits after the 10-bit temporal_reference
-        // (8 bits in byte+4, 2 bits in byte+5) - 1 = intra
-        var codingType = (accessUnit[pictureAt + 5] >> 3) & 0x07;
-        return codingType == 1;
-    }
-
-    private void TryParseDimensions(byte[] data)
-    {
-        var seqAt = FindStartCode(data, SequenceStartCode);
-        if (seqAt < 0 || seqAt + 7 >= data.Length)
-            return;
-
-        // horizontal_size_value(12) | vertical_size_value(12)
-        var width = (data[seqAt + 4] << 4) | (data[seqAt + 5] >> 4);
-        var height = ((data[seqAt + 5] & 0x0F) << 8) | data[seqAt + 6];
-        if (width is > 0 and <= ushort.MaxValue && height is > 0 and <= ushort.MaxValue)
         {
-            Width = (ushort)width;
-            Height = (ushort)height;
+            if (sequence >= 0 && sequence + 7 < sample.Length)
+            {
+                Width = (ushort)((sample[sequence + 4] << 4) | (sample[sequence + 5] >> 4));
+                Height = (ushort)(((sample[sequence + 5] & 0x0f) << 8) | sample[sequence + 6]);
+            }
         }
+        if (sequence >= 0)
+        {
+            var length = picture >= 0 ? picture : sample.Length;
+            _configuration.Write(sample, 0, length);
+        }
+        if (picture >= 0 && _configuration.Length > 0)
+        {
+            if (sequence < 0 && picture > 0)
+                _configuration.Write(sample, 0, picture);
+            DecoderSpecificInfo = _configuration.ToArray();
+            _configuration.SetLength(0);
+        }
+        output = sample;
     }
-
-    public override SharpMP4.Tracks.ITrack Clone() =>
-        new Mpeg2Track(Width, Height, Timescale, DefaultSampleDuration);
 }

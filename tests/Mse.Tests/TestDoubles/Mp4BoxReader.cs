@@ -5,7 +5,7 @@ namespace Mse.Tests.TestDoubles;
 /// <summary>
 /// Достаёт fourCC каждого top-level ISO-BMFF box (4-byte big-endian size + 4-byte ASCII type)
 /// из буфера - этого хватает, чтобы проверить, что init-сегмент это <c>ftyp</c>+<c>moov</c>, а
-/// фрагмент <c>moof</c>+<c>mdat</c>, не полагаясь на парсинг вывода SharpMP4.
+/// фрагмент <c>moof</c>+<c>mdat</c> независимо от writer implementation.
 /// </summary>
 internal static class Mp4BoxReader
 {
@@ -31,8 +31,7 @@ internal static class Mp4BoxReader
 
     /// <summary>
     /// Парсит <c>moof &gt; traf &gt; trun</c> из фрагмента. Нужно, чтобы проверить, что composition
-    /// time offsets (флаг <c>0x800</c>) реально доходят до потока - стоковый SharpMP4 их теряет,
-    /// из-за чего и появился <see cref="NtStreamer.Codec.Mp4.CustomFragmentedMp4Builder"/>.
+    /// composition offsets (флаг <c>0x800</c>) присутствуют в потоке.
     /// </summary>
     public static Trun ReadTrun(byte[] fragment)
     {
