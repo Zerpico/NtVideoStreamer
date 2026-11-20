@@ -466,6 +466,7 @@ public enum CodecType : int
     AC4 = 86119,
     OSQ = 86120,
     MOV_TEXT = 94213,
+    HDMV_PGS_SUBTITLE = 94214,
     SUBRIP = 94225,
     WEBVTT = 94226,
     DVD_SUBTITLE = 94227
