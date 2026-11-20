@@ -292,8 +292,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
         frame->nb_samples = samples;
         frame->sample_rate = _sampleRate;
         frame->format = (int)_sampleFormat;
-        ffmpeg.av_channel_layout_from_mask(
-            &frame->ch_layout, _channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
+        ffmpeg.av_channel_layout_default(&frame->ch_layout, Math.Max(1, _channels));
         frame->pts = _nextPtsInSamples;
 
         if (ffmpeg.av_frame_get_buffer(frame, 0) < 0 || ffmpeg.av_frame_make_writable(frame) < 0)
@@ -339,7 +338,11 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
             if (_encoderPacket.Pointer->size > 0)
             {
                 var data = new ReadOnlySpan<byte>(_encoderPacket.Pointer->data, _encoderPacket.Pointer->size);
-                var timestamp = TimeSpan.FromTicks(SamplesToTicks(_encoderPacket.Pointer->pts));
+
+                long packetPts = _encoderPacket.Pointer->pts;
+                var timestamp = packetPts == ffmpeg.AV_NOPTS_VALUE
+                    ? TimeSpan.FromTicks(SamplesToTicks(_nextPtsInSamples))
+                    : TimeSpan.FromTicks(SamplesToTicks(packetPts));
                 var outputPacket = PooledMediaPacket.Create(data, CodecType, streamIndex, timestamp, isKeyPacket: true);
                 outputPacket.Duration = TimeSpan.FromTicks(SamplesToDurationTicks(
                     _encoderPacket.Pointer->duration > 0 ? _encoderPacket.Pointer->duration : _frameSize));

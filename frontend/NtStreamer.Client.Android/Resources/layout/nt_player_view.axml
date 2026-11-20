@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wrapper for the Media3 PlayerView so the custom controller layout can be selected through the
+     controller_layout_id attribute (there is no runtime setter in Media3 1.10).
+     The root is transparent and the surface is a TextureView on purpose: together with the clip
+     bounds set from AndroidPlayerSession they let the video be cropped to the visible scroll
+     viewport (a SurfaceView ignores clip bounds and would draw over the page header). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/nt_player_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:use_controller="true"
+        app:controller_layout_id="@layout/nt_player_controls"
+        app:show_timeout="3000"
+        app:show_buffering="always"
+        app:resize_mode="fit"
+        app:surface_type="texture_view" />
+
+</FrameLayout>

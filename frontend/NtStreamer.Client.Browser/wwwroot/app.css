@@ -1,0 +1,272 @@
+﻿/* HTML styles for the splash screen */
+.avalonia-splash {
+    position: absolute;
+    height: 100%;
+    width: 100%;
+    background: white;
+    font-family: 'Outfit', sans-serif;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    display: flex;
+    pointer-events: none;
+}
+
+/* Light theme styles */
+@media (prefers-color-scheme: light) {
+    .avalonia-splash {
+        background: white;
+    }
+
+    .avalonia-splash h2 {
+        color: #1b2a4e;
+    }
+
+    .avalonia-splash a {
+        color: #0D6EFD;
+    }
+}
+
+@media (prefers-color-scheme: dark) {
+    .avalonia-splash {
+        background: #1b2a4e;
+    }
+
+    .avalonia-splash h2 {
+        color: white;
+    }
+
+    .avalonia-splash a {
+        color: white;
+    }
+}
+
+.avalonia-splash h2 {
+    font-weight: 400;
+    font-size: 1.5rem;
+}
+
+.avalonia-splash a {
+    text-decoration: none;
+    font-size: 2.5rem;
+    display: block;   
+}
+
+.avalonia-splash.splash-close {
+    transition: opacity 200ms, display 200ms;
+    display: none;
+    opacity: 0;
+}
+
+/* WASM download progress, driven by main.js via CSS variables (Blazor-style). */
+:root {
+    --wasm-load-percentage: 0%;
+    --wasm-load-percentage-text: "0%";
+}
+
+/* App name: a light-grey base with a darker fill layered on top, clipped to the load percentage
+   so the title "fills in" from grey to near-black as resources download. */
+.loading-title {
+    position: relative;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: clamp(2.25rem, 11vw, 9rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.1;
+}
+
+.loading-title-base,
+.loading-title-fill {
+    display: block;
+}
+
+/* Soft grey shadow behind the title, offset down-right so it reads as a drop shadow. */
+.loading-title-base {
+    color: #c9ced6;
+    filter: blur(1.5px);
+    transform: translate(0.08em, 0.06em);
+}
+
+/* Dark fill clipped to the current load percentage, stacked exactly over the base. */
+.loading-title-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: #1b2a4e;
+    clip-path: inset(0 calc(100% - var(--wasm-load-percentage, 0%)) 0 0);
+    transition: clip-path 150ms ease;
+}
+
+.loading-progress-text {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+    letter-spacing: 0.08em;
+    color: #9aa1ac;
+}
+
+.loading-progress-text::after {
+    content: var(--wasm-load-percentage-text, "0%");
+}
+
+@media (prefers-color-scheme: dark) {
+    .loading-title-base {
+        color: #334063;
+    }
+
+    .loading-title-fill {
+        color: #ffffff;
+    }
+
+    .loading-progress-text {
+        color: #7b8699;
+    }
+}
+
+/* MSE player: <video> positioned over the Avalonia canvas (#out) by player.js.
+   pointer-events:none lets hover/tap reach the Avalonia player beneath (controls auto-hide). */
+.nt-player {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 1000;
+    background: black;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.nt-player-video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* Audio-only mode: the video track is absent or unsupported, but audio keeps playing. */
+.nt-audio-only {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #000;
+    color: #fff;
+    text-align: center;
+    pointer-events: none;
+}
+
+.nt-audio-only.visible {
+    display: flex;
+}
+
+.nt-audio-only-icon svg {
+    width: 48px;
+    height: 48px;
+    opacity: 0.9;
+}
+
+.nt-audio-only-text {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.nt-audio-only-caption {
+    font-size: 12px;
+    opacity: 0.65;
+}
+
+/* Control bar overlaid on the video, inside .nt-player (same layer as the <video>). It is driven
+   entirely by player.js: hidden until the pointer is over the player, then fades after a few seconds. */
+.nt-player-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0));
+    color: #fff;
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+}
+
+.nt-player-bar.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.nt-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+
+.nt-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.nt-btn:disabled,
+.nt-volume:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.nt-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.nt-volume {
+    width: 110px;
+    accent-color: #fff;
+    cursor: pointer;
+}
+
+.nt-media-status {
+    display: none;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.16);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.nt-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.9;
+}
+
+.nt-status.error {
+    color: #ff8080;
+}
+
+/* Fullscreen: the container itself becomes the fullscreen element, so the video and bar fill the screen. */
+.nt-player:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    left: 0;
+    top: 0;
+}

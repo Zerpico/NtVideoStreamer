@@ -139,8 +139,7 @@ internal static unsafe class EncoderFactory
         codecContext->sample_rate = parameters.AudioParameter.SampleRate;
         codecContext->sample_fmt = sampleFormat;
         codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate };
-        ffmpeg.av_channel_layout_from_mask(
-            &codecContext->ch_layout, parameters.AudioParameter.Channels == 2 ? MathHelper.AvChLayoutStereo : MathHelper.AvChLayoutMono);
+        ffmpeg.av_channel_layout_default(&codecContext->ch_layout, Math.Max(1, parameters.AudioParameter.Channels));
         codecContext->bit_rate = parameters.Bitrate ?? 128000;
 
         // G.726 encodes at a bit rate that is part of the format: 2/3/4/5 bits per sample (16/24/32/40 kbit/s).
@@ -203,9 +202,6 @@ internal static unsafe class EncoderFactory
         codecContext->time_base = new AVRational { num = 100, den = (int)(encoderParameters.Fps * 100) };
         codecContext->framerate = new AVRational { num = (int)(encoderParameters.Fps * 1000), den = 1000 };
 
-        if (encoderParameters.Bitrate is { } bitrate and > 0)
-            codecContext->bit_rate = bitrate;
-
         var codecId = selectedEncoder->id;
         var isAvcFamily = codecId is AVCodecID.AV_CODEC_ID_H264 or AVCodecID.AV_CODEC_ID_HEVC or AVCodecID.AV_CODEC_ID_VVC;
 
@@ -267,7 +263,6 @@ internal static unsafe class EncoderFactory
             encOpts["profile"] = "baseline";
             encOpts["preset"] = "veryfast";
             codecContext->max_b_frames = 0;
-            codecContext->global_quality = 23;
         }
 
         if (codecId != AVCodecID.AV_CODEC_ID_H264 && encOpts.TryGetValue("profile", out var profile) && profile == "baseline")
@@ -279,8 +274,10 @@ internal static unsafe class EncoderFactory
             encOpts.Remove("profile");
             encOpts.Remove("preset");
             encOpts.Remove("tune");
-            codecContext->global_quality = 23;
         }
+
+        // Намерение о скорости применяется последним: он перекрывает хардкодные значения выше.
+        ApplyRateControl(logger, encoderName, codecContext, encOpts, encoderParameters.Rate);
 
         AVDictionary* opts = null;
         foreach (var opt in encOpts)
@@ -423,6 +420,100 @@ internal static unsafe class EncoderFactory
                 return true;
 
         return false;
+    }
+
+    /// <summary>
+    /// Намерение о скорости - в поля AVCodecContext и AVOption кодировщика: по ним обёртки сами
+    /// выбирают cbr/vbr/cq. Буфер = секунда потолка: копить на сложный кадр разрешено, прыгать выше - нет.
+    /// </summary>
+    private static void ApplyRateControl(ILogger logger, string encoderName, AVCodecContext* codecContext,
+        Dictionary<string, string> encOpts, BitrateRequest? rate)
+    {
+        if (rate is null)
+            return;
+
+        // Качество исключает оба битрейта: так же их читает валидатор сервера и мастер клиента.
+        if (rate.Quality is { } quality)
+        {
+            ApplyQuality(logger, encoderName, codecContext, encOpts, quality);
+            return;
+        }
+
+        var average = rate.Bitrate is { } bps and > 0 ? bps : 0;
+        var ceiling = average > 0 && rate.MaxBitrate is { } max and > 0 ? Math.Max(max, average) : 0;
+        var constant = average > 0 && ceiling == average;
+
+        if (average > 0)
+            codecContext->bit_rate = average;
+
+        if (ceiling > 0)
+        {
+            codecContext->rc_max_rate = ceiling;
+            codecContext->rc_buffer_size = ceiling;
+        }
+
+        // libvpx верит CBR только когда все три числа равны; nvenc и amf хотят явного rc=cbr.
+        if (constant)
+        {
+            codecContext->rc_min_rate = average;
+            if (encoderName.EndsWith("_nvenc") || encoderName.EndsWith("_amf"))
+                encOpts["rc"] = "cbr";
+        }
+
+        logger.LogInformation("[{Encoder}] rate control: {Mode} {Values}", encoderName,
+            average == 0 ? "encoder default" : constant ? "cbr" : ceiling > 0 ? "capped vbr" : "abr",
+            average == 0 ? "-" : ceiling > 0 ? $"{average}..{ceiling} bps" : $"{average} bps");
+    }
+
+    /// <summary>Качество 0..100 - в шкалу кодировщика, где меньше = лучше: crf у x264/libvpx, qp у
+    /// nvenc/amf, ICQ у qsv. Где перевода нет - остаётся решение энкодера, и об этом пишет лог.</summary>
+    private static void ApplyQuality(ILogger logger, string encoderName, AVCodecContext* codecContext,
+        Dictionary<string, string> encOpts, int quality)
+    {
+        var q = Math.Clamp(quality, 0, 100);
+        var quant = (int)Math.Round(51.0 * (100 - q) / 100);
+        string spelling;
+
+        if (encoderName.StartsWith("libx26"))
+        {
+            // x264/x265 принимают дробный crf - целое округление съело бы четверть шкалы.
+            var crf = FormattableString.Invariant($"{51.0 * (100 - q) / 100:F2}");
+            encOpts["crf"] = crf;
+            spelling = $"crf {crf}";
+        }
+        else if (encoderName.StartsWith("libvpx"))
+        {
+            var crf = (int)Math.Round(63.0 * (100 - q) / 100);
+            encOpts["crf"] = FormattableString.Invariant($"{crf}");
+            spelling = $"crf {crf}";
+        }
+        else if (encoderName.EndsWith("_nvenc"))
+        {
+            encOpts["qp"] = FormattableString.Invariant($"{quant}");
+            spelling = $"qp {quant}";
+        }
+        else if (encoderName.EndsWith("_amf"))
+        {
+            // amf сам переводит наличие qp_* в CQP, перекрывая rc; b-кадров у нас нет - qp_b не нужен.
+            var qp = FormattableString.Invariant($"{quant}");
+            encOpts["qp_i"] = qp;
+            encOpts["qp_p"] = qp;
+            spelling = $"qp {qp}";
+        }
+        else if (encoderName.EndsWith("_qsv"))
+        {
+            // qsv читает ICQ из global_quality напрямую и обрезает до 1..51, где 1 - лучшее качество.
+            var icq = Math.Max(1, quant);
+            codecContext->global_quality = icq;
+            spelling = $"ICQ {icq}";
+        }
+        else
+        {
+            spelling = "нет перевода шкалы - решение энкодера";
+        }
+
+        logger.LogInformation("[{Encoder}] rate control: quality {Quality}/100 -> {Spelling}",
+            encoderName, q, spelling);
     }
 
     private static Dictionary<string, string> GetEncoderOptions(AVCodecID codecId)

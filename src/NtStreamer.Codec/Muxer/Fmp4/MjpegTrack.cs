@@ -1,120 +1,48 @@
-using SharpISOBMFF;
-using SharpMP4.Tracks;
-
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
-public class MjpegTrack : TrackBase
+public sealed class MjpegTrack
 {
-    public const string BRAND = "mjpa";
-
     private bool _dimensionsParsed;
-
     public ushort Width { get; private set; }
     public ushort Height { get; private set; }
 
-    public MjpegTrack(ushort width, ushort height, uint timescale, int sampleDuration) : base()
+    public MjpegTrack(ushort width, ushort height, uint timescale, int sampleDuration)
     {
         Width = width;
         Height = height;
-        Timescale = timescale;
-        DefaultSampleDuration = sampleDuration;
-        CompatibleBrand = BRAND;
-        _dimensionsParsed = (width > 0 && height > 0);
+        _dimensionsParsed = width > 0 && height > 0;
     }
 
-    public override string HandlerName => "VideoHandler";
-    public override string HandlerType => "vide";
-    public override string Language { get; set; } = "und";
-
-    public override Box CreateSampleEntryBox()
+    public void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
     {
-        var visualSampleEntry = new VisualSampleEntry(IsoStream.FromFourCC(BRAND))
+        if (!_dimensionsParsed && TryParseJpegDimensions(sample, out var width, out var height))
         {
-            Children = new List<Box>(),
-            ReservedSampleEntry = new byte[6],
-            PreDefined0 = new uint[3],
-
-            DataReferenceIndex = 1,
-            Depth = 24,
-            FrameCount = 1,
-            Horizresolution = 72 << 16,
-            Vertresolution = 72 << 16,
-
-            Width = Width,
-            Height = Height,
-            Compressorname = BinaryUTF8String.GetBytes("\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")
-        };
-
-        return visualSampleEntry;
-    }
-
-    public override void FillTkhdBox(TrackHeaderBox tkhd)
-    {
-        tkhd.Width = (uint)Width << 16;
-        tkhd.Height = (uint)Height << 16;
-    }
-
-    public override void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
-    {
-        if (!_dimensionsParsed && sample.Length > 0)
-        {
-            if (TryParseJpegDimensions(sample, out var width, out var height))
-            {
-                Width = width;
-                Height = height;
-                _dimensionsParsed = true;
-            }
-            else
-            {
-                throw new InvalidOperationException("Failed to parse JPEG dimensions from sample. JPEG must contain SOF0, SOF1, or SOF2 marker.");
-            }
+            Width = width;
+            Height = height;
+            _dimensionsParsed = true;
         }
-
         output = sample;
         isRandomAccessPoint = true;
     }
 
-    private static bool TryParseJpegDimensions(byte[] jpegData, out ushort width, out ushort height)
+    private static bool TryParseJpegDimensions(ReadOnlySpan<byte> data, out ushort width, out ushort height)
     {
-        width = 0;
-        height = 0;
-
-        if (jpegData.Length < 2 || jpegData[0] != 0xFF || jpegData[1] != 0xD8)
+        width = height = 0;
+        if (data.Length < 2 || data[0] != 0xff || data[1] != 0xd8)
             return false;
-
-        int offset = 2;
-        while (offset < jpegData.Length - 1)
+        for (var offset = 2; offset + 9 < data.Length;)
         {
-            if (jpegData[offset] != 0xFF)
+            if (data[offset] != 0xff) { offset++; continue; }
+            var marker = data[offset + 1];
+            if (marker is 0xc0 or 0xc1 or 0xc2)
             {
-                offset++;
-                continue;
-            }
-
-            byte marker = jpegData[offset + 1];
-
-            if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2)
-            {
-                if (offset + 9 >= jpegData.Length)
-                    return false;
-
-                height = (ushort)((jpegData[offset + 5] << 8) | jpegData[offset + 6]);
-                width = (ushort)((jpegData[offset + 7] << 8) | jpegData[offset + 8]);
+                height = (ushort)((data[offset + 5] << 8) | data[offset + 6]);
+                width = (ushort)((data[offset + 7] << 8) | data[offset + 8]);
                 return width > 0 && height > 0;
             }
-
-            if (offset + 3 >= jpegData.Length)
-                break;
-
-            int sectionLength = (jpegData[offset + 2] << 8) | jpegData[offset + 3];
-            offset += 2 + sectionLength;
+            if (offset + 3 >= data.Length) break;
+            offset += 2 + (data[offset + 2] << 8) + data[offset + 3];
         }
-
         return false;
-    }
-
-    public override ITrack Clone()
-    {
-        return new MjpegTrack(Width, Height, Timescale, DefaultSampleDuration);
     }
 }

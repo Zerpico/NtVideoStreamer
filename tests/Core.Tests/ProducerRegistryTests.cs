@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NtStreamer.Application.Realtime;
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
@@ -26,9 +27,13 @@ public class ProducerRegistryTests
     private static (ChannelRegistryService Channels, ProducerRegistryService Producers) CreateRegistries()
     {
         var metricsSink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
+        var changes = new ChannelChangeBus(
+            Options.Create(new RealtimeConfig()),
+            NullLogger<ChannelChangeBus>.Instance);
         var channels = new ChannelRegistryService(
             Options.Create(new CommonConfig()),
             metricsSink,
+            changes,
             NullLoggerFactory.Instance);
         var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance);
         producers.StartAsync(CancellationToken.None).GetAwaiter().GetResult();

@@ -21,13 +21,14 @@ public class SwaggerDefaultValues : IOperationFilter
             var responseKey = responseType.IsDefaultResponse ? "default" : responseType.StatusCode.ToString();
             if (operation.Responses == null)
                 continue;
-            if (operation.Responses.TryGetValue(responseKey, out var response))
+            if (operation.Responses.TryGetValue(responseKey, out var response) &&
+                response.Content is { } content)
             {
-                foreach (var contentType in response.Content?.Keys)
+                foreach (var contentType in content.Keys.ToArray())
                 {
                     if (!responseType.ApiResponseFormats.Any(x => x.MediaType == contentType))
                     {
-                        response.Content.Remove(contentType);
+                        content.Remove(contentType);
                     }
                 }
             }

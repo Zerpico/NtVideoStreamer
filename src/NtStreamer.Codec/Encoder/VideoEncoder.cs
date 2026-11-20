@@ -164,6 +164,12 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         try
         {
             var convertFrame = PrepareFrame(scaled ?? frame);
+            if (convertFrame == null)
+            {
+                failed = true;
+                return packets;
+            }
+
             convertFrame->pict_type = AVPictureType.AV_PICTURE_TYPE_NONE;
 
             // Input frame PTS is expressed in TimeSpan ticks (the pipeline's unit). The encoder counts PTS in its own
@@ -243,6 +249,9 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
     private bool Drain(List<FfMediaPacket> packets, CancellationToken cancellationToken)
     {
+        if (_context is not { IsDisposed: false })
+            return true;
+
         while (!cancellationToken.IsCancellationRequested)
         {
             var ret = ffmpeg.avcodec_receive_packet(_context, _packet);
@@ -257,7 +266,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
             _packet.MediaType = AVMediaType.AVMEDIA_TYPE_VIDEO;
             _packet.VideoCodecType = CodecId.ToCodecType();
-            _packet.CodecTimeBase = _context!.TimeBase;
+            _packet.CodecTimeBase = _context.TimeBase;
             packets.Add(_packet);
             _packet = FfMediaPacket.AllocateEmpty();
         }
@@ -275,18 +284,17 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         {
             if (frame.PixelFormat != _swFormat)
             {
-                _swFrame ??= VideoFrame.CreateFrame(frame.Width, frame.Height, _swFormat);
-                _swsContext = SwsGetCachedContext(_swsContext, frame, _swFrame);
+                _swFrame = EnsureFrame(_swFrame, frame.Width, frame.Height, _swFormat);
+                if (!TryScale(frame, _swFrame))
+                    return null;
 
-                ffmpeg.sws_scale(_swsContext,
-                    frame.Pointer->data, frame.Pointer->linesize, 0, frame.Height,
-                    _swFrame.Pointer->data, _swFrame.Pointer->linesize);
-
-                TransferToHw(_hwFrame, _swFrame.Pointer);
+                if (!TransferToHw(_hwFrame, _swFrame.Pointer))
+                    return null;
             }
             else
             {
-                TransferToHw(_hwFrame, frame.Pointer);
+                if (!TransferToHw(_hwFrame, frame.Pointer))
+                    return null;
             }
 
             ffmpeg.av_frame_copy_props(_hwFrame, frame.Pointer);
@@ -302,7 +310,8 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         {
             var swFormat = FrameSwFormat(frame);
             _transferFrame = EnsureFrame(_transferFrame, frame.Width, frame.Height, swFormat);
-            TransferToSw(_transferFrame, frame.Pointer);
+            if (!TransferToSw(_transferFrame, frame.Pointer))
+                return null;
 
             // The encoder was opened on the downloaded format when it supports it: hand the frame over unchanged.
             if (_transferFrame.PixelFormat == _context!.PixelFormat)
@@ -312,10 +321,8 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
             }
 
             _swFrame = EnsureFrame(_swFrame, frame.Width, frame.Height, _context.PixelFormat);
-            _swsContext = SwsGetCachedContext(_swsContext, _transferFrame, _swFrame);
-            ffmpeg.sws_scale(_swsContext,
-                _transferFrame.Pointer->data, _transferFrame.Pointer->linesize, 0, _transferFrame.Height,
-                _swFrame.Pointer->data, _swFrame.Pointer->linesize);
+            if (!TryScale(_transferFrame, _swFrame))
+                return null;
 
             ffmpeg.av_frame_copy_props(_swFrame, frame.Pointer);
             return _swFrame;
@@ -327,21 +334,22 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
             frame.PixelFormat != _context.PixelFormat)
         {
             _transferFrame = EnsureFrame(_transferFrame, frame.Width, frame.Height, FrameSwFormat(frame));
-            TransferToSw(_transferFrame, frame.Pointer);
+            if (!TransferToSw(_transferFrame, frame.Pointer))
+                return null;
 
             if (_transferFrame.PixelFormat != _swFormat)
             {
                 _swFrame = EnsureFrame(_swFrame, frame.Width, frame.Height, _swFormat);
-                _swsContext = SwsGetCachedContext(_swsContext, _transferFrame, _swFrame);
-                ffmpeg.sws_scale(_swsContext,
-                    _transferFrame.Pointer->data, _transferFrame.Pointer->linesize, 0, _transferFrame.Height,
-                    _swFrame.Pointer->data, _swFrame.Pointer->linesize);
+                if (!TryScale(_transferFrame, _swFrame))
+                    return null;
 
-                TransferToHw(_hwFrame!, _swFrame.Pointer);
+                if (!TransferToHw(_hwFrame!, _swFrame.Pointer))
+                    return null;
             }
             else
             {
-                TransferToHw(_hwFrame!, _transferFrame.Pointer);
+                if (!TransferToHw(_hwFrame!, _transferFrame.Pointer))
+                    return null;
             }
 
             ffmpeg.av_frame_copy_props(_hwFrame!, frame.Pointer);
@@ -352,12 +360,9 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         // Both on CPU but the format differs from what the encoder wants -> convert (same resolution).
         if (NeedFormatConversion(frame.PixelFormat, _context!.PixelFormat))
         {
-            _swFrame ??= VideoFrame.CreateFrame(frame.Width, frame.Height, _context.PixelFormat);
-            _swsContext = SwsGetCachedContext(_swsContext, frame, _swFrame);
-
-            ffmpeg.sws_scale(_swsContext,
-                frame.Pointer->data, frame.Pointer->linesize, 0, frame.Height,
-                _swFrame.Pointer->data, _swFrame.Pointer->linesize);
+            _swFrame = EnsureFrame(_swFrame, frame.Width, frame.Height, _context.PixelFormat);
+            if (!TryScale(frame, _swFrame))
+                return null;
 
             ffmpeg.av_frame_copy_props(_swFrame, frame.Pointer);
             return _swFrame;
@@ -391,19 +396,54 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     }
 
     /// <summary>GPU -> CPU. dst должен быть разложен в sw_format исходного пула</summary>
-    private void TransferToSw(VideoFrame dst, AVFrame* src)
+    private bool TransferToSw(VideoFrame dst, AVFrame* src)
     {
         var ret = ffmpeg.av_hwframe_transfer_data(dst, src, 0);
         if (ret < 0)
+        {
             _logger.LogError("Hardware frame download failed: {Error}", StringConverter.DecodeMessage(ret));
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>CPU -> GPU. src должен быть разложен в sw_format целевого пула</summary>
-    private void TransferToHw(AVFrame* dst, AVFrame* src)
+    private bool TransferToHw(AVFrame* dst, AVFrame* src)
     {
         var ret = ffmpeg.av_hwframe_transfer_data(dst, src, 0);
         if (ret < 0)
+        {
             _logger.LogError("Hardware frame upload failed: {Error}", StringConverter.DecodeMessage(ret));
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Конвертация pixel format. false - контекст не создался или конвертация упала: кадр дропаем.</summary>
+    private bool TryScale(VideoFrame src, VideoFrame dst)
+    {
+        _swsContext = SwsGetCachedContext(_swsContext, src, dst);
+        if (_swsContext == null)
+        {
+            _logger.LogError(
+                "sws_getCachedContext failed: {SrcFormat} {SrcWidth}x{SrcHeight} -> {DstFormat} {DstWidth}x{DstHeight}",
+                src.PixelFormat, src.Width, src.Height, dst.PixelFormat, dst.Width, dst.Height);
+            return false;
+        }
+
+        var scaled = ffmpeg.sws_scale(_swsContext,
+            src.Pointer->data, src.Pointer->linesize, 0, src.Height,
+            dst.Pointer->data, dst.Pointer->linesize);
+
+        if (scaled < 0)
+        {
+            _logger.LogError("sws_scale failed: {Error}", StringConverter.DecodeMessage(scaled));
+            return false;
+        }
+
+        return true;
     }
 
     private void DisposeCodec()

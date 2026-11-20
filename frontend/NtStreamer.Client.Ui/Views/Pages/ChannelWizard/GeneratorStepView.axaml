@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
+             xmlns:m="using:NtStreamer.Client.Core.Models.Channels"
+             mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="320"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.GeneratorStepView"
+             x:DataType="vm:GeneratorStepViewModel">
+    <Border Classes="card">
+        <StackPanel Spacing="12">
+            <TextBlock Classes="title" Text="Параметры генератора" />
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="Сервер сам рисует тестовое видео и отдаёт его в поток: проверяйте плееры и подписчиков, не имея исходников. Перекодирование такому источнику ни к чему - кадр и так синтезируется в заданных параметрах." />
+
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                  ColumnSpacing="12" RowSpacing="12">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Ширина, px" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Row="0" Grid.Column="1" FormatString="0" Increment="2"
+                               Minimum="{x:Static m:GeneratorDraft.MinWidth}"
+                               Maximum="{x:Static m:GeneratorDraft.MaxWidth}"
+                               Value="{Binding Generator.Width, Mode=TwoWay}" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Высота, px" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Row="1" Grid.Column="1" FormatString="0" Increment="2"
+                               Minimum="{x:Static m:GeneratorDraft.MinHeight}"
+                               Maximum="{x:Static m:GeneratorDraft.MaxHeight}"
+                               Value="{Binding Generator.Height, Mode=TwoWay}" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Кадров в секунду" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Row="2" Grid.Column="1" FormatString="0"
+                               Minimum="{x:Static m:GeneratorDraft.MinFps}"
+                               Maximum="{x:Static m:GeneratorDraft.MaxFps}"
+                               Value="{Binding Generator.Fps, Mode=TwoWay}" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Паттерн" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding Patterns}"
+                          SelectedItem="{Binding Pattern, Mode=TwoWay}" />
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Кодек" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding Codecs}"
+                          SelectedItem="{Binding Codec, Mode=TwoWay}" />
+
+                <!-- Правило, которое контрол не сторожит: нечётный размер генератор не поднимает. -->
+                <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Classes="caption" TextWrapping="Wrap"
+                           Text="Ширину и высоту ставьте чётными - кадр кодируется в 4:2:0, и на нечётном размере генератор не запустится. Стрелки в полях шагают по 2." />
+            </Grid>
+
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="Кодек «по умолчанию» не записывает решение в конфиг: сервер возьмёт свой, и он сменится вместе с сервером, а не застрянет в канале." />
+        </StackPanel>
+    </Border>
+</UserControl>

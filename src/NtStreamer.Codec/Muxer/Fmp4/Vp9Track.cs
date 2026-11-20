@@ -1,25 +1,10 @@
 using NtStreamer.Codec.Bitstream;
-using SharpISOBMFF;
-using SharpMP4.Tracks;
 
 namespace NtStreamer.Codec.Muxer.Fmp4;
 
-/// <summary>
-/// VP9 track ("vp09" sample entry + "vpcC" configuration) по спеке Google "VP9 in ISOBMFF".
-/// Сэмплы - сырые VP9-кадры без доп. фрейминга (как в libmov из ZLMediaKit). vpcC
-/// (profile/bitDepth/chroma/range + геометрия) парсится из uncompressed header первого
-/// keyframe, как webm-vpx.c в libflv. Chrome играет это в MSE/fMP4
-/// </summary>
-public class Vp9Track : TrackBase
+public sealed class Vp9Track
 {
-    public const string BRAND = "vp09";
-
-    // VP9 levels are a resolution/fps matrix; 31 (1280x720p30 class) is what
-    // libmov/ZLMediaKit write unconditionally and every player accepts.
-    private const byte ConfigLevel = 31;
-
     private bool _configParsed;
-
     public ushort Width { get; private set; }
     public ushort Height { get; private set; }
     public byte Profile { get; private set; }
@@ -27,131 +12,38 @@ public class Vp9Track : TrackBase
     public byte ChromaSubsampling { get; private set; }
     public bool VideoFullRangeFlag { get; private set; }
 
-    public Vp9Track(ushort width, ushort height, uint timescale, int sampleDuration) : base()
+    public Vp9Track(ushort width, ushort height, uint timescale, int sampleDuration)
     {
         Width = width;
         Height = height;
-        Timescale = timescale;
-        DefaultSampleDuration = sampleDuration;
-        CompatibleBrand = BRAND;
         _configParsed = width > 0 && height > 0;
     }
 
-    public override string HandlerName => "VideoHandler";
-    public override string HandlerType => "vide";
-    public override string Language { get; set; } = "und";
-
-    public override Box CreateSampleEntryBox()
+    public void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
     {
-        var visualSampleEntry = new VisualSampleEntry(IsoStream.FromFourCC(BRAND))
+        isRandomAccessPoint = sample.Length >= 4 && sample[1] == 0x49 && sample[2] == 0x83 && sample[3] == 0x42;
+        if (!_configParsed && isRandomAccessPoint)
         {
-            Children = new List<Box>(),
-            ReservedSampleEntry = new byte[6],
-            PreDefined0 = new uint[3],
-
-            DataReferenceIndex = 1,
-            Depth = 24,
-            FrameCount = 1,
-            Horizresolution = 72 << 16,
-            Vertresolution = 72 << 16,
-
-            Width = Width,
-            Height = Height,
-            Compressorname = BinaryUTF8String.GetBytes("\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")
-        };
-
-        var vpcC = new VPCodecConfigurationBox
-        {
-            Version = 1, // same as libmov/ZLMediaKit
-            Profile = Profile,
-            Level = ConfigLevel,
-            BitDepth = BitDepth,
-            ChromaSubsampling = ChromaSubsampling,
-            VideoFullRangeFlag = VideoFullRangeFlag,
-            ColourPrimaries = 2,   // unspecified
-            TransferCharacteristics = 2,
-            MatrixCoefficients = 2,
-            CodecInitializationData = 0
-        };
-        vpcC.SetParent(visualSampleEntry);
-        visualSampleEntry.Children.Add(vpcC);
-
-        return visualSampleEntry;
-    }
-
-    public override void FillTkhdBox(TrackHeaderBox tkhd)
-    {
-        tkhd.Width = (uint)Width << 16;
-        tkhd.Height = (uint)Height << 16;
-    }
-
-    public override void ProcessSample(byte[] sample, out byte[] output, out bool isRandomAccessPoint)
-    {
-        isRandomAccessPoint = IsKeyFrame(sample);
-
-        if (!_configParsed && isRandomAccessPoint && sample.Length >= 8)
-            _configParsed = TryParseConfig(sample);
-
-        output = sample;
-    }
-
-    /// <summary>
-    /// VP9 keyframe несёт 24-битный frame_sync_code (0x49 0x83 0x42) сразу после
-    /// frame marker / show-existing / frame_type / profile / reserved битов
-    /// </summary>
-    private static bool IsKeyFrame(byte[] sample)
-    {
-        return sample.Length >= 4 &&
-            sample[1] == 0x49 && sample[2] == 0x83 && sample[3] == 0x42;
-    }
-
-    /// <summary>
-    /// Битово-точный порт webm_vpx_codec_configuration_record_from_vp9() из libflv
-    /// ZLMediaKit (VP9 bitstream spec v0.6 §6.2, uncompressed header)
-    /// </summary>
-    private bool TryParseConfig(byte[] keyframe)
-    {
-        var br = new MsbBitReader(keyframe);
-
-        br.Read(2);                                   // frame_marker
-        Profile = (byte)(br.ReadBit() | (br.ReadBit() << 1));
-        br.Read(4 + 24);                              // reserved + frame_sync_code
-
-        BitDepth = Profile >= 2
-            ? (byte)(br.ReadBit() == 1 ? 12 : 10)     // ten_or_twelve_bit
-            : (byte)8;
-
-        var colorSpace = br.Read(3);
-        var chromaSubsampling = (byte)0;              // 4:2:0
-        var fullRange = false;
-        if (colorSpace != 7)                          // CS_RGB
-        {
-            fullRange = br.ReadBit() == 1;            // video_full_range_flag
-            if (Profile == 1 || Profile == 3)         // profile-dependent chroma
+            try
             {
-                chromaSubsampling = (byte)(3 - br.Read(2));
-                br.ReadBit();                         // reserved_zero
+                var br = new MsbBitReader(sample);
+                br.Read(2);
+                Profile = (byte)(br.ReadBit() | (br.ReadBit() << 1));
+                br.Read(28);
+                BitDepth = Profile >= 2 ? (byte)(br.ReadBit() == 1 ? 12 : 10) : (byte)8;
+                var colorSpace = br.Read(3);
+                if (colorSpace != 7)
+                {
+                    VideoFullRangeFlag = br.ReadBit() == 1;
+                    if (Profile is 1 or 3)
+                        ChromaSubsampling = (byte)(3 - br.Read(2));
+                }
+                Width = checked((ushort)(br.Read(16) + 1));
+                Height = checked((ushort)(br.Read(16) + 1));
+                _configParsed = !br.HasError;
             }
+            catch (Exception) { }
         }
-        else if (Profile == 1 || Profile == 3)
-        {
-            br.ReadBit();
-        }
-
-        var width = br.Read(16) + 1;
-        var height = br.Read(16) + 1;
-        if (br.HasError || width is > ushort.MaxValue or <= 0 || height is > ushort.MaxValue or <= 0)
-            return false;
-
-        Width = (ushort)width;
-        Height = (ushort)height;
-        ChromaSubsampling = chromaSubsampling;
-        VideoFullRangeFlag = fullRange;
-        return true;
-    }
-
-    public override ITrack Clone()
-    {
-        return new Vp9Track(Width, Height, Timescale, DefaultSampleDuration);
+        output = sample;
     }
 }

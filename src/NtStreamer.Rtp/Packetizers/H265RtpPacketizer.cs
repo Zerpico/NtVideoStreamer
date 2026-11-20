@@ -20,6 +20,13 @@ namespace NtStreamer.Rtp;
 public sealed class H265RtpPacketizer : RtpPacketizer
 {
     private const int HevcNalHeaderSize = 2;
+    private const int NalUnitTypeShift = 1;
+    private const int NalUnitTypeMask = 0x3F;
+
+    private const int NalUnitTypeVps = 32;
+    private const int NalUnitTypeSps = 33;
+    private const int NalUnitTypePps = 34;
+
     private const int FuType = 49;
     private const int FuPayloadHeaderSize = 3; // PayloadHdr(2) + FU header(1)
 
@@ -51,18 +58,30 @@ public sealed class H265RtpPacketizer : RtpPacketizer
             {
                 if (n.Length < HevcNalHeaderSize)
                     continue;
-                int t = (n.Span[0] >> 1) & 0x3F;
-                if (t == 32)
-                    hasVps = true;        // VPS
-                else if (t == 33)
-                    hasSps = true;   // SPS
-                else if (t == 34)
-                    hasPps = true;   // PPS
+                int t = (n.Span[0] >> NalUnitTypeShift) & NalUnitTypeMask;
+                if (t == NalUnitTypeVps)
+                    hasVps = true;
+                else if (t == NalUnitTypeSps)
+                    hasSps = true;
+                else if (t == NalUnitTypePps)
+                    hasPps = true;
             }
 
             var injected = new List<ReadOnlyMemory<byte>>(nalus.Count + _parameterSets.Count);
             foreach (var ps in _parameterSets)
+            {
+                if (ps.Length < HevcNalHeaderSize)
+                    continue;
+
+                int type = (ps[0] >> NalUnitTypeShift) & NalUnitTypeMask;
+                if ((type == NalUnitTypeVps && hasVps) ||
+                    (type == NalUnitTypeSps && hasSps) ||
+                    (type == NalUnitTypePps && hasPps))
+                    continue;
+
                 injected.Add(ps.AsMemory());
+            }
+
             injected.AddRange(nalus);
             nalus = injected;
 
@@ -145,7 +164,7 @@ public sealed class H265RtpPacketizer : RtpPacketizer
     {
         byte naluByte0 = nalu[0];
         byte naluByte1 = nalu[1];
-        byte naluType = (byte)((naluByte0 >> 1) & 0x3F);
+        byte naluType = (byte)((naluByte0 >> NalUnitTypeShift) & NalUnitTypeMask);
 
         // PayloadHdr (2 байта): сохраняем F-бит и старший бит LayerId оригинала,
         // подменяем поле Type на 49 (FU).

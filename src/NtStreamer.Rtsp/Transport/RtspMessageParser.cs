@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Globalization;
 using System.Text;
 using NtStreamer.Rtsp.Messages;
 
@@ -6,6 +7,10 @@ namespace NtStreamer.Rtsp.Transport;
 
 public class RtspRtpParser : IDisposable
 {
+    private const int MaxHeaderBytes = 16 * 1024;
+    private const int MaxBodyBytes = 64 * 1024;
+    private const int MaxBufferedBytes = MaxHeaderBytes + MaxBodyBytes;
+
     private byte[] _buffer;
     private int _bufferLength = 0;
     private readonly object _lockObject = new object();
@@ -93,7 +98,15 @@ public class RtspRtpParser : IDisposable
         // Ищем конец заголовка - \r\n\r\n
         int headerEndIndex = FindHeaderEnd();
         if (headerEndIndex == -1)
+        {
+            if (_bufferLength > MaxHeaderBytes)
+                throw new InvalidDataException($"RTSP header exceeds {MaxHeaderBytes} bytes.");
+
             return false; // Полный заголовок еще не получен
+        }
+
+        if (headerEndIndex > MaxHeaderBytes)
+            throw new InvalidDataException($"RTSP header exceeds {MaxHeaderBytes} bytes.");
 
         // Извлекаем заголовок
         string headerText = Encoding.UTF8.GetString(_buffer, 0, headerEndIndex);
@@ -120,29 +133,40 @@ public class RtspRtpParser : IDisposable
             ParseHeaderLine(headerLines[i], message);
         }
 
-        message.InitialiseDataFromContentLength();
-        // Проверяем наличие тела сообщения (Content-Length)
-        if (message.Data.Length > 0)
-        {
-            int totalMessageLength = headerEndIndex + 4 + message.Data.Length; // +4 для \r\n\r\n
+        // Content-Length проверяем до выделения памяти
+        int bodyLength = GetContentLength(message);
+        int totalMessageLength = headerEndIndex + 4 + bodyLength; // +4 для \r\n\r\n
 
-            if (_bufferLength < totalMessageLength)
-                return false; // Тело сообщения еще не полностью получено
+        if (_bufferLength < totalMessageLength)
+            return false; // Тело сообщения еще не полностью получено
 
-            // Извлекаем тело сообщения
-            message.Data = new Memory<byte>(_buffer, headerEndIndex + 4, message.Data.Length);
+        // Копируем тело ДО RemoveFromBuffer: сдвиг буфера перезаписал бы байты,
+        // на которые иначе смотрел бы message.Data.
+        message.Data = bodyLength > 0 ? new byte[bodyLength] : Memory<byte>.Empty;
+        if (bodyLength > 0)
+            _buffer.AsSpan(headerEndIndex + 4, bodyLength).CopyTo(message.Data.Span);
 
-            // Удаляем обработанное сообщение из буфера
-            RemoveFromBuffer(totalMessageLength);
-        }
-        else
-        {
-            // Сообщение без тела
-            RemoveFromBuffer(headerEndIndex + 4);
-        }
+        RemoveFromBuffer(totalMessageLength);
 
-        OnNewRtspMessage?.Invoke(message as RtspRequestMessage);
+        if (message is not RtspRequestMessage request)
+            throw new InvalidDataException("RTSP request line could not be parsed.");
+
+        OnNewRtspMessage?.Invoke(request);
         return true;
+    }
+
+    private static int GetContentLength(RtspMessage message)
+    {
+        if (!message.Headers.TryGetValue("Content-Length", out string? raw) || string.IsNullOrEmpty(raw))
+            return 0;
+
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int length) || length < 0)
+            throw new InvalidDataException($"Invalid RTSP Content-Length '{raw}'.");
+
+        if (length > MaxBodyBytes)
+            throw new InvalidDataException($"RTSP body exceeds {MaxBodyBytes} bytes.");
+
+        return length;
     }
 
     private int FindHeaderEnd()
@@ -170,6 +194,9 @@ public class RtspRtpParser : IDisposable
     private void EnsureCapacity(int additionalSize)
     {
         int requiredCapacity = _bufferLength + additionalSize;
+        if (requiredCapacity > MaxBufferedBytes)
+            throw new InvalidDataException($"RTSP buffer exceeds {MaxBufferedBytes} bytes.");
+
         if (requiredCapacity > _buffer.Length)
         {
             int newCapacity = Math.Max(_buffer.Length * 2, requiredCapacity);

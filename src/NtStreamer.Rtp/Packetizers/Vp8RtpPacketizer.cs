@@ -20,7 +20,6 @@ namespace NtStreamer.Rtp.Packetizers;
 /// </summary>
 public sealed class Vp8RtpPacketizer : RtpPacketizer
 {
-    private int _pictureId;
     private const int Vp8HeaderSize = 1;
 
     public Vp8RtpPacketizer(byte payloadType, int maxPayloadSize = 1400)

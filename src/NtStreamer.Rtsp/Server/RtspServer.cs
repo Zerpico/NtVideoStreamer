@@ -33,7 +33,7 @@ public sealed class RtspServerService : TcpProtocolServerService
         return port > 0 ? port : DefaultRtspPort;
     }
 
-    protected override void StartListening() => _server.Start();
+    protected override bool StartListening() => _server.Start();
 
     protected override void StopListening() => _server.Dispose();
 }

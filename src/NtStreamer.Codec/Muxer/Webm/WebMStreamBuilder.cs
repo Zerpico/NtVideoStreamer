@@ -5,7 +5,7 @@ using NtStreamer.Codec.Muxer.Webm.Ebml;
 namespace NtStreamer.Codec.Muxer.Webm;
 
 /// <summary>
-/// Однопроходный WebM live-муксер (аналог CustomFragmentedMp4Builder, но для Matroska). Пишет
+/// Однопроходный WebM live-муксер. Пишет
 /// init-сегмент (EBML Header + Segment[unknown] + Info + Tracks) один раз, дальше - поток Cluster'ов.
 /// Segment и Cluster идут с unknown-size, без seek/backpatch. Cluster режется на видео-keyframe
 /// (при span >= целевой длины), чтобы каждый Cluster начинался с keyframe - это требует MSE

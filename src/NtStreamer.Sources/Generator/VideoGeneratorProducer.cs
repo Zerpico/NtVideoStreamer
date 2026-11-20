@@ -25,6 +25,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
+    private int _stopRequested;
     private readonly GeneratorSourceConfig _config;
     private readonly IEncoderBuilder _encoderBuilder;
     private readonly IMetricsSink? _metricsSink;
@@ -54,15 +55,42 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         _codecType = config.VideoCodec ?? CodecType.H264;
 
         if (Array.IndexOf(SupportedCodecs, _codecType) < 0)
+        {
             throw new ArgumentException(
                 $"Unsupported video codec '{_codecType}' for generator. " +
                 $"Supported: {string.Join(", ", SupportedCodecs)}");
+        }
+
+        // Защита от конфига, записанного в обход API: продьюсер не должен выделять
+        // гигабайты под кадр или делить на нулевой FPS.
+        if (config.Width is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide ||
+            config.Height is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide)
+        {
+            throw new ArgumentException(
+                $"Generator size {config.Width}x{config.Height} is outside " +
+                $"{GeneratorLimits.MinSide}..{GeneratorLimits.MaxSide}.",
+                nameof(config));
+        }
+
+        if (config.Width % 2 != 0 || config.Height % 2 != 0)
+        {
+            throw new ArgumentException(
+                $"Generator size {config.Width}x{config.Height} must be even (YUV 4:2:0).",
+                nameof(config));
+        }
+
+        if (config.Fps is < GeneratorLimits.MinFps or > GeneratorLimits.MaxFps)
+        {
+            throw new ArgumentException(
+                $"Generator frame rate {config.Fps} is outside {GeneratorLimits.MinFps}..{GeneratorLimits.MaxFps}.",
+                nameof(config));
+        }
 
         Path = _config.Path.Trim('/').Trim('\\');
         _encoderBuilder = encoderBuilder;
         _logger = logger ?? NullLogger<VideoGeneratorProducer>.Instance;
 
-        var videoTrack = CreateTrack(_codecType);
+        MediaTrack videoTrack = CreateTrack(_codecType);
         Tracks = new MediaTrack[] { videoTrack };
     }
 
@@ -76,7 +104,8 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         _channel = channel;
         _generator = new VideoRealTimeGenerator(
             _encoderBuilder.CreateVideoEncoder(_codecType, _config.Width, _config.Height, _config.Fps),
-            _config.Pattern);
+            _config.Pattern,
+            _logger);
 
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _runTask = Task.Factory.StartNew(
@@ -94,8 +123,8 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        var generator = _generator!;
-        var channel = _channel!;
+        VideoRealTimeGenerator generator = _generator!;
+        IPublishingChannel channel = _channel!;
         long published = 0;
 
         try
@@ -103,7 +132,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
             while (!ct.IsCancellationRequested)
             {
                 PooledMediaPacket? pkt;
-                long encodeStart = Stopwatch.GetTimestamp();
+                var encodeStart = Stopwatch.GetTimestamp();
                 try
                 {
                     pkt = generator.GetNextPacket();
@@ -115,7 +144,9 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 }
 
                 if (pkt == null)
+                {
                     continue;
+                }
 
                 pkt.StreamIndex = VideoTrackIndex;
 
@@ -132,7 +163,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
                 channel.Publish(pkt);
 
-                if ((++published % 100) == 0)
+                if (++published % 100 == 0)
                 {
                     _logger.LogDebug("Generator '{Path}' published {Count} packets", Path, published);
                 }
@@ -147,28 +178,43 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         await Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Останавливает генерацию. Ресурсы (энкодер) не освобождает - это делает
+    /// <see cref="DisposeAsync"/>. Повторный вызов безопасен.
+    /// </summary>
     async Task IMediaProducer.StopAsync(CancellationToken cancellationToken)
     {
-        try
-        { _runCts?.Cancel(); }
-        catch (ObjectDisposedException) { }
+        if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
+        {
+            try
+            {
+                if (_runCts is { } cts)
+                    await cts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException) { }
+        }
 
         if (_runTask != null)
         {
             try
-            { await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            {
+                await _runTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _logger.LogWarning(ex, "Generator stop wait failed"); }
         }
 
-        _generator?.Dispose();
-        _generator = null;
         _channel = null;
     }
 
+    /// <summary>Полная очистка: останавливает генерацию и освобождает энкодер/CTS.</summary>
     public async ValueTask DisposeAsync()
     {
         await ((IMediaProducer)this).StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+        _generator?.Dispose();
+        _generator = null;
+
         _runCts?.Dispose();
         _runCts = null;
     }

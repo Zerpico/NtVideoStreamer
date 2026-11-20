@@ -37,7 +37,7 @@ internal sealed class VideoTranscoder : ITranscoder
         double frameRate,
         int targetWidth,
         int targetHeight,
-        int? videoBitrate,
+        BitrateRequest? rate,
         DeviceSelection deviceSelection,
         ILoggerFactory loggerFactory,
         TranscodeMetricsReporter? metrics = null)
@@ -71,7 +71,7 @@ internal sealed class VideoTranscoder : ITranscoder
                     targetCodec.ToAvCodecId(),
                     Math.Round(fps, 2),
                     deviceSelection.EncodeDevice,
-                    videoBitrate),
+                    rate),
                 _decoder.HwFramesCtx);
 
             _logger.LogInformation(

@@ -29,11 +29,10 @@ internal sealed unsafe class AvCodecParametersWrapper : UnsafeWrapper<AVCodecPar
 
     protected override void OnDisposing()
     {
-        var ptr = Pointer;
+        var ptr = TakePointer();
         if (ptr == null)
             return;
 
         ffmpeg.avcodec_parameters_free(&ptr);
-        UpdatePointer(ptr);
     }
 }

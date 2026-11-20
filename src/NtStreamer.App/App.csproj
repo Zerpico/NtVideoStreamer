@@ -9,14 +9,29 @@
         <RootNamespace>NtStreamer.App</RootNamespace>
         <ServerGarbageCollection>true</ServerGarbageCollection>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <Version>0.9.8</Version>
+        <Version>0.9.10</Version>
         <AssemblyVersion>$(Version)</AssemblyVersion>
         <FileVersion>$(Version).0</FileVersion>
         <SelfContained>true</SelfContained>
         <PublishTrimmed>true</PublishTrimmed>
         <TrimMode>partial</TrimMode>
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-  </PropertyGroup>
+    </PropertyGroup>
+
+    <!-- SignalR hub methods use Task/Task<T>; custom awaitable reflection is unnecessary and not AOT-safe. -->
+    <PropertyGroup Condition="'$(PublishTrimmed)' == 'true' Or '$(PublishAot)' == 'true'">
+        <SignalRCustomAwaitableSupport>false</SignalRCustomAwaitableSupport>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(SignalRCustomAwaitableSupport)' != ''">
+        <RuntimeHostConfigurationOption Include="Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported"
+                                        Value="$(SignalRCustomAwaitableSupport)"
+                                        Trim="true" />
+    </ItemGroup>
+
+    <PropertyGroup>
+        <ApplicationIcon>..\..\resources\icon.ico</ApplicationIcon>
+    </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\NtStreamer.Application\Application.csproj" />

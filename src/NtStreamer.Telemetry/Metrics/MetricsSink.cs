@@ -15,12 +15,16 @@ namespace NtStreamer.Telemetry.Metrics;
 public sealed class MetricsSink : IMetricsSink
 {
     private readonly Channel<IMetricEvent> _channel;
-    private readonly IOptionsMonitor<TelemetryConfig> _config;
+    private volatile bool _enabled;
     private long _dropped;
 
     public MetricsSink(IOptionsMonitor<TelemetryConfig> config)
     {
-        _config = config;
+        _enabled = config.CurrentValue.Enabled;
+
+        // Флаг читается на каждый пакет: не ходим в OptionsMonitor (ConcurrentDictionary)
+        // в горячем пути, а обновляем его только при смене конфигурации.
+        config.OnChange((updated, _) => _enabled = updated.Enabled);
 
         // Ёмкость очереди фиксируется на старте: bounded-канал нельзя переразмерить в рантайме.
         var capacity = Math.Max(1, config.CurrentValue.EventQueueCapacity);
@@ -30,26 +34,23 @@ public sealed class MetricsSink : IMetricsSink
                 FullMode = BoundedChannelFullMode.DropWrite,
                 SingleReader = true,
                 SingleWriter = false
-            });
+            },
+            itemDropped: _ => Interlocked.Increment(ref _dropped));
     }
 
     /// <summary> События, отброшенные из-за переполнения очереди (само по себе - метрика перегрузки) </summary>
     public long DroppedEventCount => Interlocked.Read(ref _dropped);
 
-    public void Record(IMetricEvent evt)
+    public void Record<T>(T evt) where T : struct, IMetricEvent
     {
-        if (evt is null)
-            return;
-
         // Общий выключатель телеметрии (горячий): при Enabled=false события не принимаются вовсе -
         // накопление, расчёт и снимок останавливаются целиком, а не только битрейт.
-        if (!_config.CurrentValue.Enabled)
+        if (!_enabled)
             return;
 
-        // TryWrite на bounded+DropWrite не блокирует: при заполнении отбрасывает входящее
-        // событие и возвращает false - считаем это перегрузкой (потерей метрики).
-        if (!_channel.Writer.TryWrite(evt))
-            Interlocked.Increment(ref _dropped);
+        // TryWrite на bounded+DropWrite не блокирует: при заполнении входящее событие отбрасывается,
+        // потерю считает itemDropped
+        _channel.Writer.TryWrite(evt);
     }
 
     /// <summary> Читатель очереди - для агрегатора, не для внешних потребителей </summary>

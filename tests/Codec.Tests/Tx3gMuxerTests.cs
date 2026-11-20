@@ -86,7 +86,7 @@ public class Tx3gMuxerTests
     {
         var init = Mux(frameCount: 50, [new Cue(0.5, 1.0, "Привет")])[0];
 
-        var trak = Fmp4FragmentReader.FindTrakByHandler(init, "sbtl");
+        var trak = Fmp4FragmentReader.FindTrakByHandler(init, "subt");
         trak.Should().NotBeNull("в moov должна быть дорожка с хендлером sbtl");
 
         var stsd = Mp4BoxReader.FindPath(init, trak!, "mdia", "minf", "stbl", "stsd");
@@ -97,8 +97,7 @@ public class Tx3gMuxerTests
         tx3g.Should().NotBeNull("sample entry субтитров должен иметь тип tx3g");
 
         // tx3g наследует SampleEntry, а не FullBox: первые 6 байт тела - нулевой reserved,
-        // затем data_reference_index. Именно здесь ошибается TextSampleEntrytx3gDup из SharpMP4,
-        // поэтому проверка побайтовая.
+        // затем data_reference_index, поэтому проверка побайтовая.
         var reserved = init[tx3g!.BodyStart..(tx3g.BodyStart + 6)];
         reserved.Should().AllBeEquivalentTo((byte)0, "reserved[6] в SampleEntry должен быть нулевым");
 
@@ -123,7 +122,7 @@ public class Tx3gMuxerTests
         var moov = Mp4BoxReader.FindPath(init, "moov")!;
         Mp4BoxReader.FindAll(init, moov, "trak").Should().HaveCount(2, "видео и субтитры");
 
-        var trak = Fmp4FragmentReader.FindTrakByHandler(init, "sbtl");
+        var trak = Fmp4FragmentReader.FindTrakByHandler(init, "subt");
         trak.Should().NotBeNull();
 
         var minf = Mp4BoxReader.FindPath(init, trak!, "mdia", "minf");
@@ -159,7 +158,7 @@ public class Tx3gMuxerTests
         var cues = new[] { new Cue(1.0, 1.5, "Первая"), new Cue(3.5, 1.0, "Вторая") };
         var segments = Mux(frameCount: 125, cues);
 
-        var subtitleTrackId = Fmp4FragmentReader.FindTrackIdByHandler(segments[0], "sbtl")!.Value;
+        var subtitleTrackId = Fmp4FragmentReader.FindTrackIdByHandler(segments[0], "subt")!.Value;
         var fragments = Fmp4FragmentReader.Read(segments).Where(f => f.TrackId == subtitleTrackId).ToList();
 
         fragments.Should().NotBeEmpty("текстовая дорожка должна получить свои фрагменты");

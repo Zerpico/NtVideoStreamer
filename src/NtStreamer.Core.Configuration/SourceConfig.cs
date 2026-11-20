@@ -23,9 +23,17 @@ public abstract class SourceConfig
 
 public class FileSourceConfig : SourceConfig
 {
+    /// <summary>
+    /// Путь к файлу на диске сервера. В HTTP-контракте (<c>NtStreamer.SDK.Models.FileSourceConfig</c>)
+    /// такого поля нет: файл задаётся ссылкой на медиахранилище (<see cref="StorageFileId"/>).
+    /// Остаётся только для чтения конфигов, заведённых прежним способом, - <c>server_config.json</c>
+    /// с путём продолжает запускаться, а правка такого канала через API переводит его на хранилище.
+    /// </summary>
+    [Obsolete("Файл задаётся StorageFileId. Этот путь - только легаси-конфиги прежнего способа, через API он не приходит.")]
     public string FilePath { get; set; } = string.Empty;
+
+    /// <summary>Файл из медиахранилища; null - легаси-конфиг с прямым путём.</summary>
     public Guid? StorageFileId { get; set; }
-    public bool Loop { get; set; } = true;
 
     /// <summary> Параметры транскодинга. Если null - стримим файл как есть (только demux) </summary>
     public TranscodingConfig? Transcoding { get; set; }
@@ -38,9 +46,10 @@ public class FileSourceConfig : SourceConfig
     {
         Path = Path,
         Enabled = Enabled,
+#pragma warning disable CS0618 // Легаси-поле: копия конфига не должна его потерять, иначе канал с прямым путём перестанет запускаться.
         FilePath = FilePath,
+#pragma warning restore CS0618
         StorageFileId = StorageFileId,
-        Loop = Loop,
         Transcoding = Transcoding?.Clone()
     };
 }
@@ -74,21 +83,31 @@ public class VideoTranscodeConfig
     /// <summary> Целевой кодек: H264, HEVC, VVC, VP8, VP9, MPEG2VIDEO, MPEG4 </summary>
     public CodecType Codec { get; set; } = CodecType.H264;
 
-    /// <summary> Ширина. null - как в источнике </summary>
-    public int? Width { get; set; }
+    /// <summary> Целевая ширина: пусто или 0 - как в источнике, -1 - по пропорции второй стороны,
+    /// 0..1 - доля источника, больше 1 - пиксели; разбор - <see cref="VideoSizeResolver"/> </summary>
+    public double? Width { get; set; }
 
-    /// <summary> Высота. null - как в источнике </summary>
-    public int? Height { get; set; }
+    /// <summary> Целевая высота; значения те же, что у <see cref="Width"/> </summary>
+    public double? Height { get; set; }
 
-    /// <summary> Целевой битрейт, бит/с </summary>
+    /// <summary> Целевой битрейт, бит/с - среднее за всю передачу </summary>
     public int? Bitrate { get; set; }
+
+    /// <summary> Потолок битрейта, бит/с: равный <see cref="Bitrate"/> - поток постоянный, больший -
+    /// переменный в пределах потолка; пусто - пики не ограничены </summary>
+    public int? MaxBitrate { get; set; }
+
+    /// <summary> Качество 0..100 (выше = лучше); задано - оба битрейта не читаются </summary>
+    public int? Quality { get; set; }
 
     public VideoTranscodeConfig Clone() => new()
     {
         Codec = Codec,
         Width = Width,
         Height = Height,
-        Bitrate = Bitrate
+        Bitrate = Bitrate,
+        MaxBitrate = MaxBitrate,
+        Quality = Quality
     };
 }
 

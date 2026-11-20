@@ -27,7 +27,6 @@ internal static class MseEndpoint
     // и MIME деградирует до "голого" video/mp4 - часть браузеров такой не принимает.
     // Ждём её ограниченное время перед ready; не дождалась - шлём как есть.
     private static readonly TimeSpan CodecStringWait = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan CodecStringPollInterval = TimeSpan.FromMilliseconds(100);
 
     internal static IEndpointRouteBuilder MapMse(this IEndpointRouteBuilder builder)
     {
@@ -55,7 +54,9 @@ internal static class MseEndpoint
         var logger = loggerFactory.CreateLogger("NtStreamer.Http.MseEndpoint");
 
         // Контейнер приходит строкой из маршрута - приводим к enum один раз.
-        if (!Enum.TryParse<StreamContainer>(container, ignoreCase: true, out var containerKind))
+        if (!Enum.TryParse<StreamContainer>(container, ignoreCase: true, out var containerKind)
+            || !Enum.IsDefined(containerKind)
+            || int.TryParse(container, out _))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -152,6 +153,27 @@ internal static class MseEndpoint
             await MseEndpointHelpers.CloseSocketAsync(socket);
             return;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Муксер может не разобрать конкретный поток (например, SPS/параметры,
+            // которые не понимает текущая библиотека). Это не 500: клиенту нужен
+            // внятный отказ, а не оборванный WebSocket.
+            logger.LogError(ex, "MSE muxer initialization failed for '{Path}' [{Container}]", decodedPath, container);
+            try
+            {
+                await MseEndpointHelpers.SendUnsupportedAsync(
+                    socket, classification.UnsupportedCodecs, containerKind, shutdownCts.Token,
+                    "Не удалось подготовить поток: сервер не смог разобрать параметры кодека.");
+                await MseEndpointHelpers.CloseSocketAsync(socket);
+            }
+            catch (Exception notifyException)
+            {
+                logger.LogWarning(notifyException, "Failed to notify MSE client about muxer failure for '{Path}'",
+                    decodedPath);
+            }
+
+            return;
+        }
 
         MseWebSocketClient? client = null;
         ConnectionMetricsReporter? connection = null;
@@ -160,7 +182,7 @@ internal static class MseEndpoint
         {
             // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
             // Шлём ДО AddClient - пока писателя в сокет ещё нет, гонки не будет.
-            var codecs = await WaitForCodecStringAsync(muxer, shutdownCts.Token);
+            var codecs = await muxer.WaitForCodecStringAsync(CodecStringWait, shutdownCts.Token);
             var mime = BuildMime(containerKind, codecs);
 
             // Муксер мог отдать меньше кодеков, чем выбрано (напр. трек не инициализировался) -
@@ -191,7 +213,13 @@ internal static class MseEndpoint
             using var socketCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token, client.StopToken);
 
             // Дальше единственный писатель в сокет - MseWebSocketClient (бинарный поток).
-            muxer.AddClient(client);
+            if (!muxer.AddClient(client))
+            {
+                // Канал/муксер закрылись между Acquire и подпиской - держать сокет незачем.
+                client.Stop();
+                return;
+            }
+
             await MseEndpointHelpers.ReceiveUntilClosedAsync(socket, connection, socketCts.Token);
         }
         finally
@@ -199,7 +227,8 @@ internal static class MseEndpoint
             if (client != null)
             {
                 muxer.RemoveClient(client);
-                client.Stop();
+                // Дожидаемся writer'а, иначе сокет закроется под активным SendAsync.
+                await client.StopAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
 
             muxerRegistry.Release(decodedPath, muxer);
@@ -218,30 +247,4 @@ internal static class MseEndpoint
         return string.IsNullOrEmpty(codecs) ? baseType : $"{baseType}; codecs=\"{codecs}\"";
     }
 
-    /// <summary>
-    /// Небольшое ожидание codec-строки муксера: у живых каналов конфигурация трека
-    /// появляется в первых пакетах. Отмена или таймаут - отдаём что есть (может быть null).
-    /// </summary>
-    private static async Task<string?> WaitForCodecStringAsync(
-        MseMuxerSubscriber muxer, CancellationToken ct)
-    {
-        var codecs = muxer.TryGetCodecString();
-        var deadline = DateTime.UtcNow + CodecStringWait;
-
-        while (codecs is null && DateTime.UtcNow < deadline)
-        {
-            try
-            {
-                await Task.Delay(CodecStringPollInterval, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-
-            codecs = muxer.TryGetCodecString();
-        }
-
-        return codecs;
-    }
 }

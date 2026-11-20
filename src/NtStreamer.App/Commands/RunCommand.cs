@@ -9,7 +9,7 @@ public class RunCommand : Command
     internal override string Description => "Run the server process";
     internal override IReadOnlyList<string> Aliases => ["--run"];
 
-    protected override OptionSet Options => new OptionSet
+    protected override OptionSet Options => new()
     {
         { "c|config=", "Config file path [$APP_CONFIG_FILE]", v => _configFilePath = v }
     };
@@ -24,11 +24,12 @@ public class RunCommand : Command
     private string _configFilePath = string.Empty;
 
     private readonly Func<string[], Task> _runServerFunc;
+
     public RunCommand(Func<string[], Task> runServerFunc)
     {
         _runServerFunc = runServerFunc;
-
     }
+
     internal override async Task RunAsync(string[] argumentsCommand, TextWriter cout, TextWriter err)
     {
         List<string> leftArguments;
@@ -43,8 +44,8 @@ public class RunCommand : Command
                 $"Type `{ProgramInfo.Name} help {Name}` for usage", ex);
         }
 
-        // При явном run допускаются только известные опции, лишние аргументы — ошибка.
-        // При неявном запуске лишние аргументы — это системные флаги инструментов .NET.
+        // При явном run допускаются только известные опции, лишние аргументы - ошибка.
+        // При неявном запуске лишние аргументы - это системные флаги инструментов .NET.
         if (ValidateArguments && leftArguments.Count > 0)
         {
             throw new CommandUsageException(
@@ -53,7 +54,10 @@ public class RunCommand : Command
         }
 
         if (!string.IsNullOrEmpty(_configFilePath))
+        {
             Environment.SetEnvironmentVariable("APP_CONFIG_FILE", _configFilePath, EnvironmentVariableTarget.Process);
+        }
+
         await _runServerFunc(leftArguments.ToArray());
     }
 }

@@ -1,4 +1,4 @@
-using FFmpeg.AutoGen;
+﻿using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Media;
@@ -57,14 +57,20 @@ public sealed class TranscoderFactory
 
         var sourceWidth = track.Width;
         var sourceHeight = track.Height;
-        var targetWidth = config.Width ?? sourceWidth;
-        var targetHeight = config.Height ?? sourceHeight;
 
+        var (targetWidth, targetHeight) = VideoSizeResolver.Resolve(sourceWidth, sourceHeight, config);
+        var rate = new BitrateRequest(config.Bitrate, config.MaxBitrate, config.Quality);
         var selection = _selector.Select(track.CodecType.ToAvCodecId(), config.Codec.ToAvCodecId());
 
+        _logger.LogInformation(
+            "Video track {Index}: {Requested} -> {DstWidth}x{DstHeight}, codec {Codec}, bitrate {Bitrate}",
+            track.Index, $"{Side(config.Width)}:{Side(config.Height)}", targetWidth, targetHeight, config.Codec,
+            config.Bitrate is { } bps ? $"{bps} bps" : "encoder default");
+
+        VideoTranscoder? transcoder = null;
         try
         {
-            var transcoder = new VideoTranscoder(
+            transcoder = new VideoTranscoder(
                 track.Index,
                 track.CodecType,
                 config.Codec,
@@ -73,7 +79,7 @@ public sealed class TranscoderFactory
                 track.FrameRate,
                 targetWidth,
                 targetHeight,
-                config.Bitrate,
+                rate,
                 selection,
                 _loggerFactory,
                 metrics);
@@ -89,10 +95,15 @@ public sealed class TranscoderFactory
         }
         catch (Exception ex)
         {
+            transcoder?.Dispose();
             _logger.LogError(ex, "Failed to create video transcoder for track {Index}; falling back to passthrough", track.Index);
             return null;
         }
     }
+
+    /// <summary>Сторона кадра так, как её записали: число или «src», когда размер берут с источника.</summary>
+    private static string Side(double? value) =>
+        value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "src";
 
     private ITranscoder? TryCreateAudio(AudioTrack track, AudioTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
     {
@@ -119,12 +130,13 @@ public sealed class TranscoderFactory
         var targetAudio = new AudioParameter(targetSampleRate, targetChannels, targetFormat);
         var extradata = (track as AACTrack)?.AudioSpecificConfig ?? [];
 
+        AudioTranscoder? transcoder = null;
         try
         {
             var decoderParam = new AudioDecoderParameter(track.CodecType.ToAvCodecId(), sourceAudio, extradata);
             var encoderParam = new AudioEncoderParameter(config.Codec.ToAvCodecId(), targetAudio, config.Bitrate);
 
-            var transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory, metrics);
+            transcoder = new AudioTranscoder(track.Index, decoderParam, encoderParam, _loggerFactory, metrics);
 
             // Prefer the encoder's real extradata (exact AudioSpecificConfig) so SDP advertises what the stream
             // actually carries; TrackFactory falls back to a synthesized config when it is empty.
@@ -135,6 +147,7 @@ public sealed class TranscoderFactory
         }
         catch (Exception ex)
         {
+            transcoder?.Dispose();
             _logger.LogError(ex, "Failed to create audio transcoder for track {Index}; falling back to passthrough", track.Index);
             return null;
         }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
@@ -8,7 +9,7 @@ namespace NtStreamer.Sources.Generator;
 /// <summary>
 /// Real-time генератор закодированного видео, имитируя live-источник
 /// Генерирует сырые YUV-кадры через FrameGenerator, паузы по fps (Stopwatch + Thread.Sleep + SpinWait)
-/// 
+///
 /// </summary>
 public sealed class VideoRealTimeGenerator : IDisposable
 {
@@ -19,14 +20,18 @@ public sealed class VideoRealTimeGenerator : IDisposable
     private readonly Stopwatch _stopwatch;
     private long _frameIndex;
     private double _nextFrameTime;
-    private readonly object _lock = new object();
+    private readonly object _lock = new();
+    private readonly ILogger? _logger;
 
-    public VideoRealTimeGenerator(IMediaEncoder encoder, FrameGeneratorType pattern)
+    public VideoRealTimeGenerator(IMediaEncoder encoder, FrameGeneratorType pattern, ILogger? logger = null)
     {
         _encoder = encoder;
         _pattern = pattern;
+        _logger = logger;
         if (encoder.EncoderConfig is not VideoEncoderConfig vc)
+        {
             throw new ArgumentException("EncoderConfig is not VideoEncoderConfig", nameof(encoder.EncoderConfig));
+        }
 
         _videoEncoderConfig = vc;
         _yuvBuffer = new byte[_videoEncoderConfig.Width * _videoEncoderConfig.Height * 3 / 2];
@@ -51,15 +56,15 @@ public sealed class VideoRealTimeGenerator : IDisposable
 
             GenerateFrame();
             // EncodeFrame ждёт timestamp в тиках TimeSpan, а не номер кадра.
-            long ptsTicks = (long)(_frameIndex * TimeSpan.TicksPerSecond / _videoEncoderConfig.Fps);
+            var ptsTicks = (long)(_frameIndex * TimeSpan.TicksPerSecond / _videoEncoderConfig.Fps);
             PooledMediaPacket? encodedData = _encoder.EncodeFrame(_yuvBuffer, ptsTicks);
 
             _frameIndex++;
 
             _nextFrameTime += 1.0 / _videoEncoderConfig.Fps;
 
-            double currentTime = _stopwatch.Elapsed.TotalSeconds;
-            double timeToNextFrame = _nextFrameTime - currentTime;
+            var currentTime = _stopwatch.Elapsed.TotalSeconds;
+            var timeToNextFrame = _nextFrameTime - currentTime;
 
             if (timeToNextFrame > 0)
             {
@@ -76,7 +81,7 @@ public sealed class VideoRealTimeGenerator : IDisposable
             else if (timeToNextFrame < -0.01)
             {
                 _nextFrameTime = currentTime;
-                Console.WriteLine($"Warning: Encoding took too long, behind by {(-timeToNextFrame * 1000):F2}ms");
+                _logger?.LogWarning("Encoding took too long, behind by {D:F2}ms", -timeToNextFrame * 1000);
             }
 
             return encodedData;
@@ -89,19 +94,24 @@ public sealed class VideoRealTimeGenerator : IDisposable
         switch (_pattern)
         {
             case FrameGeneratorType.TvTest:
-                Codec.Encoder.FrameGenerator.GenerateTvTestYuvFrame(_yuvBuffer, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                Codec.Encoder.FrameGenerator.GenerateTvTestYuvFrame(_yuvBuffer, _videoEncoderConfig.Width,
+                    _videoEncoderConfig.Height);
                 break;
             case FrameGeneratorType.MovingBall:
-                Codec.Encoder.FrameGenerator.GenerateMovingBallYuvFrame(_yuvBuffer, (int)_frameIndex, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                Codec.Encoder.FrameGenerator.GenerateMovingBallYuvFrame(_yuvBuffer, (int)_frameIndex,
+                    _videoEncoderConfig.Width, _videoEncoderConfig.Height);
                 break;
             case FrameGeneratorType.ScrollingBars:
-                Codec.Encoder.FrameGenerator.GenerateScrollingBarsYuvFrame(_yuvBuffer, (int)_frameIndex, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                Codec.Encoder.FrameGenerator.GenerateScrollingBarsYuvFrame(_yuvBuffer, (int)_frameIndex,
+                    _videoEncoderConfig.Width, _videoEncoderConfig.Height);
                 break;
             case FrameGeneratorType.Checkerboard:
-                Codec.Encoder.FrameGenerator.GenerateCheckerboardYuvFrame(_yuvBuffer, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                Codec.Encoder.FrameGenerator.GenerateCheckerboardYuvFrame(_yuvBuffer, _videoEncoderConfig.Width,
+                    _videoEncoderConfig.Height);
                 break;
             default:
-                Codec.Encoder.FrameGenerator.GenerateBoxYuvFrame(_yuvBuffer, (int)_frameIndex, _videoEncoderConfig.Width, _videoEncoderConfig.Height);
+                Codec.Encoder.FrameGenerator.GenerateBoxYuvFrame(_yuvBuffer, (int)_frameIndex,
+                    _videoEncoderConfig.Width, _videoEncoderConfig.Height);
                 break;
         }
     }

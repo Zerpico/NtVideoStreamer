@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Delivery;
 using NtStreamer.Application.Mse;
+using NtStreamer.Application.Realtime;
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Delivery;
@@ -14,6 +15,8 @@ public static class StreamingCoreBuilderExtensions
 {
     public static IHostApplicationBuilder UseStreamingCore(this IHostApplicationBuilder builder)
     {
+        builder.Services.TryAddSingleton<IChannelChangeBus, ChannelChangeBus>();
+
         builder.Services.TryAddSingleton<ChannelRegistryService>();
         builder.Services.TryAddSingleton<IChannelRegistry>(sp => sp.GetRequiredService<ChannelRegistryService>());
         builder.Services.TryAddSingleton<IChannelRegistryInternal>(sp => sp.GetRequiredService<ChannelRegistryService>());

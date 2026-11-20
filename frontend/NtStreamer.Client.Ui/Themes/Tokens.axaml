@@ -1,0 +1,22 @@
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Design tokens of the app. Use them as DynamicResource: in touch mode they are overridden by Touch.axaml.
+        Layout (margins, columns) does not belong here: it depends on the width and is set by Layout.axaml.
+    -->
+
+    <!--
+        System fonts only. The browser (WASM) has no access to system fonts and falls back to the default font;
+        embed a monospace font into Assets to get it there too.
+    -->
+    <FontFamily x:Key="MonospaceFontFamily">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Droid Sans Mono, monospace</FontFamily>
+
+    <!-- Typography -->
+    <x:Double x:Key="AppBodyFontSize">14</x:Double>
+    <x:Double x:Key="AppTitleFontSize">15</x:Double>
+    <x:Double x:Key="AppCaptionFontSize">12</x:Double>
+
+    <!-- Minimal size of a control operated by a finger -->
+    <x:Double x:Key="AppTouchTargetSize">48</x:Double>
+    <x:Double x:Key="AppFileListHeight">180</x:Double>
+</ResourceDictionary>

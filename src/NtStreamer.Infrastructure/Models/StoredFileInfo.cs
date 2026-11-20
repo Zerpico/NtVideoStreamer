@@ -6,4 +6,5 @@ public sealed record StoredFileInfo(
     string MimeType,
     long Length,
     DateTime UploadDate,
-    StoredMediaInfo? MediaInfo = null);
+    StoredMediaInfo? MediaInfo = null,
+    byte[]? Thumbnail = null);

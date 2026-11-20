@@ -3,7 +3,6 @@ using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace NtStreamer.Rtsp.Messages;
 
@@ -79,10 +78,6 @@ public partial class RtspMessage : RtspChunk
         get => commandArray is null ? string.Empty : string.Join(" ", commandArray);
         set => commandArray = value is null ? [string.Empty] : value.Split(' ', 3);
     }
-
-    /// <summary> Метод запроса: OPTIONS, DESCRIBE, SETUP, PLAY... </summary>
-    [Obsolete("Please use RequestTyped in RtspRequest")]
-    public string Method => commandArray is null ? string.Empty : commandArray[0];
 
     /// <summary> Заголовки сообщения (регистронезависимые) </summary>
     public IDictionary<string, string?> Headers { get; } = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -182,38 +177,24 @@ public partial class RtspMessage : RtspChunk
         outputString.Append("\r\n");
         var output = outputString.ToString();
         var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(output.Length));
-        var size = Encoding.UTF8.GetBytes(output, 0, output.Length, buffer, 0);
-        lock (stream)
+        try
         {
-            stream.Write(buffer.AsSpan(0, size));
+            var size = Encoding.UTF8.GetBytes(output, 0, output.Length, buffer, 0);
+            lock (stream)
+            {
+                stream.Write(buffer.AsSpan(0, size));
 
-            // Output data
-            if (!Data.IsEmpty)
-                stream.Write(Data.Span);
+                // Output data
+                if (!Data.IsEmpty)
+                    stream.Write(Data.Span);
+            }
+            stream.Flush();
         }
-        ArrayPool<byte>.Shared.Return(buffer);
-        stream.Flush();
-    }
-
-    public ReadOnlySpan<byte> GetResponseRaw()
-    {
-        AdjustContentLength();
-
-        StringBuilder outputString = new();
-        // output header
-        outputString.Append(Command).Append("\r\n");
-        foreach (var (key, value) in Headers)
+        finally
         {
-            outputString.Append(key).Append(": ").Append(value).Append("\r\n");
+            // Исключение при записи не должно оставлять буфер вне пула.
+            ArrayPool<byte>.Shared.Return(buffer);
         }
-        outputString.Append("\r\n");
-        if (!Data.IsEmpty)
-        {
-            outputString.Append(Encoding.UTF8.GetString(Data.Span));
-            outputString.Append("\r\n");
-        }
-        var output = outputString.ToString();
-        return Encoding.UTF8.GetBytes(output);
     }
 
     /// <summary>Строковое представление сообщения для отладки.</summary>

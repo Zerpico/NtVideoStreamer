@@ -1,100 +1,167 @@
 using FluentAssertions;
-using NtStreamer.Frontend.Shared.Helpers;
+using NtStreamer.Client.Core.Helpers;
+using NtStreamer.Client.Core.Models.Playback;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
 namespace FrontendShared.Tests;
 
-/// <summary>
-/// Выбор варианта для браузера: container-aware codec-хинты (в WebM VP9 - это "vp9",
-/// а не "vp09.*") и порядок по покрытию треков (видео+аудио важнее видео-only).
-/// </summary>
 public class PlaybackCandidateSelectorTests
 {
-    private static PlaybackOptionResponse Webm(params PlaybackTrackResponse[] tracks) =>
-        Option("mse-webm", StreamContainer.Webm, "/mse/webm/ch", tracks);
-
-    private static PlaybackOptionResponse Fmp4(params PlaybackTrackResponse[] tracks) =>
-        Option("mse-fmp4", StreamContainer.Fmp4, "/mse/fmp4/ch", tracks);
-
-    // На сервере RFC 6381-хинты считает StreamCodecCatalog и кладёт в Track.CodecHint.
-    private static PlaybackOptionResponse Option(string id, StreamContainer container, string path, PlaybackTrackResponse[] tracks)
-    {
-        foreach (var t in tracks)
-            t.CodecHint = Hint(container, t.CodecType);
-
-        return new PlaybackOptionResponse
+    private static PlaybackOptionResponse Option(
+        string id, StreamContainer container, params PlaybackTrackResponse[] tracks) =>
+        new()
         {
             Id = id,
             Transport = StreamTransport.Ws,
             Container = container,
-            Path = path,
-            Tracks = tracks,
+            Path = $"/mse/{container}/{id}",
+            Tracks = tracks
         };
-    }
 
-    private static string? Hint(StreamContainer container, CodecType codec) => codec switch
-    {
-        CodecType.VP8 => "vp8",
-        CodecType.VP9 => container == StreamContainer.Webm ? "vp9" : "vp09.00.10.08",
-        CodecType.OPUS => "opus",
-        CodecType.AAC => "mp4a.40.2",
-        _ => null,
-    };
+    private static PlaybackTrackResponse Video(int index, CodecType codec, string? hint) =>
+        new() { Index = index, MediaType = MediaType.Video, CodecType = codec, CodecHint = hint };
 
-    private static PlaybackTrackResponse Video(int index, CodecType codec) =>
-        new() { Index = index, MediaType = MediaType.Video, CodecType = codec };
+    private static PlaybackTrackResponse Audio(int index, CodecType codec, string? hint) =>
+        new() { Index = index, MediaType = MediaType.Audio, CodecType = codec, CodecHint = hint };
 
-    private static PlaybackTrackResponse Audio(int index, CodecType codec) =>
-        new() { Index = index, MediaType = MediaType.Audio, CodecType = codec };
-
-    [Fact]
-    public void Webm_Vp9_UsesVp9CodecString_NotIsobmffVp09()
-    {
-        var candidates = PlaybackCandidateSelector.Build(new[]
+    private static ServerEndpointsResponse Endpoints() =>
+        new()
         {
-            Webm(Video(0, CodecType.VP9), Audio(1, CodecType.OPUS)),
-        });
+            Host = "localhost",
+            Protocols =
+            [
+                new ServerProtocolResponse { Name = StreamTransport.Ws, Scheme = "ws", Port = 8080 },
+                new ServerProtocolResponse { Name = StreamTransport.Rtsp, Scheme = "rtsp", Port = 8554 }
+            ]
+        };
 
-        var full = candidates[0];
-        full.TrackIndices.Should().Equal(0, 1);
-        full.MimeHint.Should().Be("video/webm; codecs=\"vp9,opus\"");
+    private static PlaybackPlan Build(params PlaybackOptionResponse[] options) =>
+        PlaybackCandidateSelector.Build(new PlaybackOptionsResponse { Options = options }, Endpoints());
+
+    [Fact]
+    public void BuildsFullVideoAudioAndFallbacks()
+    {
+        PlaybackPlan plan = Build(Option(
+            "fmp4",
+            StreamContainer.Fmp4,
+            Video(0, CodecType.H264, "avc1.42E01E"),
+            Audio(1, CodecType.AAC, "mp4a.40.2")));
+
+        plan.Candidates.Should().HaveCount(3);
+        plan.Candidates[0].SelectionKey.Should().Be("0,1");
+        plan.Candidates[1].SelectionKey.Should().Be("0");
+        plan.Candidates[2].SelectionKey.Should().Be("1");
+        plan.Candidates[0].HasVideo.Should().BeTrue();
+        plan.Candidates[0].HasAudio.Should().BeTrue();
+        plan.Candidates[1].HasAudio.Should().BeFalse();
+        plan.Candidates[2].HasVideo.Should().BeFalse();
     }
 
     [Fact]
-    public void VideoOnlyCandidate_ReportsNoAudio()
+    public void PrefersFmp4ForH264ForSameCoverage()
     {
-        var candidates = PlaybackCandidateSelector.Build(new[]
+        PlaybackPlan plan = Build(
+            Option("webm", StreamContainer.Webm, Video(0, CodecType.H264, "avc1.42E01E"),
+                Audio(1, CodecType.AAC, "mp4a.40.2")),
+            Option("fmp4", StreamContainer.Fmp4, Video(0, CodecType.H264, "avc1.42E01E"),
+                Audio(1, CodecType.AAC, "mp4a.40.2")));
+
+        plan.Candidates[0].Container.Should().Be(StreamContainer.Fmp4);
+    }
+
+    [Fact]
+    public void PrefersWebmForVp9ForSameCoverage()
+    {
+        PlaybackPlan plan = Build(
+            Option("fmp4", StreamContainer.Fmp4, Video(0, CodecType.VP9, "vp09.00.10.08"),
+                Audio(1, CodecType.OPUS, "opus")),
+            Option("webm", StreamContainer.Webm, Video(0, CodecType.VP9, "vp9"),
+                Audio(1, CodecType.OPUS, "opus")));
+
+        plan.Candidates[0].Container.Should().Be(StreamContainer.Webm);
+    }
+
+    [Fact]
+    public void PrefersFullCoverageOverVideoOnlyFromAnotherContainer()
+    {
+        PlaybackPlan plan = Build(
+            Option("fmp4", StreamContainer.Fmp4, Video(0, CodecType.H264, "avc1.42E01E")),
+            Option("webm", StreamContainer.Webm, Video(0, CodecType.VP9, "vp9"),
+                Audio(1, CodecType.OPUS, "opus")));
+
+        plan.Candidates[0].Container.Should().Be(StreamContainer.Webm);
+        plan.Candidates[0].HasAudio.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AppendsTrackSelectionToUrl()
+    {
+        PlaybackPlan plan = Build(Option(
+            "fmp4",
+            StreamContainer.Fmp4,
+            Video(0, CodecType.H264, "avc1.42E01E"),
+            Audio(1, CodecType.AAC, "mp4a.40.2")));
+
+        plan.Candidates[0].Url.Should().Be("ws://localhost:8080/mse/Fmp4/fmp4?tracks=0%2C1");
+        plan.Candidates[1].Url.Should().EndWith("?tracks=0");
+        plan.Candidates[2].Url.Should().EndWith("?tracks=1");
+    }
+
+    [Fact]
+    public void BuildsMimeFromCodecHints()
+    {
+        PlaybackPlan plan = Build(Option(
+            "fmp4",
+            StreamContainer.Fmp4,
+            Video(0, CodecType.H264, "avc1.42E01E"),
+            Audio(1, CodecType.AAC, "mp4a.40.2")));
+
+        plan.Candidates[0].Mime.Should().Be("video/mp4; codecs=\"avc1.42E01E,mp4a.40.2\"");
+    }
+
+    [Fact]
+    public void MissingCodecHintLeavesMimeUnknown()
+    {
+        PlaybackPlan plan = Build(Option(
+            "fmp4",
+            StreamContainer.Fmp4,
+            Video(0, CodecType.H264, null),
+            Audio(1, CodecType.AAC, "mp4a.40.2")));
+
+        plan.Candidates[0].Mime.Should().BeNull();
+    }
+
+    [Fact]
+    public void KeepsRtspCandidateWithoutTrackSelection()
+    {
+        PlaybackOptionResponse rtsp = new()
         {
-            Webm(Video(0, CodecType.VP9), Audio(1, CodecType.OPUS)),
-        });
+            Id = "rtsp",
+            Transport = StreamTransport.Rtsp,
+            Container = null,
+            Path = "/channel",
+            Tracks = [Video(0, CodecType.H264, null), Audio(1, CodecType.AAC, null)]
+        };
 
-        var videoOnly = candidates.Single(c => c.MimeHint == "video/webm; codecs=\"vp9\"");
-        videoOnly.HasVideo.Should().BeTrue();
-        videoOnly.HasAudio.Should().BeFalse();
+        PlaybackPlan plan = Build(rtsp);
+
+        plan.Candidates.Should().ContainSingle();
+        plan.Candidates[0].Transport.Should().Be(StreamTransport.Rtsp);
+        plan.Candidates[0].Url.Should().Be("rtsp://localhost:8554/channel");
+        plan.Candidates[0].Mime.Should().BeNull();
     }
 
     [Fact]
-    public void CoverageOrdering_PrefersVideoPlusAudio_AcrossContainers()
+    public void MissingEndpointDropsOption()
     {
-        // WebM несёт только VP9-видео; fMP4 (Chrome) умеет VP9 + AAC вместе.
-        // Полный fMP4-кандидат должен пробоваться раньше WebM video-only.
-        var candidates = PlaybackCandidateSelector.Build(new[]
-        {
-            Webm(Video(0, CodecType.VP9)),
-            Fmp4(Video(0, CodecType.VP9), Audio(1, CodecType.AAC)),
-        });
+        PlaybackPlan plan = PlaybackCandidateSelector.Build(
+            new PlaybackOptionsResponse
+            {
+                Options = [Option("fmp4", StreamContainer.Fmp4, Video(0, CodecType.H264, "avc1.42E01E"))]
+            },
+            new ServerEndpointsResponse { Host = "localhost" });
 
-        candidates[0].MimeHint.Should().Be("video/mp4; codecs=\"vp09.00.10.08,mp4a.40.2\"");
-        candidates[0].HasVideo.Should().BeTrue();
-        candidates[0].HasAudio.Should().BeTrue();
-    }
-
-    [Fact]
-    public void NonWebSocketOptions_AreIgnored()
-    {
-        var rtsp = new PlaybackOptionResponse { Id = "rtsp", Transport = StreamTransport.Rtsp, Container = null, Path = "/ch" };
-
-        PlaybackCandidateSelector.Build(new[] { rtsp }).Should().BeEmpty();
+        plan.IsEmpty.Should().BeTrue();
     }
 }

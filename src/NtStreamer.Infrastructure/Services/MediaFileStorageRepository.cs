@@ -1,6 +1,7 @@
 using LinqToDB;
 using LinqToDB.Async;
 using LinqToDB.Data;
+using LinqToDB.Mapping;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
@@ -9,8 +10,10 @@ using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.Infrastructure.Persistence;
 using NtStreamer.Infrastructure.Serialization;
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NtStreamer.Infrastructure.Services;
 
@@ -18,13 +21,28 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
 {
     private const int BufferSize = 64 * 1024;
 
+    /// <summary>Имя индекса под страничную выборку перечня файлов (<see cref="EnsurePaginationIndex"/>).</summary>
+    private const string PaginationIndexName = "idx_files_upload_date";
+
+    private static readonly JsonSerializerOptions _storageJsonOptions = new(JsonSerializerOptions.Default)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        ReferenceHandler = ReferenceHandler.IgnoreCycles,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        TypeInfoResolver = StoredMediaJsonContext.Default
+    };
+
     private readonly MediaIndexDbContext db;
     private readonly IOptions<StorageConfig> _options;
     private readonly ILogger<MediaFileStorageRepository> _logger;
     private readonly SemaphoreSlim _initLock = new(1, 1);
-    private bool _initialized;
 
-    public MediaFileStorageRepository(IOptions<StorageConfig> options, MediaIndexDbContext db, ILogger<MediaFileStorageRepository> logger)
+    // Флаг экземпляра: статический с instance-семафором давал гонку инициализации.
+    private int _initialized;
+
+    public MediaFileStorageRepository(IOptions<StorageConfig> options, MediaIndexDbContext db,
+        ILogger<MediaFileStorageRepository> logger)
     {
         _options = options;
         _logger = logger;
@@ -42,33 +60,61 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
 
         await EnsureInitializedAsync(cancellationToken);
 
-        var filepath = Path.Combine(_options.Value.RootPath, Path.GetFileName(Path.GetRandomFileName()));
+        var maxUpload = _options.Value.MaxUploadBytes;
+        var maxTotal = _options.Value.MaxTotalBytes;
+        var expected = content.CanSeek ? Math.Max(0, content.Length - content.Position) : 0;
 
-        string tmpPath = GetAbsoluteFilePath(filepath + ".tmp");
-        string sha256 = string.Empty;
+        if (maxUpload > 0 && expected > maxUpload)
+            throw new StorageLimitExceededException($"Файл больше допустимого размера ({expected} > {maxUpload} байт).");
+
+        long totalBytes = 0;
+        if (maxTotal > 0)
+        {
+            totalBytes = await db.Files.SumAsync(x => (long?)x.Length, cancellationToken).ConfigureAwait(false) ?? 0;
+            if (expected > 0 && totalBytes + expected > maxTotal)
+                throw new StorageLimitExceededException($"Хранилище заполнено: {totalBytes + expected} > {maxTotal} байт.");
+        }
+
+        var filepath = Path.Combine(_options.Value.RootPath, Path.GetFileName(Path.GetRandomFileName()));
+        var absolutePath = GetAbsoluteFilePath(filepath);
+        var tmpPath = absolutePath + ".tmp";
+        var sha256 = string.Empty;
         long length = 0;
 
         using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
         {
             try
             {
-                await using (var fileStream = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, FileOptions.Asynchronous))
+                await using (var fileStream = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None,
+                                 BufferSize, FileOptions.Asynchronous))
                 {
-                    var buffer = new byte[BufferSize];
-                    while (true)
+                    var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+                    try
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        int read = await content.ReadAsync(buffer, cancellationToken);
-                        if (read == 0)
-                            break;
-                        await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                        hash.AppendData(buffer, 0, read);
-                        length += read;
+                        while (true)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var read = await content.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken);
+                            if (read == 0)
+                                break;
+
+                            length += read;
+                            if (maxUpload > 0 && length > maxUpload)
+                                throw new StorageLimitExceededException($"Файл больше допустимого размера ({maxUpload} байт).");
+                            if (maxTotal > 0 && totalBytes + length > maxTotal)
+                                throw new StorageLimitExceededException($"Превышена квота хранилища ({maxTotal} байт).");
+
+                            await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                            hash.AppendData(buffer, 0, read);
+                        }
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(buffer);
                     }
                 }
 
                 sha256 = Convert.ToHexString(hash.GetHashAndReset());
-                File.Move(tmpPath, GetAbsoluteFilePath(filepath), overwrite: true);
             }
             catch
             {
@@ -77,8 +123,8 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             }
         }
 
-        var mediaInfo = StoredMediaInfoMapper.ToStored(info);
-        var jsonMetadata = JsonSerializer.Serialize(mediaInfo, StoredMediaJsonContext.Default.StoredMediaInfo);
+        StoredMediaInfo mediaInfo = StoredMediaInfoMapper.ToStored(info);
+        var jsonMetadata = JsonSerializer.Serialize(mediaInfo, _storageJsonOptions);
         var record = new FileRecord
         {
             Id = Guid.NewGuid(),
@@ -90,31 +136,48 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             Sha256 = sha256,
             MetadataJson = jsonMetadata
         };
+        var thumbnail = info.Thumbnail is { Length: > 0 } ? info.Thumbnail : null;
+
+        File.Move(tmpPath, absolutePath, overwrite: true);
 
         await db.InsertOrReplaceAsync(record, token: cancellationToken);
-        return ToStoredInfo(record);
+        if (thumbnail != null)
+        {
+            await db.InsertOrReplaceAsync(
+                new FileThumbnailRecord
+                {
+                    FileId = record.Id, Content = thumbnail, ContentType = "image/jpeg", CreatedAt = DateTime.UtcNow
+                }, token: cancellationToken);
+        }
+
+        return ToStoredInfo(record) with { Thumbnail = thumbnail };
     }
 
     public async Task<Stream> DownloadAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        var record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, token: cancellationToken);
+        FileRecord? record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (record == null)
+        {
             throw new KeyNotFoundException($"File '{id}' not found");
+        }
 
-        string absolutePath = GetAbsoluteFilePath(record.Filepath);
+        var absolutePath = GetAbsoluteFilePathForRecord(record.Filepath);
         if (!File.Exists(absolutePath))
+        {
             throw new FileNotFoundException($"File '{id}' not found on disk", absolutePath);
+        }
 
-        return new FileStream(absolutePath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous);
+        return new FileStream(absolutePath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize,
+            FileOptions.Asynchronous);
     }
 
     public async Task<StoredFileInfo?> GetInfoAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        var record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, token: cancellationToken);
+        FileRecord? record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         return record == null ? null : ToStoredInfo(record);
     }
 
@@ -122,49 +185,117 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        var records = await db.Files.ToListAsync(token: cancellationToken);
+        List<FileRecord> records = await OrderedFiles().ToListAsync(cancellationToken);
         return records.Select(ToStoredInfo).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<StoredFilePage> GetFilesPageAsync(int limit, int offset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+
+        await EnsureInitializedAsync(cancellationToken);
+
+        // Счётчик берётся до выборки окна: между двумя запросами кто-то может что-то догрузит, и тогда
+        // окно окажется «из будущего» по отношению к числу. Разница в одну запись для пагинации
+        // безвредна, а обратный порядок (сначала счётчик) показал бы пустую страницу при непустом хранилище.
+        var totalCount = await db.Files.CountAsync(cancellationToken);
+
+        // Тот самый порядок, что закреплён индексом и что отдаёт v1-список: окна стыкуются с полным
+        // перечнем, потому что идут одним и тем же запросом.
+        List<FileRecord> records = await OrderedFiles()
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        return new StoredFilePage(records.Select(ToStoredInfo).ToList(), totalCount);
+    }
+
+    /// <summary>
+    /// Единственный источник порядка перечня: <c>upload_date DESC</c>, затем <c>id ASC</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// v1-список и v2-страницы идут через этот метод, а не переписывают сортировку каждая на своём
+    /// месте: контракт между ними («страницы стыкуются с полным перечнем») держится на совпадении
+    /// запросов, а два одинаковых вызова разъезжаются при первой же правке.
+    /// </para>
+    /// <para>
+    /// <c>Id</c> разбирает равенство дат: записанные одной партией файлы имеют одинаковый
+    /// <c>upload_date</c>, и без второго ключа страницы сдвигались бы между запросами.
+    /// </para>
+    /// </remarks>
+    private IOrderedQueryable<FileRecord> OrderedFiles()
+    {
+        return db.Files.OrderByDescending(x => x.UploadDate).ThenBy(x => x.Id);
+    }
+
+    public async Task<byte[]?> GetThumbnailAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await EnsureInitializedAsync(cancellationToken);
+
+        FileThumbnailRecord? record = await db.Thumbnails.FirstOrDefaultAsync(x => x.FileId == id, cancellationToken);
+        return record?.Content;
     }
 
     public async Task<string> GetPhysicalPathAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        var record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, token: cancellationToken);
+        FileRecord? record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (record == null)
+        {
             throw new KeyNotFoundException($"File '{id}' not found");
+        }
 
-        return GetAbsoluteFilePath(record.Filepath);
+        return GetAbsoluteFilePathForRecord(record.Filepath);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);
 
-        var record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, token: cancellationToken);
+        FileRecord? record = await db.Files.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (record == null)
+        {
             return false;
+        }
 
-        await db.Files.Where(x => x.Id == id).DeleteAsync(token: cancellationToken);
-        TryDeleteFile(GetAbsoluteFilePath(record.Filepath));
+        var absolutePath = GetAbsoluteFilePathForRecord(record.Filepath);
+
+        // Сначала диск, потом БД: если файл сейчас играет, File.Delete бросит IOException
+        // и запись останется (HTTP-слой отдаст 409).
+        if (File.Exists(absolutePath))
+            File.Delete(absolutePath);
+
+        await db.Files.Where(x => x.Id == id).DeleteAsync(cancellationToken);
+        await db.Thumbnails.Where(x => x.FileId == id).DeleteAsync(cancellationToken);
         return true;
     }
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _initialized))
+        if (Volatile.Read(ref _initialized) != 0)
+        {
             return;
+        }
 
         await _initLock.WaitAsync(cancellationToken);
         try
         {
-            if (_initialized)
+            if (Volatile.Read(ref _initialized) != 0)
+            {
                 return;
+            }
 
             db.Execute("PRAGMA journal_mode=WAL;");
             db.CreateTable<FileRecord>(tableOptions: TableOptions.CheckExistence);
+            db.CreateTable<FileThumbnailRecord>(tableOptions: TableOptions.CheckExistence);
+            EnsurePaginationIndex();
 
-            Volatile.Write(ref _initialized, true);
+            Volatile.Write(ref _initialized, 1);
         }
         finally
         {
@@ -172,9 +303,56 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         }
     }
 
+    /// <summary>
+    /// Индекс под страничную выборку: ровно тот порядок, в котором отдаётся окно
+    /// (<c>upload_date DESC, id ASC</c>). Идемпотентен, поэтому попадает в существующую базу бесплатно.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Имена таблицы и колонок берутся из маппинга, а не пишутся буквальными строками: <c>CreateTable</c>
+    /// выше создаёт таблицу по тому же маппингу, и рассинхрон проявился бы только в рантайме, на первом
+    /// же запросе страницами.
+    /// </para>
+    /// <para>
+    /// Чтение маппинга - внутри <c>try</c>, а не перед ним: <see cref="MappedColumnName"/> бросает
+    /// <see cref="InvalidOperationException"/> на рассогласованном маппинге, и вне защиты оно уронило бы
+    /// всю инициализацию - то есть отняло бы загрузку и скачивание, ради чего <c>catch</c> и написан.
+    /// </para>
+    /// </remarks>
+    private void EnsurePaginationIndex()
+    {
+        try
+        {
+            EntityDescriptor entity = db.MappingSchema.GetEntityDescriptor(typeof(FileRecord));
+            var table = db.GetTable<FileRecord>().TableName;
+            var dateColumn = MappedColumnName(entity, nameof(FileRecord.UploadDate));
+            var idColumn = MappedColumnName(entity, nameof(FileRecord.Id));
+
+            db.Execute($"""
+                        CREATE INDEX IF NOT EXISTS "{PaginationIndexName}"
+                        ON "{table}" ("{dateColumn}" DESC, "{idColumn}" ASC);
+                        """);
+        }
+        catch (Exception e)
+        {
+            // Индекс ускоряет страницу, но не является условием работы хранилища: падение инициализации
+            // отняло бы и загрузку, и скачивание ради одного только ORDER BY.
+            _logger.LogWarning(e, "Индекс {Index} не создан - постраничная выборка идёт без ускорения",
+                PaginationIndexName);
+        }
+    }
+
+    private static string MappedColumnName(EntityDescriptor entity, string memberName)
+    {
+        return entity.Columns.FirstOrDefault(x => x.MemberName == memberName)?.ColumnName
+               ?? throw new InvalidOperationException(
+                   $"{nameof(FileRecord)}.{memberName} не отображается ни на одну колонку.");
+    }
+
     private StoredFileInfo ToStoredInfo(FileRecord record)
     {
-        var mediaInfo = JsonSerializer.Deserialize(record.MetadataJson, StoredMediaJsonContext.Default.StoredMediaInfo);
+        StoredMediaInfo? mediaInfo =
+            JsonSerializer.Deserialize<StoredMediaInfo>(record.MetadataJson, _storageJsonOptions);
         return new StoredFileInfo(
             record.Id,
             record.Filename,
@@ -184,18 +362,39 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             mediaInfo);
     }
 
+    /// <summary>Путь записи БД с проверкой, что он не выходит за корень хранилища.</summary>
+    private string GetAbsoluteFilePathForRecord(string? path)
+    {
+        var fullPath = GetAbsoluteFilePath(path);
+        var root = GetAbsoluteFilePath(_options.Value.RootPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Путь '{path}' из индекса хранилища выходит за пределы '{_options.Value.RootPath}'.");
+        }
+
+        return fullPath;
+    }
+
     private static string GetAbsoluteFilePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
+        {
             path = AppContext.BaseDirectory;
+        }
         else if (!Path.IsPathRooted(path))
+        {
             path = Path.Combine(AppContext.BaseDirectory, path);
+        }
+
         return Path.GetFullPath(path);
     }
 
     private static string GetMimeType(string filename)
     {
-        string ext = Path.GetExtension(filename).TrimStart('.').ToLowerInvariant();
+        var ext = Path.GetExtension(filename).TrimStart('.').ToLowerInvariant();
         return ext switch
         {
             "mp4" or "m4a" => "video/mp4",
@@ -223,7 +422,9 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         try
         {
             if (File.Exists(path))
+            {
                 File.Delete(path);
+            }
         }
         catch (IOException)
         {

@@ -5,8 +5,8 @@ namespace NtStreamer.Application.Abstractions;
 
 public interface ISourceManager
 {
-    IReadOnlyList<SourceConfig> Sources { get; }
-    Task<IReadOnlyList<SourceConfig>> StartAllAsync(CancellationToken ct);
     Task<IMediaProducer?> AttachAsync(SourceConfig config, CancellationToken ct);
-    Task DetachAsync(string path, CancellationToken ct);
+
+    /// <summary>Останавливает и освобождает источник. false - остановить не удалось.</summary>
+    Task<bool> DetachAsync(string path, CancellationToken ct);
 }

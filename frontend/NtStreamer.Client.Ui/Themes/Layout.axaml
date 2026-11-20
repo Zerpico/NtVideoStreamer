@@ -1,0 +1,70 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:FluentAvalonia.UI.Controls">
+    <!--
+        Width-dependent layout. Included in MainView.Styles: a container query must be declared above its container.
+        Containers (see MainView.axaml):
+          "shell" - the navigation view, i.e. the whole app area (page header);
+          "page"  - the page area next to the menu (page content).
+        The wide layout is the default one in AppStyles.axaml. Styles of a query cannot change its container.
+    -->
+
+    <!-- Phone -->
+    <ContainerQuery Name="shell" Query="max-width:599">
+        <Style Selector="TextBlock.page-header">
+            <Setter Property="FontSize" Value="22" />
+        </Style>
+    </ContainerQuery>
+
+    <ContainerQuery Name="page" Query="max-width:599">
+        <Style Selector="StackPanel.page, Grid.page">
+            <Setter Property="Margin" Value="12,4,12,16" />
+        </Style>
+        <Style Selector="StackPanel.page">
+            <Setter Property="Spacing" Value="12" />
+        </Style>
+        <Style Selector="Grid.page">
+            <Setter Property="RowSpacing" Value="12" />
+        </Style>
+        <Style Selector="StackPanel.page.form">
+            <Setter Property="MaxWidth" Value="NaN" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="UniformGrid.metrics">
+            <Setter Property="Columns" Value="1" />
+        </Style>
+        <Style Selector="TextBlock.wizard-step-label, TextBlock.wizard-step-number">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="ui|FASymbolIcon.wizard-step-icon">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="TextBlock.stat-value">
+            <Setter Property="FontSize" Value="26" />
+        </Style>
+    </ContainerQuery>
+
+    <!-- Phone and narrow tablet -->
+    <ContainerQuery Name="page" Query="max-width:799">
+        <Style Selector="UniformGrid.stats">
+            <Setter Property="Columns" Value="2" />
+        </Style>
+    </ContainerQuery>
+
+    <!-- Tablet -->
+    <ContainerQuery Name="page" Query="min-width:600 and max-width:999">
+        <Style Selector="UniformGrid.metrics">
+            <Setter Property="Columns" Value="2" />
+        </Style>
+    </ContainerQuery>
+
+    <!--
+        Phone: one element per row. Declared after the max-width:799 rule above so it wins there
+        (later matching style of equal specificity takes precedence).
+    -->
+    <ContainerQuery Name="page" Query="max-width:599">
+        <Style Selector="UniformGrid.stats">
+            <Setter Property="Columns" Value="1" />
+        </Style>
+    </ContainerQuery>
+</Styles>

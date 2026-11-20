@@ -147,11 +147,10 @@ internal sealed unsafe class FfMediaPacket : UnsafeWrapper<AVPacket>
         if (_isManualAllocateData && _controlDataPtr != null)
             Marshal.FreeHGlobal(_controlDataPtr.Value);
 
-        var ptr = Pointer;
+        var ptr = TakePointer();
         if (ptr == null)
             return;
 
         ffmpeg.av_packet_free(&ptr);
-        UpdatePointer(ptr);
     }
 }

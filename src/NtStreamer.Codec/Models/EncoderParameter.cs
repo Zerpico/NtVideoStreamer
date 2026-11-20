@@ -2,6 +2,10 @@
 
 namespace NtStreamer.Codec.Models;
 
+/// <summary>Намерение о скорости потока: среднее, потолок и качество 0..100. Толкует его
+/// EncoderFactory - в поля AVCodecContext и AVOption конкретного кодировщика.</summary>
+public sealed record BitrateRequest(int? Bitrate = null, int? MaxBitrate = null, int? Quality = null);
+
 /// <summary>
 /// Параметры открытия видео-энкодера. DeviceType выбирает HardwareAccelerationSelector;
 /// NONE = software. PreferredSoftwarePixelFormat - формат, который отдаёт software-декодер
@@ -14,7 +18,7 @@ public sealed record EncoderParameter(
     AVCodecID CodecId,
     double Fps,
     AVHWDeviceType DeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE,
-    int? Bitrate = null);
+    BitrateRequest? Rate = null);
 
 /// <summary>
 /// Параметры открытия аудио-энкодера - аудио-аналог EncoderParameter. AudioParameter

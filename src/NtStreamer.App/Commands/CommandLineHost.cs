@@ -30,7 +30,7 @@ internal class CommandLineHost
         }
 
         RegisterAlias(command.Name, command);
-        foreach (string alias in command.Aliases)
+        foreach (var alias in command.Aliases)
         {
             RegisterAlias(alias, command);
         }
@@ -46,19 +46,19 @@ internal class CommandLineHost
 
     public async Task<int> RunAsync(string[] args)
     {
-        string[] commandArgs = args;
+        var commandArgs = args;
         Command? commandToExecute = null;
-        bool explicitInvocation = false;
+        var explicitInvocation = false;
 
         if (args.Length > 0)
         {
-            string token = args[0];
+            var token = args[0];
 
             if (token.StartsWith("-"))
             {
                 // Флаги известных команд (--help, --version, --run) выполняются как команды.
                 // Любой другой флаг (например -c/--config) целиком уходит в run-команду.
-                if (_commandIndex.TryGetValue(token, out var optionCommand))
+                if (_commandIndex.TryGetValue(token, out Command? optionCommand))
                 {
                     commandToExecute = optionCommand;
                     commandArgs = args.Skip(1).ToArray();
@@ -69,7 +69,7 @@ internal class CommandLineHost
                     commandToExecute = _defaultCommand;
                 }
             }
-            else if (_commandIndex.TryGetValue(token, out var namedCommand))
+            else if (_commandIndex.TryGetValue(token, out Command? namedCommand))
             {
                 commandToExecute = namedCommand;
                 commandArgs = args.Skip(1).ToArray();
@@ -81,7 +81,7 @@ internal class CommandLineHost
             commandToExecute = _defaultCommand;
         }
 
-        // Явный run проверяет аргументы, неявный — пробрасывает системные флаги инструментов .NET.
+        // Явный run проверяет аргументы, неявный - пробрасывает системные флаги инструментов .NET.
         _defaultCommand.ValidateArguments = explicitInvocation;
 
         if (commandToExecute == null)
@@ -125,6 +125,7 @@ internal class CommandLineHost
         Console.ResetColor();
         Console.Error.WriteLine(message);
     }
+
     private static void WriteBanner()
     {
         WriteRepeat("──", 4);

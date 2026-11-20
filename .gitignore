@@ -206,6 +206,7 @@ project.lock.json
 
 # Rider
 .idea/
+*.DotSettings.user
 
 # Visual Studio Code
 .vscode/

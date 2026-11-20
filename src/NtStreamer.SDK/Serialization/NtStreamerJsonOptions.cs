@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Realtime;
 
 namespace NtStreamer.SDK.Serialization;
 
@@ -16,6 +17,18 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(GeneratorSourceConfig))]
 [JsonSerializable(typeof(ChannelInfoResponse))]
 [JsonSerializable(typeof(List<ChannelInfoResponse>))]
+[JsonSerializable(typeof(IReadOnlyList<ChannelInfoResponse>))]
+[JsonSerializable(typeof(ChannelChangedEvent))]
+[JsonSerializable(typeof(ChannelChangeKind))]
+[JsonSerializable(typeof(SystemMetricsSubscriptionRequest))]
+[JsonSerializable(typeof(ChannelsSummarySubscriptionRequest))]
+[JsonSerializable(typeof(ChannelDetailSubscriptionRequest))]
+[JsonSerializable(typeof(MetricsSubscriptionAck))]
+[JsonSerializable(typeof(MetricsUpdate<ChannelsSummaryResponse>))]
+[JsonSerializable(typeof(MetricsUpdate<SystemMetricsResponse>))]
+[JsonSerializable(typeof(ChannelDetailMetricsUpdate))]
+[JsonSerializable(typeof(ChannelsSummaryResponse))]
+[JsonSerializable(typeof(ChannelMetricsSummaryResponse))]
 [JsonSerializable(typeof(MsePlaybackStatusResponse))]
 [JsonSerializable(typeof(PlaybackOptionsResponse))]
 [JsonSerializable(typeof(PlaybackOptionResponse))]
@@ -59,11 +72,13 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(UploadFileResponse))]
 [JsonSerializable(typeof(List<UploadFileResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<UploadFileResponse>))]
+[JsonSerializable(typeof(StorageFilePageResponse))]
 [JsonSerializable(typeof(MediaInfoResponse))]
 [JsonSerializable(typeof(MediaStreamInfoResponse))]
 [JsonSerializable(typeof(VideoStreamInfoResponse))]
 [JsonSerializable(typeof(AudioStreamInfoResponse))]
 [JsonSerializable(typeof(GenericStreamInfoResponse))]
+[JsonSerializable(typeof(ProblemResponse))]
 public partial class NtStreamerJsonContext : JsonSerializerContext
 {
 }

@@ -9,6 +9,9 @@ namespace NtStreamer.Codec.Demuxer;
 
 public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
 {
+    /// <summary>Ширина генерируемого JPEG-превью; высота считается по аспекту источника</summary>
+    private const int ThumbnailWidth = 320;
+
     private static readonly Dictionary<string, string> _videoFormatOpt = new()
     {
         // General
@@ -84,7 +87,8 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 Format = GetShortNameFormat(fmtCtx),
                 Bitrate = FormatBitrate(fmtCtx->bit_rate),
                 Duration = GetDurationContext(fmtCtx),
-                Streams = FillStreams(fmtCtx)
+                Streams = FillStreams(fmtCtx),
+                Thumbnail = VideoThumbnailExtractor.TryExtract(fmtCtx, ThumbnailWidth)
             };
         }
         finally
@@ -93,6 +97,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
             {
                 ffmpeg.avformat_close_input(&fmtCtx);
             }
+            ffmpeg.av_dict_free(&avopt);
         }
     }
 
@@ -103,9 +108,10 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
             ffmpeg.av_dict_set(&avopt, optKv.Key, optKv.Value, 0);
 
         AVFormatContext* fmtCtx = null;
+        AvioContextRead? avioWrapper = null;
         try
         {
-            using var avioWrapper = new AvioContextRead(stream);
+            avioWrapper = new AvioContextRead(stream);
             fmtCtx = ffmpeg.avformat_alloc_context();
             fmtCtx->pb = avioWrapper.AvioContext;
             fmtCtx->flags |= ffmpeg.AVFMT_FLAG_DISCARD_CORRUPT;
@@ -127,16 +133,32 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 Format = GetShortNameFormat(fmtCtx),
                 Bitrate = FormatBitrate(fmtCtx->bit_rate),
                 Duration = GetDurationContext(fmtCtx),
-                Streams = FillStreams(fmtCtx)
+                Streams = FillStreams(fmtCtx),
+                Thumbnail = VideoThumbnailExtractor.TryExtract(fmtCtx, ThumbnailWidth)
             };
         }
         finally
         {
+            // Сначала закрываем вход (демуксер может обращаться к pb), только потом освобождаем AVIO-обёртку.
             if (fmtCtx != null)
             {
                 ffmpeg.avformat_close_input(&fmtCtx);
             }
-            stream.Seek(0, SeekOrigin.Begin);
+
+            avioWrapper?.Dispose();
+            ffmpeg.av_dict_free(&avopt);
+
+            if (stream.CanSeek)
+            {
+                try
+                {
+                    stream.Seek(0, SeekOrigin.Begin);
+                }
+                catch (Exception ex) when (ex is IOException or NotSupportedException)
+                {
+                    // Поток могли закрыть раньше
+                }
+            }
         }
     }
 
@@ -151,7 +173,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
             {
                 AVMediaType.AVMEDIA_TYPE_VIDEO => new VideoStreamInfo()
                 {
-                    Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
+                    Codec = stream->codecpar->codec_id.ToCodecType(),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
                     Fps = VideoStream.GuessFps(stream),
@@ -160,7 +182,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 },
                 AVMediaType.AVMEDIA_TYPE_AUDIO => new AudioStreamInfo()
                 {
-                    Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
+                    Codec = stream->codecpar->codec_id.ToCodecType(),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
                     SampleRate = stream->codecpar->sample_rate,
@@ -168,7 +190,7 @@ public unsafe class DemuxerMediaInfoBuilder : IMediaFileBuilder
                 },
                 _ => new MediaStreamInfo()
                 {
-                    Codec = ffmpeg.avcodec_get_name(stream->codecpar->codec_id),
+                    Codec = stream->codecpar->codec_id.ToCodecType(),
                     BitRate = stream->codecpar->bit_rate,
                     Duration = GetDurationStream(stream, durationFile),
                 }

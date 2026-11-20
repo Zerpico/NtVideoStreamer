@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    UI-independent part of the client: navigation, server sessions, page models, platform abstractions and formatting helpers.
+    Must not reference Avalonia or presentation: the UI project (NtStreamer.Client.Ui) depends on this one, not the other way round.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>NtStreamer.Client.Core</AssemblyName>
+    <RootNamespace>NtStreamer.Client.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NtStreamer.SDK\SDK.csproj" />
+  </ItemGroup>
+</Project>

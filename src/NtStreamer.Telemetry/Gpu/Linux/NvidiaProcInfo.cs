@@ -7,12 +7,13 @@ namespace NtStreamer.Telemetry.Gpu.Linux;
 /// Источники NVIDIA без NVML (проприетарный драйвер): /proc/driver/nvidia.
 /// Nouveau сюда не пишет: там этих данных нет, но это и не ошибка
 /// </summary>
-internal static class NvidiaProcInfo
+internal static partial class NvidiaProcInfo
 {
     private const string ProcRoot = "/proc/driver/nvidia";
     private const string GpusRoot = ProcRoot + "/gpus";
 
-    private static readonly Regex VersionPattern = new(@"\b\d+\.\d+(\.\d+)?\b", RegexOptions.Compiled);
+    [GeneratedRegex(@"\b\d+\.\d+(\.\d+)?\b")]
+    private static partial Regex VersionPattern();
 
     public static string? Model(string busId) => ReadGpuValue(busId, "Model");
 
@@ -27,7 +28,7 @@ internal static class NvidiaProcInfo
             return null;
         }
 
-        var match = VersionPattern.Match(text);
+        var match = VersionPattern().Match(text);
         return match.Success ? match.Value : null;
     }
 

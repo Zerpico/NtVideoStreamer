@@ -49,7 +49,7 @@ public class RtspRtpParserTests
         var (messages, frames) = Run(wire, chunkSize: int.MaxValue);
 
         Assert.Equal(2, messages.Count);
-        Assert.All(messages, m => Assert.Equal("OPTIONS", m.Method));
+        Assert.All(messages, m => Assert.Equal("OPTIONS", m.Request));
         Assert.Equal(1, messages[0].CSeq);
         Assert.Equal(2, messages[1].CSeq);
 
@@ -104,6 +104,46 @@ public class RtspRtpParserTests
         Assert.Single(messages);
         Assert.Single(frames);
         Assert.Empty(frames[0].data);
+    }
+
+    [Fact]
+    public void RequestBody_IsCopiedBeforeBufferShift()
+    {
+        // Тело и следующий запрос в одном буфере: старый парсер отдавал срез в _buffer,
+        // который RemoveFromBuffer затирал данными следующего сообщения.
+        const string first =
+            "OPTIONS rtsp://192.168.4.199/live/ch0/ RTSP/1.0\r\nCSeq: 1\r\nContent-Length: 5\r\n\r\nHELLO";
+
+        var wire = Concat(Encoding.ASCII.GetBytes(first), Encoding.ASCII.GetBytes(Options2));
+
+        var (messages, _) = Run(wire, chunkSize: int.MaxValue);
+
+        Assert.Equal(2, messages.Count);
+        Assert.Equal("HELLO", Encoding.ASCII.GetString(messages[0].Data.Span));
+    }
+
+    [Fact]
+    public void TooLargeContentLength_IsRejected()
+    {
+        const string request =
+            "OPTIONS rtsp://192.168.4.199/live/ch0/ RTSP/1.0\r\nCSeq: 1\r\nContent-Length: 100000000\r\n\r\n";
+
+        var wire = Encoding.ASCII.GetBytes(request);
+
+        using var parser = new RtspRtpParser();
+        Assert.Throws<InvalidDataException>(() => parser.Parse(wire, 0, wire.Length));
+    }
+
+    [Fact]
+    public void UnboundedHeader_IsRejected()
+    {
+        // Клиент не присылает "\r\n\r\n" и копит буфер: должен сработать предел заголовка,
+        // а не рост памяти до OOM.
+        var wire = new byte[32 * 1024];
+        System.Array.Fill(wire, (byte)'A');
+
+        using var parser = new RtspRtpParser();
+        Assert.Throws<InvalidDataException>(() => parser.Parse(wire, 0, wire.Length));
     }
 
     private static (List<RtspRequestMessage> messages, List<(byte channel, byte[] data)> frames) Run(

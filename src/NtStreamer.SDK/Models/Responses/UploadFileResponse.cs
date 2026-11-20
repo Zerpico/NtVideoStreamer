@@ -25,6 +25,12 @@ public sealed class UploadFileResponse
 
     /// <summary> Параметры контейнера/дорожек из разбора файла; null, если не распознан как медиа </summary>
     public MediaInfoResponse? MediaInfo { get; set; }
+
+    /// <summary>
+    /// JPEG-превью (base64 в JSON). Заполняется только в ответе на загрузку; в списке
+    /// и одиночном GET превью не отдаётся, для него есть отдельный эндпоинт thumbnail
+    /// </summary>
+    public byte[]? Thumbnail { get; set; }
 }
 
 /// <summary>Сведения о медиаконтейнере целиком.</summary>
@@ -50,8 +56,8 @@ public sealed class MediaInfoResponse
 [JsonDerivedType(typeof(GenericStreamInfoResponse), typeDiscriminator: "generic")]
 public abstract class MediaStreamInfoResponse
 {
-    /// <summary> Имя кодека дорожки: h264, aac и т.п </summary>
-    public string Codec { get; set; } = "";
+    /// <summary> Кодек дорожки </summary>
+    public CodecType Codec { get; set; }
 
     /// <summary> Бит/с; 0, если контейнер не сообщает </summary>
     public long BitRate { get; set; }

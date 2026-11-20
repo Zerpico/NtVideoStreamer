@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using NtStreamer.Codec.Demuxer;
 using NtStreamer.Codec.Encoder;
+using NtStreamer.Codec.Hardware;
 using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Codec.Muxer.Webm;
 using NtStreamer.Core.Abstractions.Codecs;
@@ -27,6 +28,21 @@ public static class CodecBuilderExtensions
         builder.Services.AddSingleton<IEncoderBuilder, EncoderBuilder>();
         builder.Services.AddSingleton<IFileDemuxerFactory, FileDemuxerFactory>();
         builder.Services.AddSingleton<IMediaFileBuilder, DemuxerMediaInfoBuilder>();
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IHostedService, HardwareDeviceCleanupService>());
         return builder;
     }
+}
+
+/// <summary> Освобождает кеш hw device-контекстов после остановки хоста </summary>
+internal sealed class HardwareDeviceCleanupService : IHostedService
+{
+    public HardwareDeviceCleanupService(IHostApplicationLifetime lifetime)
+    {
+        lifetime.ApplicationStopped.Register(HardwareDeviceManager.Cleanup);
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

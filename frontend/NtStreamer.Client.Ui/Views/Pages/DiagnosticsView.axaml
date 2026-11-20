@@ -1,0 +1,169 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:NtStreamer.Client.Ui.ViewModels.Pages"
+             xmlns:m="using:NtStreamer.Client.Core.Models.Metrics"
+             xmlns:conv="using:NtStreamer.Client.Ui.Converters"
+             xmlns:controls="using:NtStreamer.Client.Ui.Controls"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:helpers="using:NtStreamer.Client.Core.Helpers"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.DiagnosticsView"
+             x:DataType="vm:DiagnosticsViewModel"
+             x:Name="Root">
+    <Design.DataContext>
+        <vm:DiagnosticsViewModel />
+    </Design.DataContext>
+
+    <UserControl.Resources>
+        <conv:BytesConverter x:Key="Bytes" />
+        <conv:BitrateConverter x:Key="Bitrate" />
+    </UserControl.Resources>
+
+    <ScrollViewer>
+        <StackPanel Classes="page">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes.accent="{Binding IsLatencyMode}" Command="{Binding LatencyModeCommand}"
+                        Content="Латентность (мс)" />
+                <Button Classes.accent="{Binding IsBitrateMode}" Command="{Binding BitrateModeCommand}"
+                        Content="Битрейт (Mbps)" />
+            </StackPanel>
+
+            <Panel Classes="loading-host" IsVisible="{Binding IsLoading}">
+                <ProgressBar IsIndeterminate="True"  />
+            </Panel>
+
+            <StackPanel Spacing="12" IsVisible="{Binding Metrics, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <UniformGrid Classes="stats">
+                    <Border Classes="card">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="caption" Text="Каналов" />
+                            <TextBlock Classes="stat-value" Text="{Binding Metrics.TotalChannels}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="caption" Text="Подписчики" />
+                            <TextBlock Classes="stat-value" Text="{Binding Metrics.TotalSubscribers}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="caption" Text="Суммарный битрейт" />
+                            <TextBlock Classes="stat-value" Text="{Binding Metrics.TotalBitrate, Converter={StaticResource Bitrate}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="caption" Text="Протоколы" />
+                            <ItemsControl ItemsSource="{Binding Metrics.SubscribersByProtocol}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemSpacing="6" LineSpacing="4" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Classes="badge">
+                                            <TextBlock Text="{Binding}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <controls:ResponsiveGrid>
+                    <Border Classes="card">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="caption" Text="Суммарный битрейт, Mbps" />
+                            <controls:ChartHost Points="{Binding ServerBitratePoints}"
+                                              Color="{x:Static helpers:AppPalette.Info}" Height="220" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="card">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="caption" Text="Подписчики" />
+                            <controls:ChartHost Points="{Binding ServerSubscribersPoints}"
+                                              Color="{x:Static helpers:AppPalette.Success}" Height="220" />
+                        </StackPanel>
+                    </Border>
+                </controls:ResponsiveGrid>
+            </StackPanel>
+
+            <TextBlock Classes="h2" Text="Каналы" />
+
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:DiagnosticsChannelRow">
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="2*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                                    <TextBlock Grid.Column="0" Text="{Binding Path}"
+                                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Bitrate}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center"
+                                               Text="{Binding SubscriberCount, StringFormat='подписчиков: {0}'}" />
+                                    <TextBlock Grid.Column="3" Classes="caption" VerticalAlignment="Center"
+                                               Text="{Binding Protocols}" TextTrimming="CharacterEllipsis" />
+                                    <Button Grid.Column="4" VerticalAlignment="Center"
+                                            Command="{Binding #Root.((vm:DiagnosticsViewModel)DataContext).ToggleExpandCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ui:FASymbolIcon Symbol="ChevronDown" IsVisible="{Binding IsExpanded}" />
+                                            <ui:FASymbolIcon Symbol="ChevronRight" IsVisible="{Binding !IsExpanded}" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <Border IsVisible="{Binding IsExpanded}"
+                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="6" Padding="12">
+                                    <StackPanel Spacing="12">
+                                        <controls:DiagnosticsChannelCharts Row="{Binding}" />
+
+                                        <TextBlock Classes="caption" Text="Подписчики" />
+                                        <StackPanel Spacing="4">
+                                            <Grid ColumnDefinitions="2*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                                                <TextBlock Grid.Column="0" Classes="table-header" Text="Подписчик" />
+                                                <TextBlock Grid.Column="1" Classes="table-header" Text="Протокол" />
+                                                <TextBlock Grid.Column="2" Classes="table-header" Text="Адрес" />
+                                                <TextBlock Grid.Column="3" Classes="table-header" Text="Отправлено" />
+                                                <TextBlock Grid.Column="4" Classes="table-header" Text="Получено" />
+                                                <TextBlock Grid.Column="5" Classes="table-header" Text="Потери" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Metrics.Subscribers}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Classes="table-row">
+                                                            <Grid ColumnDefinitions="2*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                                                                <TextBlock Grid.Column="0" Text="{Binding SubscriberId}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Protocol}" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding RemoteEndPoint}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding BytesSent, Converter={StaticResource Bytes}}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding BytesReceived, Converter={StaticResource Bytes}}" />
+                                                                <TextBlock Grid.Column="5" Text="{Binding DroppedPackets}" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

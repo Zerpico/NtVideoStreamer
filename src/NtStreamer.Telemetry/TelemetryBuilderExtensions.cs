@@ -29,7 +29,8 @@ public static class TelemetryBuilderExtensions
 
         builder.Services.AddSingleton<SystemMetricsCollector>();
         builder.Services.AddSingleton<ISystemMetricsCollector>(sp => sp.GetRequiredService<SystemMetricsCollector>());
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemMetricsCollector>());
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IHostedService, SystemMetricsHostedService>());
 
         // Push-телеметрия: приёмник событий (IMetricsSink) принимает факты от компонентов
         // и складывает в очередь; фоновый агрегатор (MetricsAggregator) дренит её, считает и
@@ -39,7 +40,8 @@ public static class TelemetryBuilderExtensions
 
         builder.Services.TryAddSingleton<MetricsAggregator>();
         builder.Services.TryAddSingleton<IStreamMetricsCatalog>(sp => sp.GetRequiredService<MetricsAggregator>());
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<MetricsAggregator>());
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IHostedService, MetricsAggregatorHostedService>());
 
         // Экспорт в OpenTelemetry (OTLP) и мост-инструменты поднимаются только если включены на старте.
         if (config.EnableOpenTelemetry)
@@ -57,4 +59,23 @@ public static class TelemetryBuilderExtensions
 
         return builder;
     }
+}
+
+/// <summary>
+/// Адаптер к <see cref="SystemMetricsCollector"/>: отдельный тип нужен, чтобы повторный
+/// <c>UseTelemetry()</c> не зарегистрировал второй hosted service (и второй читатель канала).
+/// </summary>
+internal sealed class SystemMetricsHostedService(SystemMetricsCollector collector) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken) => collector.StartAsync(cancellationToken);
+
+    public Task StopAsync(CancellationToken cancellationToken) => collector.StopAsync(cancellationToken);
+}
+
+/// <summary>Адаптер к <see cref="MetricsAggregator"/> по той же причине.</summary>
+internal sealed class MetricsAggregatorHostedService(MetricsAggregator aggregator) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken) => aggregator.StartAsync(cancellationToken);
+
+    public Task StopAsync(CancellationToken cancellationToken) => aggregator.StopAsync(cancellationToken);
 }

@@ -1,0 +1,25 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sty="using:FluentAvalonia.Styling"
+             x:Class="NtStreamer.Client.Ui.App"
+             RequestedThemeVariant="Default">
+    <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+    <!-- Page views are created by PageViewTemplate (added in App.axaml.cs). -->
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- Touch mode adds Themes/TouchResources.axaml at runtime (see InteractionModeService). -->
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://NtStreamer.Client.Ui/Themes/Tokens.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- FluentAvalonia defaults to Segoe UI, which is missing in Browser/Android. Inter is embedded via WithInterFont(). -->
+            <FontFamily x:Key="ContentControlThemeFontFamily">fonts:Inter#Inter, $Default</FontFamily>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <sty:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" />
+        <StyleInclude Source="avares://NtStreamer.Client.Ui/Themes/AppStyles.axaml" />
+    </Application.Styles>
+</Application>

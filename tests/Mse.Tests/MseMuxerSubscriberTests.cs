@@ -21,7 +21,7 @@ public class MseMuxerSubscriberTests
     private static readonly byte[] IdrSlice = { 0x65, 0x88, 0x84, 0x08 };
 
     // Тот же slice_header, что в IdrSlice, но frame_num=1 (изменён только бит, byte2 0x84->0x8C).
-    // H264Track (SharpMP4) флашит буферизованный NAL в сэмпл фрагмента только когда
+    // MSE writer может выдать фрагмент лишь после появления complete access unit, поэтому
     // между соседними VCL NAL меняется поле slice header (например frame_num). Две
     // байт-идентичные IDR-слайса не дают flush, поэтому frame_num должен расти.
     private static readonly byte[] IdrSliceFrame1 = { 0x65, 0x88, 0x8C, 0x08 };
@@ -138,7 +138,7 @@ public class MseMuxerSubscriberTests
         }
 
         var trun = Mp4BoxReader.ReadTrun(fragment);
-        trun.Version.Should().Be(1, "signed composition offsets require trun version 1");
+        trun.Version.Should().Be(0, "positive composition offsets fit the unsigned version-0 field");
         (trun.Flags & 0x800).Should().NotBe(0, "sample_composition_time_offset must be present");
 
         trun.Entries.Should().NotBeEmpty();

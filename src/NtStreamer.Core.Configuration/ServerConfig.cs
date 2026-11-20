@@ -17,6 +17,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     public CommonConfig Common { get; set; } = new();
     public StorageConfig Storage { get; set; } = new();
     public MuxerConfig Muxer { get; set; } = new();
+    public RealtimeConfig Realtime { get; set; } = new();
     public List<SourceConfig> Sources { get; set; } = [];
 
     public ServerConfig() { }
@@ -28,6 +29,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
         Common = new(),
         Storage = new(),
         Muxer = new(),
+        Realtime = new(),
         Sources = [new GeneratorSourceConfig { Path = "test", Width = 640, Height = 480, Fps = 25 }]
     };
 
@@ -93,10 +95,20 @@ public record CommonConfig
 public record StorageConfig
 {
     public string RootPath { get; init; } = "media";
+
+    /// <summary>Максимальный размер одного загружаемого файла, байт. 0 - без ограничения.</summary>
+    public long MaxUploadBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>Максимальный суммарный объём хранилища, байт. 0 - без ограничения.</summary>
+    public long MaxTotalBytes { get; init; } = 0;
+
     public StorageConfig() { }
-    public StorageConfig(string rootPath)
+
+    public StorageConfig(string rootPath, long maxUploadBytes = 2L * 1024 * 1024 * 1024, long maxTotalBytes = 0)
     {
         RootPath = rootPath;
+        MaxUploadBytes = maxUploadBytes;
+        MaxTotalBytes = maxTotalBytes;
     }
 }
 
@@ -106,14 +118,14 @@ public record StorageConfig
 public record MuxerConfig
 {
     /// <summary> Длина fMP4-фрагмента (moof+mdat), мс </summary>
-    public ulong Fmp4FragmentMs { get; init; } = 300;
+    public ulong Fmp4FragmentMs { get; init; } = 500;
 
     /// <summary> Целевая длина WebM Cluster'а, мс. Cluster режется по видео-keyframe </summary>
     public long WebmClusterMs { get; init; } = 1000;
 
     public MuxerConfig() { }
 
-    public MuxerConfig(ulong fmp4FragmentMs = 300, long webmClusterMs = 1000)
+    public MuxerConfig(ulong fmp4FragmentMs = 500, long webmClusterMs = 1000)
     {
         Fmp4FragmentMs = fmp4FragmentMs;
         WebmClusterMs = webmClusterMs;

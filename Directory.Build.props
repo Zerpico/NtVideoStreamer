@@ -17,7 +17,7 @@
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.UnitTests'))">true</IsTestProject>
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.IntegrationTests'))">true</IsTestProject>
 
-    <IsFrontendProject Condition="$(MSBuildProjectName.Contains('Frontend.'))">true</IsFrontendProject>
+    <IsFrontendProject Condition="$(MSBuildProjectName.StartsWith('Client.'))">true</IsFrontendProject>
     
     <!-- Определяем, где находится проект относительно корня -->
     <ProjectRelativeDir>$([MSBuild]::MakeRelative($(SolutionDir), $(MSBuildProjectDirectory)))</ProjectRelativeDir>

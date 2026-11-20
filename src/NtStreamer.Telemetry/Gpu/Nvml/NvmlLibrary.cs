@@ -25,26 +25,43 @@ internal static class NvmlLibrary
         "/usr/lib/wsl/lib",    // WSL
     };
 
+    private static readonly object Gate = new();
     private static IntPtr _handle;
     private static bool _resolved;
 
-    /// <summary> Путь/имя, по которому удалось загрузить библиотеку; null, если не нашли< /summary>
+    /// <summary> Путь/имя, по которому удалось загрузить библиотеку; null, если не нашли </summary>
     public static string? LoadedPath { get; private set; }
 
     public static bool TryResolve()
     {
-        if (_resolved)
+        lock (Gate)
         {
-            return _handle != IntPtr.Zero;
+            if (_handle != IntPtr.Zero)
+                return true;
+
+            // Одна попытка на процесс. На машине без NVIDIA-драйвера/библиотек повторять поиск бессмысленно
+            if (_resolved)
+                return false;
+
+            _resolved = true;
+
+            if (TryLoadLocked(out var loadedPath))
+            {
+                LoadedPath = loadedPath;
+                return true;
+            }
+
+            return false;
         }
+    }
 
-        _resolved = true;
-
+    private static bool TryLoadLocked(out string loadedPath)
+    {
         foreach (var name in CandidateNames)
         {
             if (NativeLibrary.TryLoad(name, out _handle))
             {
-                LoadedPath = name;
+                loadedPath = name;
                 return true;
             }
         }
@@ -56,12 +73,13 @@ internal static class NvmlLibrary
                 var path = Path.Combine(directory, name);
                 if (File.Exists(path) && NativeLibrary.TryLoad(path, out _handle))
                 {
-                    LoadedPath = path;
+                    loadedPath = path;
                     return true;
                 }
             }
         }
 
+        loadedPath = string.Empty;
         return false;
     }
 

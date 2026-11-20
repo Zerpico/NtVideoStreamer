@@ -1,44 +1,27 @@
-# EditorConfig is awesome: https://EditorConfig.org
+﻿# editorconfig.org
 
 # top-most EditorConfig file
 root = true
 
-# All files
+# Default settings:
+# A newline ending every file
+# Use 4 spaces as indentation
 [*]
+insert_final_newline = true
 indent_style = space
 indent_size = 4
-end_of_line = crlf
-charset = utf-8-bom
 trim_trailing_whitespace = true
-insert_final_newline = true
 
-# XML project files
-[*.{csproj,proj,projitems,shproj}]
-indent_size = 2
+# Specify UTF-8 without byte-order mark
+[*.{csproj,locproj,nativeproj,proj,resx,slnx,vbproj}]
+charset = utf-8
 
-# XML config files
-[*.{props,targets,ruleset,config,nuspec,resx,props.in,targets.in}]
-indent_size = 2
-
-# JSON files
-[*.json]
-indent_size = 2
-
-# YAML files
-[*.{yml,yaml}]
-indent_size = 2
-
-# Markdown files
-[*.md]
-trim_trailing_whitespace = false
-
-# Shell scripts
-[*.sh]
-end_of_line = lf
+# Generated code
+[*{_AssemblyInfo.cs,.notsupported.cs,AsmOffsets.cs}]
+generated_code = true
 
 # C# files
 [*.cs]
-
 # New line preferences
 csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
@@ -49,203 +32,194 @@ csharp_new_line_before_members_in_anonymous_types = true
 csharp_new_line_between_query_expression_clauses = true
 
 # Indentation preferences
-csharp_indent_case_contents = true
-csharp_indent_switch_labels = true
-csharp_indent_labels = one_less_than_current
 csharp_indent_block_contents = true
 csharp_indent_braces = false
+csharp_indent_case_contents = true
 csharp_indent_case_contents_when_block = false
-
-# Space preferences
-csharp_space_after_cast = false
-csharp_space_after_keywords_in_control_flow_statements = true
-csharp_space_between_parentheses = false
-csharp_space_before_colon_in_inheritance_clause = true
-csharp_space_after_colon_in_inheritance_clause = true
-csharp_space_around_binary_operators = before_and_after
-csharp_space_between_method_declaration_parameter_list_parentheses = false
-csharp_space_between_method_declaration_empty_parameter_list_parentheses = false
-csharp_space_between_method_declaration_name_and_open_parenthesis = false
-csharp_space_between_method_call_parameter_list_parentheses = false
-csharp_space_between_method_call_empty_parameter_list_parentheses = false
-
-# Wrapping preferences
-csharp_preserve_single_line_statements = false
-csharp_preserve_single_line_blocks = true
-
-# Using directives
-csharp_using_directive_placement = outside_namespace:suggestion
-dotnet_sort_system_directives_first = true
-dotnet_separate_import_directive_groups = false
-
-# Code style defaults
-csharp_prefer_simple_using_statement = true:suggestion
-csharp_prefer_braces = true:suggestion
-csharp_style_namespace_declarations = file_scoped:suggestion
-csharp_style_prefer_switch_expression = true:suggestion
-csharp_style_prefer_pattern_matching = true:suggestion
-csharp_style_prefer_not_pattern = true:suggestion
-csharp_style_prefer_extended_property_pattern = true:suggestion
-
-# this. preferences
-dotnet_style_qualification_for_fields = false:suggestion
-dotnet_style_qualification_for_properties = false:suggestion
-dotnet_style_qualification_for_methods = false:suggestion
-dotnet_style_qualification_for_events = false:suggestion
-
-# var preferences
-csharp_style_var_for_built_in_types = true:suggestion
-csharp_style_var_when_type_is_apparent = true:suggestion
-csharp_style_var_elsewhere = false:suggestion
-
-# Expression-bodied members
-csharp_style_expression_bodied_methods = false:suggestion
-csharp_style_expression_bodied_constructors = false:suggestion
-csharp_style_expression_bodied_operators = false:suggestion
-csharp_style_expression_bodied_properties = true:suggestion
-csharp_style_expression_bodied_indexers = true:suggestion
-csharp_style_expression_bodied_accessors = true:suggestion
-csharp_style_expression_bodied_lambdas = true:suggestion
-csharp_style_expression_bodied_local_functions = false:suggestion
-
-# Pattern matching preferences
-csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
-csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
-
-# Null-checking preferences
-csharp_style_throw_expression = true:suggestion
-csharp_style_conditional_delegate_call = true:suggestion
+csharp_indent_switch_labels = true
+csharp_indent_labels = one_less_than_current
 
 # Modifier preferences
+csharp_preferred_modifier_order = public,private,protected,internal,file,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,required,volatile,async:suggestion
+
+# avoid this. unless absolutely necessary
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+dotnet_style_qualification_for_event = false:suggestion
+
+# Types: use keywords instead of BCL types, and permit var only when the type is clear
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = false:none
+csharp_style_var_elsewhere = false:suggestion
+dotnet_style_predefined_type_for_locals_parameters_members = true:suggestion
+dotnet_style_predefined_type_for_member_access = true:suggestion
+
+# === Именование ===
+
+# const — PascalCase
+dotnet_naming_rule.constant_fields_should_be_pascal_case.severity = suggestion
+dotnet_naming_rule.constant_fields_should_be_pascal_case.symbols  = constant_fields
+dotnet_naming_rule.constant_fields_should_be_pascal_case.style    = pascal_case_style
+dotnet_naming_symbols.constant_fields.applicable_kinds   = field
+dotnet_naming_symbols.constant_fields.required_modifiers = const
+dotnet_naming_style.pascal_case_style.capitalization = pascal_case
+
+# private поля (instance, static, static readonly) — _camelCase.
+# TODO: включить suggestion после переименования static readonly полей (их 84).
+dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.severity = silent
+dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.symbols  = private_fields
+dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.style    = camel_case_underscore_style
+dotnet_naming_symbols.private_fields.applicable_kinds   = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, private_protected
+dotnet_naming_style.camel_case_underscore_style.required_prefix = _
+dotnet_naming_style.camel_case_underscore_style.capitalization = camel_case
+
+# internal поля — PascalCase без префикса
+dotnet_naming_rule.internal_fields_should_be_pascal_case.severity = suggestion
+dotnet_naming_rule.internal_fields_should_be_pascal_case.symbols  = internal_fields
+dotnet_naming_rule.internal_fields_should_be_pascal_case.style    = pascal_case_style
+dotnet_naming_symbols.internal_fields.applicable_kinds   = field
+dotnet_naming_symbols.internal_fields.applicable_accessibilities = internal, protected_internal
+
+# private/internal методы, свойства, события — PascalCase
+dotnet_naming_rule.private_members_should_be_pascal_case.severity = suggestion
+dotnet_naming_rule.private_members_should_be_pascal_case.symbols  = private_members
+dotnet_naming_rule.private_members_should_be_pascal_case.style    = pascal_case_style
+dotnet_naming_symbols.private_members.applicable_kinds = method, property, event
+dotnet_naming_symbols.private_members.applicable_accessibilities = private, internal, private_protected, protected_internal
+
+# локальные функции — PascalCase
+dotnet_naming_rule.local_functions_should_be_pascal_case.severity = suggestion
+dotnet_naming_rule.local_functions_should_be_pascal_case.symbols  = local_functions
+dotnet_naming_rule.local_functions_should_be_pascal_case.style    = pascal_case_style
+dotnet_naming_symbols.local_functions.applicable_kinds = local_function
+
+# параметры и локальные переменные — camelCase
+dotnet_naming_rule.parameters_and_locals_should_be_camel_case.severity = suggestion
+dotnet_naming_rule.parameters_and_locals_should_be_camel_case.symbols  = parameters_and_locals
+dotnet_naming_rule.parameters_and_locals_should_be_camel_case.style    = camel_case_style
+dotnet_naming_symbols.parameters_and_locals.applicable_kinds = parameter, local
+dotnet_naming_style.camel_case_style.capitalization = camel_case
+
+# Code style defaults
+csharp_using_directive_placement = outside_namespace:suggestion
+dotnet_sort_system_directives_first = true
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_simple_using_statement = true:suggestion
+csharp_prefer_braces = true:silent
+csharp_preserve_single_line_blocks = true:none
+csharp_preserve_single_line_statements = false:none
 csharp_prefer_static_local_function = true:suggestion
-dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
 dotnet_style_readonly_field = true:suggestion
 
 # Expression-level preferences
 dotnet_style_object_initializer = true:suggestion
 dotnet_style_collection_initializer = true:suggestion
-dotnet_style_coalesce_expression = true:suggestion
-dotnet_style_null_propagation = true:suggestion
+dotnet_style_prefer_collection_expression = when_types_exactly_match
 dotnet_style_explicit_tuple_names = true:suggestion
+dotnet_style_coalesce_expression = true:suggestion
+dotnet_style_null_propagation = true
+dotnet_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
 dotnet_style_prefer_inferred_tuple_names = true:suggestion
 dotnet_style_prefer_inferred_anonymous_type_member_names = true:suggestion
 dotnet_style_prefer_auto_properties = true:suggestion
-dotnet_style_prefer_conditional_expression_over_assignment = true:suggestion
-dotnet_style_prefer_conditional_expression_over_return = true:suggestion
+dotnet_style_prefer_conditional_expression_over_assignment = true:silent
+dotnet_style_prefer_conditional_expression_over_return = true:silent
+csharp_prefer_simple_default_expression = true:suggestion
 
-# Parameter preferences
-dotnet_code_quality_unused_parameters = all:suggestion
+# Expression-bodied members
+csharp_style_expression_bodied_methods = true:silent
+csharp_style_expression_bodied_constructors = true:silent
+csharp_style_expression_bodied_operators = true:silent
+csharp_style_expression_bodied_properties = true:silent
+csharp_style_expression_bodied_indexers = true:silent
+csharp_style_expression_bodied_accessors = true:silent
+csharp_style_expression_bodied_lambdas = true:silent
+csharp_style_expression_bodied_local_functions = true:silent
 
-# Field preferences
-dotnet_style_predefined_type_for_locals_parameters_members = true:suggestion
-dotnet_style_predefined_type_for_member_access = true:suggestion
+# Pattern matching
+csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_inlined_variable_declaration = true:suggestion
 
-# Naming Conventions
+# Null checking preferences
+csharp_style_throw_expression = true:suggestion
+csharp_style_conditional_delegate_call = true:suggestion
 
-# Public members must be capitalized
-dotnet_naming_rule.public_members_must_be_capitalized.severity = suggestion
-dotnet_naming_rule.public_members_must_be_capitalized.symbols = public_symbols
-dotnet_naming_rule.public_members_must_be_capitalized.style = first_upper_style
+# Other features
+csharp_style_prefer_index_operator = false:none
+csharp_style_prefer_range_operator = false:none
+csharp_style_pattern_local_over_anonymous_function = false:none
 
-dotnet_naming_symbols.public_symbols.applicable_accessibilities = public, protected, protected_internal, private_protected
-dotnet_naming_symbols.public_symbols.applicable_kinds = method, property, event, delegate
+# IDE0071: Simplify interpolation - keep as silent hint since ReadOnlySpan<char>.ToString() is required for netstandard targets
+dotnet_diagnostic.IDE0071.severity = silent
 
-dotnet_naming_style.first_upper_style.capitalization = pascal_case
+# IDE0031: Use null propagation - keep as silent hint to avoid build errors with TreatWarningsAsErrors
+dotnet_diagnostic.IDE0031.severity = silent
 
-# Constants should be PascalCase
-dotnet_naming_rule.constants_should_be_pascal_case.severity = suggestion
-dotnet_naming_rule.constants_should_be_pascal_case.symbols = constant_symbols
-dotnet_naming_rule.constants_should_be_pascal_case.style = pascal_case_style
+# Space preferences
+csharp_space_after_cast = false
+csharp_space_after_colon_in_inheritance_clause = true
+csharp_space_after_comma = true
+csharp_space_after_dot = false
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_space_after_semicolon_in_for_statement = true
+csharp_space_around_binary_operators = before_and_after
+csharp_space_around_declaration_statements = false
+csharp_space_before_colon_in_inheritance_clause = true
+csharp_space_before_comma = false
+csharp_space_before_dot = false
+csharp_space_before_open_square_brackets = false
+csharp_space_before_semicolon_in_for_statement = false
+csharp_space_between_empty_square_brackets = false
+csharp_space_between_method_call_empty_parameter_list_parentheses = false
+csharp_space_between_method_call_name_and_opening_parenthesis = false
+csharp_space_between_method_call_parameter_list_parentheses = false
+csharp_space_between_method_declaration_empty_parameter_list_parentheses = false
+csharp_space_between_method_declaration_name_and_open_parenthesis = false
+csharp_space_between_method_declaration_parameter_list_parentheses = false
+csharp_space_between_parentheses = false
+csharp_space_between_square_brackets = false
 
-dotnet_naming_symbols.constant_symbols.applicable_accessibilities = *
-dotnet_naming_symbols.constant_symbols.required_modifiers = const
+# xUnit1051: recommends TestContext.Current.CancellationToken (v3 pattern) which
+# is not yet adopted; suppress until a full v3 migration is performed.
+dotnet_diagnostic.xUnit1051.severity = none
 
-dotnet_naming_style.pascal_case_style.capitalization = pascal_case
+# C++ Files
+[*.{cpp,h,in}]
+curly_bracket_next_line = true
+indent_brace_style = Allman
 
-# Non-private readonly fields should be PascalCase
-dotnet_naming_rule.non_private_readonly_fields_should_be_pascal_case.severity = suggestion
-dotnet_naming_rule.non_private_readonly_fields_should_be_pascal_case.symbols = non_private_readonly_fields
-dotnet_naming_rule.non_private_readonly_fields_should_be_pascal_case.style = pascal_case_style
+# Xml project files
+[*.{csproj,vbproj,vcxproj,vcxproj.filters,proj,nativeproj,locproj}]
+indent_size = 2
 
-dotnet_naming_symbols.non_private_readonly_fields.applicable_accessibilities = public, protected, internal, protected_internal, private_protected
-dotnet_naming_symbols.non_private_readonly_fields.required_modifiers = readonly
+# Xml build files
+[*.builds]
+indent_size = 2
 
-# Non-private fields should be PascalCase
-dotnet_naming_rule.non_private_fields_should_be_pascal_case.severity = suggestion
-dotnet_naming_rule.non_private_fields_should_be_pascal_case.symbols = non_private_fields
-dotnet_naming_rule.non_private_fields_should_be_pascal_case.style = pascal_case_style
+# Xml files
+[*.{resx,ruleset,slnx,stylecop,xml}]
+indent_size = 2
 
-dotnet_naming_symbols.non_private_fields.applicable_accessibilities = public, protected, internal, protected_internal, private_protected
-dotnet_naming_symbols.non_private_fields.required_modifiers = !readonly
+# Xml resource files
+[*.resx]
+# match Visual Studio behavior
+insert_final_newline = false
+trim_trailing_whitespace = false
 
-# Private fields should be _camelCase
-dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.severity = suggestion
-dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.symbols = private_fields
-dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.style = camel_case_underscore_style
+# Xml config files
+[*.{props,targets,config,nuspec}]
+indent_size = 2
 
-dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+# Data serialization
+[*.{json,yaml,yml}]
+indent_size = 2
 
-dotnet_naming_style.camel_case_underscore_style.required_prefix = _
-dotnet_naming_style.camel_case_underscore_style.capitalization = camel_case
-
-# Local variables should be camelCase
-dotnet_naming_rule.local_variables_should_be_camel_case.severity = suggestion
-dotnet_naming_rule.local_variables_should_be_camel_case.symbols = local_variables
-dotnet_naming_rule.local_variables_should_be_camel_case.style = camel_case_style
-
-dotnet_naming_symbols.local_variables.applicable_accessibilities = local
-
-dotnet_naming_style.camel_case_style.capitalization = camel_case
-
-# Local functions should be camelCase
-dotnet_naming_rule.local_functions_should_be_camel_case.severity = suggestion
-dotnet_naming_rule.local_functions_should_be_camel_case.symbols = local_functions
-dotnet_naming_rule.local_functions_should_be_camel_case.style = camel_case_style
-
-dotnet_naming_symbols.local_functions.applicable_accessibilities = local
-
-# Async methods should have "Async" suffix
-dotnet_naming_rule.async_methods_end_in_async.severity = suggestion
-dotnet_naming_rule.async_methods_end_in_async.symbols = async_methods
-dotnet_naming_rule.async_methods_end_in_async.style = end_in_async_style
-
-dotnet_naming_symbols.async_symbols.applicable_accessibilities = *
-dotnet_naming_symbols.async_symbols.applicable_kinds = method
-dotnet_naming_symbols.async_symbols.required_modifiers = async
-
-dotnet_naming_style.end_in_async_style.required_suffix = Async
-dotnet_naming_style.end_in_async_style.capitalization = pascal_case
-
-# Interface types should start with "I"
-dotnet_naming_rule.interface_types_begin_with_i.severity = suggestion
-dotnet_naming_rule.interface_types_begin_with_i.symbols = interface_types
-dotnet_naming_rule.interface_types_begin_with_i.style = begin_with_i_style
-
-dotnet_naming_symbols.interface_types.applicable_accessibilities = *
-dotnet_naming_symbols.interface_types.applicable_kinds = interface
-
-dotnet_naming_style.begin_with_i_style.required_prefix = I
-dotnet_naming_style.begin_with_i_style.capitalization = pascal_case
-
-# Type parameters should start with "T"
-dotnet_naming_rule.type_parameters_begin_with_t.severity = suggestion
-dotnet_naming_rule.type_parameters_begin_with_t.symbols = type_parameters
-dotnet_naming_rule.type_parameters_begin_with_t.style = begin_with_t_style
-
-dotnet_naming_symbols.type_parameters.applicable_accessibilities = *
-dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
-
-dotnet_naming_style.begin_with_t_style.required_prefix = T
-dotnet_naming_style.begin_with_t_style.capitalization = pascal_case
-
-# Non-field members should be PascalCase
-dotnet_naming_rule.non_field_members_should_be_pascal_case.severity = suggestion
-dotnet_naming_rule.non_field_members_should_be_pascal_case.symbols = non_field_members
-dotnet_naming_rule.non_field_members_should_be_pascal_case.style = pascal_case_style
-
-dotnet_naming_symbols.non_field_members.applicable_accessibilities = public, protected, internal, protected_internal, private_protected
-dotnet_naming_symbols.non_field_members.applicable_kinds = method, property, event, delegate
-
-# .razor files
-[*.razor]
-indent_size = 4
+# Shell scripts
+[*.sh]
+end_of_line = lf
+[*.{cmd,bat}]
+end_of_line = crlf

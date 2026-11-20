@@ -1,0 +1,147 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:anim="using:Avalonia.Animation"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:wiz="using:NtStreamer.Client.Ui.ViewModels.Pages.ChannelWizard"
+             xmlns:steps="using:NtStreamer.Client.Ui.Views.Pages.ChannelWizard"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="NtStreamer.Client.Ui.Views.Pages.ChannelWizard.ChannelWizardView"
+             x:Name="Wizard"
+             x:DataType="wiz:ChannelWizardViewModel">
+    <Design.DataContext>
+        <wiz:NewChannelViewModel />
+    </Design.DataContext>
+
+    <UserControl.Styles>
+        <Style Selector="Button.wizard-step">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.wizard-step.current">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.wizard-step-label.current">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.wizard-step-label.unavailable">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="12">
+            <ItemsControl ItemsSource="{Binding Steps}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="wiz:WizardStep">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                            <Grid ColumnDefinitions="*,32,*">
+                                <Border Height="2" Margin="0,0,6,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        IsVisible="{Binding !IsFirst}" />
+                                <Border Grid.Column="2" Height="2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        IsVisible="{Binding !IsLast}" />
+                                <Button Grid.Column="1" Classes="wizard-step" Classes.current="{Binding IsCurrent}"
+                                        IsEnabled="{Binding IsAvailable}" ToolTip.Tip="{Binding Title}"
+                                        AutomationProperties.Name="{Binding Title}"
+                                        Command="{Binding #Wizard.((wiz:ChannelWizardViewModel)DataContext).GoToStepCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Panel>
+                                        <TextBlock Classes="wizard-step-number" Text="{Binding Number}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <ui:FASymbolIcon Classes="wizard-step-icon" Symbol="{Binding Icon}"
+                                                         FontSize="16" />
+                                    </Panel>
+                                </Button>
+                            </Grid>
+                            <TextBlock Grid.Row="1" Classes="wizard-step-label" Classes.current="{Binding IsCurrent}"
+                                       Classes.unavailable="{Binding !IsAvailable}" Text="{Binding Title}"
+                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                       Margin="4,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <ScrollViewer x:Name="Body" Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <Panel MinHeight="{Binding #Body.Viewport.Height}">
+                <Grid Classes="page" RowDefinitions="Auto,Auto,*">
+
+                    <!-- Ошибка страницы (сервер отказал, канал пропал) и ошибка текущего шага. -->
+                    <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" Title="Ошибка"
+                                  Message="{Binding Error}"
+                                  IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <ui:FAInfoBar Grid.Row="1" Severity="Error" IsClosable="False" IsOpen="True" Title="Проверьте шаг"
+                                  Message="{Binding Step.StepError}"
+                                  IsVisible="{Binding Step.StepError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                    <TransitioningContentControl Grid.Row="2" Content="{Binding Step}" MinHeight="200"
+                                                 VerticalContentAlignment="Stretch"
+                                                 HorizontalContentAlignment="Stretch"
+                                                 IsTransitionReversed="{Binding IsMovingBack}">
+                        <TransitioningContentControl.PageTransition>
+                            <anim:CompositePageTransition>
+                                <anim:CrossFade Duration="0:0:0.12" />
+                                <anim:PageSlide Duration="0:0:0.18" Orientation="Horizontal" />
+                            </anim:CompositePageTransition>
+                        </TransitioningContentControl.PageTransition>
+                        <TransitioningContentControl.DataTemplates>
+                            <DataTemplate DataType="wiz:SourceTypeStepViewModel">
+                                <steps:SourceTypeStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:FileSourceStepViewModel">
+                                <steps:FileSourceStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:GeneratorStepViewModel">
+                                <steps:GeneratorStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:IdentityStepViewModel">
+                                <steps:IdentityStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:ReviewStepViewModel">
+                                <steps:ReviewStepView />
+                            </DataTemplate>
+                            <DataTemplate DataType="wiz:TranscodeStepViewModel">
+                                <steps:TranscodeStepView />
+                            </DataTemplate>
+                        </TransitioningContentControl.DataTemplates>
+                    </TransitioningContentControl>
+
+                </Grid>
+            </Panel>
+        </ScrollViewer>
+        <StackPanel Classes="page" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="Отмена" Command="{Binding CancelCommand}"
+                    IsEnabled="{Binding CanMove}" />
+            <Button Content="Назад" Command="{Binding BackCommand}"
+                    IsEnabled="{Binding CanMove}"
+                    IsVisible="{Binding !IsFirstStep}" />
+            <Button Classes="accent" Content="Далее" Command="{Binding NextCommand}"
+                    IsEnabled="{Binding CanMove}" IsVisible="{Binding !IsLastStep}" />
+            <Button Classes="accent" Content="{Binding SubmitLabel}" Command="{Binding SubmitCommand}"
+                    IsEnabled="{Binding CanMove}" IsVisible="{Binding IsLastStep}" />
+        </StackPanel>
+    </Grid>
+</UserControl>
