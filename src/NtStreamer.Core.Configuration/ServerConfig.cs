@@ -118,14 +118,14 @@ public record StorageConfig
 public record MuxerConfig
 {
     /// <summary> Длина fMP4-фрагмента (moof+mdat), мс </summary>
-    public ulong Fmp4FragmentMs { get; init; } = 300;
+    public ulong Fmp4FragmentMs { get; init; } = 500;
 
     /// <summary> Целевая длина WebM Cluster'а, мс. Cluster режется по видео-keyframe </summary>
     public long WebmClusterMs { get; init; } = 1000;
 
     public MuxerConfig() { }
 
-    public MuxerConfig(ulong fmp4FragmentMs = 300, long webmClusterMs = 1000)
+    public MuxerConfig(ulong fmp4FragmentMs = 500, long webmClusterMs = 1000)
     {
         Fmp4FragmentMs = fmp4FragmentMs;
         WebmClusterMs = webmClusterMs;

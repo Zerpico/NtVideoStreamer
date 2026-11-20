@@ -13,17 +13,21 @@ namespace NtStreamer.Codec.Muxer.Fmp4;
 
 public sealed class Fmp4Muxer : IMseMuxer
 {
-    private const double FallbackFps = 25;
     private static readonly TimeSpan DefaultCueDuration = TimeSpan.FromSeconds(2);
+
+    // Источники (mkv и др.) иногда дают два соседних кадра с одинаковым DTS; writer
+    // сдвигает такой кадр на +1 тик. Больший откат - разрыв таймлайна, он остаётся ошибкой.
+    private static readonly TimeSpan MaxDtsCorrection = TimeSpan.FromMilliseconds(100);
 
     private sealed class TrackCtx
     {
         public required MediaTrack Source { get; init; }
         public required TrackId Id { get; init; }
         public required uint Timescale { get; init; }
-        public required int NominalDuration { get; init; }
         public Queue<(long Start, long Duration, byte[] Payload)> Cues { get; } = new();
         public long EmittedEnd { get; set; }
+        public long? LastDts { get; set; }
+        public byte[]? LastSample { get; set; }
     }
 
     private sealed record QueuedPacket(int StreamIndex, byte[]? Data, TimeSpan Pts,
@@ -138,9 +142,11 @@ public sealed class Fmp4Muxer : IMseMuxer
 
         var options = new Mp4FragmentedWriterOptions
         {
-            FragmentBoundary = Fmp4FragmentBoundary.KeyFrameAfterTargetDuration,
+            FragmentBoundary = Fmp4FragmentBoundary.TargetDuration,
             TargetFragmentDuration = TimeSpan.FromMilliseconds(Math.Max(1, _fragmentMs)),
-            WriteSegmentType = false
+            WriteSegmentType = false,
+            MaxDtsCorrection = MaxDtsCorrection,
+            DurationFollowsDts = true
         };
         var writer = new Mp4FragmentedWriter(options, OnSegmentReady);
 
@@ -161,8 +167,6 @@ public sealed class Fmp4Muxer : IMseMuxer
     private bool TryAddTrack(Mp4FragmentedWriter writer, MediaTrack source, out TrackCtx context)
     {
         var timescale = (uint)Math.Max(1, source.TimebaseDen);
-        var fps = source is VideoTrack sourceVideo && sourceVideo.FrameRate > 0 ? sourceVideo.FrameRate : FallbackFps;
-        var nominalDuration = Math.Max(1, (int)Math.Round(timescale / fps));
         var config = CreateConfiguration(source);
         TrackId id;
 
@@ -186,12 +190,6 @@ public sealed class Fmp4Muxer : IMseMuxer
                 }
                 id = writer.AddAudio(new AudioTrackOptions(ToMp4Codec(source.CodecType), audio.Channels,
                     audio.SampleRate, Math.Max(8, audio.BitsPerSample), timescale, config));
-                nominalDuration = source.CodecType switch
-                {
-                    CodecType.OPUS => 960,
-                    CodecType.MP3 => audio.SampleRate > 24000 ? 1152 : 576,
-                    _ => 1024
-                };
                 break;
             case TimedTextTrack text:
                 id = writer.AddSubtitle(new SubtitleTrackOptions(Mp4Codec.Tx3g, timescale,
@@ -206,8 +204,7 @@ public sealed class Fmp4Muxer : IMseMuxer
         {
             Source = source,
             Id = id,
-            Timescale = timescale,
-            NominalDuration = nominalDuration
+            Timescale = timescale
         };
         return true;
     }
@@ -283,9 +280,16 @@ public sealed class Fmp4Muxer : IMseMuxer
 
         var dts = ToTicks(packet.Dts - (_epoch ?? TimeSpan.Zero), ctx.Timescale);
         var pts = ToTicks(packet.Pts - (_epoch ?? TimeSpan.Zero), ctx.Timescale);
-        var duration = packet.Duration is { } packetDuration && packetDuration > TimeSpan.Zero
+
+        // Полный повтор предыдущего кадра (тот же DTS и те же байты) ничего не добавляет.
+        if (dts == ctx.LastDts && ctx.LastSample is { } lastSample && lastSample.AsSpan().SequenceEqual(sampleData))
+            return;
+
+        // Без длительности writer берёт её из DTS следующего сэмпла: FPS у источников
+        // плавает, а номинальная длительность давала дыры в таймлайне MSE.
+        int? duration = packet.Duration is { } packetDuration && packetDuration > TimeSpan.Zero
             ? checked((int)Math.Clamp(ToTicks(packetDuration, ctx.Timescale), 1, int.MaxValue))
-            : ctx.NominalDuration;
+            : null;
         var flags = packet.IsKeyFrame ? Mp4Flags.KeyFrame : Mp4Flags.None;
 
         if (ctx.Source.CodecType is CodecType.H264 or CodecType.HEVC)
@@ -298,6 +302,8 @@ public sealed class Fmp4Muxer : IMseMuxer
             _writer.WriteSample(ctx.Id, sampleData, pts, dts, flags, duration);
         }
 
+        ctx.LastDts = dts;
+        ctx.LastSample = sampleData;
         PumpSubtitles(SafeSubtitleClock());
     }
 
