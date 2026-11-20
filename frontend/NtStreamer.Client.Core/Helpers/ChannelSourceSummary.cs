@@ -24,8 +24,20 @@ public static class ChannelSourceSummary
             TypeLabel = SourceConfigDisplay.GetSourceTypeLabel(source),
             Title = file?.Filename
                     ?? (source.StorageFileId is null ? "не из медиахранилища" : "файл не найден в хранилище"),
+            Bitrate = file?.MediaInfo?.Bitrate,
+            Duration = file?.MediaInfo is { DurationMs: > 0 } media
+                ? FormatHelpers.FormatDuration(media.DurationMs)
+                : null,
             Summary = file is not null
-                ? DescribeFile(file)
+                ? string.Join(" · ", new[]
+                {
+                    !string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate)
+                        ? file.MediaInfo.Bitrate
+                        : FormatHelpers.FormatBytes(file.Length),
+                    file.MediaInfo is { DurationMs: > 0 } info
+                        ? FormatHelpers.FormatDuration(info.DurationMs)
+                        : null
+                }.Where(value => !string.IsNullOrEmpty(value)))
                 : source.StorageFileId is { } id
                     ? $"id: {id}"
                     : null,
@@ -54,23 +66,6 @@ public static class ChannelSourceSummary
             Title = SourceConfigDisplay.GetPatternLabel(generator.Pattern),
             Streams = [new TrackSummary(null, codec, string.Join(", ", details), MediaType.Video)]
         };
-    }
-
-    private static string DescribeFile(UploadFileResponse file)
-    {
-        var summary = new List<string>
-        {
-            !string.IsNullOrWhiteSpace(file.MediaInfo?.Bitrate)
-                ? file.MediaInfo!.Bitrate
-                : FormatHelpers.FormatBytes(file.Length)
-        };
-
-        if (file.MediaInfo is { DurationMs: > 0 } media)
-        {
-            summary.Add(FormatHelpers.FormatDuration(media.DurationMs));
-        }
-
-        return string.Join(" · ", summary);
     }
 
     private static TrackSummary? BuildVideo(VideoTranscodeConfig? video, UploadFileResponse? file)

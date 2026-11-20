@@ -50,6 +50,46 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial bool IsEnabled { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial bool IsStreaming { get; private set; }
+
+    public string StatusText => !IsEnabled ? "Выключен" : IsStreaming ? "Транслируется" : "Ожидание потока";
+
+    [RelayCommand]
+    private async Task ToggleAsync()
+    {
+        CancellationToken ct = ActivationToken;
+        bool wasEnabled = IsEnabled;
+        try
+        {
+            bool changed = wasEnabled
+                ? await Api.Client.DisableChannelAsync(Args.Path, ct)
+                : await Api.Client.EnableChannelAsync(Args.Path, ct);
+            if (ct.IsCancellationRequested)
+                return;
+
+            if (changed)
+                Notifications.Success(wasEnabled ? "Канал выключен" : "Канал включён", Args.Path);
+            else
+                Notifications.Error("Не удалось изменить состояние канала", Args.Path);
+
+            await LoadAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Notifications.Error("Не удалось изменить состояние канала", exception.Message);
+            OnPropertyChanged(nameof(IsEnabled));
+        }
+    }
+
+    [ObservableProperty]
     public partial IReadOnlyList<TrackSummary> Tracks { get; private set; } = [];
 
     [ObservableProperty]
@@ -101,6 +141,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
         }
 
         _channelsSubscription = subscription;
+
     }
 
     private void OnChannelChanged(ChannelChangedEvent change)
@@ -176,7 +217,9 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
                 return;
             }
 
-            Tracks = (channel.Tracks ?? []).Select(TrackSummary.From).ToList();
+            IsEnabled = channel.Enabled;
+            IsStreaming = channel.Enabled && channel.IsActive;
+            Tracks = IsStreaming ? (channel.Tracks ?? []).Select(TrackSummary.From).ToList() : [];
             Source = ChannelSourceSummary.Build(channel.Source, file);
             Title = channel.Path;
             Error = null;
@@ -238,6 +281,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     private void StopPlayback()
     {
+        Links = [];
         Player = null;
         PlayerPlaceholder = "Канал не запущен";
         _playerSelected = false;
@@ -278,6 +322,8 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
     private void Clear()
     {
+        IsEnabled = false;
+        IsStreaming = false;
         Source = null;
         Tracks = [];
         Links = [];

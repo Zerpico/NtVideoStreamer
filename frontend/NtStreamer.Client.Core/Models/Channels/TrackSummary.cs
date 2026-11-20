@@ -6,6 +6,13 @@ namespace NtStreamer.Client.Core.Models.Channels;
 
 public sealed record TrackSummary(int? Index, string Codec, string Details, MediaType Kind)
 {
+    public string KindLabel => Kind switch
+    {
+        MediaType.Video => "Видео",
+        MediaType.Audio => "Аудио",
+        _ => "Дорожка"
+    };
+
     public static TrackSummary From(TrackInfoResponse track)
     {
         return new TrackSummary(
