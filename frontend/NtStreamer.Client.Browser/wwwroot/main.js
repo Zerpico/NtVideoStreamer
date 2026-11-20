@@ -1,5 +1,6 @@
 import { dotnet } from './_framework/dotnet.js'
 import { registerPlayer } from './player.js'
+import { registerClipboard } from './clipboard.js'
 
 const is_browser = typeof window != "undefined";
 if (!is_browser) throw new Error(`Expected to be running in a browser`);
@@ -49,6 +50,8 @@ dotnetRuntime.setModuleImports("host", {
 
 // MSE/WebSocket player: the video element floats over the Avalonia canvas.
 registerPlayer(dotnetRuntime);
+
+registerClipboard(dotnetRuntime);
 
 const config = dotnetRuntime.getConfig();
 

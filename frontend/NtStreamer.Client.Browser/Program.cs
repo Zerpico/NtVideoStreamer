@@ -33,6 +33,7 @@ internal sealed partial class Program
         services.AddSingleton<INavigationPlatform, BrowserNavigationPlatform>();
         services.AddSingleton<IInteractionHints, BrowserInteractionHints>();
         services.AddSingleton<IPlayerFactory, BrowserPlayerFactory>();
+        services.AddSingleton<IClipboardService, BrowserClipboardService>();
         // The browser app works only with the server it was loaded from.
         services.AddSingleton<IServerStore>(new FixedServerStore(
             new ServerInfo(OriginServerId, AppInfo.Name,

@@ -116,8 +116,17 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
     [RelayCommand]
     private async Task CopyLinkAsync(PlaybackLink link)
     {
-        await _clipboard.SetTextAsync(link.Url);
-        Notifications.Success("Ссылка скопирована", link.Url);
+        try
+        {
+            if (await _clipboard.SetTextAsync(link.Url))
+                Notifications.Success("Ссылка скопирована", link.Url);
+            else
+                Notifications.Error("Не удалось скопировать ссылку", "Буфер обмена недоступен.");
+        }
+        catch (Exception exception)
+        {
+            Notifications.Error("Не удалось скопировать ссылку", exception.Message);
+        }
     }
 
     protected override async Task OnActivatedAsync(CancellationToken cancellationToken)
