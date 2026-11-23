@@ -9,8 +9,9 @@ namespace NtStreamer.Application.Delivery;
 public sealed record DeliveryTrack(int Index, MediaType MediaType, CodecType CodecType);
 
 /// <summary>
-/// Один способ воспроизведения канала. Path - относительный путь эндпоинта; схему/host/порт
-/// клиент берёт из GET /api/v1/server/endpoints. Tracks - какие треки способ может отдать;
+/// Один способ воспроизведения канала. Path - относительный путь эндпоинта; локальный адрес
+/// строится клиентом от выбранного server base URL. Внешние ссылки используют endpoints API.
+/// Tracks - какие треки способ может отдать;
 /// клиент сам выбирает поднабор (REST-путь базовый, выбор - параметр ?tracks=).
 /// </summary>
 public sealed record DeliveryOption(

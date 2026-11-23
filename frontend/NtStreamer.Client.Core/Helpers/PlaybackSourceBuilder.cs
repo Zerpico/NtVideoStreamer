@@ -24,7 +24,7 @@ public static class PlaybackSourceBuilder
         var links = new List<PlaybackLink>();
         foreach (var option in options.Options)
         {
-            var url = BuildUrl(option, endpoints);
+            var url = BuildExternalUrl(option, endpoints);
             if (url is null)
             {
                 continue;
@@ -36,9 +36,21 @@ public static class PlaybackSourceBuilder
         return links;
     }
 
-    public static string? BuildUrl(PlaybackOptionResponse option, ServerEndpointsResponse? endpoints)
+    public static string? BuildPlaybackUrl(
+        PlaybackOptionResponse option,
+        ServerEndpointsResponse? endpoints,
+        Uri serverBaseAddress)
     {
-        if (endpoints is null)
+        if (option.Transport == StreamTransport.Ws)
+            return BuildWebSocketUrl(serverBaseAddress, option.Path);
+
+        return BuildExternalUrl(option, endpoints);
+    }
+
+    public static string? BuildExternalUrl(PlaybackOptionResponse option, ServerEndpointsResponse? endpoints)
+    {
+        if (endpoints is null ||
+            !Uri.TryCreate(endpoints.ExternalBaseUrl, UriKind.Absolute, out Uri? externalBase))
         {
             return null;
         }
@@ -49,7 +61,24 @@ public static class PlaybackSourceBuilder
             return null;
         }
 
-        return $"{protocol.Scheme}://{endpoints.Host}:{protocol.Port}{option.Path}";
+        var path = protocol.Name == StreamTransport.Http
+            ? JoinPath(externalBase.AbsolutePath, option.Path)
+            : option.Path;
+
+        var builder = new UriBuilder(externalBase)
+        {
+            Scheme = protocol.Name == StreamTransport.Http
+                ? externalBase.Scheme
+                : protocol.Scheme,
+            Path = path,
+            Query = string.Empty,
+            Fragment = string.Empty
+        };
+
+        if (protocol.Name == StreamTransport.Rtsp)
+            builder.Port = protocol.Port;
+
+        return builder.Uri.AbsoluteUri;
     }
 
     public static IReadOnlyList<PlaybackLink> BuildExternalLinks(
@@ -59,6 +88,28 @@ public static class PlaybackSourceBuilder
             .Where(link => AllowedLinkTransports.Contains(link.Transport))
             .ToArray();
     }
+
+    private static string BuildWebSocketUrl(Uri serverBaseAddress, string path)
+    {
+        var builder = new UriBuilder(serverBaseAddress)
+        {
+            Scheme = serverBaseAddress.Scheme switch
+            {
+                "http" => "ws",
+                "https" => "wss",
+                "ws" or "wss" => serverBaseAddress.Scheme,
+                _ => throw new ArgumentException("Playback server URL must use HTTP(S) or WS(S).", nameof(serverBaseAddress))
+            },
+            Path = JoinPath(serverBaseAddress.AbsolutePath, path),
+            Query = string.Empty,
+            Fragment = string.Empty
+        };
+
+        return builder.Uri.AbsoluteUri;
+    }
+
+    private static string JoinPath(string basePath, string path) =>
+        $"/{string.Join('/', new[] { basePath, path }.SelectMany(value => value.Split('/', StringSplitOptions.RemoveEmptyEntries)))}";
 
     private static string? BuildMime(PlaybackOptionResponse option)
     {

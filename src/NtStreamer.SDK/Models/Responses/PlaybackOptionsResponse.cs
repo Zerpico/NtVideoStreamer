@@ -24,8 +24,8 @@ public sealed class PlaybackOptionResponse
     public StreamContainer? Container { get; set; }
 
     /// <summary>
-    /// Относительный путь эндпоинта, например /mse/webm/ch0 или /ch0. Схему/host/порт
-    /// клиент подставляет из GET /api/v1/server/endpoints по значению Transport    
+    /// Относительный путь эндпоинта, например /mse/webm/ch0 или /ch0. Для локального
+    /// воспроизведения клиент добавляет его к адресу выбранного сервера.
     /// </summary>
     public string Path { get; set; } = "";
 

@@ -33,9 +33,9 @@ internal static class ServerEndpoint
     }
 
     private static async Task<IResult> ChangeEndpoints([FromServices] IAppConfigurationProvider<ServerConfig> configProvider,
-        [FromServices] PublicHostResolver hostResolver,
         [FromServices] IHostApplicationLifetime lifetime,
-        [FromServices] ILogger<PublicHostResolver> logger,
+        [FromServices] ILoggerFactory loggerFactory,
+        HttpContext httpContext,
         ServerEndpointsRequest request, CancellationToken ct)
     {
         StreamTransport[] AllowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp];
@@ -70,7 +70,8 @@ internal static class ServerEndpoint
 
         await configProvider.SaveAsync(current, ct);
         // Возвращаем 200 OK с объектом, а затем добавляем выключение через 1 секунду
-        return Results.Ok(CreateEndpointsResponse(hostResolver, configProvider.Current)).WithShutdown(lifetime, logger);
+        return Results.Ok(CreateEndpointsResponse(httpContext, configProvider.Current))
+            .WithShutdown(lifetime, loggerFactory.CreateLogger("ServerEndpoints"));
     }
 
     /// <summary>
@@ -79,19 +80,19 @@ internal static class ServerEndpoint
     /// Здесь же в дальнейшем появится изменение портов (PUT).
     /// </summary>
     private static Task<IResult> GetEndpoints(
-        PublicHostResolver hostResolver,
+        HttpContext httpContext,
         IAppConfigurationProvider<ServerConfig> configProvider)
     {
         // Не IOptions: тот регистрируется как снимок на старте и после сохранения врёт.
-        ServerEndpointsResponse response = CreateEndpointsResponse(hostResolver, configProvider.Current);
+        ServerEndpointsResponse response = CreateEndpointsResponse(httpContext, configProvider.Current);
         return Task.FromResult(Results.Ok(response));
     }
 
-    private static ServerEndpointsResponse CreateEndpointsResponse(PublicHostResolver hostResolver, ServerConfig server)
+    private static ServerEndpointsResponse CreateEndpointsResponse(HttpContext httpContext, ServerConfig server)
     {
         var response = new ServerEndpointsResponse
         {
-            Host = hostResolver.ResolvePublicHost(),
+            ExternalBaseUrl = PublicBaseUrlResolver.Resolve(server.PublicBaseUrl, httpContext),
             Protocols =
             [
                 new ServerProtocolResponse { Name = StreamTransport.Http, Scheme = "http", Port = server.Http.Port },

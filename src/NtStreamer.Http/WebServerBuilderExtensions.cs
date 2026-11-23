@@ -11,7 +11,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Realtime;
-using NtStreamer.Http.Services;
 using NtStreamer.Http.Swagger;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Serialization;
@@ -53,8 +52,6 @@ public static class WebServerBuilderExtensions
     {
         services.AddProblemDetails();
         services.AddAntiforgery();
-        services.AddSingleton<PublicHostResolver>();
-
         services.AddSingleton<SignalRConnectionRegistry>();
         services.AddSingleton<SignalRShutdownFilter>();
         services.AddSignalR(options => options.AddFilter<SignalRShutdownFilter>())

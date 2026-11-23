@@ -3,13 +3,13 @@ using NtStreamer.SDK.Models;
 namespace NtStreamer.SDK.Models.Responses;
 
 /// <summary>
-/// Сетевые точки входа сервера: host и протоколы/порты. Абсолютный адрес потока клиент
-/// склеивает сам: {scheme}://{host}:{port}{path}, где path берётся из playback-эндпоинта канала.
+/// Внешний base URL для ссылок «поделиться» и порты протоколов. URL локального воспроизведения
+/// клиент строит от адреса выбранного сервера, а не от ExternalBaseUrl.
 /// </summary>
 public sealed class ServerEndpointsResponse
 {
-    /// <summary> Хост, по которому сервер доступен извне (физический IPv4 машины) </summary>
-    public string Host { get; set; } = "";
+    /// <summary>Публичный URL из ServerConfig или origin текущего HTTP-запроса.</summary>
+    public string ExternalBaseUrl { get; set; } = "";
 
     public IReadOnlyList<ServerProtocolResponse> Protocols { get; set; } = [];
 }

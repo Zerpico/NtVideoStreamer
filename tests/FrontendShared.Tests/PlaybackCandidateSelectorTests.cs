@@ -28,7 +28,7 @@ public class PlaybackCandidateSelectorTests
     private static ServerEndpointsResponse Endpoints() =>
         new()
         {
-            Host = "localhost",
+            ExternalBaseUrl = "http://localhost:8080",
             Protocols =
             [
                 new ServerProtocolResponse { Name = StreamTransport.Ws, Scheme = "ws", Port = 8080 },
@@ -37,7 +37,8 @@ public class PlaybackCandidateSelectorTests
         };
 
     private static PlaybackPlan Build(params PlaybackOptionResponse[] options) =>
-        PlaybackCandidateSelector.Build(new PlaybackOptionsResponse { Options = options }, Endpoints());
+        PlaybackCandidateSelector.Build(
+            new PlaybackOptionsResponse { Options = options }, new Uri("http://localhost:8080/"), Endpoints());
 
     [Fact]
     public void BuildsFullVideoAudioAndFallbacks()
@@ -153,15 +154,16 @@ public class PlaybackCandidateSelectorTests
     }
 
     [Fact]
-    public void MissingEndpointDropsOption()
+    public void WebSocketCandidateDoesNotDependOnExternalLinkEndpoint()
     {
         PlaybackPlan plan = PlaybackCandidateSelector.Build(
             new PlaybackOptionsResponse
             {
                 Options = [Option("fmp4", StreamContainer.Fmp4, Video(0, CodecType.H264, "avc1.42E01E"))]
             },
-            new ServerEndpointsResponse { Host = "localhost" });
+            new Uri("http://localhost:8080/"));
 
-        plan.IsEmpty.Should().BeTrue();
+        plan.Candidates.Should().ContainSingle();
+        plan.Candidates[0].Url.Should().Be("ws://localhost:8080/mse/Fmp4/fmp4?tracks=0");
     }
 }

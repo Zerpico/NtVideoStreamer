@@ -12,6 +12,9 @@ public enum LogLevelConfig
 
 public class ServerConfig : ICreatableConfig<ServerConfig>
 {
+    /// <summary>Публичный base URL для ссылок «поделиться». Пустое значение использует origin запроса.</summary>
+    public string? PublicBaseUrl { get; set; }
+
     public HttpConfig Http { get; set; } = new();
     public RtspConfig Rtsp { get; set; } = new();
     public CommonConfig Common { get; set; } = new();

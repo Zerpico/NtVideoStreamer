@@ -28,7 +28,7 @@ if errorlevel 1 (echo [ERROR] Backend publish failed & exit /b 1)
 
 echo [2/3] Frontend (AOT, no .gz/.br) -^> %FRONT_DIR%
 if exist "%FRONT_DIR%" rmdir /s /q "%FRONT_DIR%"
-dotnet publish frontend\Frontend.Web\Frontend.Web.csproj -c Release -o "%FRONT_DIR%" ^
+dotnet publish frontend\NtStreamer.Client.Browser\Client.Browser.csproj -c Release -o "%FRONT_DIR%" ^
      -p:CompressionEnabled=false
 if errorlevel 1 (echo [ERROR] Frontend publish failed & exit /b 1)
 

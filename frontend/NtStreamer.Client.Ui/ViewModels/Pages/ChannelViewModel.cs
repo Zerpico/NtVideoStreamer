@@ -273,7 +273,7 @@ public sealed partial class ChannelViewModel : ServerPageViewModel<ChannelArgs>
 
         if (!_playerSelected)
         {
-            PlaybackPlan plan = PlaybackCandidateSelector.Build(options, endpoints);
+            PlaybackPlan plan = PlaybackCandidateSelector.Build(options, Api.BaseAddress, endpoints);
             Player = _playerFactory.Select(plan);
             _playerSelected = Player is not null;
 

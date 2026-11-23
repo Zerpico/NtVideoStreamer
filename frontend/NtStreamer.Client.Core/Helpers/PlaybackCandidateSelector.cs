@@ -7,9 +7,12 @@ namespace NtStreamer.Client.Core.Helpers;
 public static class PlaybackCandidateSelector
 {
     public static PlaybackPlan Build(
-        PlaybackOptionsResponse? options, ServerEndpointsResponse? endpoints)
+        PlaybackOptionsResponse? options,
+        Uri serverBaseAddress,
+        ServerEndpointsResponse? endpoints = null)
     {
-        if (options is null || endpoints is null)
+        ArgumentNullException.ThrowIfNull(serverBaseAddress);
+        if (options is null)
         {
             return new PlaybackPlan([]);
         }
@@ -17,7 +20,7 @@ public static class PlaybackCandidateSelector
         var candidates = new List<PlaybackCandidate>();
         foreach (var option in options.Options)
         {
-            var url = PlaybackSourceBuilder.BuildUrl(option, endpoints);
+            var url = PlaybackSourceBuilder.BuildPlaybackUrl(option, endpoints, serverBaseAddress);
             if (url is null)
             {
                 continue;
