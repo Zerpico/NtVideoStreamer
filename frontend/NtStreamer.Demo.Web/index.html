@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NtStreamer · Live</title>
+  <style>
+    html { background: #fafafa; }
+    #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; gap: 12px; text-align: center; background: #fafafa; color: #242424; font-family: 'Segoe UI', sans-serif; }
+    #splash strong { position: relative; font-family: 'Courier New', Courier, monospace; font-size: clamp(2.25rem, 11vw, 9rem); font-weight: 700; letter-spacing: .04em; line-height: 1.1; isolation: isolate; }
+    #splash strong::before { content: 'NtStreamer'; position: absolute; inset: 0; z-index: -1; color: #c9ced6; filter: blur(1.5px); transform: translate(.08em, .06em); }
+    #splash span { color: #616161; font-size: 13px; }
+    @media (prefers-color-scheme: dark) {
+      html { background: #1f1f1f; }
+      #splash { background: #1f1f1f; color: #fff; }
+      #splash span { color: #adadad; }
+    }
+    html[data-startup-theme="light"] { background: #fafafa; }
+    html[data-startup-theme="light"] #splash { background: #fafafa; color: #242424; }
+    html[data-startup-theme="light"] #splash span { color: #616161; }
+    html[data-startup-theme="dark"] { background: #1f1f1f; }
+    html[data-startup-theme="dark"] #splash { background: #1f1f1f; color: #fff; }
+    html[data-startup-theme="dark"] #splash span { color: #adadad; }
+    /* Native TV test bars: no image, font download, animation or extra request. */
+    #splash::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, #bfbfbf 0% 14.2857%, #bfbf00 14.2857% 28.5714%, #00bfbf 28.5714% 42.8571%, #00bf00 42.8571% 57.1429%, #bf00bf 57.1429% 71.4286%, #bf0000 71.4286% 85.7143%, #0000bf 85.7143% 100%); opacity: .65; }
+    #splash { isolation: isolate; }
+    #splash .splash-band { position: relative; width: 100vw; padding: clamp(16px, 3vw, 36px) 12px; background: #080808; color: #fff; }
+    #splash .splash-band strong { display: block; }
+    #splash .splash-band strong::before { color: #656565; }
+    #splash .splash-band span { display: block; margin-top: 14px; font-family: 'Courier New', Courier, monospace; font-size: clamp(18px, 2.5vw, 28px); color: #ddd; }
+  </style>
+  <script>
+    try {
+      var theme = localStorage.getItem('ntstreamer-demo-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.startupTheme = theme;
+    } catch (_) {}
+  </script>
+</head>
+<body>
+  <div id="splash" role="status"><div class="splash-band"><strong>NtStreamer</strong><span>Загрузка…</span></div><noscript>Для работы приложения включите JavaScript.</noscript></div>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
