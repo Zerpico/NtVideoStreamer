@@ -38,11 +38,14 @@ public sealed class Fmp4Muxer : IMseMuxer
     private readonly Dictionary<int, MediaTrack> _sourceTracks = new();
     private readonly Dictionary<int, TrackCtx> _tracks = new();
     private readonly Dictionary<int, object> _sampleProcessors = new();
-    private readonly List<MediaTrack> _mediaTracks = new(2);
     private Mp4FragmentedWriter? _writer;
     private TimeSpan? _epoch;
     private TimeSpan _mediaClock;
     private bool _flushed;
+    private readonly Queue<QueuedPacket> _startup = new();
+    private readonly HashSet<int> _startedTracks = new();
+    private long _startupBytes;
+    private bool _timelineStarted;
 
     public Fmp4Muxer(ulong maxFragmentLengthInMs, Action<byte[]> onFragmentReady)
     {
@@ -71,12 +74,18 @@ public sealed class Fmp4Muxer : IMseMuxer
 
     public string? TryGetCodecString()
     {
-        var parts = new List<string>(_mediaTracks.Count);
-        foreach (var track in _mediaTracks)
+        // MIME readiness describes configured tracks, not writer/media readiness.
+        var parts = new List<string>(_sourceTracks.Count);
+        foreach (var track in _sourceTracks.Values.OrderBy(track => track.Index))
         {
+            if (track.MediaType is not (CoreMediaType.Video or CoreMediaType.Audio))
+                continue;
+
             var codec = Fmp4CodecStrings.TryBuild(track);
-            if (!string.IsNullOrEmpty(codec))
-                parts.Add(codec);
+            if (string.IsNullOrEmpty(codec))
+                return null;
+
+            parts.Add(codec);
         }
         return parts.Count == 0 ? null : string.Join(',', parts);
     }
@@ -88,10 +97,6 @@ public sealed class Fmp4Muxer : IMseMuxer
 
         source.TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket);
         var sourceDts = packet.DecodeTimestamp ?? packet.Timestamp;
-        if (_writer is null && (_epoch is null || sourceDts < _epoch.Value))
-            _epoch = sourceDts;
-        else
-            _epoch ??= source.MediaType == CoreMediaType.Subtitle ? packet.Timestamp : sourceDts;
 
         var rawData = packet.DataMemory.ToArray();
         var processedData = ProcessCodecSample(source, rawData, out var detectedKeyFrame);
@@ -99,9 +104,37 @@ public sealed class Fmp4Muxer : IMseMuxer
             packet.Timestamp, packet.DecodeTimestamp ?? packet.Timestamp, packet.Duration,
             packet.IsKeyPacket || detectedKeyFrame || DetectRandomAccess(source.CodecType, packet.DataMemory.Span));
 
-        TryInitializeWriter();
-        if (_writer is null)
+        if (!_timelineStarted)
+        {
+            if (_startup.Count >= 4096 || (processedData?.Length ?? 0) > 32L * 1024 * 1024 - _startupBytes)
+                throw new NtStreamer.Core.MediaTimelineException("fMP4 startup buffer exceeded its limit while waiting for selected tracks.");
+
+            _startup.Enqueue(queued);
+            _startupBytes += processedData?.Length ?? 0;
+            if (source.MediaType is CoreMediaType.Video or CoreMediaType.Audio && processedData is { Length: > 0 })
+            {
+                _startedTracks.Add(source.Index);
+                if (_epoch is null || sourceDts < _epoch)
+                    _epoch = sourceDts;
+            }
+
+            if (_sourceTracks.Values.Any(track => track.MediaType is CoreMediaType.Video or CoreMediaType.Audio
+                && !_startedTracks.Contains(track.Index)))
+                return;
+
+            TryInitializeWriter();
+            if (_writer is null)
+                return;
+
+            _epoch ??= sourceDts;
+            _timelineStarted = true;
+            while (_startup.TryDequeue(out var pending))
+            {
+                _startupBytes -= pending.Data?.Length ?? 0;
+                ProcessQueued(pending);
+            }
             return;
+        }
 
         ProcessQueued(queued);
     }
@@ -112,6 +145,14 @@ public sealed class Fmp4Muxer : IMseMuxer
             return;
 
         _flushed = true;
+        if (!_timelineStarted && _startup.Count != 0)
+        {
+            _startup.Clear();
+            _startupBytes = 0;
+            throw new NtStreamer.Core.MediaTimelineException(
+                "fMP4 input ended before selected tracks and codec configuration were ready.");
+        }
+
         if (_writer is not null)
         {
             PumpSubtitles(TimeSpan.MaxValue);
@@ -157,8 +198,6 @@ public sealed class Fmp4Muxer : IMseMuxer
                 return;
             }
             _tracks.Add(source.Index, ctx);
-            if (source.MediaType is CoreMediaType.Video or CoreMediaType.Audio)
-                _mediaTracks.Add(source);
         }
 
         _writer = writer;
@@ -434,8 +473,19 @@ public sealed class Fmp4Muxer : IMseMuxer
 
     public void Dispose()
     {
-        if (!_flushed)
-            Flush();
-        _writer?.Dispose();
+        try
+        {
+            // Dispose может означать отмену подписки до готовности треков.
+            // Диагностика неполного входа относится только к явному Flush.
+            if (!_flushed && _timelineStarted)
+                Flush();
+        }
+        finally
+        {
+            _flushed = true;
+            _startup.Clear();
+            _startupBytes = 0;
+            _writer?.Dispose();
+        }
     }
 }

@@ -14,15 +14,15 @@ namespace NtStreamer.Application.Services;
 internal sealed class MediaChannel : IProducerChannel, IDisposable
 {
     private readonly ILogger _logger;
+    private readonly object _lifecycleLock = new();
     private readonly ConcurrentDictionary<string, IMediaSubscriber> _subscribers = new();
     private readonly CommonConfig _options;
     private readonly IMetricsSink _metricsSink;
     private MediaTrack[] _tracks = Array.Empty<MediaTrack>();
     private int[] _streamIndexToTrackIndex = Array.Empty<int>();
-    private GopCache? _gopCache;
-    private IMediaSubscriber[] _subscribersSnapshot = Array.Empty<IMediaSubscriber>();
-    private int _snapshotDirty;
-    private readonly int _slowPublishWarningMs;
+    private MediaPacketJournal? _journal;
+    private MediaPacketDispatcher[] _dispatchers = Array.Empty<MediaPacketDispatcher>();
+    private int _nextDispatcher;
     private volatile bool _disposed;
     private long _sequence;
 
@@ -33,9 +33,15 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
         ArgumentNullException.ThrowIfNull(metricsSink);
         Path = path;
         _options = options;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.JournalMaxPackets);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.JournalMaxBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.CacheGops);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.CacheMaxDurationMs);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.DispatcherGroups);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.SubscriberMaxPackets);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.SubscriberMaxBytes);
         _metricsSink = metricsSink;
         _logger = logger ?? NullLogger.Instance;
-        _slowPublishWarningMs = Math.Max(0, 500);
     }
 
     public string Path { get; }
@@ -70,8 +76,12 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             Tracks = _tracks.Select(BuildTrackInfo).ToArray()
         });
 
-        _gopCache = new GopCache(tracks: _tracks.Select(t => (t.Index, t.MediaType)),
-            maxGops: _options.CacheGops, maxPackets: _options.CacheMaxPackets, maxDurationMs: _options.CacheMaxDurationMs);
+        _journal = new MediaPacketJournal(_tracks.Select(t => (t.Index, t.RequiresKeyFrame)),
+            capacity: _options.JournalMaxPackets, maxBytes: _options.JournalMaxBytes,
+            maxGops: _options.CacheGops, maxDurationMs: _options.CacheMaxDurationMs);
+        _dispatchers = Enumerable.Range(0, _options.DispatcherGroups)
+            .Select(_ => new MediaPacketDispatcher(_journal, _tracks.Select(t => t.Index), _logger))
+            .ToArray();
 
         _logger.LogInformation("Channel '{Path}' initialized with {Count} tracks: {Tracks}",
             Path, _tracks.Length, string.Join(", ", _tracks.Select(t => $"{t.Index}:{t.MediaType}/{t.CodecType}")));
@@ -96,15 +106,30 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
 
     public void Publish(PooledMediaPacket packet)
     {
-        if (packet == null)
-            throw new ArgumentNullException(nameof(packet));
-        if (_disposed)
-        { packet.ReleaseReference(); return; }
+        ArgumentNullException.ThrowIfNull(packet);
+        try
+        {
+            lock (_lifecycleLock)
+            {
+                if (_disposed)
+                    return;
+
+                PublishCore(packet);
+            }
+        }
+        finally
+        {
+            packet.ReleaseReference();
+        }
+    }
+
+    private void PublishCore(PooledMediaPacket packet)
+    {
         packet.SequenceNumber = ++_sequence;
         var tracksSnapshot = _tracks;
 
         int trackIndex = -1;
-        if (packet.StreamIndex < _streamIndexToTrackIndex.Length)
+        if ((uint)packet.StreamIndex < (uint)_streamIndexToTrackIndex.Length)
             trackIndex = _streamIndexToTrackIndex[packet.StreamIndex];
 
         if (trackIndex >= 0)
@@ -113,19 +138,12 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             {
                 tracksSnapshot[trackIndex].TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket);
             }
-            catch (Exception ex) { _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path); }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path);
+            }
         }
 
-        // Fan-out замер скорости отправки пакета подписчикам
-        var subs = GetSubscribersSnapshot();
-        long fanoutTicks = 0;
-        if (subs.Length > 0)
-        {
-            var startTs = Stopwatch.GetTimestamp();
-            for (int i = 0; i < subs.Length; i++)
-                DeliverOne(subs[i], packet);
-            fanoutTicks = Stopwatch.GetTimestamp() - startTs;
-        }
 
         // метрика отправки пакета подписчикам
         _metricsSink.Record(new ChannelPacketMetric
@@ -135,74 +153,47 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             TimestampTicks = Stopwatch.GetTimestamp(),
             Bytes = packet.DataLength,
             IsKeyPacket = packet.IsKeyPacket,
-            FanoutDurationTicks = fanoutTicks
+            FanoutDurationTicks = 0
         });
 
-        _gopCache?.Add(packet);
-        packet.ReleaseReference();
+        _journal?.Append(packet);
     }
-
-    private void DeliverOne(IMediaSubscriber sub, PooledMediaPacket packet)
-    {
-        if (!sub.SubscribedTrackIndices.Contains(packet.StreamIndex))
-            return;
-        packet.AddReference();
-        try
-        {
-            sub.Deliver(packet);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Subscriber '{Id}' threw on '{Path}'", sub.SubscriberId, Path);
-            packet.ReleaseReference();
-        }
-    }
-
-    private IMediaSubscriber[] GetSubscribersSnapshot()
-    {
-        if (Interlocked.Exchange(ref _snapshotDirty, 0) == 1)
-        {
-            var values = _subscribers.Values;
-            var arr = new IMediaSubscriber[values.Count];
-            int i = 0;
-            foreach (var v in values)
-                arr[i++] = v;
-            Interlocked.Exchange(ref _subscribersSnapshot, arr);
-            return arr;
-        }
-        return Volatile.Read(ref _subscribersSnapshot);
-    }
-
-    private void InvalidateSubscribersSnapshot() => Interlocked.Exchange(ref _snapshotDirty, 1);
 
     public void Subscribe(IMediaSubscriber subscriber)
     {
         ArgumentNullException.ThrowIfNull(subscriber);
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(MediaChannel));
-        if (!_subscribers.TryAdd(subscriber.SubscriberId, subscriber))
-            throw new InvalidOperationException($"Subscriber '{subscriber.SubscriberId}' already subscribed.");
-        InvalidateSubscribersSnapshot();
-        _metricsSink.Record(new SubscriberMetric
+        IMediaPacketReader reader;
+        lock (_lifecycleLock)
         {
-            Channel = Path,
-            TimestampTicks = Stopwatch.GetTimestamp(),
-            Change = SubscriberChange.Joined,
-            Subscriber = subscriber
-        });
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_dispatchers.Length == 0)
+                throw new InvalidOperationException("Channel tracks are not initialized.");
+
+            reader = _dispatchers[(uint)_nextDispatcher++ % (uint)_dispatchers.Length]
+                .Attach(subscriber.SubscribedTrackIndices, _options.SubscriberMaxPackets, _options.SubscriberMaxBytes);
+            if (!_subscribers.TryAdd(subscriber.SubscriberId, subscriber))
+            {
+                reader.Dispose();
+                throw new InvalidOperationException($"Subscriber '{subscriber.SubscriberId}' already subscribed.");
+            }
+            _metricsSink.Record(new SubscriberMetric
+            {
+                Channel = Path,
+                TimestampTicks = Stopwatch.GetTimestamp(),
+                Change = SubscriberChange.Joined,
+                Subscriber = subscriber
+            });
+        }
         _logger.LogDebug("Subscriber '{Id}' joined '{Path}' (total={Count})", subscriber.SubscriberId, Path, _subscribers.Count);
-        var snapshot = _gopCache?.Snapshot() ?? Array.Empty<PooledMediaPacket>();
         try
-        { subscriber.DeliverSnapshot(snapshot); }
-        catch (Exception ex)
         {
-            _logger.LogError(ex, "Subscriber '{Id}' threw on snapshot for '{Path}'", subscriber.SubscriberId, Path);
-            foreach (var p in snapshot)
-                try
-                {
-                    p.ReleaseReference();
-                }
-                catch { }
+            subscriber.StartReading(reader);
+        }
+        catch
+        {
+            reader.Dispose();
+            Unsubscribe(subscriber);
+            throw;
         }
     }
 
@@ -210,23 +201,37 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
     {
         if (subscriber == null)
             return;
-        Unsubscribe(subscriber.SubscriberId);
+        lock (_lifecycleLock)
+        {
+            if (((ICollection<KeyValuePair<string, IMediaSubscriber>>)_subscribers)
+                .Remove(new KeyValuePair<string, IMediaSubscriber>(subscriber.SubscriberId, subscriber)))
+            {
+                RecordUnsubscribe(subscriber.SubscriberId);
+            }
+        }
     }
 
     public void Unsubscribe(string subscriberId)
     {
-        if (_subscribers.TryRemove(subscriberId, out _))
+        lock (_lifecycleLock)
         {
-            InvalidateSubscribersSnapshot();
-            _metricsSink.Record(new SubscriberMetric
+            if (_subscribers.TryRemove(subscriberId, out _))
             {
-                Channel = Path,
-                TimestampTicks = Stopwatch.GetTimestamp(),
-                Change = SubscriberChange.Left,
-                SubscriberId = subscriberId
-            });
-            _logger.LogDebug("Subscriber '{Id}' left '{Path}' (total={Count})", subscriberId, Path, _subscribers.Count);
+                RecordUnsubscribe(subscriberId);
+            }
         }
+    }
+
+    private void RecordUnsubscribe(string subscriberId)
+    {
+        _metricsSink.Record(new SubscriberMetric
+        {
+            Channel = Path,
+            TimestampTicks = Stopwatch.GetTimestamp(),
+            Change = SubscriberChange.Left,
+            SubscriberId = subscriberId
+        });
+        _logger.LogDebug("Subscriber '{Id}' left '{Path}' (total={Count})", subscriberId, Path, _subscribers.Count);
     }
 
     public MediaTrack? GetTrackByIndex(int index)
@@ -247,12 +252,26 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        KeyValuePair<string, IMediaSubscriber>[] snapshot;
+        MediaPacketJournal? journal;
+        lock (_lifecycleLock)
+        {
+            if (_disposed)
+                return;
 
-        var snapshot = _subscribers.ToArray();
-        _subscribers.Clear();
+            _disposed = true;
+            snapshot = _subscribers.ToArray();
+            _subscribers.Clear();
+            journal = _journal;
+            _journal = null;
+        }
+
+        foreach (var dispatcher in _dispatchers)
+        {
+            dispatcher.Dispose();
+        }
+
+        journal?.Dispose();
         foreach (var kv in snapshot)
             try
             {
@@ -262,13 +281,10 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             {
                 _logger.LogWarning(ex, "Subscriber dispose failed on '{Path}'", Path);
             }
-        _gopCache?.Dispose();
-        _gopCache = null;
         // Сигнал телеметрии очистить ячейки этого канала (TTL - подстраховка на случай дропа).
         if (_tracks.Length > 0)
             _metricsSink.Record(new ChannelClosedMetric { Channel = Path, TimestampTicks = Stopwatch.GetTimestamp() });
         Closed?.Invoke(this);
-        _tracks = Array.Empty<MediaTrack>();
     }
 }
 

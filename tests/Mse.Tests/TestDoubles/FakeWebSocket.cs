@@ -14,6 +14,8 @@ namespace Mse.Tests.TestDoubles;
 internal sealed class FakeWebSocket : WebSocket
 {
     public Channel<byte[]> Sent { get; } = Channel.CreateUnbounded<byte[]>();
+    public bool BlockSends { get; init; }
+    public TaskCompletionSource SendStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public override WebSocketCloseStatus? CloseStatus => null;
     public override string? CloseStatusDescription => null;
@@ -35,6 +37,10 @@ internal sealed class FakeWebSocket : WebSocket
 
     public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
     {
+        SendStarted.TrySetResult();
+        if (BlockSends)
+            return Task.Delay(Timeout.Infinite, cancellationToken);
+
         var copy = buffer.AsSpan(0, buffer.Count).ToArray();
         Sent.Writer.TryWrite(copy);
         return Task.CompletedTask;

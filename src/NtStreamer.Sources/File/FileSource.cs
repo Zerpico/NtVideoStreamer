@@ -7,6 +7,7 @@ using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Telemetry;
+using NtStreamer.Core;
 
 namespace NtStreamer.Sources.File;
 
@@ -17,6 +18,7 @@ public class FileSource : IMediaProducer
     private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
+    private MediaTimestampNormalizer? _timeline;
     private readonly ILogger<FileSource> _logger;
 
     // Какие треки публикуем (объявленные продьюсером) и какой трек задаёт темп (якорь).
@@ -190,6 +192,10 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
+        using var timeline = new MediaTimestampNormalizer(Tracks
+            .Where(track => track.MediaType is MediaType.Video or MediaType.Audio)
+            .Select(track => track.Index));
+        _timeline = timeline;
         // Ручное перечисление, чтобы замерить длительность чтения каждого пакета (время MoveNextAsync демуксера) 
         //  и эмитить SourceReadMetric - без работы по подсчёту в источнике.
         await using var enumerator = _demuxer.ReadPacketsAsync(ct).GetAsyncEnumerator(ct);
@@ -248,8 +254,7 @@ public class FileSource : IMediaProducer
                         pkt.Dispose();
                     }
 
-                    foreach (var outPkt in outputs)
-                        await PublishPacedAsync(outPkt, ct);
+                    await PublishOutputsAsync(outputs, ct);
                 }
                 else
                 {
@@ -261,15 +266,20 @@ public class FileSource : IMediaProducer
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to publish packet from file source");
-                break;
+                return;
             }
         }
 
-        FlushTranscoders(ct);
+        if (ct.IsCancellationRequested)
+            return;
+
+        await FlushTranscodersAsync(ct);
+        if (!ct.IsCancellationRequested)
+            timeline.Complete();
     }
 
     /// <summary>Докачать буферы транскодеров в конце потока</summary>
-    private void FlushTranscoders(CancellationToken ct)
+    private async Task FlushTranscodersAsync(CancellationToken ct)
     {
         if (_transcoders.Count == 0 || _channel == null)
             return;
@@ -278,13 +288,31 @@ public class FileSource : IMediaProducer
         {
             try
             {
-                foreach (var outPkt in transcoder.Flush(ct))
-                    _channel.Publish(outPkt);
+                await PublishOutputsAsync(transcoder.Flush(ct), ct);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to flush transcoder for stream {Index}", transcoder.StreamIndex);
             }
+        }
+    }
+
+    private async Task PublishOutputsAsync(IReadOnlyList<PooledMediaPacket> outputs, CancellationToken ct)
+    {
+        var next = 0;
+        try
+        {
+            while (next < outputs.Count)
+            {
+                // PublishPacedAsync принимает владение даже при ошибке.
+                var packet = outputs[next++];
+                await PublishPacedAsync(packet, ct);
+            }
+        }
+        finally
+        {
+            for (; next < outputs.Count; next++)
+                outputs[next].ReleaseReference();
         }
     }
 
@@ -294,10 +322,22 @@ public class FileSource : IMediaProducer
     /// </summary>
     private async Task PublishPacedAsync(PooledMediaPacket packet, CancellationToken ct)
     {
-        if (packet.StreamIndex == _primaryTrackIndex)
-            await PaceAsync(packet.Timestamp, ct);
+        _timeline!.Push(packet);
+        while (_timeline.TryRead(out var normalized))
+        {
+            try
+            {
+                if (normalized!.StreamIndex == _primaryTrackIndex)
+                    await PaceAsync(normalized.DecodeTimestamp ?? normalized.Timestamp, ct);
+            }
+            catch
+            {
+                normalized!.ReleaseReference();
+                throw;
+            }
 
-        _channel!.Publish(packet);
+            _channel!.Publish(normalized!);
+        }
     }
 
     /// <summary>

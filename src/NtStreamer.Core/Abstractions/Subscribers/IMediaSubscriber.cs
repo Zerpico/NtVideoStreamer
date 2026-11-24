@@ -7,6 +7,10 @@ namespace NtStreamer.Core.Abstractions;
 public interface IMediaSubscriber : ISubscriberIdentity, IDisposable
 {
     IReadOnlyCollection<int> SubscribedTrackIndices { get; }
-    void Deliver(PooledMediaPacket packet);
-    void DeliverSnapshot(PooledMediaPacket[] snapshot);
+
+    /// <summary>
+    /// Запускает независимое чтение пакетов канала. Метод не должен обрабатывать
+    /// пакеты синхронно; владение reader передаётся подписчику.
+    /// </summary>
+    void StartReading(IMediaPacketReader reader);
 }

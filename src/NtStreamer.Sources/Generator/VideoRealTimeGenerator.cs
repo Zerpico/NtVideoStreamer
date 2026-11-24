@@ -81,7 +81,7 @@ public sealed class VideoRealTimeGenerator : IDisposable
             else if (timeToNextFrame < -0.01)
             {
                 _nextFrameTime = currentTime;
-                _logger?.LogWarning("Encoding took too long, behind by {D:F2}ms", -timeToNextFrame * 1000);
+                //  _logger?.LogWarning("Encoding took too long, behind by {D:F2}ms", -timeToNextFrame * 1000);
             }
 
             return encodedData;

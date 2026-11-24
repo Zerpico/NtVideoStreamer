@@ -14,6 +14,7 @@ namespace NtStreamer.Application.Mse;
 public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 {
     private readonly IMseMuxer _muxer;
+    private readonly object _muxerLock = new();
 
     private readonly object _clientsLock = new();
     private readonly List<MseWebSocketClient> _clients = new();
@@ -66,11 +67,14 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     /// </summary>
     public string? TryGetCodecString()
     {
-        var codecs = _muxer.TryGetCodecString();
-        if (codecs is not null)
-            _codecStringReady.TrySetResult(codecs);
+        lock (_muxerLock)
+        {
+            var codecs = _muxer.TryGetCodecString();
+            if (codecs is not null)
+                _codecStringReady.TrySetResult(codecs);
 
-        return codecs;
+            return codecs;
+        }
     }
 
     /// <summary>
@@ -89,6 +93,11 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         }
         catch (TimeoutException)
         {
+            Logger.LogWarning("MSE codec wait timed out on '{Path}' selection={Selection}: sentPackets={Sent}, droppedPackets={Dropped}, tracks={TrackState}",
+                Channel.Path, SelectionKey, SentPackets, DroppedPackets,
+                string.Join("; ", SubscribedTrackIndices.Select(index => Channel.GetTrackByIndex(index))
+                    .Where(track => track is not null)
+                    .Select(track => $"{track!.Index}:{track.CodecType}:config={track.IsConfigReady}:parameterSets={track.ParameterSets.Count}")));
             return TryGetCodecString();
         }
     }
@@ -97,9 +106,17 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     {
         try
         {
-            _muxer.ProcessPacket(packet);
-            // Первый SPS может появиться только здесь
-            TryGetCodecString();
+            lock (_muxerLock)
+            {
+                _muxer.ProcessPacket(packet);
+                // Первый SPS может появиться только здесь.
+                TryGetCodecString();
+            }
+        }
+        catch (NtStreamer.Core.MediaTimelineException)
+        {
+            // Продолжение после потери стартового сэмпла не восстанавливает временную шкалу.
+            throw;
         }
         catch (ObjectDisposedException)
         {
@@ -123,16 +140,18 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     private void OnSegmentReady(byte[] data)
     {
-        MseWebSocketClient[] snapshot;
         lock (_clientsLock)
         {
+            if (_closed)
+                return;
+
             // Первый вышедший блок - init-сегмент (moov / EBML+Tracks): кэшируем для новых клиентов.
             _cachedInitSegment ??= data;
-            snapshot = _clients.ToArray();
+            foreach (var client in _clients)
+            {
+                client.Enqueue(data);
+            }
         }
-
-        foreach (var client in snapshot)
-            client.Enqueue(data);
     }
 
     /// <summary>Подключает клиента. false - муксер уже закрыт, клиент никуда не добавлен.</summary>
@@ -182,7 +201,10 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         // Незавершённое ожидание codec-строки не должно висеть до таймаута.
         _codecStringReady.TrySetResult(null);
 
-        _muxer.Dispose();
+        lock (_muxerLock)
+        {
+            _muxer.Dispose();
+        }
         Closed?.Invoke();
     }
 }
