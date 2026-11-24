@@ -11,7 +11,7 @@ export function Player({ path }: { path: string }) {
   const [error, setError] = useState('');
   const [showError, setShowError] = useState(false);
   const [audio, setAudio] = useState<'none' | 'unsupported' | 'available' | 'loading'>('loading');
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -30,7 +30,7 @@ export function Player({ path }: { path: string }) {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
-          (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')))) return;
+        (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')))) return;
       if (event.code === 'KeyF') {
         event.preventDefault();
         void toggleFullscreen();

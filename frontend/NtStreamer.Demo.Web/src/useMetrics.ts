@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr';
 import type { DetailUpdate } from './api';
+import { subscriptionId as createSubscriptionId } from './uuid';
 
 // The connection survives selection changes; subscription operations are serialized.
 export function useMetrics(path: string | null) {
@@ -34,7 +35,7 @@ export function useMetrics(path: string | null) {
   useEffect(() => {
     setUpdate(null);
     if (!path || connection.state !== HubConnectionState.Connected) return;
-    const subscriptionId = crypto.randomUUID();
+    const subscriptionId = createSubscriptionId();
     let active = true;
     const onUpdate = (value: DetailUpdate) => {
       if (active && value.data.channelPath === path && (!value.subscriptionId || value.subscriptionId === subscriptionId)) {
