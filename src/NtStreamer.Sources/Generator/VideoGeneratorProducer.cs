@@ -162,9 +162,11 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                     DurationTicks = Stopwatch.GetTimestamp() - encodeStart
                 });
 
-                timeline.Push(pkt);
-                while (timeline.TryRead(out var normalized))
-                    channel.Publish(normalized!);
+                if (timeline.Push(pkt))
+                {
+                    while (timeline.TryRead(out var normalized))
+                        channel.Publish(normalized!);
+                }
 
                 if (++published % 100 == 0)
                 {

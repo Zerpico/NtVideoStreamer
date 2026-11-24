@@ -14,13 +14,17 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
     private long _sentPackets;
+    private long _droppedPackets;
 
     protected ILogger Logger { get; }
     protected IMediaChannel Channel { get; }
     public string SubscriberId { get; }
     public string ConnectionId { get; }
     public IReadOnlyCollection<int> SubscribedTrackIndices => _trackFilter;
-    public long DroppedPackets => 0;
+
+    /// <summary>Пакеты, потерянные этим подписчиком из-за отставания от истории канала.</summary>
+    public long DroppedPackets => Interlocked.Read(ref _droppedPackets);
+
     public long SentPackets => Interlocked.Read(ref _sentPackets);
 
     protected MediaSubscriberBase(IMediaChannel channel, string subscriberId,
@@ -95,6 +99,8 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
         {
             try
             {
+                // Значение читается до Dispose: после закрытия оно должно остаться в снимке метрик.
+                Interlocked.Exchange(ref _droppedPackets, reader.DroppedPackets);
                 reader.Dispose();
             }
             finally

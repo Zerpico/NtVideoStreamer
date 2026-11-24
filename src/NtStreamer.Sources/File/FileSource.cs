@@ -19,6 +19,7 @@ public class FileSource : IMediaProducer
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
     private MediaTimestampNormalizer? _timeline;
+    private bool _startupIncompleteLogged;
     private readonly ILogger<FileSource> _logger;
 
     // Какие треки публикуем (объявленные продьюсером) и какой трек задаёт темп (якорь).
@@ -149,6 +150,17 @@ public class FileSource : IMediaProducer
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default).Unwrap();
 
+        // Цикл чтения живёт отдельным таском: без наблюдателя его падение видно только в StopAsync,
+        // то есть обычно никогда. Канал при этом остаётся "в эфире" без пакетов.
+        _ = _runTask.ContinueWith(task =>
+        {
+            if (task.IsFaulted)
+            {
+                _logger.LogError(task.Exception!.GetBaseException(),
+                    "File source '{Path}' read loop failed; the channel stops receiving packets", Path);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
         _logger.LogInformation(
             "File Source started on '{Path}' ({CodecType})",
             Path, Tracks.First().CodecType);
@@ -270,12 +282,23 @@ public class FileSource : IMediaProducer
             }
         }
 
-        if (ct.IsCancellationRequested)
+        if (ct.IsCancellationRequested || _channel == null)
             return;
 
         await FlushTranscodersAsync(ct);
-        if (!ct.IsCancellationRequested)
-            timeline.Complete();
+        if (ct.IsCancellationRequested || _channel == null)
+            return;
+
+        // Конец файла: дожидаться молчащего трека больше нельзя, но и терять накопленное нельзя.
+        var missing = timeline.Complete();
+        if (missing.Count > 0)
+        {
+            _logger.LogWarning(
+                "File source '{Path}': tracks [{Tracks}] produced no packets; publishing the rest of the stream",
+                Path, string.Join(',', missing));
+        }
+
+        await DrainTimelineAsync(ct);
     }
 
     /// <summary>Докачать буферы транскодеров в конце потока</summary>
@@ -322,8 +345,23 @@ public class FileSource : IMediaProducer
     /// </summary>
     private async Task PublishPacedAsync(PooledMediaPacket packet, CancellationToken ct)
     {
-        _timeline!.Push(packet);
-        while (_timeline.TryRead(out var normalized))
+        if (!_timeline!.Push(packet))
+            return;
+
+        if (_timeline.StartedIncomplete && !_startupIncompleteLogged)
+        {
+            _startupIncompleteLogged = true;
+            _logger.LogWarning(
+                "File source '{Path}': starting without waiting for tracks [{Tracks}]; startup buffer limit reached",
+                Path, string.Join(',', _timeline.MissingTracks));
+        }
+
+        await DrainTimelineAsync(ct);
+    }
+
+    private async Task DrainTimelineAsync(CancellationToken ct)
+    {
+        while (_timeline!.TryRead(out var normalized))
         {
             try
             {

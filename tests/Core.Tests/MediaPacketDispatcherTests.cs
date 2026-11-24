@@ -1,6 +1,8 @@
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Core.Tests;
 
@@ -236,5 +238,63 @@ public class MediaPacketDispatcherTests
 
         using var reader = dispatcher.Attach(new[] { 0 }, 2);
         Assert.Equal(MediaPacketReadResult.Overrun, reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task FanoutLatencyIsReportedOnlyWhenPacketReachedSubscribers()
+    {
+        var sink = new CapturingSink();
+        using var journal = new MediaPacketJournal(new[] { (0, true) }, 64, 1024 * 1024);
+        using var dispatcher = new MediaPacketDispatcher(journal, new[] { 0 }, metricsSink: sink, channel: "/live/cam");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        // Пакет без читателей: раздавать некому, латентность не мерится.
+        using (var lonely = PooledMediaPacket.Create(new byte[] { 1 }, CodecType.H264, 0, TimeSpan.Zero, true))
+        {
+            journal.Append(lonely);
+        }
+
+        using var reader = dispatcher.Attach(new[] { 0 }, 64);
+        using (var delivered = PooledMediaPacket.Create(new byte[] { 1 }, CodecType.H264, 0, TimeSpan.FromMilliseconds(40), true))
+        {
+            journal.Append(delivered);
+        }
+
+        while (sink.FanoutCount == 0)
+            await Task.Delay(10, timeout.Token);
+
+        var metric = sink.LastFanout;
+        Assert.Equal("/live/cam", metric.Channel);
+        Assert.Equal(0, metric.TrackIndex);
+        Assert.Equal(1, metric.Subscribers);
+        Assert.True(metric.DurationTicks > 0);
+        Assert.Equal(MediaPacketReadResult.Packet, reader.TryRead(out var received));
+        received!.ReleaseReference();
+    }
+
+    private sealed class CapturingSink : IMetricsSink
+    {
+        private readonly object _lock = new();
+        private int _fanoutCount;
+        private ChannelFanoutMetric _lastFanout;
+
+        public int FanoutCount => Volatile.Read(ref _fanoutCount);
+
+        public ChannelFanoutMetric LastFanout
+        {
+            get { lock (_lock) return _lastFanout; }
+        }
+
+        public void Record<T>(T evt) where T : struct, IMetricEvent
+        {
+            if (evt is not ChannelFanoutMetric fanout)
+                return;
+
+            lock (_lock)
+            {
+                _lastFanout = fanout;
+                Interlocked.Increment(ref _fanoutCount);
+            }
+        }
     }
 }

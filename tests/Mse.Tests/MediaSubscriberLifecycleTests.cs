@@ -84,8 +84,20 @@ public class MediaSubscriberLifecycleTests
         Assert.Equal(0, subscriber.SentPackets);
     }
 
+    [Fact]
+    public async Task LostPacketsAreReportedAfterOverrun()
+    {
+        using var subscriber = new Subscriber();
+        subscriber.StartReading(new OverrunReader());
+
+        await subscriber.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(7, subscriber.DroppedPackets);
+    }
+
     private sealed class OverrunReader : IMediaPacketReader
     {
+        public long DroppedPackets => 7;
+
         public void Dispose() { }
         public MediaPacketReadResult TryRead(out PooledMediaPacket? packet)
         {

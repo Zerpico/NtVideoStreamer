@@ -183,11 +183,26 @@ internal static class MseEndpoint
             // ready-сообщение с точным MIME: клиенту не нужно разбирать init-сегмент.
             // Шлём ДО AddClient - пока писателя в сокет ещё нет, гонки не будет.
             var codecs = await muxer.WaitForCodecStringAsync(CodecStringWait, shutdownCts.Token);
+
+            // MIME без codecs браузер не примет (для video/mp4 codecs обязателен), а клиент после
+            // ready уже не сможет восстановиться. Поэтому честный отказ вместо нерабочего MIME:
+            // клиент выберет другой набор треков.
+            if (string.IsNullOrEmpty(codecs))
+            {
+                logger.LogWarning(
+                    "MSE '{Path}' [{Container}] selection={Selection}: codecs are not ready after {Timeout}; refusing the stream",
+                    decodedPath, container, muxer.SelectionKey, CodecStringWait);
+                await MseEndpointHelpers.SendUnsupportedAsync(
+                    socket, classification.UnsupportedCodecs, containerKind, shutdownCts.Token,
+                    "Сервер не успел определить кодеки потока. Попробуйте другой набор треков.");
+                await MseEndpointHelpers.CloseSocketAsync(socket);
+                return;
+            }
+
             var mime = BuildMime(containerKind, codecs);
 
-            // Муксер мог отдать меньше кодеков, чем выбрано (напр. трек не инициализировался) -
-            // это и есть "иногда подписка только на видео/аудио".
-            var codecCount = string.IsNullOrEmpty(codecs) ? 0 : codecs.Split(',').Length;
+            // Муксер мог отдать меньше кодеков, чем выбрано: часть выбранных треков не видео/аудио.
+            var codecCount = codecs.Split(',').Length;
             if (codecCount < classification.TrackIndices.Count)
             {
                 logger.LogDebug(

@@ -111,6 +111,9 @@ internal sealed class MediaPacketJournal : IDisposable
         public MediaPacketReadResult TryRead(out PooledMediaPacket? packet)
             => Owner.TryRead(this, out packet);
 
+        // Курсор журнала ничего не выбрасывает сам: Overrun означает, что история уже ушла вперёд.
+        public long DroppedPackets => 0;
+
         public ValueTask WaitForDataAsync(CancellationToken cancellationToken = default)
             => Owner.WaitForDataAsync(this, cancellationToken);
 

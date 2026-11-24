@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,6 +23,7 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
     private MediaPacketJournal? _journal;
     private MediaPacketDispatcher[] _dispatchers = Array.Empty<MediaPacketDispatcher>();
     private int _nextDispatcher;
+    private long _undeclaredTrackPackets;
     private volatile bool _disposed;
     private long _sequence;
 
@@ -79,8 +80,9 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
         _journal = new MediaPacketJournal(_tracks.Select(t => (t.Index, t.RequiresKeyFrame)),
             capacity: _options.JournalMaxPackets, maxBytes: _options.JournalMaxBytes,
             maxGops: _options.CacheGops, maxDurationMs: _options.CacheMaxDurationMs);
+
         _dispatchers = Enumerable.Range(0, _options.DispatcherGroups)
-            .Select(_ => new MediaPacketDispatcher(_journal, _tracks.Select(t => t.Index), _logger))
+            .Select(_ => new MediaPacketDispatcher(_journal, _tracks.Select(t => t.Index), _logger, _metricsSink, Path))
             .ToArray();
 
         _logger.LogInformation("Channel '{Path}' initialized with {Count} tracks: {Tracks}",
@@ -126,24 +128,28 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
     private void PublishCore(PooledMediaPacket packet)
     {
         packet.SequenceNumber = ++_sequence;
-        var tracksSnapshot = _tracks;
 
         int trackIndex = -1;
         if ((uint)packet.StreamIndex < (uint)_streamIndexToTrackIndex.Length)
             trackIndex = _streamIndexToTrackIndex[packet.StreamIndex];
 
-        if (trackIndex >= 0)
+        // Пакет чужого трека - ошибка продьюсера, но не повод останавливать канал:
+        // журнал такой пакет не примет, поэтому отбрасываем его здесь и пишем предупреждение.
+        if (trackIndex < 0)
         {
-            try
-            {
-                tracksSnapshot[trackIndex].TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path);
-            }
+            if (_tracks.Length != 0)
+                WarnUndeclaredTrack(packet.StreamIndex);
+            return;
         }
 
+        try
+        {
+            _tracks[trackIndex].TryUpdateFromAccessUnit(packet.DataMemory, packet.IsKeyPacket);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Track {Idx} on '{Path}' failed to parse", packet.StreamIndex, Path);
+        }
 
         // метрика отправки пакета подписчикам
         _metricsSink.Record(new ChannelPacketMetric
@@ -152,11 +158,21 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
             TrackIndex = packet.StreamIndex,
             TimestampTicks = Stopwatch.GetTimestamp(),
             Bytes = packet.DataLength,
-            IsKeyPacket = packet.IsKeyPacket,
-            FanoutDurationTicks = 0
+            IsKeyPacket = packet.IsKeyPacket
         });
 
         _journal?.Append(packet);
+    }
+
+    private void WarnUndeclaredTrack(int streamIndex)
+    {
+        var count = Interlocked.Increment(ref _undeclaredTrackPackets);
+        if (count > 3 && count % 1000 != 0)
+            return;
+
+        _logger.LogWarning(
+            "Channel '{Path}': dropped packet of undeclared track {TrackIndex} (total {Count}); the producer publishes an index the channel did not declare",
+            Path, streamIndex, count);
     }
 
     public void Subscribe(IMediaSubscriber subscriber)

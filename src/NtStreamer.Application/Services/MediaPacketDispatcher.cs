@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Telemetry;
 
 namespace NtStreamer.Application.Services;
 
@@ -29,12 +32,17 @@ internal sealed class MediaPacketDispatcher : IDisposable
     private bool _disposed;
     private bool _terminated;
     private readonly ILogger _logger;
+    private readonly IMetricsSink? _metricsSink;
+    private readonly string _channel;
 
-    public MediaPacketDispatcher(MediaPacketJournal journal, IEnumerable<int> tracks, ILogger? logger = null)
+    public MediaPacketDispatcher(MediaPacketJournal journal, IEnumerable<int> tracks, ILogger? logger = null,
+        IMetricsSink? metricsSink = null, string channel = "")
     {
         _logger = logger ?? NullLogger.Instance;
         _journal = journal;
         _tracks = tracks.ToArray();
+        _metricsSink = metricsSink;
+        _channel = channel;
     }
 
     internal Task Completion => _pump ?? Task.CompletedTask;
@@ -158,12 +166,15 @@ internal sealed class MediaPacketDispatcher : IDisposable
                                 return;
                             }
 
+                            var fanoutStart = Stopwatch.GetTimestamp();
+                            var trackIndex = packet!.StreamIndex;
+                            var delivered = 0;
                             try
                             {
                                 for (var readerIndex = _readers.Count - 1; readerIndex >= 0; readerIndex--)
                                 {
                                     var reader = _readers[readerIndex];
-                                    if (position < reader.LiveStart || !reader.Tracks.Contains(packet!.StreamIndex))
+                                    if (position < reader.LiveStart || !reader.Tracks.Contains(packet.StreamIndex))
                                         continue;
 
                                     if (reader.Waiting.Contains(packet.StreamIndex))
@@ -177,11 +188,26 @@ internal sealed class MediaPacketDispatcher : IDisposable
                                     packet.AddReference();
                                     if (!reader.Enqueue(packet))
                                         _readers.RemoveAt(readerIndex);
+                                    else
+                                        delivered++;
                                 }
                             }
                             finally
                             {
                                 packet!.ReleaseReference();
+                            }
+
+                            // Раздача никому - не мера: подписчиков на этом треке нет.
+                            if (delivered > 0)
+                            {
+                                _metricsSink?.Record(new ChannelFanoutMetric
+                                {
+                                    Channel = _channel,
+                                    TrackIndex = trackIndex,
+                                    TimestampTicks = fanoutStart,
+                                    Subscribers = delivered,
+                                    DurationTicks = Stopwatch.GetTimestamp() - fanoutStart
+                                });
                             }
                         }
 
@@ -265,9 +291,12 @@ internal sealed class MediaPacketDispatcher : IDisposable
         private MediaPacketReadResult _terminal = MediaPacketReadResult.Empty;
         private readonly long _maxBytes;
         private long _queuedBytes;
+        private long _droppedPackets;
         public readonly HashSet<int> Tracks;
         public readonly HashSet<int> Waiting = new();
         public long LiveStart;
+
+        public long DroppedPackets => Interlocked.Read(ref _droppedPackets);
 
         public DeliveryReader(MediaPacketDispatcher owner, IEnumerable<int> tracks, int capacity, long maxBytes)
         {
@@ -291,6 +320,7 @@ internal sealed class MediaPacketDispatcher : IDisposable
                     return true;
                 }
 
+                Interlocked.Increment(ref _droppedPackets);
                 packet.ReleaseReference();
                 Close(MediaPacketReadResult.Overrun);
                 return false;
@@ -305,14 +335,22 @@ internal sealed class MediaPacketDispatcher : IDisposable
                     return;
 
                 _terminal = result;
-                if (result == MediaPacketReadResult.Overrun)
-                    QueueOverruns.Add(1);
-                _queue.Writer.TryComplete();
+                var discarded = 0;
                 while (_queue.Reader.TryRead(out var packet))
                 {
                     packet.ReleaseReference();
+                    discarded++;
                 }
                 _queuedBytes = 0;
+
+                // Терять данные при штатной остановке - не потеря подписчика: считаем только Overrun.
+                if (result == MediaPacketReadResult.Overrun)
+                {
+                    Interlocked.Add(ref _droppedPackets, discarded);
+                    QueueOverruns.Add(1);
+                }
+
+                _queue.Writer.TryComplete();
             }
         }
 

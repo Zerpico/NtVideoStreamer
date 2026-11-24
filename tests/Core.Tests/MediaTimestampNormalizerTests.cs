@@ -6,11 +6,18 @@ namespace NtStreamer.Core.Tests;
 public class MediaTimestampNormalizerTests
 {
     [Fact]
-    public void EndBeforeSecondTrackIsExplicitFailure()
+    public void EndBeforeSecondTrackStartsWithArrivedPackets()
     {
         using var timeline = new MediaTimestampNormalizer(new[] { 0, 1 });
-        timeline.Push(PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.Zero, true));
-        Assert.Throws<InvalidOperationException>(timeline.Complete);
+        Assert.True(timeline.Push(PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.Zero, true)));
+
+        var missing = timeline.Complete();
+
+        Assert.Equal([1], missing);
+        Assert.True(timeline.StartedIncomplete);
+        Assert.True(timeline.TryRead(out var packet));
+        using (packet!)
+            Assert.Equal(TimeSpan.Zero, packet!.Timestamp);
         Assert.False(timeline.TryRead(out _));
     }
 
@@ -74,8 +81,31 @@ public class MediaTimestampNormalizerTests
     public void MissingTrackCannotGrowStartupBufferWithoutBound()
     {
         using var timeline = new MediaTimestampNormalizer(new[] { 0, 1 }, maxPackets: 1);
-        timeline.Push(PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.Zero, true));
-        Assert.Throws<InvalidOperationException>(() => timeline.Push(
-            PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.FromSeconds(1))));
+        Assert.True(timeline.Push(PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.Zero, true)));
+
+        // Лимит стартового буфера не бросает и не теряет пакет: таймлайн стартует без трека 1.
+        Assert.True(timeline.Push(PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.FromSeconds(1))));
+        Assert.True(timeline.StartedIncomplete);
+        Assert.Equal([1], timeline.MissingTracks);
+
+        var published = 0;
+        while (timeline.TryRead(out var packet))
+        {
+            packet!.ReleaseReference();
+            published++;
+        }
+        Assert.Equal(2, published);
+    }
+
+    [Fact]
+    public void PacketBeforeEstablishedOriginIsRejectedWithoutThrowing()
+    {
+        using var timeline = new MediaTimestampNormalizer(new[] { 0 });
+        Assert.True(timeline.Push(PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.FromSeconds(5), true)));
+
+        var backwards = PooledMediaPacket.Create(new byte[1], CodecType.H264, 0, TimeSpan.FromSeconds(1));
+        Assert.False(timeline.Push(backwards));
+        Assert.True(backwards.IsDisposed, "Отброшенный пакет должен быть освобождён.");
+        Assert.False(timeline.StartedIncomplete);
     }
 }

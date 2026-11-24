@@ -13,6 +13,11 @@ internal sealed class TestPacketReader : IMediaPacketReader, IDisposable
     public MediaPacketReadResult TryRead(out PooledMediaPacket? packet)
         => _packets.Reader.TryRead(out packet) ? MediaPacketReadResult.Packet : MediaPacketReadResult.Empty;
 
+    public long DroppedPackets => Dropped;
+
+    /// <summary>Сколько "потерянных" пакетов сообщать подписчику в метриках.</summary>
+    public long Dropped { get; set; }
+
     public async ValueTask WaitForDataAsync(CancellationToken cancellationToken = default)
         => await _packets.Reader.WaitToReadAsync(cancellationToken);
 
