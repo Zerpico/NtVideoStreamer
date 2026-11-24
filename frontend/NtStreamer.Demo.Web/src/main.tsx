@@ -5,6 +5,7 @@ import { EyeRegular, SearchRegular, VideoRegular, ArrowLeftRegular, WeatherSunny
 import { codec, get, parameters, withChannelParameters, type Channel } from './api';
 import { useMetrics } from './useMetrics';
 import { Player } from './Player';
+import { useChannelRoute } from './useChannelRoute';
 import './styles.css';
 
 function App() {
@@ -25,7 +26,7 @@ function App() {
     try { localStorage.setItem('ntstreamer-demo-theme', theme); } catch { /* Theme still works without storage. */ }
   }, [theme]);
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useChannelRoute();
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -84,7 +85,7 @@ function App() {
             {!metrics && <p className="muted">Ожидание метрик выбранного канала…</p>}
             {metrics && !metrics.tracks.length && <p className="muted">Данные о треках пока отсутствуют</p>}
           </section>
-        </> : <div className="placeholder"><VideoRegular fontSize={56} /><h1>Выберите канал</h1><p>Откройте канал слева, чтобы смотреть эфир и его метрики</p></div>}
+        </> : <div className="placeholder"><VideoRegular fontSize={56} /><h1>{selected ? loading ? 'Загрузка канала…' : error ? 'Не удалось загрузить канал' : 'Канал не найден' : 'Выберите канал'}</h1>{selected ? <Button onClick={() => setSelected(null)}>К каналам</Button> : <p>Откройте канал слева, чтобы смотреть эфир и его метрики</p>}</div>}
       </section>
     </main>
   </FluentProvider>;
