@@ -57,13 +57,11 @@ public sealed class RtspRtpSubscriber : MediaSubscriberBase
         SendInterleavedDelegate sendDelegate,
         string connectionId,
         ConnectionMetricsReporter? connection = null,
-        int queueCapacity = 512,
         ILogger? logger = null)
         : base(
             channel,
             subscriberId,
             trackIndices: ExtractIndices(bindings),
-            queueCapacity: queueCapacity,
             logger: logger ?? NullLogger.Instance,
             connectionId: connectionId)
     {

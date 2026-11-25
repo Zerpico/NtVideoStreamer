@@ -7,6 +7,7 @@ using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Telemetry;
+using NtStreamer.Core;
 
 namespace NtStreamer.Sources.File;
 
@@ -17,6 +18,8 @@ public class FileSource : IMediaProducer
     private IPublishingChannel? _channel;
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
+    private MediaTimestampNormalizer? _timeline;
+    private bool _startupIncompleteLogged;
     private readonly ILogger<FileSource> _logger;
 
     // Какие треки публикуем (объявленные продьюсером) и какой трек задаёт темп (якорь).
@@ -147,6 +150,17 @@ public class FileSource : IMediaProducer
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default).Unwrap();
 
+        // Цикл чтения живёт отдельным таском: без наблюдателя его падение видно только в StopAsync,
+        // то есть обычно никогда. Канал при этом остаётся "в эфире" без пакетов.
+        _ = _runTask.ContinueWith(task =>
+        {
+            if (task.IsFaulted)
+            {
+                _logger.LogError(task.Exception!.GetBaseException(),
+                    "File source '{Path}' read loop failed; the channel stops receiving packets", Path);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
         _logger.LogInformation(
             "File Source started on '{Path}' ({CodecType})",
             Path, Tracks.First().CodecType);
@@ -190,6 +204,10 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
+        using var timeline = new MediaTimestampNormalizer(Tracks
+            .Where(track => track.MediaType is MediaType.Video or MediaType.Audio)
+            .Select(track => track.Index));
+        _timeline = timeline;
         // Ручное перечисление, чтобы замерить длительность чтения каждого пакета (время MoveNextAsync демуксера) 
         //  и эмитить SourceReadMetric - без работы по подсчёту в источнике.
         await using var enumerator = _demuxer.ReadPacketsAsync(ct).GetAsyncEnumerator(ct);
@@ -248,8 +266,7 @@ public class FileSource : IMediaProducer
                         pkt.Dispose();
                     }
 
-                    foreach (var outPkt in outputs)
-                        await PublishPacedAsync(outPkt, ct);
+                    await PublishOutputsAsync(outputs, ct);
                 }
                 else
                 {
@@ -261,15 +278,31 @@ public class FileSource : IMediaProducer
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to publish packet from file source");
-                break;
+                return;
             }
         }
 
-        FlushTranscoders(ct);
+        if (ct.IsCancellationRequested || _channel == null)
+            return;
+
+        await FlushTranscodersAsync(ct);
+        if (ct.IsCancellationRequested || _channel == null)
+            return;
+
+        // Конец файла: дожидаться молчащего трека больше нельзя, но и терять накопленное нельзя.
+        var missing = timeline.Complete();
+        if (missing.Count > 0)
+        {
+            _logger.LogWarning(
+                "File source '{Path}': tracks [{Tracks}] produced no packets; publishing the rest of the stream",
+                Path, string.Join(',', missing));
+        }
+
+        await DrainTimelineAsync(ct);
     }
 
     /// <summary>Докачать буферы транскодеров в конце потока</summary>
-    private void FlushTranscoders(CancellationToken ct)
+    private async Task FlushTranscodersAsync(CancellationToken ct)
     {
         if (_transcoders.Count == 0 || _channel == null)
             return;
@@ -278,13 +311,31 @@ public class FileSource : IMediaProducer
         {
             try
             {
-                foreach (var outPkt in transcoder.Flush(ct))
-                    _channel.Publish(outPkt);
+                await PublishOutputsAsync(transcoder.Flush(ct), ct);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to flush transcoder for stream {Index}", transcoder.StreamIndex);
             }
+        }
+    }
+
+    private async Task PublishOutputsAsync(IReadOnlyList<PooledMediaPacket> outputs, CancellationToken ct)
+    {
+        var next = 0;
+        try
+        {
+            while (next < outputs.Count)
+            {
+                // PublishPacedAsync принимает владение даже при ошибке.
+                var packet = outputs[next++];
+                await PublishPacedAsync(packet, ct);
+            }
+        }
+        finally
+        {
+            for (; next < outputs.Count; next++)
+                outputs[next].ReleaseReference();
         }
     }
 
@@ -294,10 +345,37 @@ public class FileSource : IMediaProducer
     /// </summary>
     private async Task PublishPacedAsync(PooledMediaPacket packet, CancellationToken ct)
     {
-        if (packet.StreamIndex == _primaryTrackIndex)
-            await PaceAsync(packet.Timestamp, ct);
+        if (!_timeline!.Push(packet))
+            return;
 
-        _channel!.Publish(packet);
+        if (_timeline.StartedIncomplete && !_startupIncompleteLogged)
+        {
+            _startupIncompleteLogged = true;
+            _logger.LogWarning(
+                "File source '{Path}': starting without waiting for tracks [{Tracks}]; startup buffer limit reached",
+                Path, string.Join(',', _timeline.MissingTracks));
+        }
+
+        await DrainTimelineAsync(ct);
+    }
+
+    private async Task DrainTimelineAsync(CancellationToken ct)
+    {
+        while (_timeline!.TryRead(out var normalized))
+        {
+            try
+            {
+                if (normalized!.StreamIndex == _primaryTrackIndex)
+                    await PaceAsync(normalized.DecodeTimestamp ?? normalized.Timestamp, ct);
+            }
+            catch
+            {
+                normalized!.ReleaseReference();
+                throw;
+            }
+
+            _channel!.Publish(normalized!);
+        }
     }
 
     /// <summary>

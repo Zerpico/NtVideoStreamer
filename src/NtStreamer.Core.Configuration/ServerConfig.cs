@@ -80,18 +80,19 @@ public record CommonConfig
 {
     public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
     public int CacheGops { get; init; } = 1;
-    public int CacheMaxPackets { get; init; } = 64;
     public long CacheMaxDurationMs { get; init; } = 3000;
-    public int ParallelFanoutThreshold { get; init; } = 4;
+    public int JournalMaxPackets { get; init; } = 4096;
+    public int DispatcherGroups { get; init; } = 1;
+    public int SubscriberMaxPackets { get; init; } = 4096;
+    public long SubscriberMaxBytes { get; init; } = 32L * 1024 * 1024;
+    public long JournalMaxBytes { get; init; } = 32L * 1024 * 1024;
     public CommonConfig() { }
-    public CommonConfig(LogLevelConfig logLevel = LogLevelConfig.Info, int cacheGops = 1, int cacheMaxPackets = 64,
-        long cacheMaxDurationMs = 3000, int parallelFanoutThreshold = 4)
+    public CommonConfig(LogLevelConfig logLevel = LogLevelConfig.Info, int cacheGops = 1,
+        long cacheMaxDurationMs = 3000)
     {
         LogLevel = logLevel;
         CacheGops = cacheGops;
-        CacheMaxPackets = cacheMaxPackets;
         CacheMaxDurationMs = cacheMaxDurationMs;
-        ParallelFanoutThreshold = parallelFanoutThreshold;
     }
 }
 

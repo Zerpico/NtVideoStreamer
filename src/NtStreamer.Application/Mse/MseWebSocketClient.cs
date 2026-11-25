@@ -52,10 +52,9 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
             {
                 SingleReader = true,
                 SingleWriter = false,
-                FullMode = BoundedChannelFullMode.DropOldest,
+                FullMode = BoundedChannelFullMode.Wait,
                 AllowSynchronousContinuations = false,
-            },
-            itemDropped: _ => Interlocked.Increment(ref _droppedPackets));
+            });
 
         _writerTask = Task.Run(() => WriterLoopAsync(_cts.Token));
     }
@@ -66,7 +65,11 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         if (Volatile.Read(ref _stopped) != 0)
             return;
 
-        _queue.Writer.TryWrite(data);
+        if (!_queue.Writer.TryWrite(data) && Volatile.Read(ref _stopped) == 0)
+        {
+            Interlocked.Increment(ref _droppedPackets);
+            Stop();
+        }
     }
 
     private async Task WriterLoopAsync(CancellationToken ct)
@@ -98,6 +101,9 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         finally
         {
             Stop();
+            while (_queue.Reader.TryRead(out _))
+            {
+            }
         }
     }
 

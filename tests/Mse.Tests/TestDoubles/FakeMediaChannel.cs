@@ -5,7 +5,7 @@ namespace Mse.Tests.TestDoubles;
 
 /// <summary>
 /// Простейший double <see cref="IMediaChannel"/>. Тесты подключают подписчиков напрямую
-/// (через <see cref="IMediaSubscriber.Deliver"/>/<see cref="IMediaSubscriber.DeliverSnapshot"/>),
+/// через тестовый reader,
 /// так что <see cref="Subscribe"/>/<see cref="Unsubscribe"/> лишь ведут список, а пакеты
 /// никуда не раздают.
 /// </summary>

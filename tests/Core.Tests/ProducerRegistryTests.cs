@@ -24,6 +24,85 @@ namespace NtStreamer.Core.Tests;
 /// </summary>
 public class ProducerRegistryTests
 {
+    [Fact]
+    public void StaleSubscriberCannotUnsubscribeReplacementWithSameId()
+    {
+        var sink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
+        using var channel = new MediaChannel("replacement", new CommonConfig(), sink);
+        channel.InitializeTracks(new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "v0" } });
+        var old = new FakeSubscriber("same");
+        var replacement = new FakeSubscriber("same");
+        channel.Subscribe(old);
+        channel.Unsubscribe(old);
+        channel.Subscribe(replacement);
+
+        channel.Unsubscribe(old);
+
+        Assert.Equal(1, channel.SubscriberCount);
+    }
+
+    [Theory]
+    [InlineData(0, 1024)]
+    [InlineData(16, 0)]
+    public void ChannelRejectsInvalidJournalLimits(int packets, long bytes)
+    {
+        var sink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MediaChannel("invalid",
+            new CommonConfig { JournalMaxPackets = packets, JournalMaxBytes = bytes }, sink));
+    }
+
+    [Fact]
+    public async Task ChannelSubscriptionRacingDisposeDoesNotLeaveRegisteredSubscribers()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var sink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
+            var channel = new MediaChannel("subscribe-race", new CommonConfig(), sink);
+            channel.InitializeTracks(new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "v0" } });
+            var subscriber = new FakeSubscriber("reader");
+            var subscribe = Task.Run(() =>
+            {
+                try
+                {
+                    channel.Subscribe(subscriber);
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            });
+
+            await Task.WhenAll(subscribe, Task.Run(channel.Dispose)).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(0, channel.SubscriberCount);
+            subscriber.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ChannelPublicationRacingDisposeReleasesAllPackets()
+    {
+        var sink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
+        var channel = new MediaChannel("race", new CommonConfig(), sink);
+        channel.InitializeTracks(new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "v0" } });
+        var packets = new PooledMediaPacket[500];
+        var producer = Task.Run(() =>
+        {
+            for (var i = 0; i < packets.Length; i++)
+            {
+                var packet = PooledMediaPacket.Create(new byte[] { 1 }, CodecType.H264,
+                    0, TimeSpan.FromMilliseconds(i), true);
+                packets[i] = packet;
+                channel.Publish(packet);
+            }
+        });
+        var close = Task.Run(channel.Dispose);
+
+        await Task.WhenAll(producer, close).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.All(packets, packet => Assert.True(packet.IsDisposed));
+        Assert.Equal(0, channel.SubscriberCount);
+    }
+
     private static (ChannelRegistryService Channels, ProducerRegistryService Producers) CreateRegistries()
     {
         var metricsSink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
@@ -179,13 +258,13 @@ public class ProducerRegistryTests
         public bool Disposed { get; private set; }
         public IReadOnlyCollection<int> SubscribedTrackIndices { get; } = new[] { 0 };
 
-        public void Deliver(PooledMediaPacket packet) => packet.ReleaseReference();
-        public void DeliverSnapshot(PooledMediaPacket[] snapshot)
+        private IMediaPacketReader? _reader;
+        public void StartReading(IMediaPacketReader reader) => _reader = reader;
+        public void Dispose()
         {
-            foreach (var p in snapshot)
-                p.ReleaseReference();
+            Disposed = true;
+            _reader?.Dispose();
         }
-        public void Dispose() => Disposed = true;
     }
 
     /// <summary>Минимальный IOptionsMonitor с фиксированным значением - для тестов без конфиг-инфраструктуры.</summary>

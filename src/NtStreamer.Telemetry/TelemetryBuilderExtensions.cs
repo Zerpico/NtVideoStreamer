@@ -51,6 +51,7 @@ public static class TelemetryBuilderExtensions
                 .WithMetrics(metrics =>
                 {
                     metrics.AddMeter("NtStreamer");
+                    metrics.AddMeter("NtStreamer.MediaDelivery");
                     metrics.AddOtlpExporter();
                 });
 

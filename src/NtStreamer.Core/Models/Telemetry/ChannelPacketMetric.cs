@@ -12,7 +12,4 @@ public readonly struct ChannelPacketMetric : IChannelMetricEvent
     public required long TimestampTicks { get; init; }
     public required int Bytes { get; init; }
     public required bool IsKeyPacket { get; init; }
-
-    // Время fan-out'а по подписчикам в тиках Stopwatch. 0, если подписчиков нет.
-    public long FanoutDurationTicks { get; init; }
 }

@@ -10,6 +10,57 @@ namespace Mse.Tests;
 
 public class MseMuxerSubscriberTests
 {
+    [Fact]
+    public async Task FullSocketQueueStopsClientInsteadOfDroppingOldestFragment()
+    {
+        using var socket = new FakeWebSocket { BlockSends = true };
+        var client = new MseWebSocketClient(socket, "slow", queueCapacity: 1);
+        var token = client.StopToken;
+        try
+        {
+            client.Enqueue(new byte[] { 1 });
+            await socket.SendStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            client.Enqueue(new byte[] { 2 });
+            client.Enqueue(new byte[] { 3 });
+            Assert.True(token.IsCancellationRequested);
+            Assert.Equal(1, client.DroppedPackets);
+        }
+        finally
+        {
+            await client.StopAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task LateClientReceivesCachedInitBeforeNextFragment()
+    {
+        using var subscriber = CreateSubscriber(out var firstSocket);
+        using var reader = new TestPacketReader();
+        reader.Add(CreatePacket(IdrSlice, 0, 0));
+        reader.Add(CreatePacket(IdrSliceFrame1, 40, 40));
+        reader.Add(CreatePacket(IdrSliceFrame0Again, 80, 80));
+        subscriber.StartReading(reader);
+        var init = await ReadNextAsync(firstSocket);
+        await ReadNextAsync(firstSocket);
+
+        using var lateSocket = new FakeWebSocket();
+        var lateClient = new MseWebSocketClient(lateSocket, "127.0.0.1:2");
+        try
+        {
+            Assert.True(subscriber.AddClient(lateClient));
+            Assert.Equal(init, await ReadNextAsync(lateSocket));
+            reader.Add(CreatePacket(IdrSliceFrame1, 120, 120));
+            var fragment = await ReadNextAsync(lateSocket);
+            Mp4BoxReader.ReadTopLevelBoxTypes(fragment).Should().Contain("moof");
+            Mp4BoxReader.ReadTopLevelBoxTypes(fragment).Should().NotContain("moov");
+        }
+        finally
+        {
+            subscriber.RemoveClient(lateClient);
+            await lateClient.StopAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     // profile_idc=66 (baseline), level_idc=10, sps_id=0, 128x96, frame_mbs_only_flag=1, no VUI.
     private static readonly byte[] Sps = { 0x67, 0x42, 0x00, 0x0A, 0xF8, 0x41, 0xA2 };
 
@@ -79,12 +130,13 @@ public class MseMuxerSubscriberTests
         var packet2 = PooledMediaPacket.Create(WrapAnnexB(IdrSliceFrame1), CodecType.H264, streamIndex: 0, TimeSpan.FromMilliseconds(40), isKeyPacket: true);
         var packet3 = PooledMediaPacket.Create(WrapAnnexB(IdrSliceFrame0Again), CodecType.H264, streamIndex: 0, TimeSpan.FromMilliseconds(80), isKeyPacket: true);
 
-        // DeliverSnapshot выводит из priming-режима и открывает keyframe-гейт видео.
         // Нужно 3 пакета с чередующимся frame_num, чтобы получить 1 финальный фрагмент -
         // см. комментарий у IdrSliceFrame0Again.
-        subscriber.DeliverSnapshot(new[] { packet1 });
-        subscriber.Deliver(packet2);
-        subscriber.Deliver(packet3);
+        using var reader = new TestPacketReader();
+        reader.Add(packet1);
+        reader.Add(packet2);
+        reader.Add(packet3);
+        subscriber.StartReading(reader);
 
         byte[] initSegment, fragment;
         try
@@ -122,9 +174,11 @@ public class MseMuxerSubscriberTests
         var packet2 = CreatePacket(IdrSliceFrame1, dtsMs: 40, ptsMs: 80);
         var packet3 = CreatePacket(IdrSliceFrame0Again, dtsMs: 80, ptsMs: 120);
 
-        subscriber.DeliverSnapshot(new[] { packet1 });
-        subscriber.Deliver(packet2);
-        subscriber.Deliver(packet3);
+        using var reader = new TestPacketReader();
+        reader.Add(packet1);
+        reader.Add(packet2);
+        reader.Add(packet3);
+        subscriber.StartReading(reader);
 
         byte[] fragment;
         try
@@ -166,8 +220,10 @@ public class MseMuxerSubscriberTests
         var packet1 = PooledMediaPacket.Create(WrapAnnexB(IdrSlice), CodecType.H264, streamIndex: 0, TimeSpan.Zero, isKeyPacket: true);
         var packet2 = PooledMediaPacket.Create(WrapAnnexB(IdrSlice), CodecType.H264, streamIndex: 0, TimeSpan.FromMilliseconds(40), isKeyPacket: true);
 
-        subscriber.DeliverSnapshot(new[] { packet1 });
-        subscriber.Deliver(packet2);
+        using var reader = new TestPacketReader();
+        reader.Add(packet1);
+        reader.Add(packet2);
+        subscriber.StartReading(reader);
 
         var act = async () =>
         {

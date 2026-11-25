@@ -94,7 +94,7 @@ h2 {
 .channel-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .channel {
@@ -106,7 +106,7 @@ h2 {
   background: #ffffff04;
   border: 1px solid transparent;
   border-radius: 7px;
-  padding: 14px 12px;
+  padding: 8px 12px;
   cursor: pointer;
   position: relative;
 }
@@ -148,7 +148,7 @@ h2 {
 
 .channel-text {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -162,19 +162,21 @@ h2 {
 
 .channel-text small {
   color: #a4a4a4;
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 1.35;
 }
 
 .channel-track {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 6px;
+  gap: 2px 6px;
 }
 
 .channel-track .codec-badge {
-  font-size: 10px;
-  padding: 0 5px;
+  font-size: 9px;
+  padding: 0 4px;
+  line-height: 1.6;
 }
 
 .sidebar-footer {
@@ -533,8 +535,8 @@ h1 {
 }
 
 .channel {
-  min-height: 70px;
-  padding: 14px;
+  min-height: 54px;
+  padding: 8px 12px;
   border-radius: var(--borderRadiusLarge);
   background: var(--colorNeutralBackground1);
   border: 1px solid var(--colorNeutralStroke2);

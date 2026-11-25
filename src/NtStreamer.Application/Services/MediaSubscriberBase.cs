@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Abstractions;
@@ -9,307 +7,172 @@ namespace NtStreamer.Application;
 
 public abstract class MediaSubscriberBase : IMediaSubscriber
 {
-    private readonly Channel<PooledMediaPacket> _queue;
-    private readonly HashSet<int> _trackFilter;
-    private readonly ConcurrentDictionary<int, bool> _keyFrameSeen;
-
+    private readonly object _lifecycleLock = new();
     private readonly CancellationTokenSource _cts = new();
-    private readonly Task _workerTask;
-
-    private long _droppedPackets;
+    private readonly HashSet<int> _trackFilter;
+    private Task? _workerTask;
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _disposed;
     private long _sentPackets;
-    private volatile bool _disposed;
-
-    private volatile int _priming = 1;
-    private readonly object _primeLock = new();
-    private List<PooledMediaPacket>? _primeHold = new();
+    private long _droppedPackets;
 
     protected ILogger Logger { get; }
     protected IMediaChannel Channel { get; }
-
     public string SubscriberId { get; }
     public string ConnectionId { get; }
-
     public IReadOnlyCollection<int> SubscribedTrackIndices => _trackFilter;
 
+    /// <summary>Пакеты, потерянные этим подписчиком из-за отставания от истории канала.</summary>
     public long DroppedPackets => Interlocked.Read(ref _droppedPackets);
 
     public long SentPackets => Interlocked.Read(ref _sentPackets);
 
-    protected MediaSubscriberBase(
-        IMediaChannel channel,
-        string subscriberId,
+    protected MediaSubscriberBase(IMediaChannel channel, string subscriberId,
         IEnumerable<int> trackIndices,
-        int queueCapacity = 512,
-        ILogger? logger = null,
-        string? connectionId = null)
+        ILogger? logger = null, string? connectionId = null)
     {
         Channel = channel ?? throw new ArgumentNullException(nameof(channel));
         SubscriberId = subscriberId ?? throw new ArgumentNullException(nameof(subscriberId));
         ConnectionId = connectionId ?? string.Empty;
         Logger = logger ?? NullLogger.Instance;
-
         _trackFilter = new HashSet<int>(trackIndices);
         if (_trackFilter.Count == 0)
             throw new ArgumentException("At least one track must be subscribed.", nameof(trackIndices));
-
-        _keyFrameSeen = new ConcurrentDictionary<int, bool>();
-        foreach (var idx in _trackFilter)
-        {
-            var track = channel.GetTrackByIndex(idx);
-            _keyFrameSeen[idx] = !(track?.RequiresKeyFrame ?? false);
-        }
-
-        _queue = System.Threading.Channels.Channel.CreateBounded<PooledMediaPacket>(
-            new BoundedChannelOptions(queueCapacity)
-            {
-                SingleReader = true,
-                SingleWriter = false,
-                FullMode = BoundedChannelFullMode.DropOldest,
-                AllowSynchronousContinuations = false,
-            },
-            itemDropped: DroppedByQueue);
-
-        _workerTask = Task.Run(() => WorkerLoopAsync(_cts.Token));
     }
 
-    private void DroppedByQueue(PooledMediaPacket dropped)
+    public void StartReading(IMediaPacketReader reader)
     {
-        Interlocked.Increment(ref _droppedPackets);
+        ArgumentNullException.ThrowIfNull(reader);
+        lock (_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_workerTask is not null)
+                throw new InvalidOperationException("Subscriber already has a packet reader.");
+
+            var token = _cts.Token;
+            _workerTask = Task.Run(() => WorkerLoopAsync(reader, token));
+        }
+    }
+
+    private async Task WorkerLoopAsync(IMediaPacketReader reader, CancellationToken cancellationToken)
+    {
         try
         {
-            dropped.ReleaseReference();
-        }
-        catch { /* ignore */ }
-    }
-
-    public void Deliver(PooledMediaPacket packet)
-    {
-        if (_disposed)
-        {
-            packet.ReleaseReference();
-            return;
-        }
-
-        if (_priming == 1)
-        {
-            lock (_primeLock)
+            while (!cancellationToken.IsCancellationRequested)
             {
-                if (_priming == 1)
+                var result = reader.TryRead(out var packet);
+                if (result == MediaPacketReadResult.Empty)
                 {
-                    _primeHold!.Add(packet);
+                    await reader.WaitForDataAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (result == MediaPacketReadResult.Closed)
+                    return;
+
+                if (result == MediaPacketReadResult.Overrun)
+                {
+                    Logger.LogWarning("Subscriber '{Id}' fell behind retained history on '{Path}'. Closing.",
+                        SubscriberId, Channel.Path);
                     return;
                 }
-            }
-        }
 
-        EnqueueLive(packet);
-    }
-
-    private void EnqueueLive(PooledMediaPacket packet)
-    {
-        if (!_keyFrameSeen.TryGetValue(packet.StreamIndex, out var seen))
-        {
-            packet.ReleaseReference();
-            return;
-        }
-
-        if (!seen)
-        {
-            if (!packet.IsKeyPacket)
-            {
-                Interlocked.Increment(ref _droppedPackets);
-                packet.ReleaseReference();
-                return;
-            }
-            _keyFrameSeen[packet.StreamIndex] = true;
-        }
-
-        if (!_queue.Writer.TryWrite(packet))
-        {
-            Interlocked.Increment(ref _droppedPackets);
-            packet.ReleaseReference();
-        }
-    }
-
-    public void DeliverSnapshot(PooledMediaPacket[] snapshot)
-    {
-        snapshot ??= Array.Empty<PooledMediaPacket>();
-
-        if (_disposed)
-        {
-            foreach (var p in snapshot)
-            {
                 try
                 {
-                    p.ReleaseReference();
-                }
-                catch
-                { /* ignore */ }
-            }
-            FlushHoldOnDispose();
-            return;
-        }
-
-        long cut = -1;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            var packet = snapshot[i];
-
-            if (!_trackFilter.Contains(packet.StreamIndex))
-            {
-                packet.ReleaseReference();
-                continue;
-            }
-
-            if (packet.SequenceNumber > cut)
-                cut = packet.SequenceNumber;
-
-            _keyFrameSeen[packet.StreamIndex] = true;
-
-            if (!_queue.Writer.TryWrite(packet))
-            {
-                Interlocked.Increment(ref _droppedPackets);
-                packet.ReleaseReference();
-            }
-        }
-
-        List<PooledMediaPacket>? hold;
-        lock (_primeLock)
-        {
-            hold = _primeHold;
-            _primeHold = null;
-            _priming = 0;
-        }
-
-        if (hold == null || hold.Count == 0)
-            return;
-
-        hold.Sort(static (a, b) => a.SequenceNumber.CompareTo(b.SequenceNumber));
-
-        foreach (var packet in hold)
-        {
-            if (packet.SequenceNumber <= cut)
-            {
-                Interlocked.Increment(ref _droppedPackets);
-                packet.ReleaseReference();
-                continue;
-            }
-
-            EnqueueLive(packet);
-        }
-    }
-
-    private void FlushHoldOnDispose()
-    {
-        List<PooledMediaPacket>? hold;
-        lock (_primeLock)
-        {
-            hold = _primeHold;
-            _primeHold = null;
-            _priming = 0;
-        }
-        if (hold == null)
-            return;
-        foreach (var p in hold)
-        {
-            try
-            {
-                p.ReleaseReference();
-            }
-            catch { /* ignore */ }
-        }
-    }
-
-    private async Task WorkerLoopAsync(CancellationToken ct)
-    {
-        try
-        {
-            await foreach (var packet in _queue.Reader.ReadAllAsync(ct).ConfigureAwait(false))
-            {
-                try
-                {
-                    await SendPacketAsync(packet, ct).ConfigureAwait(false);
+                    await SendPacketAsync(packet!, cancellationToken).ConfigureAwait(false);
                     Interlocked.Increment(ref _sentPackets);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogError(ex,
-                        "Subscriber '{Id}' failed to send packet on channel '{Path}'. Closing.",
-                        SubscriberId, Channel.Path);
-                    break;
                 }
                 finally
                 {
-                    packet.ReleaseReference();
+                    packet!.ReleaseReference();
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Subscriber '{Id}' worker crashed", SubscriberId);
+            Logger.LogError(ex, "Subscriber '{Id}' failed on channel '{Path}'. Closing.", SubscriberId, Channel.Path);
         }
         finally
         {
-            DrainQueue();
             try
             {
-                OnClosed();
+                // Значение читается до Dispose: после закрытия оно должно остаться в снимке метрик.
+                Interlocked.Exchange(ref _droppedPackets, reader.DroppedPackets);
+                reader.Dispose();
             }
-            catch { /* ignore */ }
-            Channel.Unsubscribe(this);
+            finally
+            {
+                Close();
+            }
         }
     }
 
-    private void DrainQueue()
+    private void Close()
     {
-        while (_queue.Reader.TryRead(out var pkt))
+        try
+        {
+            OnClosed();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Subscriber '{Id}' close callback failed.", SubscriberId);
+        }
+        finally
         {
             try
             {
-                pkt.ReleaseReference();
+                Channel.Unsubscribe(this);
             }
-            catch { /* ignore */ }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Subscriber '{Id}' unsubscribe failed.", SubscriberId);
+            }
+            finally
+            {
+                _closed.TrySetResult();
+            }
         }
     }
 
     protected abstract ValueTask SendPacketAsync(PooledMediaPacket packet, CancellationToken cancellationToken);
-
     protected virtual void OnClosed() { }
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
-
-        FlushHoldOnDispose();
-
-        _queue.Writer.TryComplete();
-        try
+        Task? worker;
+        lock (_lifecycleLock)
         {
-            _cts.Cancel();
-        }
-        catch (ObjectDisposedException) { }
+            if (_disposed)
+                return;
 
-        try
-        {
-            if (!_workerTask.IsCompleted)
-                _workerTask.Wait(TimeSpan.FromSeconds(1));
+            _disposed = true;
+            worker = _workerTask;
         }
-        catch { /* ignore */ }
 
-        try
+        _cts.Cancel();
+
+        // Never synchronously join a worker: OnClosed may dispose this subscriber.
+        if (worker is null)
         {
-            _cts.Dispose();
+            try
+            {
+                Close();
+            }
+            finally
+            {
+                _cts.Dispose();
+            }
         }
-        catch { /* ignore */ }
+        else
+        {
+            _ = worker.ContinueWith(_ => _cts.Dispose(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
     }
+
+    /// <summary>Completes after processing has stopped and close callbacks have run.</summary>
+    public Task Completion => _closed.Task;
 }

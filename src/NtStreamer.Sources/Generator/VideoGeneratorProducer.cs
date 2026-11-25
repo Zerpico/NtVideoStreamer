@@ -126,6 +126,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         VideoRealTimeGenerator generator = _generator!;
         IPublishingChannel channel = _channel!;
         long published = 0;
+        using var timeline = new NtStreamer.Core.MediaTimestampNormalizer(new[] { VideoTrackIndex });
 
         try
         {
@@ -161,7 +162,11 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                     DurationTicks = Stopwatch.GetTimestamp() - encodeStart
                 });
 
-                channel.Publish(pkt);
+                if (timeline.Push(pkt))
+                {
+                    while (timeline.TryRead(out var normalized))
+                        channel.Publish(normalized!);
+                }
 
                 if (++published % 100 == 0)
                 {

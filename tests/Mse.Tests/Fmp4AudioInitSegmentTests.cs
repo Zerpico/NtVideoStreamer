@@ -41,11 +41,13 @@ public class Fmp4AudioInitSegmentTests
 
         // H264 нужно 3 пакета с frame_num dance, чтобы финализировать сэмпл; Opus keyframe
         // не требует, так что два сэмпла прогоняют аудио-трек через тот же builder.
-        subscriber.DeliverSnapshot(new[] { PooledMediaPacket.Create(Idr0, CodecType.H264, 0, TimeSpan.Zero, true) });
-        subscriber.Deliver(PooledMediaPacket.Create(Idr1, CodecType.H264, 0, TimeSpan.FromMilliseconds(40), true));
-        subscriber.Deliver(PooledMediaPacket.Create(Idr2, CodecType.H264, 0, TimeSpan.FromMilliseconds(80), true));
-        subscriber.Deliver(PooledMediaPacket.Create(new byte[80], CodecType.OPUS, 1, TimeSpan.Zero));
-        subscriber.Deliver(PooledMediaPacket.Create(new byte[80], CodecType.OPUS, 1, TimeSpan.FromMilliseconds(20)));
+        using var reader = new TestPacketReader();
+        reader.Add(PooledMediaPacket.Create(Idr0, CodecType.H264, 0, TimeSpan.Zero, true));
+        reader.Add(PooledMediaPacket.Create(Idr1, CodecType.H264, 0, TimeSpan.FromMilliseconds(40), true));
+        reader.Add(PooledMediaPacket.Create(Idr2, CodecType.H264, 0, TimeSpan.FromMilliseconds(80), true));
+        reader.Add(PooledMediaPacket.Create(new byte[80], CodecType.OPUS, 1, TimeSpan.Zero));
+        reader.Add(PooledMediaPacket.Create(new byte[80], CodecType.OPUS, 1, TimeSpan.FromMilliseconds(20)));
+        subscriber.StartReading(reader);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var init = await socket.Sent.Reader.ReadAsync(cts.Token);

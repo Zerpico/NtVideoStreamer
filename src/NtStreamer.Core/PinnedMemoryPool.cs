@@ -1,5 +1,6 @@
 using System.Buffers;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Runtime.ConstrainedExecution;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -32,11 +33,9 @@ public sealed class PinnedMemoryOwner<T> : IMemoryOwner<T>, IDisposable where T 
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
-        _pool?.Return(this, _bucketIndex);
+        _pool?.Return(_array, _bucketIndex);
     }
 
-    /// <summary>Оживить объект при повторном использовании из пула</summary>
-    internal void Revive() => Volatile.Write(ref _disposed, 0);
 
     public IntPtr Pointer
     {
@@ -72,18 +71,21 @@ public sealed class PinnedMemoryPool<T> where T : unmanaged
         2097152, 4194304, 8388608, 16777216, 33554432, 67108864 // 64 МБ
     };
 
-    private readonly ConcurrentQueue<PinnedMemoryOwner<T>>[] _buckets;
+    private readonly Bucket[] _buckets;
 
     // Максимум буферов в одной корзине. Если больше - отдаем на уничтожение GC.
-    private const int MaxArraysPerBucket = 16;
+    private const long BucketByteBudget = 32L * 1024 * 1024;
 
     private PinnedMemoryPool()
     {
-        _buckets = new ConcurrentQueue<PinnedMemoryOwner<T>>[BucketSizes.Length];
+        _buckets = new Bucket[BucketSizes.Length];
         for (int i = 0; i < _buckets.Length; i++)
         {
-            _buckets[i] = new ConcurrentQueue<PinnedMemoryOwner<T>>();
+            var capacity = (int)Math.Clamp(BucketByteBudget / ((long)BucketSizes[i] * Unsafe.SizeOf<T>()), 4, 64);
+            _buckets[i] = new Bucket(capacity);
         }
+
+        Gen2GcCallback.Register(this);
     }
 
     public static PinnedMemoryPool<T> Shared { get; } = new PinnedMemoryPool<T>();
@@ -103,32 +105,115 @@ public sealed class PinnedMemoryPool<T> where T : unmanaged
             return new PinnedMemoryOwner<T>(array, null, -1);
         }
 
-        var queue = _buckets[bucketIndex];
-        if (queue.TryDequeue(out var owner))
-        {
-            owner.Revive();
-            return owner;
-        }
-
-        // Выделяем новый массив размером ровно с размер корзины
-        T[] newArray = GC.AllocateUninitializedArray<T>(BucketSizes[bucketIndex], pinned: true);
-        return new PinnedMemoryOwner<T>(newArray, this, bucketIndex);
+        var arrayFromPool = _buckets[bucketIndex].Rent();
+        arrayFromPool ??= GC.AllocateUninitializedArray<T>(BucketSizes[bucketIndex], pinned: true);
+        return new PinnedMemoryOwner<T>(arrayFromPool, this, bucketIndex);
     }
 
     /// <summary>Вернуть буфер в пул</summary>
-    internal void Return(PinnedMemoryOwner<T> owner, int bucketIndex)
+    internal void Return(T[] array, int bucketIndex)
     {
         if (bucketIndex < 0 || bucketIndex >= _buckets.Length)
             return;
 
-        var queue = _buckets[bucketIndex];
+        _buckets[bucketIndex].Return(array);
+    }
 
-        if (queue.Count < MaxArraysPerBucket)
+    private void Trim()
+    {
+        var info = GC.GetGCMemoryInfo();
+        var load = info.HighMemoryLoadThresholdBytes > 0
+            ? (double)info.MemoryLoadBytes / info.HighMemoryLoadThresholdBytes
+            : 0;
+        foreach (var bucket in _buckets)
         {
-            queue.Enqueue(owner);
-            return;
+            bucket.Trim(Environment.TickCount64, load);
         }
-        // Если пул переполнен, просто забываем ссылку GC сам почистит
+    }
+
+    private sealed class Bucket(int capacity)
+    {
+        private readonly Stack<T[]> _items = new();
+        private long _trimTimestampMs;
+
+        public T[]? Rent()
+        {
+            lock (_items)
+            {
+                return _items.Count > 0 ? _items.Pop() : null;
+            }
+        }
+
+        public void Return(T[] array)
+        {
+            lock (_items)
+            {
+                if (_items.Count >= capacity)
+                    return;
+
+                if (_items.Count == 0)
+                    _trimTimestampMs = 0;
+
+                _items.Push(array);
+            }
+        }
+
+        public void Trim(long nowMs, double load)
+        {
+            lock (_items)
+            {
+                if (_items.Count == 0)
+                    return;
+
+                var interval = load >= .90 ? 10_000L : 60_000L;
+                if (_trimTimestampMs == 0)
+                {
+                    _trimTimestampMs = nowMs;
+                    return;
+                }
+
+                if (nowMs - _trimTimestampMs <= interval)
+                    return;
+
+                var count = load >= .90 ? capacity : load >= .70 ? 2 : 1;
+                while (_items.Count > 0 && count-- > 0)
+                {
+                    _items.Pop();
+                }
+
+                _trimTimestampMs = _items.Count > 0 ? _trimTimestampMs + interval / 4 : 0;
+            }
+        }
+    }
+
+    // Gen2 callback pattern from dotnet/runtime (MIT), as in PooledPinnedBuffer.cs.
+    private sealed class Gen2GcCallback : CriticalFinalizerObject
+    {
+        private readonly WeakReference<PinnedMemoryPool<T>> _target;
+
+        private Gen2GcCallback(PinnedMemoryPool<T> target)
+        {
+            _target = new WeakReference<PinnedMemoryPool<T>>(target);
+        }
+
+        public static void Register(PinnedMemoryPool<T> target) => _ = new Gen2GcCallback(target);
+
+        ~Gen2GcCallback()
+        {
+            if (!_target.TryGetTarget(out var target))
+                return;
+
+            try
+            {
+                target.Trim();
+            }
+            catch
+            {
+                // Keep receiving callbacks if a trimming attempt fails.
+            }
+
+            GC.ReRegisterForFinalize(this);
+        }
     }
 
     /// <summary>Поиск корзины подходящего размера</summary>

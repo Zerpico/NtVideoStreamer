@@ -99,14 +99,17 @@ internal sealed class MetricsAggregator : BackgroundService, IStreamMetricsCatal
 
             case ChannelPacketMetric p:
             {
-                var cell = GetOrAdd(p.Channel, config).Stage(p.TrackIndex, MetricsStage.Channel);
-                cell.Throughput(p.Bytes);
-                // Латентность fan-out учитываем только когда были подписчики (иначе 0 -
-                // раздавать некому, и это не "мгновенная операция", а отсутствие меры).
-                if (p.FanoutDurationTicks > 0)
-                    cell.AddLatencyOnly(p.FanoutDurationTicks);
+                // Только throughput: время раздачи приходит отдельным ChannelFanoutMetric,
+                // чтобы не удваивать items/bytes стадии channel.
+                GetOrAdd(p.Channel, config).Stage(p.TrackIndex, MetricsStage.Channel)
+                    .Throughput(p.Bytes);
             }
             break;
+
+            case ChannelFanoutMetric f:
+                GetOrAdd(f.Channel, config).Stage(f.TrackIndex, MetricsStage.Channel)
+                    .AddLatencyOnly(f.DurationTicks);
+                break;
 
             case SourceReadMetric r:
                 GetOrAdd(r.Channel, config).Stage(r.TrackIndex, MetricsStage.Source)
