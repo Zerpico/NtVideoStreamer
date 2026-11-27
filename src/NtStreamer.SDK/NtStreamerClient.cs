@@ -99,6 +99,9 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         var response = await _httpClient.PostAsJsonAsync("api/v2/channels/", request, _jsonOptions, ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
+            if (request is GeneratorSourceConfig generator &&
+                (generator.Bitrate is not null || generator.MaxBitrate is not null || generator.Quality is not null))
+                throw new HttpRequestException("Настройки битрейта генератора требуют сервер с поддержкой API v2.");
             response = await _httpClient.PostAsJsonAsync("api/v1/channels/", request, _jsonOptions, ct);
         }
 
@@ -113,6 +116,9 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         var response = await _httpClient.PutAsJsonAsync($"api/v2/channels/{encoded}", request, _jsonOptions, ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
+            if (request is GeneratorSourceConfig generator &&
+                (generator.Bitrate is not null || generator.MaxBitrate is not null || generator.Quality is not null))
+                throw new HttpRequestException("Настройки битрейта генератора требуют сервер с поддержкой API v2.");
             response = await _httpClient.PutAsJsonAsync($"api/v1/channels/{encoded}", request, _jsonOptions, ct);
         }
 
@@ -270,13 +276,27 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<StorageFilePageResponse?> GetStorageFilesPageAsync(
         int limit = StoragePageLimits.Default, int offset = 0,
         CancellationToken ct = default)
+        => await GetStorageFilesPageCoreAsync(limit, offset, null, ct);
+
+    public async Task<StorageFilePageResponse?> SearchStorageFilesPageAsync(
+        string search, int limit = StoragePageLimits.Default, int offset = 0, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(search);
+        return await GetStorageFilesPageCoreAsync(limit, offset, search.Trim(), ct);
+    }
+
+    private async Task<StorageFilePageResponse?> GetStorageFilesPageCoreAsync(
+        int limit, int offset, string? search, CancellationToken ct)
     {
         // Нижняя граница проверяется здесь, верхняя - нет: сервер зажимает её молча, и осмысленного
         // отказа от клиента не требуется - принятое значение приходит в ответе.
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, StoragePageLimits.Min);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
 
-        var response = await _httpClient.GetAsync($"api/v2/storage/files?limit={limit}&offset={offset}", ct);
+        var query = $"api/v2/storage/files?limit={limit}&offset={offset}";
+        if (!string.IsNullOrWhiteSpace(search))
+            query += $"&search={Uri.EscapeDataString(search)}";
+        var response = await _httpClient.GetAsync(query, ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             // Сервер старше v2: неподдерживаемая версия и запасной маршрут API оба дают 404. Решение,
@@ -285,8 +305,14 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         }
 
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<StorageFilePageResponse>(_jsonOptions, ct)
-               ?? throw new InvalidOperationException("Empty response");
+        var page = await response.Content.ReadFromJsonAsync<StorageFilePageResponse>(_jsonOptions, ct)
+                   ?? throw new InvalidOperationException("Empty response");
+
+        // Some v2 servers paginate but predate search and silently ignore unknown query parameters.
+        // The echoed filter distinguishes them so callers can safely fall back to the v1 full list.
+        if (search is not null && !string.Equals(page.Search, search, StringComparison.Ordinal))
+            return null;
+        return page;
     }
 
     /// <inheritdoc />

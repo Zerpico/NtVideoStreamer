@@ -7,7 +7,7 @@
 
 <ServerPage Server="ViewModel.Server" Title="Каналы" Loading="ViewModel.IsLoading" Error="@ViewModel.Error">
     <Actions>
-        <FluentButton Disabled="true" title="Скоро" Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())">
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="CreateChannel">
             Создать канал
         </FluentButton>
     </Actions>
@@ -42,5 +42,11 @@
     {
         base.ApplyParameters();
         ViewModel.SelectedPath = Path;
+    }
+
+    private void CreateChannel()
+    {
+        if (ViewModel.Server is { } server)
+            Navigation.NavigateTo(server.Href($"{ServerRoutes.Channels}/new"));
     }
 }

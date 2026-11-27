@@ -28,7 +28,7 @@ internal static class DtoMapper
     /// Страница перечня файлов: те же <see cref="UploadFileResponse"/>, что и в v1-списке, плюс принятое
     /// сервером окно и признак «ещё есть». Превью в строки не кладётся - для него отдельный эндпоинт.
     /// </summary>
-    public static StorageFilePageResponse ToStorageFilePage(StoredFilePage page, int limit, int offset)
+    public static StorageFilePageResponse ToStorageFilePage(StoredFilePage page, int limit, int offset, string? search = null)
     {
         List<UploadFileResponse> items = page.Items.Select(stored => ToUploadFileInfo(stored)).ToList();
 
@@ -38,6 +38,7 @@ internal static class DtoMapper
             TotalCount = page.TotalCount,
             Limit = limit,
             Offset = offset,
+            Search = search,
             HasMore = offset + items.Count < page.TotalCount
         };
     }
@@ -251,7 +252,10 @@ internal static class DtoMapper
                 Height = gsc.Height,
                 Fps = gsc.Fps,
                 Pattern = Convert(gsc.Pattern),
-                VideoCodec = gsc.VideoCodec is { } videoCodec ? ToSdkCodecType(videoCodec) : null
+                VideoCodec = gsc.VideoCodec is { } videoCodec ? ToSdkCodecType(videoCodec) : null,
+                Bitrate = gsc.Bitrate,
+                MaxBitrate = gsc.MaxBitrate,
+                Quality = gsc.Quality
             },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
         };
@@ -278,7 +282,10 @@ internal static class DtoMapper
             Height = generator.Height,
             Fps = generator.Fps,
             Pattern = Convert(generator.Pattern),
-            VideoCodec = ToCoreCodecType(generator.VideoCodec)
+            VideoCodec = ToCoreCodecType(generator.VideoCodec),
+            Bitrate = generator.Bitrate,
+            MaxBitrate = generator.MaxBitrate,
+            Quality = generator.Quality
         },
         _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
     };

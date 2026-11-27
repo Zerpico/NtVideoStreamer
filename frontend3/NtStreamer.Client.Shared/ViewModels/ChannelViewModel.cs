@@ -24,6 +24,8 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
     [ObservableProperty] public partial bool PlayerMuted { get; private set; }
     [ObservableProperty] public partial double PlayerVolume { get; private set; } = 0.75;
     [ObservableProperty] public partial bool PlayerFullscreen { get; private set; }
+    [ObservableProperty] public partial bool IsDeleting { get; private set; }
+    [ObservableProperty] public partial string? DeleteError { get; private set; }
 
     public IReadOnlyList<PlaybackLinkInfo> Links => PlaybackLinks.Build(PlaybackOptions, Endpoints);
 
@@ -49,8 +51,35 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
         PlayerFullscreen = fullscreen;
     }
 
+    public async Task<bool> DeleteAsync()
+    {
+        if (Server is not { } server || string.IsNullOrWhiteSpace(ChannelPath))
+            return false;
+
+        IsDeleting = true;
+        DeleteError = null;
+        try
+        {
+            var removed = await server.Client.RemoveSourceAsync(ChannelPath);
+            if (!removed)
+                DeleteError = "Канал уже удалён или не найден.";
+            return removed;
+        }
+        catch (Exception exception)
+        {
+            DeleteError = exception.Message;
+            return false;
+        }
+        finally
+        {
+            IsDeleting = false;
+        }
+    }
+
     protected override async Task OnActivatedAsync(ServerSession server, CancellationToken ct)
     {
+        DeleteError = null;
+        IsDeleting = false;
         PlayerStatus = "Подключение";
         PlayerError = null;
         PlayerAudioState = "loading";

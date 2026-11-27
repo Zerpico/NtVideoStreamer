@@ -657,6 +657,24 @@ public class StorageFileIndexTests
                 : PageFactory(limit, offset));
         }
 
+        public Task<StorageFilePageResponse?> SearchStorageFilesPageAsync(
+            string search, int limit = StoragePageLimits.Default, int offset = 0, CancellationToken ct = default)
+        {
+            if (!SupportsPaging)
+                return Task.FromResult<StorageFilePageResponse?>(null);
+            var matches = Files.Where(file => file.Filename.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+            var items = matches.Skip(offset).Take(limit).ToList();
+            return Task.FromResult<StorageFilePageResponse?>(new StorageFilePageResponse
+            {
+                Items = items,
+                TotalCount = matches.Count,
+                Limit = limit,
+                Offset = offset,
+                Search = search,
+                HasMore = offset + items.Count < matches.Count
+            });
+        }
+
         /// <summary>Страница в серверном порядке: окно [start, start + limit) при общем числе записей в списке.</summary>
         public StorageFilePageResponse Page(int start, int acceptedOffset, int limit)
         {

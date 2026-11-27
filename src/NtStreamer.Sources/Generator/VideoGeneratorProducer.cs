@@ -103,7 +103,8 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     {
         _channel = channel;
         _generator = new VideoRealTimeGenerator(
-            _encoderBuilder.CreateVideoEncoder(_codecType, _config.Width, _config.Height, _config.Fps),
+            _encoderBuilder.CreateVideoEncoder(_codecType, _config.Width, _config.Height, _config.Fps,
+                bitrate: _config.Bitrate, maxBitrate: _config.MaxBitrate, quality: _config.Quality),
             _config.Pattern,
             _logger);
 

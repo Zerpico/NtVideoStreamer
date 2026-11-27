@@ -27,6 +27,9 @@ public interface IFileStorageRepository
   /// </remarks>
   Task<StoredFilePage> GetFilesPageAsync(int limit, int offset, CancellationToken cancellationToken = default);
 
+  /// <summary>Поиск по имени файла без учёта регистра с постраничным результатом.</summary>
+  Task<StoredFilePage> SearchFilesPageAsync(string search, int limit, int offset, CancellationToken cancellationToken = default);
+
   Task<string> GetPhysicalPathAsync(Guid id, CancellationToken cancellationToken = default);
 
   Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);

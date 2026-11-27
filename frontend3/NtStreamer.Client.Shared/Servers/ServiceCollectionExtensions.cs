@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<OverviewViewModel>();
         services.AddTransient<ChannelsViewModel>();
         services.AddTransient<ChannelViewModel>();
+        services.AddTransient<ChannelEditorViewModel>();
         services.AddTransient<LibraryViewModel>();
         services.AddTransient<StatisticsViewModel>();
         services.AddTransient<SettingsViewModel>();

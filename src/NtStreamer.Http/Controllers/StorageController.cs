@@ -92,14 +92,17 @@ internal static class StorageEndpoint
     private static async Task<IResult> GetFilesPage(
         int? limit,
         int? offset,
+        string? search,
         IFileStorageRepository storage,
         CancellationToken cancellationToken)
     {
         int pageSize = Math.Clamp(limit ?? StoragePageLimits.Default, StoragePageLimits.Min, StoragePageLimits.Max);
         int skip = Math.Max(0, offset ?? 0);
 
-        StoredFilePage page = await storage.GetFilesPageAsync(pageSize, skip, cancellationToken);
-        return Results.Ok(DtoMapper.ToStorageFilePage(page, pageSize, skip));
+        StoredFilePage page = string.IsNullOrWhiteSpace(search)
+            ? await storage.GetFilesPageAsync(pageSize, skip, cancellationToken)
+            : await storage.SearchFilesPageAsync(search.Trim(), pageSize, skip, cancellationToken);
+        return Results.Ok(DtoMapper.ToStorageFilePage(page, pageSize, skip, string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
     }
 
     private static async Task<IResult> GetFileInfo(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)

@@ -24,7 +24,8 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         _selector = new HardwareAccelerationSelector(HardwareCapabilityCache.Shared, loggerFactory);
     }
 
-    public IMediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps, bool globalHeader = false)
+    public IMediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps, bool globalHeader = false,
+        int? bitrate = null, int? maxBitrate = null, int? quality = null)
     {
         var encoder = new VideoEncoder(_loggerFactory);
         try
@@ -43,7 +44,8 @@ internal sealed class EncoderBuilder : IEncoderBuilder
                     new FrameParameter(width, height, pixelFormat),
                     codecId,
                     fps,
-                    deviceType),
+                    deviceType,
+                    new BitrateRequest(bitrate, maxBitrate, quality)),
                 decoderHwFramesCtx: null);
 
             return encoder;

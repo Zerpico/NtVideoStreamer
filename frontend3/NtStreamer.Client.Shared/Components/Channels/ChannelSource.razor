@@ -45,6 +45,7 @@
         {
             <tr><th scope="row">Видео</th><td>@generator.Width × @generator.Height · @generator.Fps fps · кодек по умолчанию сервера</td></tr>
         }
+        <tr><th scope="row">Кодирование</th><td>@GeneratorRate(generator)</td></tr>
         </tbody></table>
     }
 </section>
@@ -53,4 +54,15 @@
     [Parameter] public SourceConfig? Source { get; set; }
     [Parameter] public UploadFileResponse? File { get; set; }
     [Parameter] public bool Loading { get; set; }
+
+    private static string GeneratorRate(GeneratorSourceConfig generator)
+    {
+        if (generator.Quality is { } quality)
+            return $"Качество (VBR) · {quality}/100";
+        if (generator.Bitrate is { } bitrate)
+            return generator.MaxBitrate == bitrate
+                ? $"Фиксированный битрейт · {Units.Bitrate(bitrate)}"
+                : $"Битрейт · {Units.Bitrate(bitrate)}" + (generator.MaxBitrate is { } max ? $" · максимум {Units.Bitrate(max)}" : "");
+        return "Автоматически";
+    }
 }
