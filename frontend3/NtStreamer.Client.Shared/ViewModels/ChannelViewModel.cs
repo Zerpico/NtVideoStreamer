@@ -17,6 +17,13 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
     [ObservableProperty] public partial UploadFileResponse? File { get; private set; }
     [ObservableProperty] public partial PlaybackOptionsResponse? PlaybackOptions { get; private set; }
     [ObservableProperty] public partial ServerEndpointsResponse? Endpoints { get; private set; }
+    [ObservableProperty] public partial string PlayerStatus { get; private set; } = "Подключение";
+    [ObservableProperty] public partial string? PlayerError { get; private set; }
+    [ObservableProperty] public partial string PlayerAudioState { get; private set; } = "loading";
+    [ObservableProperty] public partial string PlayerVideoState { get; private set; } = "loading";
+    [ObservableProperty] public partial bool PlayerMuted { get; private set; }
+    [ObservableProperty] public partial double PlayerVolume { get; private set; } = 0.75;
+    [ObservableProperty] public partial bool PlayerFullscreen { get; private set; }
 
     public IReadOnlyList<PlaybackLinkInfo> Links => PlaybackLinks.Build(PlaybackOptions, Endpoints);
 
@@ -24,8 +31,34 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
     partial void OnEnabledChanged(bool value) => ArgumentChanged();
     partial void OnSourceChanged(SourceConfig? value) => ArgumentChanged();
 
+    public void UpdatePlayerState(
+        string status,
+        string? error,
+        string audioState,
+        string videoState,
+        bool muted,
+        double volume,
+        bool fullscreen)
+    {
+        PlayerStatus = status;
+        PlayerError = error;
+        PlayerAudioState = audioState;
+        PlayerVideoState = videoState;
+        PlayerMuted = muted;
+        PlayerVolume = Math.Clamp(volume, 0, 1);
+        PlayerFullscreen = fullscreen;
+    }
+
     protected override async Task OnActivatedAsync(ServerSession server, CancellationToken ct)
     {
+        PlayerStatus = "Подключение";
+        PlayerError = null;
+        PlayerAudioState = "loading";
+        PlayerVideoState = "loading";
+        PlayerMuted = false;
+        PlayerVolume = 0.75;
+        PlayerFullscreen = false;
+
         if (Source is FileSourceConfig { StorageFileId: { } fileId })
             Load(token => server.Client.GetStorageFileAsync(fileId, token), file => File = file);
         var path = ChannelPath;
@@ -57,6 +90,10 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
         File = null;
         PlaybackOptions = null;
         Endpoints = null;
+        PlayerStatus = "Подключение";
+        PlayerError = null;
+        PlayerAudioState = "loading";
+        PlayerVideoState = "loading";
         return default;
     }
 }

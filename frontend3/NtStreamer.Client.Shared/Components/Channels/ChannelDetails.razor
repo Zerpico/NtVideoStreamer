@@ -10,7 +10,7 @@
         <FluentMessageBar Intent="MessageBarIntent.Error">@ViewModel.Error</FluentMessageBar>
     }
     <div class="stream-grid">
-        <ChannelPlayer Channel="Channel" />
+        <ChannelPlayer Channel="Channel" ViewModel="ViewModel" Server="Server" />
         <ChannelOutput Channel="Channel" Metrics="ViewModel.Metrics" Links="ViewModel.Links" />
     </div>
     <ChannelSettings Source="Channel.Source" File="ViewModel.File" Loading="ViewModel.IsLoading" />
