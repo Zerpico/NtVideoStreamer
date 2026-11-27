@@ -1,0 +1,21 @@
+@using NtStreamer.SDK.Models
+@using NtStreamer.SDK.Models.Responses
+@using NtStreamer.Client.Shared.Formatting
+
+<section class="settings panel">
+    <h3>Настройки канала</h3>
+    <div class="settings-content">
+        <ChannelSource Source="Source" File="File" Loading="Loading" />
+        @if (ChannelText.Transcoding(Source, File).Count > 0)
+        {
+            <div class="divider"></div>
+            <ChannelTranscoding Source="Source" File="File" />
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public SourceConfig? Source { get; set; }
+    [Parameter] public UploadFileResponse? File { get; set; }
+    [Parameter] public bool Loading { get; set; }
+}

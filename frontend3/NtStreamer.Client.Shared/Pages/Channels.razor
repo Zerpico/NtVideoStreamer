@@ -1,0 +1,46 @@
+@page "/channels"
+@page "/s/{ServerId}/channels"
+@page "/channels/{*Path}"
+@page "/s/{ServerId}/channels/{*Path}"
+@inherits ServerPageBase<ChannelsViewModel>
+@using NtStreamer.Client.Shared.Components.Channels
+
+<ServerPage Server="ViewModel.Server" Title="Каналы" Loading="ViewModel.IsLoading" Error="@ViewModel.Error">
+    <Actions>
+        <FluentButton Disabled="true" title="Скоро" Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())">
+            Создать канал
+        </FluentButton>
+    </Actions>
+    <ChildContent>
+        @if (ViewModel.Server is { } server)
+        {
+            <div class="channels-layout @(Path is not null ? "has-selection" : null)">
+                <aside class="channels-sidebar">
+                    <ChannelList Server="server" Channels="ViewModel.Channels" Visible="ViewModel.Visible"
+                                 @bind-Search="ViewModel.Search" SelectedPath="@Path" />
+                </aside>
+                <section class="channels-details">
+                    <a class="back-link" href="@server.Href(ServerRoutes.Channels)">← Каналы</a>
+                    @if (ViewModel.Selected is { } channel)
+                    {
+                        <ChannelDetails Server="server" Channel="channel" />
+                    }
+                    else
+                    {
+                        <p class="empty-state">@(ViewModel.SelectedMissing ? "Канал не найден" : Path is null ? "Выберите канал слева" : "Загрузка канала…")</p>
+                    }
+                </section>
+            </div>
+        }
+    </ChildContent>
+</ServerPage>
+
+@code {
+    [Parameter] public string? Path { get; set; }
+
+    protected override void ApplyParameters()
+    {
+        base.ApplyParameters();
+        ViewModel.SelectedPath = Path;
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "profiles": {
+    "NtStreamer.Client.Desktop": {
+      "commandName": "Project"
+    }
+  }
+}

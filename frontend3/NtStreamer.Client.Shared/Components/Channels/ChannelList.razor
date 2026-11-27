@@ -1,0 +1,39 @@
+@using NtStreamer.Client.Shared.Servers
+@using NtStreamer.SDK.Models.Responses
+
+<div class="channel-list">
+    <h2>Список каналов</h2>
+    <div class="search-row">
+        <FluentTextInput Value="@Search" ValueChanged="SearchChanged" Immediate="true" Placeholder="Поиск канала" AriaLabel="Поиск канала" />
+        <span class="count">@(Channels is null ? "…" : string.IsNullOrWhiteSpace(Search) ? Channels.Count.ToString() : $"{Visible.Count} из {Channels.Count}")</span>
+    </div>
+    <div class="cards">
+        @if (Channels is null)
+        {
+            @for (var i = 0; i < 4; i++)
+            {
+                <FluentSkeleton Width="100%" Height="86px" Shimmer="true" />
+            }
+        }
+        else if (Visible.Count == 0)
+        {
+            <p>@(Channels.Count == 0 ? "Каналов пока нет" : "Ничего не найдено")</p>
+        }
+        else
+        {
+            @foreach (var channel in Visible)
+            {
+                <ChannelCard @key="channel.Path" Channel="channel" Href="@Server.ChannelHref(channel.Path)" Selected="@(channel.Path == SelectedPath)" />
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ServerSession Server { get; set; } = default!;
+    [Parameter] public IReadOnlyList<ChannelInfoResponse>? Channels { get; set; }
+    [Parameter] public IReadOnlyList<ChannelInfoResponse> Visible { get; set; } = [];
+    [Parameter] public string Search { get; set; } = "";
+    [Parameter] public EventCallback<string> SearchChanged { get; set; }
+    [Parameter] public string? SelectedPath { get; set; }
+}

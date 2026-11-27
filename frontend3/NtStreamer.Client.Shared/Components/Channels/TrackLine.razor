@@ -1,0 +1,11 @@
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models.Responses
+
+<div class="track-line">
+    <span class="codec @(Track is VideoTrackInfoResponse ? "video" : "audio")">@Track.CodecType.ToString().ToUpperInvariant()</span>
+    <span>@ChannelText.Track(Track)</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TrackInfoResponse Track { get; set; } = default!;
+}

@@ -1,0 +1,8 @@
+@using NtStreamer.SDK.Models.Responses
+@using NtStreamer.Client.Shared.Formatting
+
+<div class="player-placeholder">@(Channel.IsActive ? "Плеер появится здесь" : ChannelText.State(Channel))</div>
+
+@code {
+    [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
+}

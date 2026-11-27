@@ -1,0 +1,34 @@
+@* Разделы одного сервера. Приложения кладут их под узел сервера в дереве, Web - прямо в боковую панель.
+   В компактном меню остаются только иконки, а название раздела уходит во всплывающую подсказку. *@
+
+@foreach (var section in Sections)
+{
+    <FluentNavItem @key="section.Route" Href="@Server.Href(section.Route)"
+                   Match="@(section.Route == ServerRoutes.Overview ? NavLinkMatch.All : NavLinkMatch.Prefix)"
+                   Tooltip="@(Compact ? section.Title : null)"
+                   IconRest="@section.IconRest" IconActive="@section.IconActive">
+        @if (!Compact)
+        {
+            @section.Title
+        }
+    </FluentNavItem>
+}
+
+@code {
+    private sealed record Section(string Route, string Title, Icon IconRest, Icon IconActive);
+
+    private static readonly Section[] Sections =
+    [
+        new(ServerRoutes.Overview, "Обзор", new Icons.Regular.Size20.Home(), new Icons.Filled.Size20.Home()),
+        new(ServerRoutes.Channels, "Каналы", new Icons.Regular.Size20.Video(), new Icons.Filled.Size20.Video()),
+        new(ServerRoutes.Library, "Медиатека", new Icons.Regular.Size20.Library(), new Icons.Filled.Size20.Library()),
+        new(ServerRoutes.Statistics, "Статистика", new Icons.Regular.Size20.DataTrending(), new Icons.Filled.Size20.DataTrending()),
+        new(ServerRoutes.Settings, "Настройки", new Icons.Regular.Size20.Settings(), new Icons.Filled.Size20.Settings()),
+    ];
+
+    [Parameter, EditorRequired]
+    public ServerSession Server { get; set; } = default!;
+
+    [Parameter]
+    public bool Compact { get; set; }
+}

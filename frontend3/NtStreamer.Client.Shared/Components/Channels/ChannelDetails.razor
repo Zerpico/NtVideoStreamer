@@ -1,0 +1,32 @@
+@inherits ViewBase<ChannelViewModel>
+@using NtStreamer.Client.Shared.Servers
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models.Responses
+
+<div class="details">
+    <header><ChannelStatusDot Channel="Channel" /><h2>@Channel.Path</h2><span class="state">@ChannelText.State(Channel)</span><ChannelViewers Metrics="ViewModel.Metrics" /></header>
+    @if (ViewModel.Error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error">@ViewModel.Error</FluentMessageBar>
+    }
+    <div class="stream-grid">
+        <ChannelPlayer Channel="Channel" />
+        <ChannelOutput Channel="Channel" Metrics="ViewModel.Metrics" Links="ViewModel.Links" />
+    </div>
+    <ChannelSettings Source="Channel.Source" File="ViewModel.File" Loading="ViewModel.IsLoading" />
+</div>
+
+@code {
+    [Inject] private ServerCatalog Catalog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ServerSession Server { get; set; } = default!;
+    [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
+
+    protected override void ApplyParameters()
+    {
+        ViewModel.ServerId = Catalog.IsMultiServer ? Server.Id : null;
+        ViewModel.ChannelPath = Channel.Path;
+        ViewModel.Enabled = Channel.Enabled;
+        ViewModel.Source = Channel.Source;
+    }
+}

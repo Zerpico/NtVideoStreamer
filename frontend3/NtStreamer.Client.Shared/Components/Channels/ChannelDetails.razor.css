@@ -1,0 +1,7 @@
+.details { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; width: 100%; }
+header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 30px; }
+h2 { margin: 0; overflow-wrap: anywhere; font-size: 21px; line-height: 1.2; }
+header .state { color: var(--colorNeutralForeground3); font-size: 13px; }
+.stream-grid { display: grid; grid-template-columns: minmax(0, 746px) minmax(320px, 600px); gap: 12px; align-items: start; }
+@container (max-width: 1100px) { .stream-grid { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); } }
+@container (max-width: 700px) { .stream-grid { grid-template-columns: minmax(0, 1fr); } }

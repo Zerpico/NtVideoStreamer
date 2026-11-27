@@ -1,0 +1,78 @@
+@using System.Globalization
+@using System.Text
+@using NtStreamer.Client.Shared.ViewModels
+
+@* Мини-график истории метрики: SVG растягивается по ширине контейнера. Новые точки появляются справа,
+   поэтому неполная история занимает правую часть окна. Шкала от 0 до максимума истории. *@
+
+<svg class="sparkline" viewBox="0 0 @Width @Height" preserveAspectRatio="none" aria-hidden="true">
+    @if (_line is not null)
+    {
+        <path class="sparkline-area" d="@_area" fill="@Color" />
+        <path class="sparkline-line" d="@_line" stroke="@Color" />
+    }
+</svg>
+
+@code {
+    private const int Width = 100;
+    private const int Height = 40;
+    private const double Padding = 2;
+
+    private MetricHistory? _history;
+    private int _version = -1;
+    private bool _changed;
+    private string? _line;
+    private string? _area;
+
+    [Parameter, EditorRequired]
+    public MetricHistory History { get; set; } = default!;
+
+    [Parameter]
+    public string Color { get; set; } = "var(--colorBrandForeground1)";
+
+    protected override bool ShouldRender() => _changed;
+
+    protected override void OnAfterRender(bool firstRender) => _changed = false;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_history, History) && _version == History.Version)
+            return;
+
+        _changed = true;
+        _history = History;
+        _version = History.Version;
+        Build();
+    }
+
+    private void Build()
+    {
+        if (History.Count == 0)
+        {
+            _line = _area = null;
+            return;
+        }
+
+        var max = History.Max;
+        var step = (double)Width / Math.Max(1, History.Capacity - 1);
+
+        // Одна точка рисуется отрезком в один шаг, чтобы её было видно
+        var points = Math.Max(2, History.Count);
+        var firstX = Width - step * (points - 1);
+
+        var line = new StringBuilder();
+        for (var i = 0; i < points; i++)
+        {
+            var value = History[Math.Min(i, History.Count - 1)];
+            var y = max <= 0
+                ? Height - Padding
+                : Height - Padding - value / max * (Height - 2 * Padding);
+            line.Append(i == 0 ? 'M' : 'L').Append(Format(firstX + step * i)).Append(',').Append(Format(y));
+        }
+
+        _line = line.ToString();
+        _area = $"{_line}V{Height}H{Format(firstX)}Z";
+    }
+
+    private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

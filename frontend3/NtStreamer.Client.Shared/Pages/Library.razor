@@ -1,0 +1,14 @@
+@page "/library"
+@page "/s/{ServerId}/library"
+@inherits ServerPageBase<LibraryViewModel>
+
+<ServerPage Server="ViewModel.Server" Title="Медиатека">
+    <Actions>
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())">
+            Загрузить
+        </FluentButton>
+    </Actions>
+    <ChildContent>
+        <FluentText>Файлы хранилища, загрузка перетаскиванием, создание канала из файла.</FluentText>
+    </ChildContent>
+</ServerPage>

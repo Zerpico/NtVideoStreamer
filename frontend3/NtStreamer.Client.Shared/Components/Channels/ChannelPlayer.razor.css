@@ -1,0 +1,1 @@
+.player-placeholder { width: min(100%, 746px); max-height: 420px; aspect-ratio: 16 / 9; display: grid; place-items: center; align-self: start; border-radius: 6px; background: #171717; color: #bbb; }

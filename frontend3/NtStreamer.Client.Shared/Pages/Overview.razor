@@ -1,0 +1,78 @@
+@page "/"
+@page "/s/{ServerId}"
+@inherits ServerPageBase<OverviewViewModel>
+
+@if (!SkipViewModel)
+{
+    <ServerPage Server="ViewModel.Server" Title="Обзор" Loading="ViewModel.IsLoading" Error="@ViewModel.Error">
+        @if (ViewModel.ConnectionLost)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Class="overview-banner">
+                Нет связи с сервером, переподключаюсь…
+            </FluentMessageBar>
+        }
+
+        @if (ViewModel.Attention is { Count: > 0 } attention)
+        {
+            <section class="attention">
+                <h2 class="attention-title">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.Warning())" Color="Color.Custom" CustomColor="currentColor" />
+                    Требуют внимания
+                </h2>
+                <ul class="attention-list">
+                    @foreach (var item in attention)
+                    {
+                        <li @key="item">
+                            <a href="@item.Href"><b>@item.Subject</b> - @item.Problem</a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <div class="overview-grid">
+            <MetricCard Title="Сервер" Icon="@(new Icons.Regular.Size20.Server())" DetailLines="3"
+                        Value="@ViewModel.ServerValue" Href="@ViewModel.SettingsHref">
+                <span class="metric-card-detail">Ветка @ViewModel.ServerBranch</span>
+                <span class="metric-card-detail">@(ViewModel.ServerUptime ?? "…")</span>
+                <span class="metric-card-detail">@(ViewModel.ServerProcess ?? "…")</span>
+            </MetricCard>
+
+            <MetricCard Title="Каналы" Icon="@(new Icons.Regular.Size20.Video())"
+                        Value="@ViewModel.ChannelsValue" Href="@ViewModel.ChannelsHref">
+                <span class="metric-card-detail">@ViewModel.ChannelsDetail</span>
+            </MetricCard>
+
+            <MetricCard Title="Общий битрейт" Icon="@(new Icons.Regular.Size20.DataUsage())"
+                        Value="@ViewModel.BitrateValue" Href="@ViewModel.ChannelStatisticsHref">
+                <ChildContent><span class="metric-card-detail">@ViewModel.BitrateDetail</span></ChildContent>
+                <Chart><Sparkline History="ViewModel.Bitrate" /></Chart>
+            </MetricCard>
+
+            <MetricCard Title="CPU" Icon="@(new Icons.Regular.Size20.DeveloperBoard())"
+                        Value="@ViewModel.CpuValue" Href="@ViewModel.SystemStatisticsLink">
+                <ChildContent><span class="metric-card-detail">@ViewModel.CpuDetail</span></ChildContent>
+                <Chart><Sparkline History="ViewModel.Cpu" /></Chart>
+            </MetricCard>
+
+            <MetricCard Title="Память" Icon="@(new Icons.Regular.Size20.Ram())"
+                        Value="@ViewModel.MemoryValue" Href="@ViewModel.SystemStatisticsLink">
+                <ChildContent><span class="metric-card-detail">@ViewModel.MemoryDetail</span></ChildContent>
+                <Chart><Sparkline History="ViewModel.Memory" /></Chart>
+            </MetricCard>
+        </div>
+    </ServerPage>
+}
+
+@code {
+    /// <summary>В приложениях <c>/</c> - не страница сервера: отсюда идём на первый сервер или к списку.</summary>
+    protected override bool SkipViewModel => Catalog.IsMultiServer && ServerId is null;
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        if (SkipViewModel)
+            Navigation.NavigateTo(Catalog.Servers.FirstOrDefault()?.Href() ?? ServerRoutes.ServersPage, replace: true);
+    }
+}

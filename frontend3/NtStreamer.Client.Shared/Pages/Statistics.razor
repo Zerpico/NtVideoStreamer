@@ -1,0 +1,35 @@
+@page "/statistics"
+@page "/s/{ServerId}/statistics"
+@inherits ServerPageBase<StatisticsViewModel>
+
+<ServerPage Server="ViewModel.Server" Title="Статистика">
+    <FluentTabs ActiveTabId="@ActiveTab" ActiveTabIdChanged="OnTabChanged">
+        <FluentTab Id="@ChannelsTab" Header="Каналы" IconStart="@(new Icons.Regular.Size20.Video())">
+            <FluentText>Метрики каналов и стадий с историей за 30 с.</FluentText>
+        </FluentTab>
+        <FluentTab Id="@SystemTab" Header="Система" IconStart="@(new Icons.Regular.Size20.Gauge())">
+            <FluentText>CPU, память, сеть и диск сервера с историей за 30 с.</FluentText>
+        </FluentTab>
+    </FluentTabs>
+</ServerPage>
+
+@code {
+    private const string ChannelsTab = "channels";
+    private const string SystemTab = "system";
+
+    /// <summary>Вкладка в адресе (<c>?tab=system</c>), чтобы на неё можно было дать ссылку.</summary>
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private string ActiveTab => Tab == SystemTab ? SystemTab : ChannelsTab;
+
+    private void OnTabChanged(string? tab)
+    {
+        if (tab == ActiveTab)
+            return;
+
+        Navigation.NavigateTo(
+            Navigation.GetUriWithQueryParameter("tab", tab == SystemTab ? SystemTab : null),
+            replace: true);
+    }
+}

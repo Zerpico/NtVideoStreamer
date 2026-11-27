@@ -1,0 +1,17 @@
+.sparkline {
+    display: block;
+    width: 100%;
+    height: 40px;
+    overflow: visible;
+}
+
+.sparkline-area {
+    opacity: 0.18;
+}
+
+.sparkline-line {
+    fill: none;
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}

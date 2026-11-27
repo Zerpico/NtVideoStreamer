@@ -1,0 +1,21 @@
+@using NtStreamer.SDK.Models
+@using NtStreamer.SDK.Models.Responses
+@using NtStreamer.Client.Shared.Formatting
+
+@if (ChannelText.Transcoding(Source, File) is { Count: > 0 } rows)
+{
+    <section>
+        <h3>Обработка</h3>
+        <table class="channel-info-table"><tbody>
+            @foreach (var row in rows)
+            {
+                <tr><th scope="row">@row.Stage</th><td>@row.Details</td></tr>
+            }
+        </tbody></table>
+    </section>
+}
+
+@code {
+    [Parameter] public SourceConfig? Source { get; set; }
+    [Parameter] public UploadFileResponse? File { get; set; }
+}
