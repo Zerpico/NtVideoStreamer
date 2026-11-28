@@ -99,5 +99,7 @@ public interface INtStreamerClient
     /// </summary>
     /// <returns>Байты JPEG либо null, если превью нет (404) - штатный ответ, а не ошибка.</returns>
     Task<byte[]?> GetStorageThumbnailAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Проверяет доступность файла Range-запросом без загрузки файла целиком.</summary>
+    Task<bool> CheckStorageFileDownloadAsync(Guid id, CancellationToken ct = default);
     Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default);
 }

@@ -1,0 +1,200 @@
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.Client.Shared.Components.Channels
+@using NtStreamer.SDK.Models.Responses
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="storage-file-details">
+    <div class="file-preview">
+        @if (_isPlaying && PlaybackUrl is not null)
+        {
+            @if (PlayAsAudio)
+            {
+                <audio @ref="_audio" src="@PlaybackUrl" controls autoplay @onerror="OnMediaError"></audio>
+            }
+            else
+            {
+                <video @ref="_video" src="@PlaybackUrl" controls autoplay playsinline @onerror="OnMediaError"></video>
+            }
+            <button type="button" class="preview-back" title="Вернуться к превью" @onclick="StopPlayback">Превью</button>
+        }
+        else if (Thumbnail is { Length: > 0 } thumbnail)
+        {
+            <img class="thumbnail" src="@ThumbnailSource(thumbnail)" alt="Превью файла @File.Filename" />
+            @if (ThumbnailLoading)
+            {
+                <span class="thumbnail-status">Загрузка превью…</span>
+            }
+            @if (PlaybackUrl is not null && CanPlay)
+            {
+                <button type="button" class="play-button" title="Воспроизвести" aria-label="Воспроизвести @File.Filename" @onclick="StartPlayback">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                </button>
+            }
+        }
+        else
+        {
+            <div class="thumbnail-missing">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h8A2.5 2.5 0 0 1 16 6.5v2l4-2.5v12L16 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 17.5z" /></svg>
+                <span>@(ThumbnailLoading ? "Загрузка превью…" : "Превью недоступно")</span>
+            </div>
+            @if (PlaybackUrl is not null && CanPlay)
+            {
+                <button type="button" class="play-button" title="Воспроизвести" aria-label="Воспроизвести @File.Filename" @onclick="StartPlayback">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                </button>
+            }
+        }
+        @if (_playbackError is not null)
+        {
+            <div class="playback-error" role="status">@_playbackError</div>
+        }
+    </div>
+
+    <div class="file-metadata">
+        <table class="channel-info-table"><tbody>
+            <tr><th scope="row">Файл</th><td class="filename">@File.Filename</td></tr>
+            <tr><th scope="row">Тип</th><td>@(string.IsNullOrWhiteSpace(File.MediaInfo?.Format) ? File.MimeType : File.MediaInfo.Format.ToUpperInvariant())</td></tr>
+            <tr><th scope="row">Размер</th><td>@Units.Bytes(File.Length)</td></tr>
+            @if (File.MediaInfo is { } media)
+            {
+                @if (media.DurationMs > 0)
+                {
+                    <tr><th scope="row">Длительность</th><td>@Units.ClockDuration(TimeSpan.FromMilliseconds(media.DurationMs))</td></tr>
+                }
+                @if (!string.IsNullOrWhiteSpace(media.Bitrate))
+                {
+                    <tr><th scope="row">Битрейт</th><td>@media.Bitrate</td></tr>
+                }
+                @if (media.Streams.Count > 0)
+                {
+                    @foreach (var track in ChannelText.SourceTracks(File))
+                    {
+                        <tr><th scope="row">@TrackLabel(track)</th><td><TrackLine Track="track" /></td></tr>
+                    }
+                }
+                else
+                {
+                    <tr><th scope="row">Дорожки</th><td class="muted">Информация о дорожках недоступна</td></tr>
+                }
+            }
+            else
+            {
+                <tr><th scope="row">Медиа</th><td class="muted">Информация о дорожках недоступна</td></tr>
+            }
+        </tbody></table>
+    </div>
+</section>
+
+@code {
+    private bool _isPlaying;
+    private string? _playbackError;
+    private ElementReference _video;
+    private ElementReference _audio;
+    private IJSObjectReference? _mediaModule;
+
+    [Parameter, EditorRequired] public UploadFileResponse File { get; set; } = default!;
+    [Parameter] public byte[]? Thumbnail { get; set; }
+    [Parameter] public bool ThumbnailLoading { get; set; }
+    [Parameter] public string? PlaybackUrl { get; set; }
+    [Parameter] public Func<Guid, Task<string?>>? PlaybackValidation { get; set; }
+
+    private bool HasVideo => File.MediaInfo is { Streams.Count: > 0 } media
+        ? media.Streams.Any(stream => stream is VideoStreamInfoResponse)
+        : File.MimeType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
+    private bool HasAudio => File.MediaInfo is { Streams.Count: > 0 } media
+        ? media.Streams.Any(stream => stream is AudioStreamInfoResponse)
+        : File.MimeType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase);
+    private bool CanPlay => HasVideo || HasAudio;
+    private bool PlayAsAudio => !HasVideo && HasAudio;
+
+    private static string ThumbnailSource(byte[] thumbnail) => $"data:image/jpeg;base64,{Convert.ToBase64String(thumbnail)}";
+
+    private static string TrackLabel(TrackInfoResponse track) => track switch
+    {
+        VideoTrackInfoResponse => "Видео",
+        AudioTrackInfoResponse => "Аудио",
+        _ => "Дорожка"
+    };
+
+    private async Task StartPlayback()
+    {
+        _playbackError = null;
+        if (PlaybackValidation is not null)
+        {
+            var unavailable = await PlaybackValidation(File.Id);
+            if (unavailable is not null)
+            {
+                _playbackError = unavailable;
+                return;
+            }
+        }
+
+        try
+        {
+            _mediaModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/storage-file-details.js");
+            var mediaType = PlayAsAudio ? "audio" : "video";
+            if (!await _mediaModule.InvokeAsync<bool>("canPlayType", mediaType, File.MimeType))
+            {
+                _playbackError = "Формат файла не поддерживается этим браузером.";
+                return;
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            _playbackError = "Не удалось проверить поддержку воспроизведения.";
+            return;
+        }
+        catch (JSException)
+        {
+            _playbackError = "Не удалось определить поддержку формата в браузере.";
+            return;
+        }
+
+        _isPlaying = true;
+    }
+
+    private void StopPlayback()
+    {
+        _isPlaying = false;
+        _playbackError = null;
+    }
+
+    private async Task OnMediaError()
+    {
+        _isPlaying = false;
+        var code = 0;
+        if (_mediaModule is not null)
+        {
+            try { code = await _mediaModule.InvokeAsync<int>("mediaErrorCode", PlayAsAudio ? _audio : _video); }
+            catch (JSDisconnectedException) { }
+        }
+
+        if (PlaybackValidation is not null)
+        {
+            var unavailable = await PlaybackValidation(File.Id);
+            if (unavailable is not null)
+            {
+                _playbackError = unavailable;
+                return;
+            }
+        }
+
+        _playbackError = code switch
+        {
+            1 => "Воспроизведение файла было прервано.",
+            2 => "Не удалось загрузить файл из хранилища. Проверьте соединение с сервером.",
+            3 => "Браузер не смог декодировать файл: кодек не поддерживается или файл повреждён.",
+            4 => "Формат файла не поддерживается этим браузером.",
+            _ => "Не удалось воспроизвести файл. Проверьте формат и доступность файла."
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_mediaModule is null)
+            return;
+        try { await _mediaModule.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

@@ -1,0 +1,17 @@
+.upload-drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; min-height: 117px; padding: 16px; overflow: hidden; border: 1px dashed var(--colorNeutralStroke1); border-radius: 8px; background: var(--colorNeutralBackground2); color: var(--colorNeutralForeground1); text-align: center; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+.upload-drop.compact { min-height: 104px; gap: 7px; padding: 11px; }
+.upload-drop:hover, .upload-drop.drag-active { border-color: var(--colorBrandStroke1); background: var(--colorNeutralBackground3); }
+.upload-drop.drag-active { outline: 2px solid color-mix(in srgb, var(--colorBrandStroke1) 20%, transparent); outline-offset: 2px; }
+.upload-drop ::deep .upload-input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.upload-drop ::deep .upload-input:disabled { cursor: wait; }
+.upload-symbol { flex: 0 0 22px; width: 22px; height: 22px; fill: none; stroke: var(--colorNeutralForeground2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.upload-prompt { display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.upload-drop strong { font-size: 14px; font-weight: 400; }
+.upload-drop small { color: var(--colorNeutralForeground3); font-size: 12px; }
+.upload-progress-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.upload-progress-row .upload-progress { flex: 1; }
+.upload-progress { height: 3px; overflow: hidden; border-radius: 3px; background: var(--colorNeutralBackground3); }
+.upload-progress span { display: block; height: 100%; background: var(--colorBrandBackground); transition: width 100ms linear; }
+.upload-progress-text { min-width: 34px; color: var(--colorNeutralForeground3); text-align: right; font-size: 10px; }
+.upload-cancel { display: grid; place-items: center; flex: 0 0 25px; width: 25px; height: 25px; padding: 0; border: 1px solid var(--colorNeutralStroke1); border-radius: 50%; background: var(--colorNeutralBackground1); color: var(--colorNeutralForeground2); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.upload-cancel:hover { border-color: var(--colorPaletteRedForeground1); color: var(--colorPaletteRedForeground1); }

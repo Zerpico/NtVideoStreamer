@@ -701,6 +701,9 @@ public class StorageFileIndexTests
         public Task<byte[]?> GetStorageThumbnailAsync(Guid id, CancellationToken ct = default) =>
             Task.FromResult<byte[]?>(null);
 
+        public Task<bool> CheckStorageFileDownloadAsync(Guid id, CancellationToken ct = default) =>
+            Task.FromResult(Files.Any(file => file.Id == id));
+
         public Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default) =>
             Task.FromResult(Files.RemoveAll(f => f.Id == id) > 0);
 

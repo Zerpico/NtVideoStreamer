@@ -111,7 +111,12 @@ internal static class StorageEndpoint
         return info == null ? Results.NotFound() : Results.Ok(DtoMapper.ToUploadFileInfo(info));
     }
 
-    private static async Task<IResult> DownloadFile(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static async Task<IResult> DownloadFile(
+        Guid id,
+        IFileStorageRepository storage,
+        HttpContext httpContext,
+        CancellationToken cancellationToken,
+        bool inline = false)
     {
         StoredFileInfo? info = await storage.GetInfoAsync(id, cancellationToken);
         if (info == null)
@@ -129,6 +134,12 @@ internal static class StorageEndpoint
         }
 
         // Range обязателен для перемотки/докачки в браузере и плеерах.
+        if (inline)
+        {
+            httpContext.Response.Headers[HeaderNames.ContentDisposition] =
+                new ContentDispositionHeaderValue("inline") { FileNameStar = info.Filename }.ToString();
+            return Results.File(content, info.MimeType, enableRangeProcessing: true);
+        }
         return Results.File(content, info.MimeType, info.Filename, enableRangeProcessing: true);
     }
 

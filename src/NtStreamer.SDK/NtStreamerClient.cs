@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -327,6 +328,17 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
 
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public async Task<bool> CheckStorageFileDownloadAsync(Guid id, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/storage/files/{id}/download?inline=true");
+        request.Headers.Range = new RangeHeaderValue(0, 0);
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+        await EnsureSuccessAsync(response, ct);
+        return true;
     }
 
     public async Task<UploadFileResponse?> GetStorageFileAsync(Guid id, CancellationToken ct = default)

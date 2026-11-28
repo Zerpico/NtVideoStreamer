@@ -1,14 +1,170 @@
 @page "/library"
 @page "/s/{ServerId}/library"
 @inherits ServerPageBase<LibraryViewModel>
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models.Responses
 
-<ServerPage Server="ViewModel.Server" Title="Медиатека">
-    <Actions>
-        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowUpload())">
-            Загрузить
-        </FluentButton>
-    </Actions>
+<ServerPage Server="ViewModel.Server" Title="Медиатека" Loading="ViewModel.IsLoading" Error="@ViewModel.Error">
     <ChildContent>
-        <FluentText>Файлы хранилища, загрузка перетаскиванием, создание канала из файла.</FluentText>
+        @if (ViewModel.Server is not null)
+        {
+            <div class="library-page">
+                <div class="library-upload-zone">
+                    <StorageUploadDropZone Compact="true" IsUploading="ViewModel.IsUploading" Progress="ViewModel.UploadProgress"
+                                           FilesSelected="UploadFilesAsync" OnCancel="ViewModel.CancelUpload" />
+                </div>
+
+                <div class="library-heading">
+                    <div class="library-heading-title">
+                        <h2>Файлы</h2>
+                        <span>@(ViewModel.IsLoadingFiles ? "Загрузка…" : $"{ViewModel.Files.Count} из {ViewModel.TotalCount}")</span>
+                    </div>
+                    <input class="library-search" type="search" @bind="ViewModel.Search" @bind:event="oninput" @bind:after="SearchFilesAsync"
+                           placeholder="Поиск по имени файла" autocomplete="off" aria-label="Поиск по имени файла" />
+                </div>
+
+                @if (ViewModel.FilesError is not null)
+                {
+                    <p class="library-error" role="alert">@ViewModel.FilesError</p>
+                }
+
+                @if (ViewModel.Files.Count == 0 && !ViewModel.IsLoadingFiles && ViewModel.FilesError is null)
+                {
+                    <div class="library-empty-list">@(string.IsNullOrWhiteSpace(ViewModel.Search) ? "В хранилище пока нет файлов." : "Ничего не найдено.")</div>
+                }
+                else
+                {
+                    <div class="library-file-list" aria-label="Файлы медиатеки">
+                        @foreach (var fileItem in ViewModel.Files)
+                        {
+                            var isSelected = ViewModel.SelectedFile?.Id == fileItem.Id;
+                            <article @key="fileItem.Id" class="library-entry @(isSelected ? "expanded" : null)">
+                                <div class="library-file-row @(isSelected ? "selected" : null)">
+                                    <button type="button" class="library-file" aria-expanded="@isSelected" @onclick="() => ToggleFile(fileItem)">
+                                        <span class="library-file-icon">@(HasVideo(fileItem) ? "▶" : HasAudio(fileItem) ? "♫" : "▤")</span>
+                                        <span class="library-file-text">
+                                            <strong>@fileItem.Filename</strong>
+                                            <small>@FileSummary(fileItem)</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="library-delete-file" title="Удалить файл" aria-label="Удалить @fileItem.Filename"
+                                            @onclick="() => OpenDeleteConfirmation(fileItem)">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
+                                    </button>
+                                    <button type="button" class="expand-indicator" title="@(isSelected ? "Свернуть" : "Подробнее")" aria-label="@(isSelected ? "Свернуть" : "Подробнее")" aria-expanded="@isSelected" @onclick="() => ToggleFile(fileItem)">
+                                        @if (isSelected)
+                                        {
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                                        }
+                                    </button>
+                                </div>
+
+                                @if (isSelected && ViewModel.SelectedFile is { } selectedFile)
+                                {
+                                    <div class="library-expanded-content">
+                                        <StorageFileDetails @key="(selectedFile.Id.ToString() + _previewGeneration)" File="selectedFile"
+                                                            Thumbnail="ViewModel.SelectedThumbnail"
+                                                            ThumbnailLoading="ViewModel.IsLoadingThumbnail"
+                                                            PlaybackUrl="@ViewModel.PlaybackUrl(selectedFile.Id)"
+                                                            PlaybackValidation="@ViewModel.ValidatePlaybackAsync" />
+                                    </div>
+                                }
+                            </article>
+                        }
+                    </div>
+                }
+
+                @if (ViewModel.HasMore)
+                {
+                    <button type="button" class="library-load-more" disabled="@ViewModel.IsLoadingFiles" @onclick="ViewModel.LoadMoreAsync">
+                        @(ViewModel.IsLoadingFiles ? "Загрузка…" : "Показать ещё")
+                    </button>
+                }
+            </div>
+        }
     </ChildContent>
 </ServerPage>
+
+@if (_showDeleteConfirmation && ViewModel.SelectedFile is { } deleteFile)
+{
+    <div class="library-confirm-backdrop" @onclick="() => _showDeleteConfirmation = false">
+        <section class="library-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="library-delete-title" @onclick:stopPropagation="true">
+            <h2 id="library-delete-title">Удалить «@deleteFile.Filename» из медиатеки?</h2>
+            <p>Канал, использующий этот файл, может не запуститься. Сам канал не удаляется.</p>
+            @if (ViewModel.DeleteError is not null)
+            {
+                <p class="library-delete-error" role="alert">@ViewModel.DeleteError</p>
+            }
+            <div class="library-confirm-actions">
+                <button type="button" class="library-cancel" disabled="@ViewModel.IsDeleting" @onclick="() => _showDeleteConfirmation = false">Отмена</button>
+                <button type="button" class="library-delete-confirm" disabled="@ViewModel.IsDeleting" @onclick="DeleteFileAsync">
+                    @(ViewModel.IsDeleting ? "Удаление…" : "Удалить файл")
+                </button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private bool _showDeleteConfirmation;
+    private int _previewGeneration;
+
+    private Task SearchFilesAsync()
+    {
+        ViewModel.SelectFile(null);
+        return ViewModel.SearchFilesAsync(ViewModel.Search);
+    }
+
+    private void ToggleFile(UploadFileResponse file)
+    {
+        ViewModel.SelectFile(ViewModel.SelectedFile?.Id == file.Id ? null : file);
+        _previewGeneration++;
+    }
+
+    private void OpenDeleteConfirmation(UploadFileResponse file)
+    {
+        ViewModel.SelectFile(file);
+        // Remove the media element before attempting deletion so its Range request can't keep the file open.
+        _previewGeneration++;
+        _showDeleteConfirmation = true;
+    }
+
+    private async Task UploadFilesAsync(InputFileChangeEventArgs args)
+    {
+        var uploads = args.GetMultipleFiles(args.FileCount)
+            .Select(file => new ChannelFileUpload(file.Name, file.Size, () => file.OpenReadStream(long.MaxValue)))
+            .ToArray();
+        await ViewModel.UploadFilesAsync(uploads);
+    }
+
+    private async Task DeleteFileAsync()
+    {
+        if (await ViewModel.DeleteSelectedFileAsync())
+            _showDeleteConfirmation = false;
+    }
+
+    private static bool HasVideo(UploadFileResponse file) => file.MediaInfo is { Streams.Count: > 0 } media
+        ? media.Streams.Any(stream => stream is VideoStreamInfoResponse)
+        : file.MimeType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasAudio(UploadFileResponse file) => file.MediaInfo is { Streams.Count: > 0 } media
+        ? media.Streams.Any(stream => stream is AudioStreamInfoResponse)
+        : file.MimeType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase);
+
+    private static string FileSummary(UploadFileResponse file)
+    {
+        var parts = new List<string> { Units.Bytes(file.Length) };
+        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
+            parts.Add(file.MediaInfo.Format.ToUpperInvariant());
+        if (file.MediaInfo is { DurationMs: > 0 } media)
+            parts.Add(Units.ClockDuration(TimeSpan.FromMilliseconds(media.DurationMs)));
+        var video = file.MediaInfo?.Streams.OfType<VideoStreamInfoResponse>().FirstOrDefault();
+        if (video is not null)
+            parts.Add($"{video.Width} × {video.Height}");
+        return string.Join(" · ", parts);
+    }
+}

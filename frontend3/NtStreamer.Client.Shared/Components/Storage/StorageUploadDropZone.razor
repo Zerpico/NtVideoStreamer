@@ -1,0 +1,58 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="upload-drop @(Compact ? "compact" : null)" @ref="_zone">
+    <InputFile OnChange="ForwardFilesAsync" class="upload-input" aria-label="Выбрать файлы для загрузки" disabled="@IsUploading" multiple />
+    <svg class="upload-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 18.5H6.8a4.3 4.3 0 1 1 .6-8.56 5.4 5.4 0 0 1 10.3 1.14 3.8 3.8 0 0 1-.4 7.42H16M12 17v-7m0 0-2.5 2.5M12 10l2.5 2.5" /></svg>
+    <span class="upload-prompt">
+        <strong>@(IsUploading ? "Загрузка файлов…" : "Перетащите файлы сюда")</strong>
+        <small>или нажмите, чтобы выбрать несколько файлов</small>
+    </span>
+</div>
+
+@if (IsUploading)
+{
+    <div class="upload-progress-row">
+        <div class="upload-progress" role="progressbar" aria-label="Прогресс загрузки" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Math.Round(Progress * 100)">
+            <span style="width:@($"{Progress * 100:0}%")"></span>
+        </div>
+        <span class="upload-progress-text">@Math.Round(Progress * 100)%</span>
+        <button type="button" class="upload-cancel" title="Отменить загрузку" aria-label="Отменить загрузку" @onclick="OnCancel">×</button>
+    </div>
+}
+
+@code {
+    private ElementReference _zone;
+    private IJSObjectReference? _module;
+
+    [Parameter] public bool IsUploading { get; set; }
+    [Parameter] public double Progress { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> FilesSelected { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/channel-editor.js");
+            await _module.InvokeVoidAsync("attachDropZone", _zone);
+        }
+    }
+
+    private Task ForwardFilesAsync(InputFileChangeEventArgs args) => FilesSelected.InvokeAsync(args);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null)
+            return;
+        try
+        {
+            await _module.InvokeVoidAsync("detachDropZone", _zone);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

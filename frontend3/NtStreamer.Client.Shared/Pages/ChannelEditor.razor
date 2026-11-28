@@ -3,8 +3,6 @@
 @page "/channels/edit/{*Path}"
 @page "/s/{ServerId}/channels/edit/{*Path}"
 @inherits ServerPageBase<ChannelEditorViewModel>
-@implements IAsyncDisposable
-@inject IJSRuntime JS
 @using NtStreamer.Client.Shared.Formatting
 @using NtStreamer.SDK.Models
 @using NtStreamer.SDK.Models.Responses
@@ -152,91 +150,19 @@
                             <h2>Выберите файл</h2>
                             @if (ViewModel.File is { } selectedFile)
                             {
-                                <div class="selected-file">
-                                    <div class="selected-preview">
-                                        @if (ViewModel.FileThumbnail is { Length: > 0 } thumbnail)
-                                        {
-                                            <img src="@ThumbnailSource(thumbnail)" alt="Превью файла @selectedFile.Filename" />
-                                        }
-                                        else if (ViewModel.IsLoadingThumbnail)
-                                        {
-                                            <div class="preview-placeholder">Загрузка превью…</div>
-                                        }
-                                        else
-                                        {
-                                            <div class="preview-placeholder unavailable">
-                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h8A2.5 2.5 0 0 1 16 6.5v2l4-2.5v12L16 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 17.5z" /></svg>
-                                                <span>Превью недоступно</span>
-                                            </div>
-                                        }
-                                    </div>
-                                    <div class="selected-file-info">
-                                        <div class="selected-file-heading">
-                                            <strong>@selectedFile.Filename</strong>
-                                            @if (selectedFile.MediaInfo is { } summary)
-                                            {
-                                                <span class="file-summary">
-                                                    @if (summary.DurationMs > 0)
-                                                    {
-                                                        <span>@Units.ClockDuration(TimeSpan.FromMilliseconds(summary.DurationMs))</span>
-                                                    }
-                                                    @if (!string.IsNullOrWhiteSpace(summary.Bitrate))
-                                                    {
-                                                        <span>@summary.Bitrate</span>
-                                                    }
-                                                </span>
-                                            }
-                                        </div>
-                                        @if (selectedFile.MediaInfo is { } mediaInfo)
-                                        {
-                                            @if (mediaInfo.Streams.Count > 0)
-                                            {
-                                                <div class="selected-streams">
-                                                    @foreach (var stream in mediaInfo.Streams)
-                                                    {
-                                                        <div class="selected-stream-row">
-                                                            <strong>@StreamKind(stream)</strong>
-                                                            <span>@StreamDetails(stream)</span>
-                                                        </div>
-                                                    }
-                                                </div>
-                                            }
-                                            else
-                                            {
-                                                <span class="no-stream-info">Информация о дорожках недоступна</span>
-                                            }
-                                        }
-                                        else
-                                        {
-                                            <span class="no-stream-info">Параметры медиафайла не распознаны</span>
-                                        }
-                                    </div>
-                                    <span class="selected-check" aria-label="Выбран">✓</span>
-                                </div>
+                                <StorageFileDetails @key="selectedFile.Id" File="selectedFile" Thumbnail="ViewModel.FileThumbnail"
+                                                    ThumbnailLoading="ViewModel.IsLoadingThumbnail" />
                             }
 
                             <div class="file-toolbar">
-                                <div class="upload-drop" @ref="_uploadDropZone">
-                                    <InputFile OnChange="UploadFilesAsync" class="upload-input" aria-label="Выбрать файлы для загрузки" disabled="@ViewModel.IsUploading" multiple />
-                                    <svg class="upload-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 18.5H6.8a4.3 4.3 0 1 1 .6-8.56 5.4 5.4 0 0 1 10.3 1.14 3.8 3.8 0 0 1-.4 7.42H16M12 17v-7m0 0-2.5 2.5M12 10l2.5 2.5" /></svg>
-                                    <span class="upload-prompt"><strong>@(ViewModel.IsUploading ? "Загрузка файлов…" : "Перетащите файлы сюда")</strong><small>или нажмите, чтобы выбрать несколько файлов</small></span>
-                                </div>
+                                <StorageUploadDropZone IsUploading="ViewModel.IsUploading" Progress="ViewModel.UploadProgress"
+                                                       FilesSelected="UploadFilesAsync" OnCancel="ViewModel.CancelUpload" />
                                 <label class="field search-field">
                                     <span>Поиск в хранилище</span>
                                     <input type="search" @bind="ViewModel.FileSearch" @bind:event="oninput" @bind:after="SearchFilesAsync" placeholder="Введите часть имени файла" autocomplete="off" />
                                 </label>
                             </div>
 
-                            @if (ViewModel.IsUploading)
-                            {
-                                <div class="upload-progress-row">
-                                    <div class="upload-progress" role="progressbar" aria-label="Прогресс загрузки" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Math.Round(ViewModel.UploadProgress * 100)">
-                                        <span style="width:@($"{ViewModel.UploadProgress * 100:0}%")"></span>
-                                    </div>
-                                    <span class="upload-progress-text">@Math.Round(ViewModel.UploadProgress * 100)%</span>
-                                    <button type="button" class="upload-cancel" title="Отменить загрузку" aria-label="Отменить загрузку" @onclick="ViewModel.CancelUpload">×</button>
-                                </div>
-                            }
                             @if (ViewModel.FileError is not null)
                             {
                                 <p class="inline-error" role="alert">@ViewModel.FileError</p>
@@ -385,10 +311,6 @@
 
 @code {
     private int _loadedFilesForStep = -1;
-    private ElementReference _uploadDropZone;
-    private ElementReference _attachedDropZone;
-    private int _attachedDropStep = -1;
-    private IJSObjectReference? _module;
     [Parameter] public string? Path { get; set; }
 
     private static (EncoderRateMode Value, string Label)[] RateModes { get; } =
@@ -408,21 +330,6 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
-        if (ViewModel.ShowFilePicker && _attachedDropStep != ViewModel.CurrentStep)
-        {
-            if (_attachedDropStep >= 0)
-                await _module!.InvokeVoidAsync("detachDropZone", _attachedDropZone);
-            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/channel-editor.js");
-            _attachedDropZone = _uploadDropZone;
-            await _module.InvokeVoidAsync("attachDropZone", _attachedDropZone);
-            _attachedDropStep = ViewModel.CurrentStep;
-        }
-        else if (!ViewModel.ShowFilePicker && _attachedDropStep >= 0)
-        {
-            await _module!.InvokeVoidAsync("detachDropZone", _attachedDropZone);
-            _attachedDropStep = -1;
-        }
-
         if (ViewModel.ShowFilePicker && _loadedFilesForStep != ViewModel.CurrentStep)
         {
             _loadedFilesForStep = ViewModel.CurrentStep;
@@ -493,48 +400,4 @@
         return string.Join(" · ", parts);
     }
 
-    private static string ThumbnailSource(byte[] thumbnail) => $"data:image/jpeg;base64,{Convert.ToBase64String(thumbnail)}";
-
-    private static string StreamKind(MediaStreamInfoResponse stream) => stream switch
-    {
-        VideoStreamInfoResponse => "Видео",
-        AudioStreamInfoResponse => "Аудио",
-        _ => "Дорожка"
-    };
-
-    private static string StreamDetails(MediaStreamInfoResponse stream)
-    {
-        var parts = new List<string> { CodecLabel(stream.Codec) };
-        switch (stream)
-        {
-            case VideoStreamInfoResponse video:
-                if (video.Width > 0 && video.Height > 0)
-                    parts.Add($"{video.Width} × {video.Height}");
-                if (video.Fps > 0)
-                    parts.Add($"{video.Fps:0.##} fps");
-                break;
-            case AudioStreamInfoResponse audio:
-                if (audio.SampleRate > 0)
-                    parts.Add($"{audio.SampleRate / 1000d:0.##} кГц");
-                if (audio.Channels > 0)
-                    parts.Add(audio.Channels == 1 ? "моно" : audio.Channels == 2 ? "стерео" : $"{audio.Channels} кан.");
-                break;
-        }
-        if (stream.BitRate > 0)
-            parts.Add(Units.Bitrate(stream.BitRate));
-        return string.Join(" · ", parts);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_module is null)
-            return;
-        if (_attachedDropStep >= 0)
-        {
-            try { await _module.InvokeVoidAsync("detachDropZone", _attachedDropZone); }
-            catch (JSDisconnectedException) { }
-        }
-        try { await _module.DisposeAsync(); }
-        catch (JSDisconnectedException) { }
-    }
 }
