@@ -1,0 +1,35 @@
+.settings-page { display: grid; gap: 14px; width: min(100%, 980px); margin: 0 auto; padding: 0 0 20px; }
+.settings-block { overflow: hidden; min-width: 0; border: 1px solid var(--colorNeutralStroke2); border-radius: 8px; background: var(--colorNeutralBackground1); }
+.settings-block-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--colorNeutralStroke2); background: var(--colorNeutralBackground2); }
+.settings-block-header h2 { margin: 0; color: var(--colorNeutralForeground1); font-size: 14px; line-height: 1.25; font-weight: 600; }
+.settings-block-header p { margin: 2px 0 0; color: var(--colorNeutralForeground3); font-size: 10px; line-height: 1.25; }
+.settings-block-header > span { flex: 0 0 auto; color: var(--colorNeutralForeground3); font-size: 10px; }
+.settings-form-rows { padding: 8px 20px; }
+.settings-form-row { display: grid; grid-template-columns: minmax(130px, 18%) minmax(0, 1fr); align-items: center; gap: 14px; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--colorNeutralStroke2); }
+.settings-form-row:last-child { border-bottom: 0; }
+.settings-form-row > span:first-child { color: var(--colorNeutralForeground2); font-size: 12px; font-weight: 600; }
+.settings-field-label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.settings-field-label small { color: var(--colorNeutralForeground3); font-size: 10px; font-weight: 400; }
+.settings-input { box-sizing: border-box; width: 100%; height: 36px; padding: 6px 9px; border: 1px solid var(--colorNeutralStroke1); border-radius: 4px; background: var(--colorNeutralBackground1); color: var(--colorNeutralForeground1); font: inherit; font-size: 13px; }
+.settings-input:focus-visible { border-color: var(--colorBrandStroke1); outline: 2px solid color-mix(in srgb, var(--colorBrandStroke1) 25%, transparent); }
+.settings-input:disabled { background: var(--colorNeutralBackground3); color: var(--colorNeutralForegroundDisabled); }
+.settings-inline-value { display: flex; align-items: center; gap: 8px; background: var(--colorNeutralBackground3); color: var(--colorNeutralForeground2); }
+.settings-inline-value strong { font-size: 12px; font-weight: 400; }
+.settings-inline-value small { white-space: nowrap; }
+.settings-mono { font-family: var(--fontFamilyMonospace, monospace) !important; }
+.settings-hash { overflow-wrap: anywhere; font-size: 11px !important; }
+.settings-future-row > span:last-child { color: var(--colorNeutralForeground3); font-size: 11px; }
+.settings-page-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 0; }
+.settings-save-feedback { flex: 1 1 240px; min-width: 0; }
+.settings-hint { color: var(--colorNeutralForeground3); font-size: 10px; }
+.settings-error { color: var(--colorPaletteRedForeground1); font-size: 11px; }
+.settings-success { color: var(--colorPaletteGreenForeground2); font-size: 11px; }
+.settings-save { min-height: 36px; padding: 7px 15px; border: 1px solid transparent; border-radius: 4px; background: var(--colorBrandBackground); color: var(--colorNeutralForegroundOnBrand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.settings-save:hover:not(:disabled) { background: var(--colorBrandBackgroundHover); }
+.settings-save:disabled { opacity: .55; cursor: default; }
+
+@media (max-width: 650px) {
+    .settings-block-header, .settings-form-rows { padding-inline: 14px; }
+    .settings-form-row { grid-template-columns: minmax(112px, 32%) minmax(0, 1fr); gap: 8px; }
+    .settings-page-footer { padding-inline: 14px; }
+}

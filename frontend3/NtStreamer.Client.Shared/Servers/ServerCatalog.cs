@@ -98,6 +98,39 @@ public sealed class ServerCatalog : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>Update a server's API address after its HTTP listener port changes.</summary>
+    public void UpdateAddress(ServerSession server, Uri address)
+    {
+        var index = _servers.IndexOf(server);
+        if (index < 0)
+            throw new InvalidOperationException("The server does not belong to this catalog.");
+
+        var previous = server.Info;
+        var updated = previous with { Address = NormalizeAddress(address) };
+        if (previous == updated)
+            return;
+
+        server.UpdateInfo(updated);
+        if (!IsMultiServer)
+        {
+            // Web's sole server address exists only for this running app; its next launch uses the current origin/config.
+            Changed?.Invoke();
+            return;
+        }
+
+        try
+        {
+            Save();
+        }
+        catch
+        {
+            server.UpdateInfo(previous);
+            throw;
+        }
+
+        Changed?.Invoke();
+    }
+
     public void Dispose()
     {
         foreach (var server in _servers)

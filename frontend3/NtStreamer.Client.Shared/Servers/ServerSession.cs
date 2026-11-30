@@ -18,7 +18,7 @@ public sealed class ServerSession : IDisposable
         _routePrefix = isMultiServer ? $"s/{Uri.EscapeDataString(info.Id)}" : "";
     }
 
-    public ServerInfo Info { get; }
+    public ServerInfo Info { get; private set; }
 
     public string Id => Info.Id;
 
@@ -52,6 +52,18 @@ public sealed class ServerSession : IDisposable
         _http?.Dispose();
         _client = null;
         _http = null;
+    }
+
+    internal void UpdateInfo(ServerInfo info)
+    {
+        if (Info == info)
+            return;
+
+        _client?.Dispose();
+        _http?.Dispose();
+        _client = null;
+        _http = null;
+        Info = info;
     }
 
     private NtStreamerClient CreateClient()
