@@ -18,4 +18,6 @@ builder.Services.AddServerCatalog(new FixedServerStore(new ServerInfo("origin", 
 builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 
+LiveChartsSetup.Configure();
+
 await builder.Build().RunAsync();

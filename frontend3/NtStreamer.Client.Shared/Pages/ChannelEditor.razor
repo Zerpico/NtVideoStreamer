@@ -49,7 +49,7 @@
                         </label>
                         @if (ViewModel.IsEditing && ViewModel.SourceKind is { } lockedSourceKind)
                         {
-                            <span class="source-lock">Тип: @(lockedSourceKind == ChannelSourceKind.File ? "Файл" : "Генератор")</span>
+                            <span class="source-lock">Тип: @ChannelText.SourceType(lockedSourceKind)</span>
                         }
                     </div>
 
@@ -61,12 +61,12 @@
                             <div class="source-choices">
                                 <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.Generator)">
                                     <span class="choice-icon">▦</span>
-                                    <span><strong>Генератор</strong><small>Тестовое видео с настраиваемым паттерном</small></span>
+                                    <span><strong>@ChannelText.SourceType(ChannelSourceKind.Generator)</strong><small>Тестовое видео с настраиваемым паттерном</small></span>
                                     <span class="choice-arrow">›</span>
                                 </button>
                                 <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.File)">
                                     <span class="choice-icon">▤</span>
-                                    <span><strong>Файл</strong><small>Файл из хранилища или загрузка нового</small></span>
+                                    <span><strong>@ChannelText.SourceType(ChannelSourceKind.File)</strong><small>Файл из хранилища или загрузка нового</small></span>
                                     <span class="choice-arrow">›</span>
                                 </button>
                             </div>
@@ -101,7 +101,7 @@
                                     <select @bind="ViewModel.GeneratorCodec">
                                         @foreach (var codec in ChannelEditorViewModel.GeneratorCodecs)
                                         {
-                                            <option value="@codec">@CodecLabel(codec)</option>
+                                            <option value="@codec">@ChannelText.CodecLabel(codec)</option>
                                         }
                                     </select>
                                 </label>
@@ -183,7 +183,7 @@
                                     {
                                         <button type="button" class="storage-file @(ViewModel.File?.Id == file.Id ? "selected" : null)" @key="file.Id" @onclick="() => ViewModel.SelectFile(file)">
                                             <span class="storage-file-icon">@(file.MediaInfo?.Streams.Any(s => s is VideoStreamInfoResponse) == true ? "▶" : "♫")</span>
-                                            <span class="storage-file-name"><strong>@file.Filename</strong><small>@FileDetails(file)</small></span>
+                                            <span class="storage-file-name"><strong>@file.Filename</strong><small>@ChannelText.FileSummary(file, includeAudioTrackCount: true)</small></span>
                                             <span class="storage-file-date">@file.UploadDate.ToLocalTime().ToString("g")</span>
                                             @if (ViewModel.File?.Id == file.Id)
                                             {
@@ -219,7 +219,7 @@
                                     @if (ViewModel.TranscodeVideo)
                                     {
                                         <div class="form-grid nested-grid transcode-form">
-                                            <label class="field"><span>Кодек</span><select @bind="ViewModel.VideoCodec">@foreach (var codec in ChannelEditorViewModel.VideoCodecs) { <option value="@codec">@CodecLabel(codec)</option> }</select></label>
+                                            <label class="field"><span>Кодек</span><select @bind="ViewModel.VideoCodec">@foreach (var codec in ChannelEditorViewModel.VideoCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }</select></label>
                                             <label class="field"><span>Размер</span><select @bind="ViewModel.VideoSizeMode"><option value="@VideoSizeMode.Scale">Масштаб</option><option value="@VideoSizeMode.Fixed">Фиксированный</option></select></label>
                                             @if (ViewModel.VideoSizeMode == VideoSizeMode.Scale)
                                             {
@@ -263,8 +263,8 @@
                                     @if (ViewModel.TranscodeAudio)
                                     {
                                         <div class="form-grid nested-grid transcode-form">
-                                            <label class="field"><span>Кодек</span><select @bind="ViewModel.AudioCodec">@foreach (var codec in ChannelEditorViewModel.AudioCodecs) { <option value="@codec">@CodecLabel(codec)</option> }</select></label>
-                                            <label class="field"><span>Частота дискретизации</span><select @bind="ViewModel.AudioSampleRate">@foreach (var rate in ChannelEditorViewModel.SampleRates) { <option value="@rate">@(rate / 1000d) кГц</option> }</select></label>
+                                            <label class="field"><span>Кодек</span><select @bind="ViewModel.AudioCodec">@foreach (var codec in ChannelEditorViewModel.AudioCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }</select></label>
+                                            <label class="field"><span>Частота дискретизации</span><select @bind="ViewModel.AudioSampleRate">@foreach (var rate in ChannelEditorViewModel.SampleRates) { <option value="@rate">@Units.SampleRate(rate)</option> }</select></label>
                                             <label class="field"><span>Каналы</span><select @bind="ViewModel.AudioChannels"><option value="1">Моно</option><option value="2">Стерео</option></select></label>
                                             <label class="field"><span>Битрейт, Кбит/с</span><input type="number" min="1" max="1000" step="8" @bind="ViewModel.AudioBitrateKbps" /></label>
                                         </div>
@@ -365,39 +365,5 @@
     private string CancelHref(ServerSession server) => ViewModel.IsEditing
         ? server.ChannelHref(ViewModel.EditingPath!)
         : server.Href(ServerRoutes.Channels);
-
-    private static string CodecLabel(CodecType codec) => codec switch
-    {
-        CodecType.H264 => "H.264",
-        CodecType.HEVC => "HEVC",
-        CodecType.VVC => "VVC",
-        CodecType.VP8 => "VP8",
-        CodecType.VP9 => "VP9",
-        CodecType.MPEG2VIDEO => "MPEG-2 Video",
-        CodecType.MPEG4 => "MPEG-4",
-        CodecType.MJPEG => "Motion JPEG",
-        CodecType.AAC => "AAC",
-        CodecType.MP3 => "MP3",
-        CodecType.MP2 => "MP2",
-        CodecType.OPUS => "Opus",
-        CodecType.VORBIS => "Vorbis",
-        _ => codec.ToString()
-    };
-
-    private static string FileDetails(UploadFileResponse file)
-    {
-        var parts = new List<string> { Units.Bytes(file.Length) };
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
-            parts.Add(file.MediaInfo.Format.ToUpperInvariant());
-        if (file.MediaInfo is { DurationMs: > 0 } media)
-            parts.Add(Units.ClockDuration(TimeSpan.FromMilliseconds(media.DurationMs)));
-        var video = file.MediaInfo?.Streams.OfType<VideoStreamInfoResponse>().FirstOrDefault();
-        if (video is not null)
-            parts.Add($"{video.Width} × {video.Height}");
-        var audioCount = file.MediaInfo?.Streams.OfType<AudioStreamInfoResponse>().Count() ?? 0;
-        if (audioCount > 0)
-            parts.Add(audioCount == 1 ? "аудио" : $"{audioCount} аудио-дорожки");
-        return string.Join(" · ", parts);
-    }
 
 }

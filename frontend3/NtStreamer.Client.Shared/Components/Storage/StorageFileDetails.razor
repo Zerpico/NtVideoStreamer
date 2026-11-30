@@ -54,13 +54,13 @@
     <div class="file-metadata">
         <table class="channel-info-table"><tbody>
             <tr><th scope="row">Файл</th><td class="filename">@File.Filename</td></tr>
-            <tr><th scope="row">Тип</th><td>@(string.IsNullOrWhiteSpace(File.MediaInfo?.Format) ? File.MimeType : File.MediaInfo.Format.ToUpperInvariant())</td></tr>
+            <tr><th scope="row">Тип</th><td>@(ChannelText.MediaFormat(File.MediaInfo?.Format) ?? File.MimeType)</td></tr>
             <tr><th scope="row">Размер</th><td>@Units.Bytes(File.Length)</td></tr>
             @if (File.MediaInfo is { } media)
             {
                 @if (media.DurationMs > 0)
                 {
-                    <tr><th scope="row">Длительность</th><td>@Units.ClockDuration(TimeSpan.FromMilliseconds(media.DurationMs))</td></tr>
+                    <tr><th scope="row">Длительность</th><td>@Units.ClockDuration(media.DurationMs)</td></tr>
                 }
                 @if (!string.IsNullOrWhiteSpace(media.Bitrate))
                 {
@@ -70,7 +70,7 @@
                 {
                     @foreach (var track in ChannelText.SourceTracks(File))
                     {
-                        <tr><th scope="row">@TrackLabel(track)</th><td><TrackLine Track="track" /></td></tr>
+                        <tr><th scope="row">@ChannelText.TrackTypeLabel(track, "Дорожка")</th><td><TrackLine Track="track" /></td></tr>
                     }
                 }
                 else
@@ -109,13 +109,6 @@
     private bool PlayAsAudio => !HasVideo && HasAudio;
 
     private static string ThumbnailSource(byte[] thumbnail) => $"data:image/jpeg;base64,{Convert.ToBase64String(thumbnail)}";
-
-    private static string TrackLabel(TrackInfoResponse track) => track switch
-    {
-        VideoTrackInfoResponse => "Видео",
-        AudioTrackInfoResponse => "Аудио",
-        _ => "Дорожка"
-    };
 
     private async Task StartPlayback()
     {

@@ -2,7 +2,7 @@
 @using NtStreamer.SDK.Models.Responses
 
 <div class="track-line">
-    <span class="codec @(Track is VideoTrackInfoResponse ? "video" : "audio")">@Track.CodecType.ToString().ToUpperInvariant()</span>
+    <span class="codec @(Track is VideoTrackInfoResponse ? "video" : "audio")">@ChannelText.CodecLabel(Track.CodecType)</span>
     <span>@ChannelText.Track(Track)</span>
 </div>
 

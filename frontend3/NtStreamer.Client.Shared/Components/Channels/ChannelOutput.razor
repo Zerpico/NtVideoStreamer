@@ -9,7 +9,7 @@
         {
             @foreach (var track in tracks)
             {
-                <tr><th scope="row">@(track is VideoTrackInfoResponse ? "Видео" : track is AudioTrackInfoResponse ? "Аудио" : "Трек")</th><td><TrackLine Track="track" /></td></tr>
+                <tr><th scope="row">@ChannelText.TrackTypeLabel(track)</th><td><TrackLine Track="track" /></td></tr>
             }
         }
         else

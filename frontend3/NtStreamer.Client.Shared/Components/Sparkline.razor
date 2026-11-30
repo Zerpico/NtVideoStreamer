@@ -1,78 +1,177 @@
-@using System.Globalization
-@using System.Text
+@using System.Collections.ObjectModel
+@using LiveChartsCore
+@using LiveChartsCore.Defaults
+@using LiveChartsCore.Measure
+@using LiveChartsCore.SkiaSharpView
+@using LiveChartsCore.SkiaSharpView.Blazor
+@using LiveChartsCore.SkiaSharpView.Painting
+@using NtStreamer.Client.Shared.Services
 @using NtStreamer.Client.Shared.ViewModels
+@using SkiaSharp
 
-@* Мини-график истории метрики: SVG растягивается по ширине контейнера. Новые точки появляются справа,
-   поэтому неполная история занимает правую часть окна. Шкала от 0 до максимума истории. *@
-
-<svg class="sparkline" viewBox="0 0 @Width @Height" preserveAspectRatio="none" aria-hidden="true">
-    @if (_line is not null)
-    {
-        <path class="sparkline-area" d="@_area" fill="@Color" />
-        <path class="sparkline-line" d="@_line" stroke="@Color" />
-    }
-</svg>
+<div class="sparkline">
+    <CartesianChart Series="@_series"
+                    XAxes="@_xAxes"
+                    YAxes="@_yAxes"
+                    DrawMargin="@PlotMargin"
+                    AnimationsSpeed="@AnimationSpeed"
+                    LegendPosition="@HiddenLegend"
+                    TooltipPosition="@HiddenTooltip" />
+</div>
 
 @code {
-    private const int Width = 100;
-    private const int Height = 40;
-    private const double Padding = 2;
+    private static readonly TimeSpan AnimationSpeed = TimeSpan.FromMilliseconds(250);
+    private static readonly LiveChartsCore.Measure.Margin PlotMargin = new(0);
+    private static readonly LegendPosition HiddenLegend = LegendPosition.Hidden;
+    private static readonly LiveChartsCore.Measure.TooltipPosition HiddenTooltip = LiveChartsCore.Measure.TooltipPosition.Hidden;
+    private const string DefaultColor = "#0F6CBD";
+    private static readonly Dictionary<string, string> FluentColorFallbacks = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["--colorBrandForeground1"] = "#0F6CBD",
+        ["--colorPalettePurpleForeground2"] = "#8764B8",
+        ["--colorPaletteCyanForeground2"] = "#0078D4",
+        ["--colorPaletteBlueForeground2"] = "#115EA3",
+        ["--colorPaletteGreenForeground2"] = "#0E7A0D"
+    };
 
-    private MetricHistory? _history;
-    private int _version = -1;
-    private bool _changed;
-    private string? _line;
-    private string? _area;
+    private readonly ObservableCollection<ISeries> _series = [];
+    private readonly ObservableCollection<DateTimePoint> _values = [];
+    private readonly List<long> _timestamps = [];
+    private readonly DateTimeAxis[] _xAxes =
+    [
+        new DateTimeAxis(TimeSpan.FromSeconds(5), _ => string.Empty)
+        {
+            TextSize = 0,
+            LabelsPaint = TransparentPaint(),
+            SeparatorsPaint = TransparentPaint(),
+            TicksPaint = TransparentPaint(),
+            SubticksPaint = TransparentPaint(),
+            NamePaint = TransparentPaint(),
+            ShowSeparatorLines = false
+        }
+    ];
+    private readonly Axis[] _yAxes =
+    [
+        new Axis
+        {
+            MinLimit = 0,
+            TextSize = 0,
+            LabelsPaint = TransparentPaint(),
+            SeparatorsPaint = TransparentPaint(),
+            TicksPaint = TransparentPaint(),
+            SubticksPaint = TransparentPaint(),
+            ZeroPaint = TransparentPaint(),
+            NamePaint = TransparentPaint(),
+            ShowSeparatorLines = false
+        }
+    ];
+    private LineSeries<DateTimePoint> _line = null!;
+    private string? _appliedColor;
 
-    [Parameter, EditorRequired]
-    public MetricHistory History { get; set; } = default!;
+    [Parameter, EditorRequired] public MetricHistory History { get; set; } = default!;
+    [Parameter] public string Color { get; set; } = "var(--colorBrandForeground1)";
 
-    [Parameter]
-    public string Color { get; set; } = "var(--colorBrandForeground1)";
-
-    protected override bool ShouldRender() => _changed;
-
-    protected override void OnAfterRender(bool firstRender) => _changed = false;
+    protected override void OnInitialized()
+    {
+        LiveChartsSetup.Configure();
+        _line = new LineSeries<DateTimePoint>
+        {
+            Name = "Metric",
+            Values = _values,
+            GeometrySize = 0,
+            LineSmoothness = 0
+        };
+        _series.Add(_line);
+        base.OnInitialized();
+    }
 
     protected override void OnParametersSet()
     {
-        if (ReferenceEquals(_history, History) && _version == History.Version)
-            return;
+        var hex = ResolveColor(Color);
+        if (_appliedColor != hex)
+        {
+            if (!SKColor.TryParse(hex, out var color))
+            {
+                hex = DefaultColor;
+                color = SKColor.Parse(DefaultColor);
+            }
+            _line.Stroke = new SolidColorPaint(color, 1.5f);
+            _line.Fill = new SolidColorPaint(color.WithAlpha(32));
+            _appliedColor = hex;
+        }
 
-        _changed = true;
-        _history = History;
-        _version = History.Version;
-        Build();
+        SyncPoints();
     }
 
-    private void Build()
+    private void SyncPoints()
     {
         if (History.Count == 0)
         {
-            _line = _area = null;
+            _timestamps.Clear();
+            _values.Clear();
+            _xAxes[0].MinLimit = null;
+            _xAxes[0].MaxLimit = null;
             return;
         }
 
-        var max = History.Max;
-        var step = (double)Width / Math.Max(1, History.Capacity - 1);
-
-        // Одна точка рисуется отрезком в один шаг, чтобы её было видно
-        var points = Math.Max(2, History.Count);
-        var firstX = Width - step * (points - 1);
-
-        var line = new StringBuilder();
-        for (var i = 0; i < points; i++)
+        var firstTimestamp = History.TimestampAt(0).ToUnixTimeMilliseconds();
+        while (_timestamps.Count > 0 && _timestamps[0] < firstTimestamp)
         {
-            var value = History[Math.Min(i, History.Count - 1)];
-            var y = max <= 0
-                ? Height - Padding
-                : Height - Padding - value / max * (Height - 2 * Padding);
-            line.Append(i == 0 ? 'M' : 'L').Append(Format(firstX + step * i)).Append(',').Append(Format(y));
+            _timestamps.RemoveAt(0);
+            _values.RemoveAt(0);
         }
 
-        _line = line.ToString();
-        _area = $"{_line}V{Height}H{Format(firstX)}Z";
+        var lastTimestamp = _timestamps.Count > 0 ? _timestamps[^1] : long.MinValue;
+        for (var index = 0; index < History.Count; index++)
+        {
+            var timestamp = History.TimestampAt(index).ToUnixTimeMilliseconds();
+            if (timestamp <= lastTimestamp)
+                continue;
+
+            _timestamps.Add(timestamp);
+            _values.Add(new DateTimePoint(
+                DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime,
+                History[index]));
+            lastTimestamp = timestamp;
+        }
+
+        if (_timestamps.Count > 1)
+        {
+            _xAxes[0].MinLimit = DateTimeOffset.FromUnixTimeMilliseconds(_timestamps[0]).LocalDateTime.Ticks;
+            _xAxes[0].MaxLimit = DateTimeOffset.FromUnixTimeMilliseconds(_timestamps[^1]).LocalDateTime.Ticks;
+        }
+        else
+        {
+            _xAxes[0].MinLimit = null;
+            _xAxes[0].MaxLimit = null;
+        }
     }
 
-    private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    private static SolidColorPaint TransparentPaint() => new(SKColors.Transparent);
+
+    private static string ResolveColor(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return DefaultColor;
+
+        var color = value.Trim();
+        if (SKColor.TryParse(color, out _))
+            return color;
+
+        if (!color.StartsWith("var(", StringComparison.OrdinalIgnoreCase))
+            return DefaultColor;
+
+        var end = color.LastIndexOf(')');
+        var variable = color[4..(end > 4 ? end : color.Length)].Trim();
+        var separator = variable.IndexOf(',');
+        if (separator >= 0)
+        {
+            var fallback = variable[(separator + 1)..].Trim();
+            if (SKColor.TryParse(fallback, out _))
+                return fallback;
+            variable = variable[..separator].Trim();
+        }
+
+        return FluentColorFallbacks.TryGetValue(variable, out var hex) ? hex : DefaultColor;
+    }
 }

@@ -21,6 +21,10 @@ public static class Units
 
     public static string Number(long value) => value.ToString("#,0", Numbers);
 
+    /// <summary>Частота дискретизации в герцах: «44,1 кГц».</summary>
+    public static string SampleRate(int samplesPerSecond) =>
+        $"{(samplesPerSecond / 1000d).ToString("0.##", Numbers)}{Nbsp}кГц";
+
     /// <summary>Битрейт в бит/с: «3,9 Мбит/с».</summary>
     public static string Bitrate(double bitsPerSecond) => Scaled(bitsPerSecond, 1000, BitrateUnits);
 
@@ -47,6 +51,8 @@ public static class Units
         return duration.Hours == 0 ? $"{days}{Nbsp}д" : $"{days}{Nbsp}д {duration.Hours}{Nbsp}ч";
     }
 
+    public static string DurationSeconds(double seconds) => Duration(TimeSpan.FromSeconds(Math.Max(0, seconds)));
+
     /// <summary>Длительность в виде часов, минут и секунд: «00:01:23».</summary>
     public static string ClockDuration(TimeSpan duration)
     {
@@ -56,6 +62,14 @@ public static class Units
         return string.Create(CultureInfo.InvariantCulture,
             $"{(long)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}");
     }
+
+    public static string ClockDuration(long milliseconds) =>
+        ClockDuration(TimeSpan.FromMilliseconds(Math.Max(0, milliseconds)));
+
+    /// <summary>Короткая точность для pipeline latency, отдельная от форматирования uptime.</summary>
+    public static string Latency(TimeSpan duration) => duration.TotalMilliseconds < 1000
+        ? $"{duration.TotalMilliseconds.ToString("0.##", Numbers)}{Nbsp}мс"
+        : $"{duration.TotalSeconds.ToString("0.##", Numbers)}{Nbsp}с";
 
     /// <summary>Форма слова для числа: <c>Plural(5, "канал", "канала", "каналов")</c> → «каналов».</summary>
     public static string Plural(long count, string one, string few, string many)

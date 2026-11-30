@@ -21,6 +21,7 @@ internal static class Program
         builder.Services.AddServerCatalog(new FileServerStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.DataFolderName)));
         builder.Services.AddFluentUIComponents();
+        LiveChartsSetup.Configure();
         builder.RootComponents.Add<HostRoutes>("#app");
         builder.RootComponents.Add<Microsoft.AspNetCore.Components.Web.HeadOutlet>("head::after");
 

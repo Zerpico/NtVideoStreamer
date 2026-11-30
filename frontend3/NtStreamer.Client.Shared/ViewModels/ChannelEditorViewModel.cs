@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Formatting;
 using NtStreamer.Client.Shared.Servers;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -105,11 +106,11 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     public bool IsLastStep => CurrentStep >= Steps.Count - 1;
     public string CurrentStepTitle => Steps.Count == 0 ? "" : Steps[Math.Clamp(CurrentStep, 0, Steps.Count - 1)];
     public IReadOnlyList<string> Steps => IsEditing
-        ? SourceKind == ChannelSourceKind.File ? ["Файл", "Перекодирование"] : ["Параметры генератора"]
+        ? SourceKind == ChannelSourceKind.File ? [ChannelText.SourceType(SourceKind), "Перекодирование"] : ["Параметры генератора"]
         : SourceKind switch
         {
-            ChannelSourceKind.Generator => ["Источник", "Генератор"],
-            ChannelSourceKind.File => ["Источник", "Файл", "Перекодирование"],
+            ChannelSourceKind.Generator => ["Источник", ChannelText.SourceType(SourceKind)],
+            ChannelSourceKind.File => ["Источник", ChannelText.SourceType(SourceKind), "Перекодирование"],
             _ => ["Источник"]
         };
 
@@ -624,7 +625,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 Codec = AudioCodec,
                 SampleRate = AudioSampleRate,
                 Channels = AudioChannels,
-                Bitrate = AudioBitrateKbps * 1000
+                Bitrate = UnitConversions.KilobitsPerSecondToBitsPerSecond(AudioBitrateKbps)
             } : null,
             Filters = [.. _preservedFilters.Select(filter => filter.Clone())]
         };
@@ -633,14 +634,14 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     private (int? Bitrate, int? MaxBitrate, int? Quality) GeneratorRate() => GeneratorRateMode switch
     {
         EncoderRateMode.Quality => (null, null, GeneratorQuality),
-        EncoderRateMode.ConstantBitrate => (GeneratorBitrateKbps * 1000, GeneratorBitrateKbps * 1000, null),
+        EncoderRateMode.ConstantBitrate => (UnitConversions.KilobitsPerSecondToBitsPerSecond(GeneratorBitrateKbps), UnitConversions.KilobitsPerSecondToBitsPerSecond(GeneratorBitrateKbps), null),
         _ => (null, null, null)
     };
 
     private (int? Bitrate, int? MaxBitrate, int? Quality) VideoRate() => VideoRateMode switch
     {
         EncoderRateMode.Quality => (null, null, VideoQuality),
-        EncoderRateMode.ConstantBitrate => (VideoBitrateKbps * 1000, VideoBitrateKbps * 1000, null),
+        EncoderRateMode.ConstantBitrate => (UnitConversions.KilobitsPerSecondToBitsPerSecond(VideoBitrateKbps), UnitConversions.KilobitsPerSecondToBitsPerSecond(VideoBitrateKbps), null),
         _ => (null, null, null)
     };
 
@@ -678,7 +679,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         else if (generator.Bitrate is { } bitrate)
         {
             GeneratorRateMode = EncoderRateMode.ConstantBitrate;
-            GeneratorBitrateKbps = Math.Max(1, bitrate / 1000);
+            GeneratorBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));
         }
         else
         {
@@ -727,7 +728,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             else if (video.Bitrate is { } bitrate)
             {
                 VideoRateMode = EncoderRateMode.ConstantBitrate;
-                VideoBitrateKbps = Math.Max(1, bitrate / 1000);
+                VideoBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));
             }
         }
         if (config?.Audio is { } audio)
@@ -736,7 +737,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             AudioSampleRate = audio.SampleRate;
             AudioChannels = audio.Channels;
             if (audio.Bitrate is { } bitrate)
-                AudioBitrateKbps = Math.Max(1, bitrate / 1000);
+                AudioBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));
         }
     }
 

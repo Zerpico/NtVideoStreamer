@@ -53,7 +53,7 @@ public sealed partial class OverviewViewModel(ServerCatalog catalog) : ServerVie
 
     public string? ServerUptime => SystemMetrics is null
         ? null
-        : $"Работает {Units.Duration(TimeSpan.FromSeconds(SystemMetrics.Process.UptimeSeconds))}";
+        : $"Работает {Units.DurationSeconds(SystemMetrics.Process.UptimeSeconds)}";
 
     public string? ServerProcess => SystemMetrics is null
         ? null

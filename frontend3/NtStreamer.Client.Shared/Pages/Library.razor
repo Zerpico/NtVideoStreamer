@@ -44,7 +44,7 @@
                                         <span class="library-file-icon">@(HasVideo(fileItem) ? "▶" : HasAudio(fileItem) ? "♫" : "▤")</span>
                                         <span class="library-file-text">
                                             <strong>@fileItem.Filename</strong>
-                                            <small>@FileSummary(fileItem)</small>
+                                             <small>@ChannelText.FileSummary(fileItem)</small>
                                         </span>
                                     </button>
                                     <button type="button" class="library-delete-file" title="Удалить файл" aria-label="Удалить @fileItem.Filename"
@@ -155,16 +155,4 @@
         ? media.Streams.Any(stream => stream is AudioStreamInfoResponse)
         : file.MimeType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase);
 
-    private static string FileSummary(UploadFileResponse file)
-    {
-        var parts = new List<string> { Units.Bytes(file.Length) };
-        if (!string.IsNullOrWhiteSpace(file.MediaInfo?.Format))
-            parts.Add(file.MediaInfo.Format.ToUpperInvariant());
-        if (file.MediaInfo is { DurationMs: > 0 } media)
-            parts.Add(Units.ClockDuration(TimeSpan.FromMilliseconds(media.DurationMs)));
-        var video = file.MediaInfo?.Streams.OfType<VideoStreamInfoResponse>().FirstOrDefault();
-        if (video is not null)
-            parts.Add($"{video.Width} × {video.Height}");
-        return string.Join(" · ", parts);
-    }
 }
