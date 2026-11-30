@@ -48,6 +48,7 @@
 
         _self = DotNetObjectReference.Create(this);
         _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/Layout/MainLayout.razor.js");
+        await _module.InvokeVoidAsync("dismissSplash");
         _observer = await _module.InvokeAsync<IJSObjectReference>("observeWidth", _self, CompactBelowWidth);
         OnNarrowChanged(await _observer.InvokeAsync<bool>("isNarrow"));
     }

@@ -11,3 +11,7 @@ export function observeWidth(dotNet, width) {
         dispose: () => query.removeEventListener('change', notify)
     };
 }
+
+export function dismissSplash() {
+    document.getElementById('splash')?.remove();
+}
