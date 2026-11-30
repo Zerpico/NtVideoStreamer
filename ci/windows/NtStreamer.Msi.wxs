@@ -60,7 +60,7 @@
                       Wait="yes" />
     </Component>
 
-    <Component Id="ProgramDataConfig" Directory="DATAFOLDER" Guid="ACCF69DC-CE8B-48B5-9E6C-0E1FCA9BF177" Permanent="yes">
+    <Component Id="ProgramDataConfig" Directory="DATAFOLDER" Guid="ACCF69DC-CE8B-48B5-9E6C-0E1FCA9BF177" Permanent="yes" NeverOverwrite="yes">
       <File Id="InitialServerConfig"
             Source="$(var.ConfigTemplate)"
             Name="server_config.json"

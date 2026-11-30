@@ -60,6 +60,11 @@ of `banner.png` clear for the black text.
 Service install, `server_config.json` migration and upgrade behavior are
 unchanged; see the port note below.
 
+The Windows installer treats `%ProgramData%\NtStreamer\server_config.json` as a
+permanent, never-overwritten component: it is created from the template only
+when missing, and an existing configuration is kept across install, repair and
+upgrade. Delete the file manually to regenerate the default.
+
 The root `build.sh` and `build.bat` are convenience wrappers for these canonical
 scripts. Both backend publishes use `SelfContained=true`, partial trimming,
 `DebugType=None`, `DebugSymbols=false`, `PublishSingleFile=true`, and

@@ -18,8 +18,13 @@ if (-not $files) {
 }
 
 function Get-IdSuffix([string]$Value) {
-    $bytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Value))
-    return [Convert]::ToHexString($bytes).Substring(0, 16)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Value))
+        return ([System.BitConverter]::ToString($bytes) -replace '-', '').Substring(0, 16)
+    } finally {
+        $sha.Dispose()
+    }
 }
 
 $namespaceUri = 'http://wixtoolset.org/schemas/v4/wxs'
@@ -39,7 +44,7 @@ $null = $fragment.AppendChild($componentGroup)
 
 $directories = @{}
 foreach ($file in $files) {
-    $relativePath = [System.IO.Path]::GetRelativePath($publishRoot, $file.FullName)
+    $relativePath = $file.FullName.Substring($publishRoot.Length).TrimStart([char]'\', [char]'/')
     $segments = $relativePath -split '[\\/]'
     $parent = $directoryRef
     $currentRelativeDirectory = ''
