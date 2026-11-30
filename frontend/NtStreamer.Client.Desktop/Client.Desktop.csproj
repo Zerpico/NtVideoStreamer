@@ -1,34 +1,23 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <!--If you are willing to use platform-specific APIs, use conditional compilation.
-    See https://docs.avaloniaui.net/docs/guides/platforms/platform-specific-code/dotnet for more details.-->
     <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <!-- Required by [LibraryImport] (DesktopInteractionHints). -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OutputType>WinExe</OutputType>
     <AssemblyName>NtStreamer.Client.Desktop</AssemblyName>
     <RootNamespace>NtStreamer.Client.Desktop</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
   </PropertyGroup>
-
-  <PropertyGroup>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>..\..\resources\icon.ico</ApplicationIcon>
-  </PropertyGroup>
-
 
   <ItemGroup>
-    <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="FFmpeg.AutoGen" PrivateAssets="all" />
-    <PackageReference Include="FFMpeg.runtime" />
-    <PackageReference Include="NAudio.Core" />
-    <PackageReference Include="NAudio.Wasapi" />
-    <PackageReference Include="NAudio.Alsa" />
-    <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Markup.Xaml.Loader" PrivateAssets="All" />
-    <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="HotAvalonia" PrivateAssets="All" Publish="True" />
+    <PackageReference Include="PhotinoX.Blazor" Version="5.5.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.8" />
+    <ProjectReference Include="..\NtStreamer.Client.Shared\Client.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NtStreamer.Client.Ui\Client.Ui.csproj" />
+    <Content Update="wwwroot\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 </Project>

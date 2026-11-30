@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
-	<uses-permission android:name="android.permission.INTERNET" />
-	<!-- The server speaks plain HTTP on the LAN (Kestrel listens on IPAddress.Any without TLS).
-	     Android 9+ blocks cleartext traffic by default, which made every API request fail with
-	     "Connection failure"; the browser client works because it opens the same HTTP origin. -->
-	<application android:label="NtStreamer" android:icon="@drawable/Icon" android:usesCleartextTraffic="true" />
-</manifest>
