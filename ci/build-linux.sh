@@ -32,7 +32,9 @@ dotnet publish frontend/NtStreamer.Client.Web/Client.Web.csproj \
     --configuration Release \
     --output "$web_output" \
     -p:CompressionEnabled=false \
-    -p:RunAOTCompilation=true
+    -p:RunAOTCompilation=true \
+    -p:InvariantGlobalization=true \
+    -p:BlazorEnableTimeZoneSupport=false
 
 echo "[2/3] Publishing self-contained trimmed backend ($rid)"
 rm -rf "$app_output"
@@ -46,7 +48,8 @@ dotnet publish src/NtStreamer.App/App.csproj \
     -p:TrimMode=partial \
     -p:DebugType=None \
     -p:DebugSymbols=false \
-    -p:PublishSingleFile=false \
+    -p:PublishSingleFile=true \
+    -p:IncludeNativeLibrariesForSelfExtract=true \
     -p:PublishAot=false
 
 echo "[3/3] Merging WebAssembly wwwroot into backend output"

@@ -49,7 +49,9 @@ try {
         '--configuration', 'Release',
         '--output', $webOutput,
         '-p:CompressionEnabled=false',
-        '-p:RunAOTCompilation=true'
+        '-p:RunAOTCompilation=true',
+        '-p:InvariantGlobalization=true',
+        '-p:BlazorEnableTimeZoneSupport=false'
     )
 } finally {
     if ($null -eq $originalTemp) { Remove-Item Env:TEMP -ErrorAction SilentlyContinue } else { $env:TEMP = $originalTemp }
@@ -70,7 +72,8 @@ Invoke-Dotnet @(
     '-p:TrimMode=partial',
     '-p:DebugType=None',
     '-p:DebugSymbols=false',
-    '-p:PublishSingleFile=false',
+    '-p:PublishSingleFile=true',
+    '-p:IncludeNativeLibrariesForSelfExtract=true',
     '-p:PublishAot=false'
 )
 

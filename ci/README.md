@@ -35,10 +35,13 @@ stores media under `%ProgramData%\NtStreamer\media`.
 
 The root `build.sh` and `build.bat` are convenience wrappers for these canonical
 scripts. Both backend publishes use `SelfContained=true`, partial trimming,
-`DebugType=None`, `DebugSymbols=false`, `PublishSingleFile=false`, and
-`PublishAot=false`. WebAssembly AOT is enabled separately with
-`RunAOTCompilation=true`. The scripts point temporary build files at the ignored
-repository `.tmpbuild/` directory to avoid Unicode user-temp paths in the AOT toolchain.
+`DebugType=None`, `DebugSymbols=false`, `PublishSingleFile=true`, and
+`PublishAot=false`. Native backend libraries are bundled and extracted at startup.
+WebAssembly AOT is enabled separately with `RunAOTCompilation=true`; invariant
+globalization and disabled time-zone data reduce the client payload. Culture-based
+date/number formatting becomes invariant, and local-time conversion may fall back to UTC.
+The scripts point temporary build files at the ignored repository `.tmpbuild/` directory
+to avoid Unicode user-temp paths in the AOT toolchain.
 
 Changing the server ports asks the backend to exit cleanly. systemd is configured
 with `Restart=always`; the native Windows service will remain stopped after this
