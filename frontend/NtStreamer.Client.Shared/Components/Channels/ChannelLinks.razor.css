@@ -1,0 +1,8 @@
+.links-row > td { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.link-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
+.protocol-button { min-height: 26px; padding: 3px 9px; border: 1px solid var(--colorNeutralStroke1); border-radius: 4px; background: var(--colorNeutralBackground1); color: var(--colorNeutralForeground1); font: inherit; font-size: 11px; line-height: 1.2; cursor: pointer; }
+.protocol-button:hover { background: var(--colorNeutralBackground1Hover); }
+.protocol-button:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: 1px; }
+.unavailable { color: var(--colorNeutralForeground3); font-size: 11px; }
+.copy-status { margin-left: auto; color: var(--colorNeutralForeground3); font-size: 11px; white-space: nowrap; }
+@media (max-width: 700px) { .links-row > td { flex-wrap: wrap; } .copy-status { margin-left: auto; } }

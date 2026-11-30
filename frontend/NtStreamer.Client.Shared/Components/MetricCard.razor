@@ -1,0 +1,62 @@
+@* Карточка «Обзора»: заголовок с иконкой, крупное значение, пояснение и необязательный график.
+   Пока значения нет (Value == null), вместо текста - заглушки того же размера. *@
+
+<a class="metric-card" href="@Href">
+    <div class="metric-card-header">
+        <FluentIcon Value="@Icon" Color="Color.Custom" CustomColor="currentColor" />
+        <span>@Title</span>
+    </div>
+
+    @if (Value is null)
+    {
+        <FluentSkeleton Class="metric-card-skeleton" Width="45%" Height="28px" Shimmer="true" />
+        @for (var i = 0; i < Math.Max(1, DetailLines); i++)
+        {
+            <FluentSkeleton Class="metric-card-skeleton" Width="80%" Height="16px" Shimmer="true" />
+        }
+    }
+    else
+    {
+        <div class="metric-card-value">@Value</div>
+        @ChildContent
+    }
+
+    @if (Chart is not null)
+    {
+        <div class="metric-card-chart">
+            @if (Value is null)
+            {
+                <FluentSkeleton Width="100%" Height="40px" Shimmer="true" />
+            }
+            else
+            {
+                @Chart
+            }
+        </div>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public Icon Icon { get; set; } = default!;
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Строки пояснения под значением (<c>metric-card-detail</c>).</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Сколько строк пояснения показать заглушкой, пока данных нет.</summary>
+    [Parameter]
+    public int DetailLines { get; set; } = 1;
+
+    [Parameter]
+    public RenderFragment? Chart { get; set; }
+
+    [Parameter]
+    public string? Href { get; set; }
+}

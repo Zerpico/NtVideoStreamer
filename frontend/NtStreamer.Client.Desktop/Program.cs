@@ -1,36 +1,36 @@
-﻿using System;
-using Avalonia;
 using Microsoft.Extensions.DependencyInjection;
-using NtStreamer.Client.Core.Abstractions;
-using NtStreamer.Client.Core.Services;
-using NtStreamer.Client.Desktop.Playback;
-using NtStreamer.Client.Ui;
-using NtStreamer.Client.Ui.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.FluentUI.AspNetCore.Components;
+using NtStreamer.Client.Desktop.Components;
+using NtStreamer.Client.Desktop.Services;
+using NtStreamer.Client.Shared;
+using NtStreamer.Client.Shared.Servers;
+using NtStreamer.Client.Shared.Services;
+using Photino.Blazor;
 
 namespace NtStreamer.Client.Desktop;
 
-internal sealed class Program
+internal static class Program
 {
-    // Initialization code. Don't use any Avalonia, third-party APIs or any
-    // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
-    // yet and stuff might break.
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp()
-        .StartWithClassicDesktopLifetime(args);
-
-    // Avalonia configuration, don't remove; also used by visual designer.
-    public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .WithInterFont()
-            .LogToTrace()
-            .UsePlatformServices(ConfigureServices);
-
-    private static void ConfigureServices(IServiceCollection services)
+    private static int Main(string[] args)
     {
-        services.AddSingleton<INavigationPlatform, InAppNavigationPlatform>();
-        services.AddSingleton<IServerStore, FileServerStore>();
-        services.AddSingleton(DesktopInteractionHints.Create());
-        services.AddSingleton<IPlayerFactory, DesktopPlayerFactory>();
+        var builder = PhotinoBlazorApp.CreateBuilder(args);
+
+        builder.Services.AddSingleton<IFormFactor, FormFactor>();
+        builder.Services.AddServerCatalog(new FileServerStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.DataFolderName)));
+        builder.Services.AddFluentUIComponents();
+        LiveChartsSetup.Configure();
+        builder.RootComponents.Add<HostRoutes>("#app");
+        builder.RootComponents.Add<Microsoft.AspNetCore.Components.Web.HeadOutlet>("head::after");
+
+#if DEBUG
+        builder.Logging.AddDebug();
+#endif
+
+        using var app = builder.Build();
+        app.MainWindow.SetTitle(AppInfo.Name);
+        return app.Run();
     }
 }

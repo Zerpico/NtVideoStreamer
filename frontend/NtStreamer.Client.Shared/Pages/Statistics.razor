@@ -1,0 +1,328 @@
+@page "/statistics"
+@page "/s/{ServerId}/statistics"
+@inherits ServerPageBase<StatisticsViewModel>
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.Client.Shared.Components.Statistics
+@using NtStreamer.SDK.Models
+@using NtStreamer.SDK.Models.Responses
+@using NtStreamer.SDK.Realtime
+
+<ServerPage Server="ViewModel.Server" Title="Статистика" Loading="ViewModel.IsLoading" Error="@ViewModel.Error">
+    @if (ViewModel.ConnectionLost)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" Class="statistics-connection-banner">
+            Связь с метриками потеряна. Жду переподключения; отображаются последние полученные значения.
+        </FluentMessageBar>
+    }
+
+    <FluentTabs ActiveTabId="@ActiveTab" ActiveTabIdChanged="OnTabChanged">
+        <FluentTab Id="@ChannelsTab" Header="Каналы" IconStart="@(new Icons.Regular.Size20.Video())">
+            <div class="statistics-tab">
+                @if (ViewModel.Summary is { } summary)
+                {
+                    <div class="statistics-kpis">
+                        <section class="statistics-kpi">
+                            <span>Каналы</span>
+                            <strong>@summary.TotalChannels</strong>
+                            <small>@summary.Channels.Count каналов передают поток</small>
+                        </section>
+                        <section class="statistics-kpi">
+                            <span>Подписчики</span>
+                            <strong>@summary.TotalSubscribers</strong>
+                            <small>на всех каналах</small>
+                        </section>
+                        <section class="statistics-kpi">
+                            <span>Общий битрейт</span>
+                            <strong>@Units.Bitrate(summary.TotalBitrate)</strong>
+                            <small>выходящий поток</small>
+                        </section>
+                        <section class="statistics-kpi protocol-kpi">
+                            <span>Протоколы</span>
+                            <div class="protocol-chips">
+                                @if (summary.SubscribersByProtocol.Count == 0)
+                                {
+                                    <small>Нет подписчиков</small>
+                                }
+                                else
+                                {
+                                    @foreach (var protocol in summary.SubscribersByProtocol.OrderBy(item => item.Key))
+                                    {
+                                        <span class="protocol-chip">@ProtocolName(protocol.Key) <b>@protocol.Value</b></span>
+                                    }
+                                }
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="statistics-section-heading">
+                        <div><h2>Каналы</h2><span>Обновление каждую секунду · история около 30 секунд</span></div>
+                        <div class="chart-mode" aria-label="Режим графиков каналов">
+                            <button type="button" class="@(ViewModel.ChartMode == StatisticsChartMode.Latency ? "active" : null)" @onclick="() => ViewModel.ChartMode = StatisticsChartMode.Latency">Задержка</button>
+                            <button type="button" class="@(ViewModel.ChartMode == StatisticsChartMode.Bitrate ? "active" : null)" @onclick="() => ViewModel.ChartMode = StatisticsChartMode.Bitrate">Битрейт</button>
+                        </div>
+                    </div>
+
+                    @if (summary.Channels.Count == 0)
+                    {
+                        <div class="statistics-empty">Активных каналов пока нет.</div>
+                    }
+                    else
+                    {
+                        <div class="statistics-channels">
+                            @foreach (var channel in summary.Channels)
+                            {
+                                var expanded = ViewModel.SelectedChannelPath == channel.ChannelPath;
+                                <article @key="channel.ChannelPath" class="statistics-channel @(expanded ? "expanded" : null)">
+                                    <button type="button" class="channel-summary-row" aria-expanded="@expanded" @onclick="() => ViewModel.ToggleChannelAsync(channel.ChannelPath)">
+                                        <span class="channel-live-dot" aria-hidden="true"></span>
+                                        <strong class="channel-path">@channel.ChannelPath</strong>
+                                        <span class="channel-bitrate">@Units.Bitrate(channel.TotalBitrate)</span>
+                                        <span class="channel-subscribers">@channel.SubscriberCount @Units.Plural(channel.SubscriberCount, "зритель", "зрителя", "зрителей")</span>
+                                        <span class="channel-protocols">@ProtocolSummary(channel.SubscribersByProtocol)</span>
+                                        <span class="channel-chevron" aria-hidden="true">
+                                            @if (expanded)
+                                            {
+                                                <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                                            }
+                                            else
+                                            {
+                                                <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+                                            }
+                                        </span>
+                                    </button>
+
+                                    @if (expanded)
+                                    {
+                                        <div class="channel-expanded-content">
+                                            <div class="channel-detail-meta">
+                                                <span>Источник: @ReconnectLabel(channel.SourceReconnects)</span>
+                                                @if (ViewModel.SelectedDetail is { } detail && detail.ChannelPath == channel.ChannelPath)
+                                                {
+                                                    <span>@detail.Tracks.Count @Units.Plural(detail.Tracks.Count, "дорожка", "дорожки", "дорожек") · @detail.Subscribers.Count подписчиков</span>
+                                                }
+                                            </div>
+                                            @if (ViewModel.DetailError is not null)
+                                            {
+                                                <FluentMessageBar Intent="MessageBarIntent.Error">Не удалось загрузить подробные метрики: @ViewModel.DetailError</FluentMessageBar>
+                                            }
+                                            else if (ViewModel.IsDetailLoading || ViewModel.SelectedDetail is null)
+                                            {
+                                                <div class="detail-loading"><span class="detail-spinner" aria-hidden="true"></span>Подключение к метрикам канала…</div>
+                                            }
+                                            else if (ViewModel.SelectedTracks.Count == 0)
+                                            {
+                                                <div class="statistics-empty compact">В канале нет активных дорожек.</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="track-grid">
+                                                    @foreach (var track in ViewModel.SelectedTracks)
+                                                    {
+                                                        <section class="track-card" @key="track.TrackIndex">
+                                                            <header class="track-card-heading">
+                                                                <div>
+                                                                    <span class="track-type">@track.Type · #@track.TrackIndex</span>
+                                                                    <strong>@ChannelText.CodecLabel(track.Codec)</strong>
+                                                                    @if (!string.IsNullOrWhiteSpace(track.Details))
+                                                                    {
+                                                                        <small>@track.Details</small>
+                                                                    }
+                                                                </div>
+                                                                @if (track.Errors > 0)
+                                                                {
+                                                                    <span class="track-errors">Ошибки: @track.Errors</span>
+                                                                }
+                                                            </header>
+                                                            <MetricLineChart Stages="track.Stages" Mode="ViewModel.ChartMode" />
+                                                        </section>
+                                                    }
+                                                </div>
+
+                                                @if (ViewModel.SelectedDetail.Subscribers.Count > 0)
+                                                {
+                                                    <div class="subscribers-section">
+                                                        <h3>Подписчики</h3>
+                                                        <div class="subscriber-table-wrap">
+                                                            <table class="subscriber-table">
+                                                                <thead><tr><th>Подписчик</th><th>Протокол</th><th>Адрес</th><th>Отправлено</th><th>Получено</th><th>Потери</th></tr></thead>
+                                                                <tbody>
+                                                                    @foreach (var subscriber in ViewModel.SelectedDetail.Subscribers)
+                                                                    {
+                                                                        <tr @key="subscriber.SubscriberId">
+                                                                            <td>@subscriber.SubscriberId</td><td>@ProtocolName(subscriber.Protocol)</td>
+                                                                            <td>@subscriber.RemoteEndPoint</td><td>@Units.Bytes(subscriber.BytesSent)</td>
+                                                                            <td>@Units.Bytes(subscriber.BytesReceived)</td><td>@subscriber.DroppedPackets</td>
+                                                                        </tr>
+                                                                    }
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            }
+                                        </div>
+                                    }
+                                </article>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="statistics-empty">@(ViewModel.IsLoading ? "Подключение к метрикам каналов…" : "Метрики каналов пока недоступны.")</div>
+                }
+            </div>
+        </FluentTab>
+
+        <FluentTab Id="@SystemTab" Header="Система" IconStart="@(new Icons.Regular.Size20.Gauge())">
+            <div class="statistics-tab">
+                @if (ViewModel.SystemMetrics is { } system)
+                {
+                    <div class="statistics-section-heading system-heading">
+                        <div><h2>Состояние сервера</h2><span>Обновление каждые 2 секунды · история около минуты</span></div>
+                    </div>
+
+                    <div class="system-kpis">
+                        <section class="system-card">
+                            <span>Операционная система</span>
+                            <strong>@OsLabel(system.Os.Type)</strong>
+                            <small>@system.Os.Architecture · @system.Os.Version</small>
+                        </section>
+                        <section class="system-card">
+                            <span>Процессор</span>
+                            <strong class="truncate" title="@system.Cpu.Name">@CleanCpuName(system.Cpu.Name)</strong>
+                            <small>@CoreSummary(system.Cpu)</small>
+                        </section>
+                        <section class="system-card">
+                            <span>Время работы процесса</span>
+                            <strong>@Units.DurationSeconds(system.Process.UptimeSeconds)</strong>
+                            <small>@system.Process.ThreadCount потоков · @system.Process.HandleCount handles</small>
+                        </section>
+                    </div>
+
+                    <div class="system-metric-grid">
+                        <MetricHistoryCard Title="CPU машины" Value="@Units.Percent(system.Cpu.UsagePercent)" Detail="@CoreSummary(system.Cpu)" History="ViewModel.MachineCpu" Color="var(--colorPalettePurpleForeground2)" />
+                        <MetricHistoryCard Title="Память машины" Value="@Units.Percent(system.Memory.UsagePercent)" Detail="@($"{Units.Bytes(system.Memory.UsedBytes)} из {Units.Bytes(system.Memory.TotalBytes)}")" History="ViewModel.MachineMemory" Color="var(--colorPaletteCyanForeground2)" />
+                        <MetricHistoryCard Title="CPU процесса" Value="@Units.Percent(system.Process.CpuUsagePercent)" Detail="Текущий процесс" History="ViewModel.ProcessCpu" Color="var(--colorPalettePurpleForeground2)" />
+                        <MetricHistoryCard Title="Память процесса" Value="@Units.Bytes(system.Process.WorkingSetBytes)" Detail="Working set" History="ViewModel.ProcessMemory" Color="var(--colorPaletteCyanForeground2)" />
+                    </div>
+
+                    <section class="system-section">
+                        <div class="statistics-section-heading"><div><h2>Сеть</h2><span>Суммарный трафик всех интерфейсов</span></div></div>
+                        <div class="network-grid">
+                            <MetricHistoryCard Title="Получено" Value="@Units.Bitrate(UnitConversions.BytesPerSecondToBitsPerSecond(system.Network.Sum(n => n.ReceivedBytesPerSec)))" Detail="Суммарно по интерфейсам" History="ViewModel.NetworkReceived" Color="var(--colorPaletteBlueForeground2)" />
+                            <MetricHistoryCard Title="Отправлено" Value="@Units.Bitrate(UnitConversions.BytesPerSecondToBitsPerSecond(system.Network.Sum(n => n.SentBytesPerSec)))" Detail="Суммарно по интерфейсам" History="ViewModel.NetworkSent" Color="var(--colorPaletteGreenForeground2)" />
+                            <section class="system-card network-interfaces">
+                                <span>Интерфейсы</span>
+                                @if (system.Network.Count == 0)
+                                {
+                                    <small>Нет данных о сетевых интерфейсах</small>
+                                }
+                                else
+                                {
+                                    @foreach (var network in system.Network)
+                                    {
+                                        <div class="network-interface" @key="network.Name"><strong>@network.Name</strong><small>@(network.Ip ?? "IP неизвестен") · ↓ @Units.Bitrate(UnitConversions.BytesPerSecondToBitsPerSecond(network.ReceivedBytesPerSec)) · ↑ @Units.Bitrate(UnitConversions.BytesPerSecondToBitsPerSecond(network.SentBytesPerSec))</small></div>
+                                    }
+                                }
+                            </section>
+                        </div>
+                    </section>
+
+                    <section class="system-section">
+                        <div class="statistics-section-heading"><div><h2>Видеокарты</h2><span>Память и нагрузка движков</span></div></div>
+                        @if (system.Gpu.Count == 0)
+                        {
+                            <div class="statistics-empty">Сведения о GPU недоступны.</div>
+                        }
+                        else
+                        {
+                            <div class="gpu-grid">
+                                @foreach (var gpu in system.Gpu)
+                                {
+                                    var totalMemory = GpuTotalMemory(gpu);
+                                    var usedMemory = gpu.MemoryUsedBytes ?? 0;
+                                    var memoryPercent = GpuMemoryPercent(gpu);
+                                    <section class="system-card gpu-card" @key="gpu.Id">
+                                        <div class="gpu-heading"><div><strong>@gpu.Name</strong><small>@gpu.Vendor · @(gpu.DriverVersion ?? "версия драйвера неизвестна")</small></div><span class="gpu-status">@GpuStatus(gpu.Status)</span></div>
+                                        @if (totalMemory > 0)
+                                        {
+                                            <div class="gpu-memory"><div><span>Видеопамять</span><strong>@Units.Bytes(usedMemory) / @Units.Bytes(totalMemory)</strong></div><FluentProgressBar Value="@((int)Math.Round(memoryPercent))" Max="100" /></div>
+                                        }
+                                        @if (gpu.Utilization.Count > 0)
+                                        {
+                                            <div class="gpu-engines">
+                                                @foreach (var engine in gpu.Utilization.OrderBy(e => e.Engine))
+                                                {
+                                                    <div class="gpu-engine" @key="engine.Engine">
+                                                        <span>@EngineLabel(engine.Engine)</span>
+                                                        <strong>@Units.Percent(UnitConversions.FractionToPercent(engine.Utilization))</strong>
+                                                        <Sparkline History="ViewModel.GpuHistory(gpu.Id, engine.Engine)" Color="var(--colorBrandForeground1)" />
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </section>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+                else
+                {
+                    <div class="statistics-empty">Ожидание системных метрик…</div>
+                }
+            </div>
+        </FluentTab>
+    </FluentTabs>
+</ServerPage>
+
+@code {
+    private const string ChannelsTab = "channels";
+    private const string SystemTab = "system";
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private string ActiveTab => Tab == SystemTab ? SystemTab : ChannelsTab;
+
+    private void OnTabChanged(string? tab)
+    {
+        if (tab == ActiveTab)
+            return;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("tab", tab == SystemTab ? SystemTab : null), replace: true);
+    }
+
+    private static string ProtocolName(StreamTransport protocol) => protocol.ToString().ToUpperInvariant();
+    private static string ReconnectLabel(long count) => count == 0 ? "Без переподключений" : $"Переподключений: {count}";
+    private static string ProtocolSummary(IReadOnlyDictionary<StreamTransport, int> protocols) => protocols.Count == 0
+        ? "Нет подписчиков"
+        : string.Join(" · ", protocols.OrderBy(pair => pair.Key).Select(pair => $"{ProtocolName(pair.Key)} {pair.Value}"));
+    private static string OsLabel(OsType type) => type switch
+    {
+        OsType.windows => "Windows", OsType.linux => "Linux", OsType.macos => "macOS", OsType.freebsd => "FreeBSD", _ => "ОС не определена"
+    };
+    private static string CoreSummary(CpuMetricsResponse cpu) => cpu.PhysicalCores > 0
+        ? $"{cpu.PhysicalCores} ядер · {cpu.LogicalThreads} потоков"
+        : $"{cpu.LogicalThreads} потоков";
+    private static string CleanCpuName(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? "Процессор не определён" : name.Replace("(R)", "").Replace("(TM)", "").Replace(" CPU", "").Split('@')[0].Trim();
+    private static string GpuStatus(string? status) => status switch
+    {
+        "ok" => "Работает", "degraded" => "Ограничен", "failed" => "Ошибка", _ => status ?? "Состояние неизвестно"
+    };
+    private static string EngineLabel(GpuEngine engine) => engine switch
+    {
+        GpuEngine.general => "Общая", GpuEngine.encode => "Кодирование", GpuEngine.decode => "Декодирование",
+        GpuEngine.copy => "Копирование", GpuEngine.compute => "Вычисления", GpuEngine.video_processing => "Обработка видео",
+        _ => engine.ToString()
+    };
+    private static long GpuTotalMemory(GpuMetricsResponse gpu) => gpu.UsesSharedMemory ? gpu.SharedMemoryBytes : gpu.DedicatedMemoryBytes;
+    private static double GpuMemoryPercent(GpuMetricsResponse gpu)
+    {
+        if (gpu.MemoryUtilization is { } utilization)
+            return Math.Clamp(UnitConversions.FractionToPercent(utilization), 0, 100);
+        var total = GpuTotalMemory(gpu);
+        return Math.Clamp(UnitConversions.PercentageOf(gpu.MemoryUsedBytes ?? 0, total), 0, 100);
+    }
+}

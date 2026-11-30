@@ -1,0 +1,82 @@
+@using NtStreamer.Client.Shared.Formatting
+@implements IDisposable
+@inject IJSRuntime JS
+
+<tr class="links-row">
+    <th scope="row">Ссылки</th>
+    <td>
+    @if (Links.Count == 0)
+    {
+        <span class="unavailable">Ссылки пока недоступны</span>
+    }
+    else
+    {
+        <div class="link-buttons">
+            @foreach (var link in Links)
+            {
+                <button @key="link.Url" type="button" class="protocol-button" title="@link.Url" @onclick="() => CopyAsync(link.Url)">@link.Name</button>
+            }
+        </div>
+    }
+    @if (_copyStatus is not null)
+    {
+        <span class="copy-status" role="status">@_copyStatus</span>
+    }
+    </td>
+</tr>
+
+@code {
+    [Parameter] public IReadOnlyList<PlaybackLinkInfo> Links { get; set; } = [];
+    private string? _copyStatus;
+    private CancellationTokenSource? _copyTimer;
+
+    private async Task CopyAsync(string value)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            _copyStatus = "Ссылка скопирована";
+        }
+        catch (JSException)
+        {
+            _copyStatus = "Не удалось скопировать ссылку";
+        }
+
+        StartStatusTimer();
+    }
+
+    private void StartStatusTimer()
+    {
+        _copyTimer?.Cancel();
+        _copyTimer?.Dispose();
+        var timer = _copyTimer = new CancellationTokenSource();
+        _ = ClearStatusAsync(timer);
+    }
+
+    private async Task ClearStatusAsync(CancellationTokenSource timer)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), timer.Token);
+            await InvokeAsync(() =>
+            {
+                if (!timer.IsCancellationRequested && ReferenceEquals(_copyTimer, timer))
+                {
+                    _copyTimer = null;
+                    _copyStatus = null;
+                    StateHasChanged();
+                    timer.Dispose();
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        _copyTimer?.Cancel();
+        _copyTimer?.Dispose();
+    }
+}

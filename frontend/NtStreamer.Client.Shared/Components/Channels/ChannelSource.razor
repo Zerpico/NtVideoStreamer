@@ -1,0 +1,68 @@
+@using NtStreamer.SDK.Models
+@using NtStreamer.SDK.Models.Responses
+@using NtStreamer.Client.Shared.Formatting
+
+<section>
+    <h3>Источник <span class="source-type">@ChannelText.SourceType(Source)</span></h3>
+    @if (Source is FileSourceConfig fileSource)
+    {
+        @if (File is { } file)
+        {
+            <table class="channel-info-table"><tbody>
+                <tr><th scope="row">Файл</th><td>@file.Filename</td></tr>
+                @if (file.MediaInfo is { } info)
+                {
+                    <tr><th scope="row">Длительность</th><td>@Units.ClockDuration(info.DurationMs)</td></tr>
+                    @foreach (var track in ChannelText.SourceTracks(file))
+                    {
+                        <tr><th scope="row">@ChannelText.TrackTypeLabel(track)</th><td><TrackLine Track="track" /></td></tr>
+                    }
+                    @if (info.Streams.Count == 0)
+                    {
+                        <tr><th scope="row">Треки</th><td class="muted">Информация о треках недоступна</td></tr>
+                    }
+                }
+                else
+                {
+                    <tr><th scope="row">Медиа</th><td class="muted">Информация о треках недоступна</td></tr>
+                }
+            </tbody></table>
+        }
+        else
+        {
+            <table class="channel-info-table"><tbody><tr><th scope="row">Файл</th><td class="muted">@(fileSource.StorageFileId is null ? "Файл не выбран" : Loading ? "Загрузка файла…" : "Информация о файле недоступна")</td></tr></tbody></table>
+        }
+    }
+    else if (Source is GeneratorSourceConfig generator)
+    {
+        <table class="channel-info-table"><tbody>
+        <tr><th scope="row">Узор</th><td>@ChannelText.Pattern(generator.Pattern)</td></tr>
+        @if (generator.VideoCodec is { } codec)
+        {
+            <tr><th scope="row">Видео</th><td><TrackLine Track="@(new VideoTrackInfoResponse { CodecType = codec, Width = generator.Width, Height = generator.Height, FrameRate = generator.Fps })" /></td></tr>
+        }
+        else
+        {
+            <tr><th scope="row">Видео</th><td>@generator.Width × @generator.Height · @generator.Fps fps · кодек по умолчанию сервера</td></tr>
+        }
+        <tr><th scope="row">Кодирование</th><td>@GeneratorRate(generator)</td></tr>
+        </tbody></table>
+    }
+</section>
+
+@code {
+    [Parameter] public SourceConfig? Source { get; set; }
+    [Parameter] public UploadFileResponse? File { get; set; }
+    [Parameter] public bool Loading { get; set; }
+
+    private static string GeneratorRate(GeneratorSourceConfig generator)
+    {
+        if (generator.Quality is { } quality)
+            return $"Качество (VBR) · {quality}/100";
+        if (generator.Bitrate is { } bitrate)
+            return generator.MaxBitrate == bitrate
+                ? $"Фиксированный битрейт · {Units.Bitrate(bitrate)}"
+                : $"Битрейт · {Units.Bitrate(bitrate)}" + (generator.MaxBitrate is { } max ? $" · максимум {Units.Bitrate(max)}" : "");
+        return "Автоматически";
+    }
+}

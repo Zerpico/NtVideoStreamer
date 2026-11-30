@@ -1,0 +1,27 @@
+@using NtStreamer.SDK.Models.Responses
+@using NtStreamer.Client.Shared.Formatting
+
+<section class="output panel">
+    <h3>Выходной поток</h3>
+    <table class="channel-info-table"><tbody>
+        <tr><th scope="row">Битрейт</th><td>@(Metrics is null ? "—" : Units.Bitrate(Metrics.TotalBitrate))</td></tr>
+        @if (Channel.Tracks is { Count: > 0 } tracks)
+        {
+            @foreach (var track in tracks)
+            {
+                <tr><th scope="row">@ChannelText.TrackTypeLabel(track)</th><td><TrackLine Track="track" /></td></tr>
+            }
+        }
+        else
+        {
+            <tr><th scope="row">Треки</th><td class="muted">Нет активных треков</td></tr>
+        }
+        <ChannelLinks Links="Links" />
+    </tbody></table>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
+    [Parameter] public ChannelMetricsResponse? Metrics { get; set; }
+    [Parameter] public IReadOnlyList<PlaybackLinkInfo> Links { get; set; } = [];
+}

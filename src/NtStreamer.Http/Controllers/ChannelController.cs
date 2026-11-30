@@ -255,6 +255,31 @@ internal static class ChannelEndpoint
                 return Problem("Invalid generator pattern",
                     $"Channel '{request.Path}': неизвестный паттерн генератора.", StatusCodes.Status400BadRequest);
             }
+
+            if (apiVersion >= 2)
+            {
+                if (generator.Bitrate is < 0 or > TranscodeCatalog.MaxBitrateBps ||
+                    generator.MaxBitrate is < 0 or > TranscodeCatalog.MaxBitrateBps)
+                {
+                    return Problem("Invalid generator bitrate",
+                        $"Channel '{request.Path}': битрейт генератора - от 0 до {TranscodeCatalog.MaxBitrateBps} бит/с.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                if (generator.Quality is < TranscodeCatalog.MinQuality or > TranscodeCatalog.MaxQuality)
+                {
+                    return Problem("Invalid generator quality",
+                        $"Channel '{request.Path}': качество генератора - от {TranscodeCatalog.MinQuality} до {TranscodeCatalog.MaxQuality}.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                if (generator.Quality is not null && (generator.Bitrate is > 0 || generator.MaxBitrate is > 0))
+                {
+                    return Problem("Invalid generator rate control",
+                        $"Channel '{request.Path}': качество и битрейт задаются по отдельности.",
+                        StatusCodes.Status400BadRequest);
+                }
+            }
         }
 
         // Файл берётся только из медиахранилища: без идентификатора продюсер не поднимется никогда.

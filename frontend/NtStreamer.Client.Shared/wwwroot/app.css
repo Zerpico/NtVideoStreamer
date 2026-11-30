@@ -1,0 +1,332 @@
+@import '/_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css';
+
+html { background: #fafafa; }
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; gap: 12px; overflow: hidden; text-align: center; background: #fafafa; color: #242424; font-family: 'Segoe UI', sans-serif; isolation: isolate; }
+#splash::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, #bfbfbf 0% 14.2857%, #bfbf00 14.2857% 28.5714%, #00bfbf 28.5714% 42.8571%, #00bf00 42.8571% 57.1429%, #bf00bf 57.1429% 71.4286%, #bf0000 71.4286% 85.7143%, #0000bf 85.7143% 100%); opacity: .65; }
+#splash .splash-band { position: relative; width: 100vw; padding: clamp(16px, 3vw, 36px) 12px; background: #080808; color: #fff; }
+#splash strong { position: relative; display: block; color: transparent; -webkit-text-fill-color: transparent; font-family: 'Courier New', Courier, monospace; font-size: clamp(2.25rem, 11vw, 9rem); font-weight: 700; letter-spacing: .04em; line-height: 1.1; }
+#splash strong::before, #splash strong::after { content: 'NtStreamer'; position: absolute; inset: 0; white-space: nowrap; pointer-events: none; }
+#splash strong::before { z-index: 0; color: #656565; -webkit-text-fill-color: #656565; filter: blur(1.5px); transform: translate(.08em, .06em); }
+#splash strong::after { z-index: 1; color: #fff; -webkit-text-fill-color: #fff; clip-path: inset(0 calc(100% - var(--blazor-load-percentage, 100%)) 0 0); transition: clip-path 80ms linear; }
+#splash span { display: block; margin-top: 14px; color: #ddd; font-family: 'Courier New', Courier, monospace; font-size: clamp(18px, 2.5vw, 28px); }
+#splash noscript { display: block; margin-top: 12px; color: #ddd; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+    #splash strong::after { transition: none; }
+}
+@media (prefers-color-scheme: dark) {
+    html { background: #1f1f1f; }
+    #splash { background: #1f1f1f; color: #fff; }
+}
+
+body {
+    --body-font: "Segoe UI Variable", "Segoe UI", sans-serif;
+    font-family: var(--body-font);
+    margin: 0;
+}
+
+/* Layout */
+
+/* Кнопка меню в шапке стоит в одной колонке с иконками меню: их центр в 30px от левого края */
+.fluent-layout .fluent-layout-item.app-header {
+    padding-inline-start: 14px;
+}
+
+    .fluent-layout .fluent-layout-item.app-header .fluent-layout-hamburger {
+        margin: 0;
+    }
+
+/* Отступ задаём самому названию, а не gap: в шапке есть невидимый fluent-drawer гамбургера,
+   и gap добавил бы лишний промежуток перед кнопкой */
+.app-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: 16px;
+}
+
+.app-title {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.navigation {
+    border-inline-end: 1px solid var(--colorNeutralStroke2);
+    overflow-x: hidden;
+}
+
+.main {
+    color: var(--colorNeutralForeground1);
+    align-items: stretch !important;
+}
+
+.content {
+    padding: 16px 24px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.channel-info-table {
+    width: 100%;
+    border: 0;
+    border-collapse: collapse;
+    border-spacing: 0;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.channel-info-table th,
+.channel-info-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.channel-info-table th {
+    width: 104px;
+    padding-left: 0;
+    color: var(--colorNeutralForeground3);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.channel-info-table td { padding-right: 0; }
+.channel-info-table tr:last-child > * { border-bottom: 0; }
+.channel-info-table .muted { color: var(--colorNeutralForeground3); }
+
+.text-secondary {
+    color: var(--colorNeutralForeground3) !important;
+}
+
+/* Левое меню */
+
+.navmenu {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    /* Фон FluentNav заканчивается вместе с пунктами - красим всю панель тем же цветом */
+    background-color: var(--colorNeutralBackground4);
+}
+
+.navmenu-search {
+    padding: 8px;
+}
+
+.navmenu-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+
+.navmenu-empty {
+    display: block;
+    padding: 8px 16px;
+    color: var(--colorNeutralForeground3);
+}
+
+.navmenu-footer {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 4px 4px 16px;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.navmenu-server {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px 12px 20px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.navmenu-server-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* Кнопка «свернуть/развернуть меню» нужна, только пока панель видна (не в мобильном виде) */
+.fluent-layout[mobile] .nav-toggle {
+    display: none;
+}
+
+.nav-toggle {
+    color: var(--colorNeutralForegroundOnBrand) !important;
+}
+
+/* Компактное меню: только иконки */
+
+.navmenu-compact .navmenu-server {
+    justify-content: center;
+    padding: 8px 0;
+}
+
+.navmenu-compact .fluent-nav {
+    padding: 4px 7px 0 8px;
+}
+
+.navmenu-compact .fluent-nav .fluent-navitem {
+    justify-content: center;
+    padding-inline: 0;
+}
+
+    /* Полоска активного пункта рисуется слева от текста; без текста прижимаем её к краю */
+    .navmenu-compact .fluent-nav .fluent-navitem.active:after {
+        inset-inline-start: 0;
+        margin-inline-start: 0;
+    }
+
+/* Страницы */
+
+.page-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+/* Полоса загрузки лежит под заголовком и не сдвигает содержимое */
+.page-loading {
+    position: absolute !important;
+    inset-inline: 0;
+    bottom: -9px;
+}
+
+.page-error {
+    margin-bottom: 16px;
+}
+
+    .page-header h1 {
+        font-size: var(--fontSizeHero700, 28px);
+        font-weight: var(--fontWeightSemibold, 600);
+        margin: 0;
+    }
+
+        /* FocusOnNavigate переводит фокус на h1 для экранных дикторов; рамка при этом не нужна */
+        .page-header h1:focus {
+            outline: none;
+        }
+
+.page-header-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.page-header-actions {
+    display: flex;
+    gap: 8px;
+    margin-inline-start: auto;
+}
+
+/* Обзор */
+
+.overview-banner {
+    margin-bottom: 16px;
+}
+
+.overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.attention {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--colorPaletteYellowBorder2, var(--colorNeutralStroke2));
+    border-radius: var(--borderRadiusLarge, 8px);
+    background-color: var(--colorPaletteYellowBackground1, var(--colorNeutralBackground2));
+}
+
+.attention-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: var(--fontSizeBase400, 16px);
+    font-weight: var(--fontWeightSemibold, 600);
+    color: var(--colorPaletteDarkOrangeForeground1, var(--colorNeutralForeground1));
+}
+
+.attention-list {
+    margin: 0;
+    padding-inline-start: 28px;
+}
+
+    .attention-list a {
+        color: inherit;
+        text-decoration: none;
+    }
+
+        .attention-list a:hover {
+            text-decoration: underline;
+        }
+
+/* Серверы */
+
+.server-form {
+    max-width: 480px;
+    margin-bottom: 16px;
+}
+
+.server-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 720px;
+}
+
+.server-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 12px;
+}
+
+.server-row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* Ошибки Blazor */
+
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.75rem;
+        top: 0.5rem;
+    }
+
+.blazor-error-boundary {
+    background: #b32121;
+    padding: 1rem;
+    color: white;
+}
+
+    .blazor-error-boundary::before {
+        content: "Произошла ошибка. "
+    }
+
+@media (max-width: 600px) {
+    .content {
+        padding: 12px;
+    }
+}

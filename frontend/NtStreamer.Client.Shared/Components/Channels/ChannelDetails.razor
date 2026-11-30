@@ -1,0 +1,69 @@
+@inherits ViewBase<ChannelViewModel>
+@using NtStreamer.Client.Shared.Servers
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models.Responses
+
+<div class="details">
+    <header>
+        <ChannelStatusDot Channel="Channel" /><h2>@Channel.Path</h2><span class="state">@ChannelText.State(Channel)</span><ChannelViewers Metrics="ViewModel.Metrics" />
+        <div class="channel-actions">
+            <button type="button" class="detail-action" @onclick="EditChannel">Редактировать</button>
+            <button type="button" class="detail-action danger" @onclick="() => _showDeleteConfirmation = true">Удалить</button>
+        </div>
+    </header>
+    @if (ViewModel.Error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error">@ViewModel.Error</FluentMessageBar>
+    }
+    <div class="stream-grid">
+        <ChannelPlayer Channel="Channel" ViewModel="ViewModel" Server="Server" />
+        <ChannelOutput Channel="Channel" Metrics="ViewModel.Metrics" Links="ViewModel.Links" />
+    </div>
+    <ChannelSettings Source="Channel.Source" File="ViewModel.File" Loading="ViewModel.IsLoading" />
+
+    @if (_showDeleteConfirmation)
+    {
+        <div class="confirm-backdrop" @onclick="() => _showDeleteConfirmation = false">
+            <section class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" @onclick:stopPropagation="true">
+                <h2 id="delete-title">Удалить канал «@Channel.Path»?</h2>
+                <p>Источник будет остановлен, а канал удалён. Файл в медиатеке останется.</p>
+                @if (ViewModel.DeleteError is not null)
+                {
+                    <p class="delete-error" role="alert">@ViewModel.DeleteError</p>
+                }
+                <div class="confirm-actions">
+                    <button type="button" class="detail-action" disabled="@ViewModel.IsDeleting" @onclick="() => _showDeleteConfirmation = false">Отмена</button>
+                    <button type="button" class="detail-action danger-fill" disabled="@ViewModel.IsDeleting" @onclick="DeleteChannelAsync">
+                        @(ViewModel.IsDeleting ? "Удаление…" : "Удалить канал")
+                    </button>
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private ServerCatalog Catalog { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private bool _showDeleteConfirmation;
+
+    [Parameter, EditorRequired] public ServerSession Server { get; set; } = default!;
+    [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
+
+    protected override void ApplyParameters()
+    {
+        ViewModel.ServerId = Catalog.IsMultiServer ? Server.Id : null;
+        ViewModel.ChannelPath = Channel.Path;
+        ViewModel.Enabled = Channel.Enabled;
+        ViewModel.Source = Channel.Source;
+    }
+
+    private void EditChannel() => Navigation.NavigateTo(Server.Href($"{ServerRoutes.Channels}/edit/{Uri.EscapeDataString(Channel.Path)}"));
+
+    private async Task DeleteChannelAsync()
+    {
+        if (await ViewModel.DeleteAsync())
+            Navigation.NavigateTo(Server.Href(ServerRoutes.Channels));
+    }
+}

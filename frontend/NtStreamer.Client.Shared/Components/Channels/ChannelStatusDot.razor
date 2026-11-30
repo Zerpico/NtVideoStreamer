@@ -1,0 +1,8 @@
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models.Responses
+
+<span class="status-dot @ChannelText.StateClass(Channel)" title="@ChannelText.State(Channel)" aria-label="@ChannelText.State(Channel)"></span>
+
+@code {
+    [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
+}

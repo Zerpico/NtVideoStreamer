@@ -1,0 +1,89 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<FluentLayout>
+    <FluentLayoutItem Area="LayoutArea.Header" Class="app-header">
+        @* На узком экране FluentLayout прячет боковую панель, и меню открывается этой кнопкой поверх страницы. *@
+        <FluentLayoutHamburger Display="HamburgerDisplay.MobileOnly" IconTitle="Меню">
+            <NavMenu />
+        </FluentLayoutHamburger>
+        <FluentButton Class="nav-toggle" Appearance="ButtonAppearance.Transparent" IconOnly="true"
+                      Title="@(_compact ? "Развернуть меню" : "Свернуть меню")"
+                      IconStart="@(new Icons.Regular.Size20.Navigation())"
+                      OnClick="ToggleCompact" />
+        <span class="app-brand">
+            <FluentIcon Value="@(new Icons.Regular.Size24.Video())" Color="Color.Custom" CustomColor="currentColor" />
+            <span class="app-title">@AppInfo.Name</span>
+        </span>
+    </FluentLayoutItem>
+
+    <FluentLayoutItem Area="LayoutArea.Navigation" Width="@(_compact ? "60px" : "280px")" Class="navigation">
+        <NavMenu Compact="_compact" />
+    </FluentLayoutItem>
+
+    <FluentLayoutItem Area="LayoutArea.Content" Class="main">
+        <div class="content">
+            @Body
+        </div>
+    </FluentLayoutItem>
+</FluentLayout>
+
+@code {
+    /// <summary>
+    /// Окно уже этой ширины - меню само сворачивается до иконок. Ещё уже (768px, мобильный вид)
+    /// FluentLayout убирает панель совсем и показывает гамбургер.
+    /// </summary>
+    private const int CompactBelowWidth = 1100;
+
+    private bool _compact;
+    private DotNetObjectReference<MainLayout>? _self;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _observer;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        _self = DotNetObjectReference.Create(this);
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/Layout/MainLayout.razor.js");
+        await _module.InvokeVoidAsync("dismissSplash");
+        _observer = await _module.InvokeAsync<IJSObjectReference>("observeWidth", _self, CompactBelowWidth);
+        OnNarrowChanged(await _observer.InvokeAsync<bool>("isNarrow"));
+    }
+
+    /// <summary>
+    /// Окно пересекло порог ширины. Вид меню, выбранный кнопкой, действует до этого момента,
+    /// дальше снова решает ширина окна.
+    /// </summary>
+    [JSInvokable]
+    public void OnNarrowChanged(bool narrow)
+    {
+        _compact = narrow;
+        StateHasChanged();
+    }
+
+    private void ToggleCompact() => _compact = !_compact;
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_observer is not null)
+            {
+                await _observer.InvokeVoidAsync("dispose");
+                await _observer.DisposeAsync();
+            }
+
+            if (_module is not null)
+                await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Окно уже закрыто - снимать подписку негде.
+        }
+
+        _self?.Dispose();
+    }
+}

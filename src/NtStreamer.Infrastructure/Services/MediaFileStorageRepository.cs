@@ -213,6 +213,34 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
         return new StoredFilePage(records.Select(ToStoredInfo).ToList(), totalCount);
     }
 
+    public async Task<StoredFilePage> SearchFilesPageAsync(string search, int limit, int offset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(search);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        await EnsureInitializedAsync(cancellationToken);
+
+        // Filename-only projection keeps the full scan bounded even for a large library; metadata JSON
+        // and thumbnails are loaded only for the requested result page. OrdinalIgnoreCase also handles
+        // non-ASCII filenames consistently, unlike SQLite's ASCII-only NOCASE collation.
+        var names = await OrderedFiles()
+            .Select(x => new { x.Id, x.Filename })
+            .ToListAsync(cancellationToken);
+        var matchingIds = names
+            .Where(x => x.Filename.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Id)
+            .ToArray();
+        var totalCount = matchingIds.Length;
+        var pageIds = matchingIds.Skip(offset).Take(limit).ToArray();
+        if (pageIds.Length == 0)
+            return new StoredFilePage([], totalCount);
+
+        var records = await db.Files.Where(x => pageIds.Contains(x.Id)).ToListAsync(cancellationToken);
+        var byId = records.ToDictionary(x => x.Id);
+        return new StoredFilePage(pageIds.Where(byId.ContainsKey).Select(id => ToStoredInfo(byId[id])).ToList(), totalCount);
+    }
+
     /// <summary>
     /// Единственный источник порядка перечня: <c>upload_date DESC</c>, затем <c>id ASC</c>.
     /// </summary>

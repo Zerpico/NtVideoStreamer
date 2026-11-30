@@ -1,0 +1,23 @@
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models.Responses
+
+<a class="channel-card @(Selected ? "selected" : null)" href="@Href" aria-current="@(Selected ? "page" : null)">
+    <div class="heading"><ChannelStatusDot Channel="Channel" /><strong>@Channel.Path</strong></div>
+    @if (Channel.Tracks is { Count: > 0 } tracks)
+    {
+        @foreach (var track in tracks)
+        {
+            <TrackLine Track="track" />
+        }
+    }
+    else
+    {
+        <span class="state">@ChannelText.State(Channel)</span>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public bool Selected { get; set; }
+}

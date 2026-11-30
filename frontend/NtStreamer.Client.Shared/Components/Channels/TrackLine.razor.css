@@ -1,0 +1,4 @@
+.track-line { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--colorNeutralForeground2); }
+.codec { padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+.video { background: var(--colorPaletteBlueBackground2, #ebf3fc); color: var(--colorPaletteBlueForeground2, #115ea3); }
+.audio { background: var(--colorPalettePurpleBackground2, #f2edfb); color: var(--colorPalettePurpleForeground2, #5b2ca0); }

@@ -1,0 +1,204 @@
+@using System.Collections.ObjectModel
+@using LiveChartsCore
+@using LiveChartsCore.Defaults
+@using LiveChartsCore.Measure
+@using LiveChartsCore.SkiaSharpView
+@using LiveChartsCore.SkiaSharpView.Blazor
+@using LiveChartsCore.SkiaSharpView.Painting
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.Client.Shared.Services
+@using NtStreamer.Client.Shared.ViewModels
+@using SkiaSharp
+
+<div class="metric-line-chart">
+    @if (Stages.Any(stage => History(stage).Count > 0))
+    {
+        <div class="chart-frame">
+            <CartesianChart Series="@_series"
+                            XAxes="@_xAxes"
+                            YAxes="@_yAxes"
+                            AnimationsSpeed="@AnimationSpeed"
+                            LegendPosition="@HiddenLegend"
+                            FindingStrategy="@PointFindingStrategy" />
+        </div>
+        <div class="chart-legend">
+            @foreach (var stage in Stages)
+            {
+                <span class="legend-item" @key="stage.Stage">
+                    <i style="background:@StageColor(stage.Stage)"></i>
+                    <span>@stage.Stage</span>
+                    <strong>@CurrentValue(stage)</strong>
+                    @if (stage.Current.Errors > 0)
+                    {
+                        <small class="legend-error">Ошибки: @stage.Current.Errors</small>
+                    }
+                </span>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="chart-empty">Пока недостаточно данных для графика.</div>
+    }
+</div>
+
+@code {
+    private static readonly TimeSpan AnimationSpeed = TimeSpan.FromMilliseconds(300);
+    private static readonly LegendPosition HiddenLegend = LegendPosition.Hidden;
+    private static readonly FindingStrategy PointFindingStrategy = FindingStrategy.CompareOnlyXTakeClosest;
+    private static readonly string[] Palette =
+    [
+        "#0078D4", "#8764B8", "#107C10", "#CA5010", "#D13438", "#0099BC", "#8E562E", "#4F6BED"
+    ];
+
+    private readonly ObservableCollection<ISeries> _series = [];
+    private readonly Dictionary<string, SeriesState> _seriesByStage = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _stageColors = new(StringComparer.Ordinal);
+    private readonly DateTimeAxis[] _xAxes =
+    [
+        new DateTimeAxis(TimeSpan.FromSeconds(5), value => value.ToString("HH:mm:ss"))
+        {
+            TextSize = 10,
+            LabelsDensity = 0.75f
+        }
+    ];
+    private readonly Axis[] _yAxes = [new Axis { MinLimit = 0, TextSize = 10 }];
+    private StatisticsChartMode? _renderedMode;
+
+    [Parameter, EditorRequired] public IReadOnlyList<StatisticsStageViewModel> Stages { get; set; } = [];
+    [Parameter] public StatisticsChartMode Mode { get; set; }
+
+    protected override void OnInitialized()
+    {
+        LiveChartsSetup.Configure();
+        base.OnInitialized();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_renderedMode != Mode)
+        {
+            ResetSeries();
+            _renderedMode = Mode;
+        }
+
+        var activeStages = new HashSet<string>(StringComparer.Ordinal);
+        long minTimestamp = long.MaxValue;
+        long maxTimestamp = long.MinValue;
+
+        foreach (var stage in Stages)
+        {
+            var name = stage.Stage.ToString();
+            activeStages.Add(name);
+
+            if (!_seriesByStage.TryGetValue(name, out var state))
+            {
+                state = CreateSeries(name, GetStageColor(name));
+                _seriesByStage.Add(name, state);
+                _series.Add(state.Series);
+            }
+
+            var history = History(stage);
+            SyncPoints(state, history);
+            if (history.Count == 0)
+                continue;
+
+            minTimestamp = Math.Min(minTimestamp, history.TimestampAt(0).ToUnixTimeMilliseconds());
+            maxTimestamp = Math.Max(maxTimestamp, history.TimestampAt(history.Count - 1).ToUnixTimeMilliseconds());
+        }
+
+        foreach (var name in _seriesByStage.Keys.Where(name => !activeStages.Contains(name)).ToArray())
+        {
+            _series.Remove(_seriesByStage[name].Series);
+            _seriesByStage.Remove(name);
+        }
+
+        SetTimeRange(minTimestamp, maxTimestamp);
+    }
+
+    private MetricHistory History(StatisticsStageViewModel stage) =>
+        Mode == StatisticsChartMode.Latency ? stage.Latency : stage.Bitrate;
+
+    private string CurrentValue(StatisticsStageViewModel stage) => Mode == StatisticsChartMode.Latency
+        ? Units.Latency(stage.Current.AvgDuration)
+        : Units.Bitrate(stage.Current.Bitrate);
+
+    private string StageColor(NtStreamer.SDK.Models.MetricsStage stage) => GetStageColor(stage.ToString());
+
+    private string GetStageColor(string name)
+    {
+        if (!_stageColors.TryGetValue(name, out var color))
+            _stageColors[name] = color = Palette[_stageColors.Count % Palette.Length];
+        return color;
+    }
+
+    private static SeriesState CreateSeries(string name, string color)
+    {
+        var values = new ObservableCollection<DateTimePoint>();
+        var series = new LineSeries<DateTimePoint>
+        {
+            Name = name,
+            Values = values,
+            Stroke = new SolidColorPaint(SKColor.Parse(color), 1.5f),
+            Fill = null,
+            GeometrySize = 0,
+            LineSmoothness = 0
+        };
+        return new SeriesState(series, values);
+    }
+
+    private static void SyncPoints(SeriesState state, MetricHistory history)
+    {
+        var values = state.Values;
+        var timestamps = state.Timestamps;
+        var firstTimestamp = history.Count == 0 ? long.MaxValue : history.TimestampAt(0).ToUnixTimeMilliseconds();
+
+        while (timestamps.Count > 0 && timestamps[0] < firstTimestamp)
+        {
+            timestamps.RemoveAt(0);
+            values.RemoveAt(0);
+        }
+
+        var lastTimestamp = timestamps.Count > 0 ? timestamps[^1] : long.MinValue;
+        for (var index = 0; index < history.Count; index++)
+        {
+            var timestamp = history.TimestampAt(index).ToUnixTimeMilliseconds();
+            if (timestamp <= lastTimestamp)
+                continue;
+
+            var date = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
+            timestamps.Add(timestamp);
+            values.Add(new DateTimePoint(date, history[index]));
+            lastTimestamp = timestamp;
+        }
+    }
+
+    private void ResetSeries()
+    {
+        foreach (var state in _seriesByStage.Values)
+        {
+            state.Timestamps.Clear();
+            state.Values.Clear();
+        }
+    }
+
+    private void SetTimeRange(long minTimestamp, long maxTimestamp)
+    {
+        if (minTimestamp == long.MaxValue || maxTimestamp <= minTimestamp)
+        {
+            _xAxes[0].MinLimit = null;
+            _xAxes[0].MaxLimit = null;
+            return;
+        }
+
+        _xAxes[0].MinLimit = DateTimeOffset.FromUnixTimeMilliseconds(minTimestamp).LocalDateTime.Ticks;
+        _xAxes[0].MaxLimit = DateTimeOffset.FromUnixTimeMilliseconds(maxTimestamp).LocalDateTime.Ticks;
+    }
+
+    private sealed class SeriesState(LineSeries<DateTimePoint> series, ObservableCollection<DateTimePoint> values)
+    {
+        public LineSeries<DateTimePoint> Series { get; } = series;
+        public ObservableCollection<DateTimePoint> Values { get; } = values;
+        public List<long> Timestamps { get; } = [];
+    }
+}

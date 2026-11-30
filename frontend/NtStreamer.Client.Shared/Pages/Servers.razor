@@ -1,0 +1,162 @@
+@page "/servers"
+@implements IDisposable
+@inject ServerCatalog Catalog
+@inject NavigationManager Navigation
+
+<PageTitle>@AppInfo.FormatTitle("Серверы")</PageTitle>
+
+<div class="page-header">
+    <div class="page-header-text">
+        <h1>Серверы</h1>
+    </div>
+    @if (Catalog.IsMultiServer && !_adding)
+    {
+        <div class="page-header-actions">
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
+                          OnClick="StartAdd">
+                Добавить сервер
+            </FluentButton>
+        </div>
+    }
+</div>
+
+@if (!Catalog.IsMultiServer)
+{
+    <FluentMessageBar Intent="MessageBarIntent.Info">
+        Веб-версия работает только с сервером, с которого открыта.
+    </FluentMessageBar>
+}
+else
+{
+    @if (_adding)
+    {
+        <FluentCard Class="server-form">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Новый сервер</FluentText>
+                <FluentTextInput @bind-Value="_address" Label="Адрес" Required="true" Width="100%"
+                                 Placeholder="http://192.168.0.10:8080" Autofocus="true" />
+                <FluentTextInput @bind-Value="_name" Label="Название" Width="100%"
+                                 Placeholder="По умолчанию - имя хоста" />
+                @if (_formError is not null)
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Error">@_formError</FluentMessageBar>
+                }
+                <FluentStack HorizontalGap="8">
+                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="AddServer">Добавить</FluentButton>
+                    <FluentButton OnClick="CancelAdd">Отмена</FluentButton>
+                </FluentStack>
+            </FluentStack>
+        </FluentCard>
+    }
+
+    @if (Catalog.Servers.Count == 0 && !_adding)
+    {
+        <FluentText>Список пуст. Добавьте сервер, чтобы начать работу.</FluentText>
+    }
+
+    <div class="server-list">
+        @foreach (var server in Catalog.Servers)
+        {
+            <FluentCard @key="server.Id" Class="server-row">
+                <FluentIcon Value="@(new Icons.Regular.Size24.Server())" />
+                <div class="server-row-text">
+                    <FluentLink Href="@server.Href()">@server.Name</FluentLink>
+                    <FluentText Size="TextSize.Size200" Class="text-secondary">@server.Info.Address</FluentText>
+                </div>
+                <FluentSpacer />
+                <FluentButton Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Удалить"
+                              IconStart="@(new Icons.Regular.Size20.Delete())"
+                              OnClick="@(() => Remove(server))" />
+            </FluentCard>
+        }
+    </div>
+}
+
+@code {
+    private bool _adding;
+    private string? _address;
+    private string? _name;
+    private string? _formError;
+
+    [SupplyParameterFromQuery(Name = "add")]
+    public string? Add { get; set; }
+
+    protected override void OnInitialized() => Catalog.Changed += OnCatalogChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (Add is not null)
+            StartAdd();
+    }
+
+    private void StartAdd()
+    {
+        _adding = true;
+        _formError = null;
+    }
+
+    private void CancelAdd()
+    {
+        _adding = false;
+        _address = _name = _formError = null;
+        if (Add is not null)
+            Navigation.NavigateTo(ServerRoutes.ServersPage, replace: true);
+    }
+
+    private void AddServer()
+    {
+        _formError = null;
+        if (!TryParseAddress(_address, out var address))
+        {
+            _formError = "Укажите адрес вида http://host:port";
+            return;
+        }
+
+        var name = string.IsNullOrWhiteSpace(_name) ? address.Host : _name.Trim();
+
+        try
+        {
+            var server = Catalog.Add(name, address);
+            _adding = false;
+            _address = _name = null;
+            Navigation.NavigateTo(server.Href());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _formError = $"Не удалось сохранить список серверов: {e.Message}";
+        }
+    }
+
+    private void Remove(ServerSession server)
+    {
+        try
+        {
+            Catalog.Remove(server);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _formError = $"Не удалось сохранить список серверов: {e.Message}";
+        }
+    }
+
+    private static bool TryParseAddress(string? text, out Uri address)
+    {
+        address = null!;
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        text = text.Trim();
+        if (!text.Contains("://", StringComparison.Ordinal))
+            text = "http://" + text;
+
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            return false;
+
+        address = ServerCatalog.NormalizeAddress(uri);
+        return true;
+    }
+
+    private void OnCatalogChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Catalog.Changed -= OnCatalogChanged;
+}

@@ -151,6 +151,10 @@ public class GeneratorSourceConfig : SourceConfig
 
     public CodecType? VideoCodec { get; set; }
 
+    public int? Bitrate { get; set; }
+    public int? MaxBitrate { get; set; }
+    public int? Quality { get; set; }
+
     public GeneratorSourceConfig()
     {
     }
@@ -163,7 +167,10 @@ public class GeneratorSourceConfig : SourceConfig
         Height = Height,
         Fps = Fps,
         Pattern = Pattern,
-        VideoCodec = VideoCodec
+        VideoCodec = VideoCodec,
+        Bitrate = Bitrate,
+        MaxBitrate = MaxBitrate,
+        Quality = Quality
     };
 }
 

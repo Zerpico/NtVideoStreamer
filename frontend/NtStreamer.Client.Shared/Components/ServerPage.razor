@@ -1,0 +1,66 @@
+@* Рамка страницы раздела: заголовок, действия справа и проверка, что сервер найден. *@
+
+<PageTitle>@AppInfo.FormatTitle(Title)</PageTitle>
+
+@if (Server is null)
+{
+    <div class="page-header">
+        <h1>Сервер не найден</h1>
+    </div>
+    <FluentMessageBar Intent="MessageBarIntent.Warning">
+        Сервера с таким идентификатором нет в списке.
+        @if (Catalog.IsMultiServer)
+        {
+            <FluentLink Href="@ServerRoutes.ServersPage">Открыть список серверов</FluentLink>
+        }
+    </FluentMessageBar>
+}
+else
+{
+    <div class="page-header">
+        <FluentProgressBar Class="page-loading" Visible="@Loading" Thickness="ProgressThickness.Medium" />
+        <div class="page-header-text">
+            <h1>@Title</h1>
+            @if (Catalog.IsMultiServer)
+            {
+                <FluentText Size="TextSize.Size200" Class="text-secondary">@Server.Name · @Server.DisplayAddress</FluentText>
+            }
+        </div>
+        @if (Actions is not null)
+        {
+            <div class="page-header-actions">@Actions</div>
+        }
+    </div>
+
+    @if (Error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" Class="page-error">@Error</FluentMessageBar>
+    }
+
+    @ChildContent
+}
+
+@code {
+    [Inject]
+    private ServerCatalog Catalog { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ServerSession? Server { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>Идёт загрузка данных страницы: полоса прогресса под заголовком.</summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>Ошибка загрузки, показывается над содержимым.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

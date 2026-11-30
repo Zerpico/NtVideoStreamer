@@ -1,0 +1,185 @@
+﻿@implements IDisposable
+@inject ServerCatalog Catalog
+@inject NavigationManager Navigation
+
+<div class="navmenu @(Compact ? "navmenu-compact" : null)">
+    @if (Catalog.IsMultiServer && Compact)
+    {
+        @* Дерево в 56px не помещается: сервер выбирается из всплывающего списка, ниже - разделы текущего.
+           Выбор сервера - такой же пункт FluentNav, как разделы, чтобы иконки стояли в одну линию. *@
+        <div class="navmenu-body">
+            <FluentNav Width="100%">
+                <FluentNavItem Id="@_switchId"
+                               Tooltip="@(Current is null ? "Выбрать сервер" : $"{Current.Name} · {Current.DisplayAddress}")"
+                               IconRest="@(new Icons.Regular.Size20.ServerMultiple())"
+                               IconActive="@(new Icons.Filled.Size20.ServerMultiple())" />
+                <FluentDivider />
+                @if (Current is not null)
+                {
+                    <ServerSections Server="Current" Compact="true" />
+                }
+            </FluentNav>
+
+            <FluentMenu Trigger="@_switchId" Height="60vh">
+                <FluentMenuList>
+                    @foreach (var server in Catalog.Servers)
+                    {
+                        @* Не Role="Radio": такие пункты вместо OnClick меняют отметку, и переход не происходит. *@
+                        <FluentMenuItem @key="server.Id" Label="@server.Name"
+                                        IconStart="@(server == Current ? new Icons.Regular.Size20.Checkmark() : new Icons.Regular.Size20.Server())"
+                                        OnClick="@(() => Navigation.NavigateTo(server.Href()))" />
+                    }
+                    <FluentDivider />
+                    <FluentMenuItem Label="Управление серверами"
+                                    IconStart="@(new Icons.Regular.Size20.ServerMultiple())"
+                                    OnClick="@(() => Navigation.NavigateTo(ServerRoutes.ServersPage))" />
+                    <FluentMenuItem Label="Добавить сервер"
+                                    IconStart="@(new Icons.Regular.Size20.Add())"
+                                    OnClick="@(() => Navigation.NavigateTo($"{ServerRoutes.ServersPage}?add=1"))" />
+                </FluentMenuList>
+            </FluentMenu>
+        </div>
+    }
+    else if (Catalog.IsMultiServer)
+    {
+        <div class="navmenu-search">
+            <FluentTextInput @bind-Value="_filter" @bind-Value:after="StateHasChanged"
+                             Immediate="true" Placeholder="Сервер…" Width="100%"
+                             AriaLabel="Поиск сервера">
+                <StartTemplate><FluentIcon Value="@(new Icons.Regular.Size16.Search())" /></StartTemplate>
+            </FluentTextInput>
+        </div>
+
+        <div class="navmenu-body">
+            <FluentNav Width="100%" UseSingleExpanded="false">
+                @foreach (var server in VisibleServers)
+                {
+                    <FluentNavCategory @key="server.Id" Title="@server.Name" Tooltip="@server.DisplayAddress"
+                                       Expanded="@IsExpanded(server)"
+                                       ExpandedChanged="@(value => SetExpanded(server, value))"
+                                       IconRest="@(new Icons.Regular.Size20.Server())"
+                                       IconActive="@(new Icons.Filled.Size20.Server())">
+                        <ServerSections Server="server" />
+                    </FluentNavCategory>
+                }
+            </FluentNav>
+
+            @if (Catalog.Servers.Count == 0)
+            {
+                <FluentText Class="navmenu-empty" Size="TextSize.Size200">Серверов пока нет</FluentText>
+            }
+            else if (!VisibleServers.Any())
+            {
+                <FluentText Class="navmenu-empty" Size="TextSize.Size200">Ничего не найдено</FluentText>
+            }
+        </div>
+
+        <div class="navmenu-footer">
+            <FluentText Size="TextSize.Size200">Серверов: @Catalog.Servers.Count</FluentText>
+            <FluentSpacer />
+            <FluentAnchorButton Href="@ServerRoutes.ServersPage" Appearance="ButtonAppearance.Subtle"
+                                IconOnly="true" Title="Управление серверами"
+                                IconStart="@(new Icons.Regular.Size20.ServerMultiple())" />
+            <FluentAnchorButton Href="@($"{ServerRoutes.ServersPage}?add=1")" Appearance="ButtonAppearance.Subtle"
+                                IconOnly="true" Title="Добавить сервер"
+                                IconStart="@(new Icons.Regular.Size20.Add())" />
+        </div>
+    }
+    else if (Catalog.Servers.FirstOrDefault() is { } server)
+    {
+        <div class="navmenu-server" title="@(Compact ? server.DisplayAddress : null)">
+            <FluentIcon Value="@(new Icons.Regular.Size20.Server())" />
+            @if (!Compact)
+            {
+                <div class="navmenu-server-text">
+                    <FluentText Weight="TextWeight.Semibold" Truncate="true">@server.DisplayAddress</FluentText>
+                    @if (_version is not null)
+                    {
+                        <FluentText Size="TextSize.Size200" Class="text-secondary">v@(_version)</FluentText>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="navmenu-body">
+            <FluentNav Width="100%">
+                <ServerSections Server="server" Compact="Compact" />
+            </FluentNav>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly string _switchId = $"server-switch-{Guid.NewGuid():N}";
+    private readonly HashSet<string> _expanded = [];
+    private string? _filter;
+    private string? _version;
+
+    /// <summary>Только иконки: панель сужена кнопкой в шапке или из-за ширины окна.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    private ServerSession? Current { get; set; }
+
+    private IEnumerable<ServerSession> VisibleServers =>
+        string.IsNullOrWhiteSpace(_filter)
+            ? Catalog.Servers
+            : Catalog.Servers.Where(s =>
+                s.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                s.DisplayAddress.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Catalog.Changed += OnCatalogChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+        UpdateCurrent();
+
+        if (!Catalog.IsMultiServer && Catalog.Servers.FirstOrDefault() is { } server)
+        {
+            try
+            {
+                _version = (await server.Client.GetServerInfoAsync()).Version;
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                // Версия - справочная строка; без связи с сервером просто не показываем её.
+            }
+        }
+    }
+
+    private bool IsExpanded(ServerSession server) => _expanded.Contains(server.Id);
+
+    private void SetExpanded(ServerSession server, bool value)
+    {
+        if (value)
+            _expanded.Add(server.Id);
+        else
+            _expanded.Remove(server.Id);
+    }
+
+    /// <summary>Сервер текущей страницы всегда раскрыт, остальные - как оставил пользователь.</summary>
+    private void UpdateCurrent()
+    {
+        Current = Catalog.FindByUri(Navigation);
+        if (Current is not null)
+            _expanded.Add(Current.Id);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateCurrent();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnCatalogChanged()
+    {
+        UpdateCurrent();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Catalog.Changed -= OnCatalogChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

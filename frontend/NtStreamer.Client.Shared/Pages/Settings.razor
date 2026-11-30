@@ -1,0 +1,151 @@
+@page "/settings"
+@page "/s/{ServerId}/settings"
+@inherits ServerPageBase<SettingsViewModel>
+@using NtStreamer.SDK.Models
+@using NtStreamer.SDK.Models.Responses
+
+<ServerPage Server="ViewModel.Server" Title="Настройки сервера" Loading="ViewModel.IsLoading" Error="@ViewModel.Error">
+    <div class="settings-page">
+        <section class="settings-block">
+            <header class="settings-block-header">
+                <div>
+                    <h2>Сведения о сервере</h2>
+                    <p>Версия и информация о текущей сборке.</p>
+                </div>
+                <span class="settings-readonly">Только чтение</span>
+            </header>
+            <div class="settings-form-rows">
+                <div class="settings-form-row"><span>Адрес</span><strong
+                    class="settings-mono">@(ViewModel.Server?.DisplayAddress ?? "—")</strong></div>
+                    <div class="settings-form-row"><span>Версия</span><strong>@ValueOrDash(ViewModel.Info?.Version)</strong>
+                    </div>
+                    <div class="settings-form-row">
+                        <span>Ветка</span><strong>@ValueOrDash(ViewModel.Info?.CommitBranch)</strong></div>
+                        <div class="settings-form-row"><span>Время
+                            сборки</span><strong>@ValueOrDash(ViewModel.Info?.BuildTime)</strong></div>
+                            <div class="settings-form-row"><span>Commit</span><strong
+                                class="settings-mono settings-hash">@ValueOrDash(ViewModel.Info?.CommitHash)</strong></div>
+                            </div>
+                        </section>
+
+                        @if (ViewModel.Endpoints is { } endpoints)
+                        {
+                            <section class="settings-block">
+                                <header class="settings-block-header">
+                                    <div>
+                                        <h2>Порты и эндпоинты</h2>
+                                        <p>После применения сервер перезапустится.</p>
+                                    </div>
+                                </header>
+
+                                <div class="settings-form-rows">
+                                    @foreach (var protocol in endpoints.Protocols)
+                                    {
+                                        <div class="settings-form-row" @key="protocol.Name">
+                                            <div class="settings-field-label">
+                                                <small>@protocol.Scheme</small>
+                                            </div>
+                                            @if (protocol.Name == StreamTransport.Http)
+                                            {
+                                                <input class="settings-input" type="number" min="1" max="65535" step="1" @bind="ViewModel.HttpPort"
+                                                       @bind:event="oninput" disabled="@ViewModel.IsSavingSettings" aria-label="HTTP-порт" />
+                                            }
+                                            else if (protocol.Name == StreamTransport.Rtsp)
+                                            {
+                                                <input class="settings-input" type="number" min="1" max="65535" step="1" @bind="ViewModel.RtspPort"
+                                                       @bind:event="oninput" disabled="@ViewModel.IsSavingSettings" aria-label="RTSP-порт" />
+                                            }
+                                            else
+                                            {
+                                                <div class="settings-input settings-inline-value" aria-label="WebSocket-порт">
+                                                    <strong>@DisplayedPort(protocol)</strong><small>(Использует HTTP-порт)</small>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                            </section>
+                        }
+
+                        @* <section class="settings-block">
+            <header class="settings-block-header">
+                <div>
+                    <h2>Хранилище и дополнительные настройки</h2>
+                    <p>Лимиты, кэш, muxer и realtime.</p>
+                </div>
+                <span class="settings-readonly">Не доступны через API</span>
+            </header>
+            <div class="settings-form-rows">
+                <div class="settings-form-row settings-future-row">
+                    <span>Конфигурация сервера</span>
+                    <span>Эти параметры настраиваются на сервере; API для их чтения и изменения пока нет.</span>
+                </div>
+            </div>
+        </section> *@
+
+                        <footer class="settings-page-footer">
+                            <div class="settings-save-feedback">
+                                @if (ViewModel.SaveError is not null)
+                                {
+                                    <span class="settings-error" role="alert">@ViewModel.SaveError</span>
+                                }
+                                else if (ViewModel.SaveStatus is not null)
+                                {
+                                    <span class="settings-success" role="status">@ViewModel.SaveStatus</span>
+                                }
+                                else if (ViewModel.HasUnsavedChanges && !ViewModel.PortsValid)
+                                {
+                                    <span class="settings-error" role="alert">Укажите порты от 1 до 65535.</span>
+                                }
+                                else if (ViewModel.RequiresRestart)
+                                {
+                                    <span class="settings-hint">Сетевые порты применяются с перезапуском сервера.</span>
+                                }
+                                else
+                                {
+                                    <span class="settings-hint">Нет несохранённых изменений.</span>
+                                }
+                            </div>
+                            <button type="button" class="settings-save" disabled="@(!ViewModel.CanSaveSettings)"
+                                    @onclick="SaveSettingsAsync">
+                                @(ViewModel.IsRestarting ? "Перезапуск сервера…" : ViewModel.RequiresRestart ? "Сохранить и перезапустить" : "Сохранить")
+                            </button>
+                        </footer>
+                    </div>
+                </ServerPage>
+
+@code {
+    private static string ValueOrDash(string? value) =>
+        string.IsNullOrWhiteSpace(value) || value.Equals("unknown", StringComparison.OrdinalIgnoreCase) ? "—" : value;
+
+    private int DisplayedPort(ServerProtocolResponse protocol) => protocol.Name switch
+    {
+        StreamTransport.Http => ViewModel.HttpPort,
+        StreamTransport.Ws => ViewModel.WebSocketPort,
+        StreamTransport.Rtsp => ViewModel.RtspPort,
+        _ => protocol.Port
+    };
+
+    private async Task SaveSettingsAsync()
+    {
+        var previousAddress = ViewModel.Server?.Info.Address;
+        var newAddress = await ViewModel.SaveAsync();
+        if (previousAddress is null || newAddress is null)
+            return;
+
+        var appBase = new Uri(Navigation.BaseUri);
+        if (!SameOrigin(appBase, previousAddress))
+            return;
+
+        // If Web is loaded from this server directly, keep the current route and move to its new HTTP port.
+        var currentPage = new Uri(Navigation.Uri);
+        var target = new UriBuilder(currentPage) { Port = newAddress.Port }.Uri;
+        Navigation.NavigateTo(target.AbsoluteUri, forceLoad: true);
+    }
+
+    private static bool SameOrigin(Uri left, Uri right) =>
+        string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase)
+        && left.Port == right.Port;
+}

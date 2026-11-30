@@ -1,0 +1,21 @@
+<Project>
+  <!-- Shared source files; MAUI processes and packages these in each native host. -->
+  <PropertyGroup>
+    <SharedMauiResourcesDirectory>$(MSBuildThisFileDirectory)Resources\</SharedMauiResourcesDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <MauiIcon Include="$(SharedMauiResourcesDirectory)AppIcon\appicon.svg"
+              ForegroundFile="$(SharedMauiResourcesDirectory)AppIcon\appiconfg.svg"
+              Link="Resources\AppIcon\appicon.svg" Color="#512BD4" />
+    <MauiSplashScreen Include="$(SharedMauiResourcesDirectory)Splash\splash.svg"
+                     Link="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+    <MauiImage Include="$(SharedMauiResourcesDirectory)Images\**\*"
+               Link="Resources\Images\%(RecursiveDir)%(Filename)%(Extension)" />
+    <MauiImage Update="$(SharedMauiResourcesDirectory)Images\dotnet_bot.svg" BaseSize="168,208" />
+    <MauiFont Include="$(SharedMauiResourcesDirectory)Fonts\**\*"
+              Link="Resources\Fonts\%(RecursiveDir)%(Filename)%(Extension)" />
+    <MauiAsset Include="$(SharedMauiResourcesDirectory)Raw\**\*"
+               Link="Resources\Raw\%(RecursiveDir)%(Filename)%(Extension)"
+               LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

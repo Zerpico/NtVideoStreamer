@@ -1,0 +1,794 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Formatting;
+using NtStreamer.Client.Shared.Servers;
+using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Responses;
+
+namespace NtStreamer.Client.Shared.ViewModels;
+
+public enum ChannelSourceKind
+{
+    Generator,
+    File
+}
+
+public enum EncoderRateMode
+{
+    Automatic,
+    Quality,
+    ConstantBitrate
+}
+
+public enum VideoSizeMode
+{
+    Scale,
+    Fixed
+}
+
+public sealed record ChannelFileUpload(string Filename, long Length, Func<Stream> OpenStream);
+
+/// <summary>Мастер создания и редактирования источника канала.</summary>
+public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : ServerViewModelBase(catalog)
+{
+    private CancellationToken _activationToken;
+    private CancellationTokenSource? _fileRequest;
+    private CancellationTokenSource? _uploadCancellation;
+    private CancellationTokenSource? _thumbnailRequest;
+    private IReadOnlyList<UploadFileResponse> _legacySearchFiles = [];
+    private int _fileRequestId;
+    private int _thumbnailRequestId;
+    private int _nextOffset;
+    private List<FilterConfig> _preservedFilters = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(IsNew), nameof(Steps), nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowSourceChoice), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    public partial string? EditingPath { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Steps), nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    public partial ChannelSourceKind? SourceKind { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowSourceChoice), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    public partial int CurrentStep { get; set; }
+
+    [ObservableProperty] public partial string ChannelPath { get; set; } = "";
+    [ObservableProperty] public partial bool Enabled { get; set; } = true;
+    [ObservableProperty] public partial string? ValidationError { get; private set; }
+    [ObservableProperty] public partial bool IsSaving { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    public partial UploadFileResponse? File { get; private set; }
+    [ObservableProperty] public partial byte[]? FileThumbnail { get; private set; }
+    [ObservableProperty] public partial bool IsLoadingThumbnail { get; private set; }
+
+    [ObservableProperty] public partial string FileSearch { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<UploadFileResponse> StorageFiles { get; private set; } = [];
+    [ObservableProperty] public partial int StorageTotal { get; private set; }
+    [ObservableProperty] public partial bool HasMoreFiles { get; private set; }
+    [ObservableProperty] public partial bool IsLoadingFiles { get; private set; }
+    [ObservableProperty] public partial bool IsUploading { get; private set; }
+    [ObservableProperty] public partial double UploadProgress { get; private set; }
+    [ObservableProperty] public partial string? FileError { get; private set; }
+
+    [ObservableProperty] public partial int GeneratorWidth { get; set; } = 640;
+    [ObservableProperty] public partial int GeneratorHeight { get; set; } = 480;
+    [ObservableProperty] public partial int GeneratorFps { get; set; } = 25;
+    [ObservableProperty] public partial FrameGeneratorType GeneratorPattern { get; set; } = FrameGeneratorType.Box;
+    [ObservableProperty] public partial CodecType GeneratorCodec { get; set; } = CodecType.H264;
+    [ObservableProperty] public partial EncoderRateMode GeneratorRateMode { get; set; }
+    [ObservableProperty] public partial int GeneratorQuality { get; set; } = 55;
+    [ObservableProperty] public partial int GeneratorBitrateKbps { get; set; } = 4000;
+
+    [ObservableProperty] public partial bool TranscodingEnabled { get; set; }
+    [ObservableProperty] public partial bool TranscodeVideo { get; set; }
+    [ObservableProperty] public partial bool TranscodeAudio { get; set; }
+    [ObservableProperty] public partial CodecType VideoCodec { get; set; } = CodecType.H264;
+    [ObservableProperty] public partial VideoSizeMode VideoSizeMode { get; set; } = VideoSizeMode.Scale;
+    [ObservableProperty] public partial int VideoScalePercent { get; set; } = 100;
+    [ObservableProperty] public partial int? VideoFixedWidth { get; set; }
+    [ObservableProperty] public partial int? VideoFixedHeight { get; set; }
+    [ObservableProperty] public partial EncoderRateMode VideoRateMode { get; set; }
+    [ObservableProperty] public partial int VideoQuality { get; set; } = 55;
+    [ObservableProperty] public partial int VideoBitrateKbps { get; set; } = 4000;
+    [ObservableProperty] public partial CodecType AudioCodec { get; set; } = CodecType.AAC;
+    [ObservableProperty] public partial int AudioSampleRate { get; set; } = 48000;
+    [ObservableProperty] public partial int AudioChannels { get; set; } = 2;
+    [ObservableProperty] public partial int AudioBitrateKbps { get; set; } = 128;
+
+    public bool IsEditing => !string.IsNullOrWhiteSpace(EditingPath);
+    public bool IsNew => !IsEditing;
+    public bool ShowSourceChoice => IsNew && CurrentStep == 0;
+    public bool ShowGenerator => SourceKind == ChannelSourceKind.Generator && (IsEditing || CurrentStep == 1);
+    public bool ShowFilePicker => SourceKind == ChannelSourceKind.File && (IsEditing ? CurrentStep == 0 : CurrentStep == 1);
+    public bool ShowTranscoding => SourceKind == ChannelSourceKind.File && CurrentStep == (IsEditing ? 1 : 2);
+    public bool IsLastStep => CurrentStep >= Steps.Count - 1;
+    public string CurrentStepTitle => Steps.Count == 0 ? "" : Steps[Math.Clamp(CurrentStep, 0, Steps.Count - 1)];
+    public IReadOnlyList<string> Steps => IsEditing
+        ? SourceKind == ChannelSourceKind.File ? [ChannelText.SourceType(SourceKind), "Перекодирование"] : ["Параметры генератора"]
+        : SourceKind switch
+        {
+            ChannelSourceKind.Generator => ["Источник", ChannelText.SourceType(SourceKind)],
+            ChannelSourceKind.File => ["Источник", ChannelText.SourceType(SourceKind), "Перекодирование"],
+            _ => ["Источник"]
+        };
+
+    public static IReadOnlyList<FrameGeneratorType> Patterns { get; } = Enum.GetValues<FrameGeneratorType>();
+    public static IReadOnlyList<CodecType> GeneratorCodecs { get; } =
+        [CodecType.H264, CodecType.HEVC, CodecType.VVC, CodecType.VP8, CodecType.VP9, CodecType.MPEG2VIDEO, CodecType.MPEG4, CodecType.MJPEG];
+    public static IReadOnlyList<CodecType> VideoCodecs { get; } = TranscodeCatalog.VideoCodecs;
+    public static IReadOnlyList<CodecType> AudioCodecs { get; } = TranscodeCatalog.AudioCodecs;
+    public static IReadOnlyList<int> SampleRates { get; } = [8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
+    public static IReadOnlyList<int> ScalePresets { get; } = [10, 25, 50, 75, 90, 100, 150, 200];
+
+    partial void OnEditingPathChanged(string? value)
+    {
+        ArgumentChanged();
+        OnPropertyChanged(nameof(IsEditing));
+        OnPropertyChanged(nameof(IsNew));
+    }
+
+    partial void OnSourceKindChanged(ChannelSourceKind? value)
+    {
+        ValidationError = null;
+        CurrentStep = IsEditing ? 0 : value is null ? 0 : 1;
+    }
+
+    protected override Task OnActivatedAsync(ServerSession server, CancellationToken ct)
+    {
+        _activationToken = ct;
+        ResetDraft();
+
+        if (!IsEditing)
+            return Task.CompletedTask;
+
+        var originalPath = EditingPath!;
+        Load(async token =>
+        {
+            var channel = await server.Client.GetChannelAsync(originalPath, token)
+                ?? throw new InvalidOperationException($"Канал «{originalPath}» не найден.");
+            if (channel.Source is not (GeneratorSourceConfig or FileSourceConfig))
+                throw new InvalidOperationException("Тип источника этого канала не поддерживается.");
+            return channel;
+        }, channel =>
+        {
+
+            ChannelPath = channel.Path;
+            Enabled = channel.Enabled;
+            switch (channel.Source)
+            {
+                case GeneratorSourceConfig generator:
+                    SourceKind = ChannelSourceKind.Generator;
+                    GeneratorWidth = generator.Width;
+                    GeneratorHeight = generator.Height;
+                    GeneratorFps = generator.Fps;
+                    GeneratorPattern = generator.Pattern;
+                    GeneratorCodec = generator.VideoCodec ?? CodecType.H264;
+                    LoadGeneratorRate(generator);
+                    break;
+                case FileSourceConfig fileSource:
+                    SourceKind = ChannelSourceKind.File;
+                    LoadTranscoding(fileSource.Transcoding);
+                    if (fileSource.StorageFileId is { } fileId)
+                    {
+                        Load(token => server.Client.GetStorageFileAsync(fileId, token), file =>
+                        {
+                            if (file is not null)
+                                SelectFile(file);
+                            else
+                                FileError = "Файл источника больше не найден в медиатеке. Выберите другой.";
+                        });
+                    }
+                    else
+                    {
+                        FileError = "Старый источник не связан с медиатекой. Выберите файл из хранилища.";
+                    }
+                    break;
+            }
+        });
+
+        return Task.CompletedTask;
+    }
+
+    protected override ValueTask OnDeactivatedAsync()
+    {
+        _fileRequest?.Cancel();
+        _fileRequest?.Dispose();
+        _fileRequest = null;
+        _uploadCancellation?.Cancel();
+        _thumbnailRequest?.Cancel();
+        _thumbnailRequest = null;
+        _fileRequestId++;
+        _activationToken = default;
+        File = null;
+        FileThumbnail = null;
+        IsLoadingThumbnail = false;
+        IsLoadingFiles = false;
+        IsUploading = false;
+        StorageTotal = 0;
+        HasMoreFiles = false;
+        StorageFiles = [];
+        FileError = null;
+        ValidationError = null;
+        _legacySearchFiles = [];
+        _nextOffset = 0;
+        return default;
+    }
+
+    public void SelectSource(ChannelSourceKind kind)
+    {
+        if (IsEditing)
+            return;
+        SourceKind = kind;
+        ValidationError = null;
+    }
+
+    public void SelectFile(UploadFileResponse file)
+    {
+        _thumbnailRequest?.Cancel();
+        _thumbnailRequest = null;
+        var requestId = ++_thumbnailRequestId;
+        File = file;
+        FileError = null;
+        ValidationError = null;
+        if (string.IsNullOrWhiteSpace(ChannelPath))
+            ChannelPath = SuggestPath(file.Filename);
+
+        FileThumbnail = file.Thumbnail is { Length: > 0 } uploadedThumbnail ? uploadedThumbnail : null;
+        IsLoadingThumbnail = FileThumbnail is null;
+        if (FileThumbnail is null && _activationToken.CanBeCanceled)
+        {
+            var request = CancellationTokenSource.CreateLinkedTokenSource(_activationToken);
+            _thumbnailRequest = request;
+            _ = LoadThumbnailAsync(file.Id, requestId, request);
+        }
+    }
+
+    private async Task LoadThumbnailAsync(Guid fileId, int requestId, CancellationTokenSource request)
+    {
+        try
+        {
+            var thumbnail = await Server!.Client.GetStorageThumbnailAsync(fileId, request.Token);
+            if (requestId == _thumbnailRequestId && File?.Id == fileId)
+                FileThumbnail = thumbnail is { Length: > 0 } ? thumbnail : null;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            // Missing preview and server errors are both represented by the same calm placeholder.
+            if (requestId == _thumbnailRequestId && File?.Id == fileId)
+                FileThumbnail = null;
+        }
+        finally
+        {
+            if (requestId == _thumbnailRequestId)
+                IsLoadingThumbnail = false;
+            if (ReferenceEquals(_thumbnailRequest, request))
+                _thumbnailRequest = null;
+            request.Dispose();
+        }
+    }
+
+    public async Task SearchFilesAsync(string? search, bool append = false)
+    {
+        if (Server is not { } server || !_activationToken.CanBeCanceled)
+            return;
+
+        var value = (search ?? "").Trim();
+        if (append && !HasMoreFiles)
+            return;
+
+        _fileRequest?.Cancel();
+        _fileRequest?.Dispose();
+        _fileRequest = CancellationTokenSource.CreateLinkedTokenSource(_activationToken);
+        var token = _fileRequest.Token;
+        var requestId = ++_fileRequestId;
+        var offset = append ? _nextOffset : 0;
+
+        if (!append)
+        {
+            FileSearch = value;
+            StorageFiles = [];
+            StorageTotal = 0;
+            _nextOffset = 0;
+            HasMoreFiles = false;
+            _legacySearchFiles = [];
+        }
+
+        IsLoadingFiles = true;
+        FileError = null;
+        try
+        {
+            if (!append)
+                await Task.Delay(250, token);
+
+            const int pageSize = 30;
+            StorageFilePageResponse? page = string.IsNullOrWhiteSpace(value)
+                ? await server.Client.GetStorageFilesPageAsync(pageSize, offset, token)
+                : await server.Client.SearchStorageFilesPageAsync(value, pageSize, offset, token);
+
+            IReadOnlyList<UploadFileResponse> items;
+            int total;
+            int nextOffset;
+            bool hasMore;
+            if (page is not null)
+            {
+                items = page.Items;
+                total = page.TotalCount;
+                nextOffset = page.Offset + page.Items.Count;
+                hasMore = page.HasMore;
+            }
+            else
+            {
+                // Старый сервер не имеет v2-поиска и страниц: загружаем полный список только в этом fallback.
+                if (_legacySearchFiles.Count == 0)
+                {
+                    var all = await server.Client.GetStorageFilesAsync(token);
+                    _legacySearchFiles = string.IsNullOrWhiteSpace(value)
+                        ? all
+                        : all.Where(x => x.Filename.Contains(value, StringComparison.OrdinalIgnoreCase)).ToArray();
+                }
+                var allItems = _legacySearchFiles;
+                items = allItems.Skip(offset).Take(pageSize).ToArray();
+                total = allItems.Count;
+                nextOffset = offset + items.Count;
+                hasMore = nextOffset < total;
+            }
+
+            if (requestId != _fileRequestId || token.IsCancellationRequested)
+                return;
+
+            StorageFiles = append ? StorageFiles.Concat(items).ToArray() : items;
+            StorageTotal = total;
+            _nextOffset = nextOffset;
+            HasMoreFiles = hasMore;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (requestId == _fileRequestId)
+                FileError = exception.Message;
+        }
+        finally
+        {
+            if (requestId == _fileRequestId)
+                IsLoadingFiles = false;
+        }
+    }
+
+    public async Task UploadFilesAsync(IReadOnlyList<ChannelFileUpload> uploads)
+    {
+        if (uploads.Count == 0 || Server is not { } server || !_activationToken.CanBeCanceled)
+            return;
+
+        _uploadCancellation?.Cancel();
+        using var uploadCancellation = CancellationTokenSource.CreateLinkedTokenSource(_activationToken);
+        _uploadCancellation = uploadCancellation;
+        var uploadToken = uploadCancellation.Token;
+        IsUploading = true;
+        UploadProgress = 0;
+        FileError = null;
+        var errors = new List<string>();
+        var completed = 0;
+        var cancelledByUser = false;
+        try
+        {
+            for (var index = 0; index < uploads.Count; index++)
+            {
+                var upload = uploads[index];
+                try
+                {
+                    await using var content = upload.OpenStream();
+                    var fileIndex = index;
+                    var progress = new Progress<double>(value =>
+                        UploadProgress = Math.Clamp((fileIndex + value) / uploads.Count, 0, 1));
+                    var uploaded = await server.Client.UploadStorageFileAsync(upload.Filename, content, upload.Length, progress, uploadToken);
+                    SelectFile(uploaded);
+                    completed++;
+                }
+                catch (OperationCanceledException) when (uploadToken.IsCancellationRequested)
+                {
+                    cancelledByUser = !_activationToken.IsCancellationRequested;
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    errors.Add($"{upload.Filename}: {exception.Message}");
+                }
+            }
+
+            UploadProgress = 1;
+            if (completed > 0)
+            {
+                if (ReferenceEquals(_uploadCancellation, uploadCancellation))
+                    _uploadCancellation = null;
+                IsUploading = false;
+                await SearchFilesAsync(FileSearch);
+            }
+            FileError = cancelledByUser
+                ? completed > 0 ? "Загрузка отменена. Уже загруженные файлы сохранены." : "Загрузка отменена."
+                : errors.Count == 0 ? null : string.Join("\n", errors);
+        }
+        catch (OperationCanceledException) when (_activationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            FileError = exception.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_uploadCancellation, uploadCancellation))
+                _uploadCancellation = null;
+            IsUploading = false;
+        }
+    }
+
+    public void CancelUpload() => _uploadCancellation?.Cancel();
+
+    public bool NextStep()
+    {
+        ValidationError = ValidateStep(CurrentStep);
+        if (ValidationError is not null)
+            return false;
+        CurrentStep = Math.Min(CurrentStep + 1, Steps.Count - 1);
+        return true;
+    }
+
+    public void PreviousStep()
+    {
+        ValidationError = null;
+        CurrentStep = Math.Max(0, CurrentStep - 1);
+    }
+
+    public async Task<ChannelInfoResponse?> SaveAsync()
+    {
+        ValidationError = ValidateAll();
+        if (ValidationError is not null || Server is not { } server)
+            return null;
+
+        IsSaving = true;
+        try
+        {
+            var config = BuildConfig();
+            if (IsEditing)
+                return await server.Client.UpdateSourceAsync(EditingPath!, config, _activationToken)
+                    ?? throw new InvalidOperationException($"Канал «{EditingPath}» не найден.");
+            return await server.Client.AddSourceAsync(config, _activationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ValidationError = exception.Message;
+            return null;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private string? ValidateStep(int step)
+    {
+        var pathError = ValidatePath();
+        if (pathError is not null)
+            return pathError;
+        if (ShowSourceChoice)
+        {
+            if (SourceKind is null)
+                return "Выберите тип источника.";
+        }
+        if (ShowGenerator)
+            return ValidateGenerator();
+        if (ShowFilePicker)
+            return File is null ? "Выберите или загрузите файл." : null;
+        if (ShowTranscoding)
+            return ValidateTranscoding();
+        return null;
+    }
+
+    private string? ValidateAll()
+    {
+        var pathError = ValidatePath();
+        if (pathError is not null)
+            return pathError;
+        if (SourceKind is null)
+            return "Выберите тип источника.";
+        return SourceKind == ChannelSourceKind.Generator
+            ? ValidateGenerator()
+            : File is null ? "Выберите или загрузите файл." : ValidateTranscoding();
+    }
+
+    private string? ValidatePath()
+    {
+        if (IsEditing)
+            return null;
+        var path = ChannelPath.Trim();
+        if (path.Length == 0)
+            return "Укажите имя канала.";
+        if (path.Length > 64)
+            return "Имя канала не должно превышать 64 символа.";
+        if (path.Any(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c)))
+            return "Имя не должно содержать разделители пути или недопустимые символы.";
+        if (path.All(c => c == '.') || path.Equals("new", StringComparison.OrdinalIgnoreCase) || path.Equals("edit", StringComparison.OrdinalIgnoreCase))
+            return "Это имя зарезервировано. Выберите другое.";
+        return null;
+    }
+
+    private string? ValidateGenerator()
+    {
+        if (GeneratorWidth is < 16 or > 7680 || GeneratorHeight is < 16 or > 7680)
+            return "Размер генератора должен быть от 16 до 7680 пикселей.";
+        if (GeneratorWidth % 2 != 0 || GeneratorHeight % 2 != 0)
+            return "Ширина и высота должны быть чётными.";
+        if (GeneratorFps is < 1 or > 120)
+            return "Частота кадров должна быть от 1 до 120 FPS.";
+        if (GeneratorRateMode == EncoderRateMode.Quality && GeneratorQuality is < 0 or > 100)
+            return "Качество должно быть от 0 до 100.";
+        if (GeneratorRateMode == EncoderRateMode.ConstantBitrate && GeneratorBitrateKbps is < 1 or > 100_000)
+            return "Битрейт должен быть от 1 до 100000 Кбит/с.";
+        return null;
+    }
+
+    private string? ValidateTranscoding()
+    {
+        if (!TranscodingEnabled)
+            return null;
+        if (!TranscodeVideo && !TranscodeAudio && _preservedFilters.Count == 0)
+            return "Включите перекодирование видео или аудио либо выключите перекодирование.";
+        if (TranscodeVideo && VideoSizeMode == VideoSizeMode.Scale && VideoScalePercent is < TranscodeCatalog.MinPercent or > TranscodeCatalog.MaxPercent)
+            return $"Масштаб должен быть от {TranscodeCatalog.MinPercent}% до {TranscodeCatalog.MaxPercent}%.";
+        if (TranscodeVideo && VideoSizeMode == VideoSizeMode.Fixed)
+        {
+            var widthError = ValidateFixedDimension(VideoFixedWidth, "Ширина");
+            if (widthError is not null)
+                return widthError;
+            var heightError = ValidateFixedDimension(VideoFixedHeight, "Высота");
+            if (heightError is not null)
+                return heightError;
+        }
+        if (TranscodeVideo && VideoRateMode == EncoderRateMode.Quality && VideoQuality is < 0 or > 100)
+            return "Качество видео должно быть от 0 до 100.";
+        if (TranscodeVideo && VideoRateMode == EncoderRateMode.ConstantBitrate && VideoBitrateKbps is < 1 or > 100_000)
+            return "Битрейт видео должен быть от 1 до 100000 Кбит/с.";
+        if (TranscodeAudio && AudioBitrateKbps is < 1 or > 1000)
+            return "Битрейт аудио должен быть от 1 до 1000 Кбит/с.";
+        if (TranscodeAudio && AudioChannels is not (1 or 2))
+            return "Для аудио доступны моно или стерео.";
+        return null;
+    }
+
+    private static string? ValidateFixedDimension(int? value, string label)
+    {
+        if (value is null)
+            return null;
+        if (value < 2)
+            return $"{label}: укажите не меньше 2 пикселей или оставьте поле пустым для пропорции.";
+        if (value > TranscodeCatalog.MaxSize)
+            return $"{label}: максимальный размер — {TranscodeCatalog.MaxSize} пикселей.";
+        return null;
+    }
+
+    private SourceConfig BuildConfig()
+    {
+        var path = IsEditing ? EditingPath! : ChannelPath.Trim();
+        if (SourceKind == ChannelSourceKind.Generator)
+        {
+            var (bitrate, maxBitrate, quality) = GeneratorRate();
+            return new GeneratorSourceConfig
+            {
+                Path = path,
+                Enabled = Enabled,
+                Width = GeneratorWidth,
+                Height = GeneratorHeight,
+                Fps = GeneratorFps,
+                Pattern = GeneratorPattern,
+                VideoCodec = GeneratorCodec,
+                Bitrate = bitrate,
+                MaxBitrate = maxBitrate,
+                Quality = quality
+            };
+        }
+
+        return new FileSourceConfig
+        {
+            Path = path,
+            Enabled = Enabled,
+            StorageFileId = File!.Id,
+            Transcoding = BuildTranscoding()
+        };
+    }
+
+    private TranscodingConfig? BuildTranscoding()
+    {
+        if (!TranscodingEnabled)
+            return null;
+        var (bitrate, maxBitrate, quality) = VideoRate();
+        var (width, height) = VideoSize();
+        return new TranscodingConfig
+        {
+            Video = TranscodeVideo ? new VideoTranscodeConfig
+            {
+                Codec = VideoCodec,
+                Width = width,
+                Height = height,
+                Bitrate = bitrate,
+                MaxBitrate = maxBitrate,
+                Quality = quality
+            } : null,
+            Audio = TranscodeAudio ? new AudioTranscodeConfig
+            {
+                Codec = AudioCodec,
+                SampleRate = AudioSampleRate,
+                Channels = AudioChannels,
+                Bitrate = UnitConversions.KilobitsPerSecondToBitsPerSecond(AudioBitrateKbps)
+            } : null,
+            Filters = [.. _preservedFilters.Select(filter => filter.Clone())]
+        };
+    }
+
+    private (int? Bitrate, int? MaxBitrate, int? Quality) GeneratorRate() => GeneratorRateMode switch
+    {
+        EncoderRateMode.Quality => (null, null, GeneratorQuality),
+        EncoderRateMode.ConstantBitrate => (UnitConversions.KilobitsPerSecondToBitsPerSecond(GeneratorBitrateKbps), UnitConversions.KilobitsPerSecondToBitsPerSecond(GeneratorBitrateKbps), null),
+        _ => (null, null, null)
+    };
+
+    private (int? Bitrate, int? MaxBitrate, int? Quality) VideoRate() => VideoRateMode switch
+    {
+        EncoderRateMode.Quality => (null, null, VideoQuality),
+        EncoderRateMode.ConstantBitrate => (UnitConversions.KilobitsPerSecondToBitsPerSecond(VideoBitrateKbps), UnitConversions.KilobitsPerSecondToBitsPerSecond(VideoBitrateKbps), null),
+        _ => (null, null, null)
+    };
+
+    private (double? Width, double? Height) VideoSize()
+    {
+        if (VideoSizeMode == VideoSizeMode.Fixed)
+            return (VideoFixedWidth ?? -1, VideoFixedHeight ?? -1);
+
+        if (VideoScalePercent == 100)
+            return (0, 0);
+
+        var scale = VideoScalePercent / 100d;
+        if (scale < 1)
+            return (scale, scale);
+
+        var source = File?.MediaInfo?.Streams.OfType<VideoStreamInfoResponse>().FirstOrDefault();
+        if (source is not { Width: > 0, Height: > 0 })
+            return (0, 0);
+        return (ScaledSide(source.Width * scale), ScaledSide(source.Height * scale));
+    }
+
+    private static int ScaledSide(double value)
+    {
+        var bounded = Math.Clamp(value, 2, TranscodeCatalog.MaxSize);
+        return (int)Math.Round(bounded) & ~1;
+    }
+
+    private void LoadGeneratorRate(GeneratorSourceConfig generator)
+    {
+        if (generator.Quality is { } quality)
+        {
+            GeneratorRateMode = EncoderRateMode.Quality;
+            GeneratorQuality = quality;
+        }
+        else if (generator.Bitrate is { } bitrate)
+        {
+            GeneratorRateMode = EncoderRateMode.ConstantBitrate;
+            GeneratorBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));
+        }
+        else
+        {
+            GeneratorRateMode = EncoderRateMode.Automatic;
+        }
+    }
+
+    private void LoadTranscoding(TranscodingConfig? config)
+    {
+        _preservedFilters = config?.Filters?.Select(filter => filter.Clone()).ToList() ?? [];
+        TranscodingEnabled = config is not null && (config.Video is not null || config.Audio is not null || config.Filters is { Count: > 0 });
+        TranscodeVideo = config?.Video is not null;
+        TranscodeAudio = config?.Audio is not null;
+        if (config?.Video is { } video)
+        {
+            VideoCodec = video.Codec;
+            var widthUnit = TranscodeCatalog.Unit(video.Width);
+            var heightUnit = TranscodeCatalog.Unit(video.Height);
+            if (widthUnit == SizeUnit.Scale || heightUnit == SizeUnit.Scale)
+            {
+                VideoSizeMode = VideoSizeMode.Scale;
+                var scale = widthUnit == SizeUnit.Scale ? video.Width!.Value : video.Height!.Value;
+                VideoScalePercent = TranscodeCatalog.ToPercent(scale);
+                VideoFixedWidth = null;
+                VideoFixedHeight = null;
+            }
+            else if (widthUnit == SizeUnit.Pixels || heightUnit == SizeUnit.Pixels || widthUnit == SizeUnit.Ratio || heightUnit == SizeUnit.Ratio)
+            {
+                VideoSizeMode = VideoSizeMode.Fixed;
+                VideoScalePercent = 100;
+                VideoFixedWidth = widthUnit == SizeUnit.Pixels ? (int)Math.Round(video.Width!.Value) : null;
+                VideoFixedHeight = heightUnit == SizeUnit.Pixels ? (int)Math.Round(video.Height!.Value) : null;
+            }
+            else
+            {
+                VideoSizeMode = VideoSizeMode.Scale;
+                VideoScalePercent = 100;
+                VideoFixedWidth = null;
+                VideoFixedHeight = null;
+            }
+            if (video.Quality is { } quality)
+            {
+                VideoRateMode = EncoderRateMode.Quality;
+                VideoQuality = quality;
+            }
+            else if (video.Bitrate is { } bitrate)
+            {
+                VideoRateMode = EncoderRateMode.ConstantBitrate;
+                VideoBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));
+            }
+        }
+        if (config?.Audio is { } audio)
+        {
+            AudioCodec = audio.Codec;
+            AudioSampleRate = audio.SampleRate;
+            AudioChannels = audio.Channels;
+            if (audio.Bitrate is { } bitrate)
+                AudioBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));
+        }
+    }
+
+    private void ResetDraft()
+    {
+        ValidationError = null;
+        FileError = null;
+        FileSearch = "";
+        StorageFiles = [];
+        StorageTotal = 0;
+        HasMoreFiles = false;
+        CurrentStep = 0;
+        SourceKind = null;
+        File = null;
+        FileThumbnail = null;
+        IsLoadingThumbnail = false;
+        ChannelPath = EditingPath ?? "";
+        Enabled = true;
+        GeneratorWidth = 640;
+        GeneratorHeight = 480;
+        GeneratorFps = 25;
+        GeneratorPattern = FrameGeneratorType.Box;
+        GeneratorCodec = CodecType.H264;
+        GeneratorRateMode = EncoderRateMode.Automatic;
+        GeneratorQuality = 55;
+        GeneratorBitrateKbps = 4000;
+        TranscodingEnabled = false;
+        _preservedFilters = [];
+        TranscodeVideo = false;
+        TranscodeAudio = false;
+        VideoCodec = CodecType.H264;
+        VideoSizeMode = VideoSizeMode.Scale;
+        VideoScalePercent = 100;
+        VideoFixedWidth = null;
+        VideoFixedHeight = null;
+        VideoRateMode = EncoderRateMode.Automatic;
+        VideoQuality = 55;
+        VideoBitrateKbps = 4000;
+        AudioCodec = CodecType.AAC;
+        AudioSampleRate = 48000;
+        AudioChannels = 2;
+        AudioBitrateKbps = 128;
+    }
+
+    private static string SuggestPath(string filename)
+    {
+        var name = Path.GetFileNameWithoutExtension(filename);
+        var chars = name.Select(c => "/\\:*?\"<>|".Contains(c) || char.IsControl(c) ? '-' : c).ToArray();
+        var path = new string(chars).Trim().Trim('.', '-');
+        if (path.Length > 64)
+            path = path[..64].Trim('.', '-');
+        return string.IsNullOrWhiteSpace(path) ? "channel" : path;
+    }
+}

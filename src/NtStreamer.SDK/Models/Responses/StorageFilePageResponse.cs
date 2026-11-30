@@ -28,6 +28,9 @@ public sealed class StorageFilePageResponse
     /// <summary>Смещение окна, которое сервер принял к исполнению.</summary>
     public int Offset { get; set; }
 
+    /// <summary>Нормализованный поисковый фильтр, который сервер применил; null для полного списка.</summary>
+    public string? Search { get; set; }
+
     /// <summary>За этим окном в хранилище ещё есть записи (<c>offset + items &lt; totalCount</c>).</summary>
     public bool HasMore { get; set; }
 }

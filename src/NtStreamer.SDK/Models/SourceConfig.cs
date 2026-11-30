@@ -39,6 +39,15 @@ public sealed class GeneratorSourceConfig : SourceConfig
     public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
 
     public CodecType? VideoCodec { get; set; }
+
+    /// <summary>Целевой средний видеобитрейт, бит/с; задаётся вместе с MaxBitrate для CBR.</summary>
+    public int? Bitrate { get; set; }
+
+    /// <summary>Потолок видеобитрейта, бит/с; для CBR равен Bitrate.</summary>
+    public int? MaxBitrate { get; set; }
+
+    /// <summary>Качество видео 0..100; несовместимо с заданным битрейтом.</summary>
+    public int? Quality { get; set; }
 }
 
 public enum FrameGeneratorType

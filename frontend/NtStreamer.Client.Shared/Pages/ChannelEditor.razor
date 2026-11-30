@@ -1,0 +1,369 @@
+@page "/channels/new"
+@page "/s/{ServerId}/channels/new"
+@page "/channels/edit/{*Path}"
+@page "/s/{ServerId}/channels/edit/{*Path}"
+@inherits ServerPageBase<ChannelEditorViewModel>
+@using NtStreamer.Client.Shared.Formatting
+@using NtStreamer.SDK.Models
+@using NtStreamer.SDK.Models.Responses
+
+<ServerPage Server="ViewModel.Server" Title="@(ViewModel.IsEditing ? "Редактирование канала" : "Новый канал")"
+            Loading="ViewModel.IsLoading || ViewModel.IsSaving" Error="@ViewModel.Error">
+    <ChildContent>
+        @if (ViewModel.Server is { } server)
+        {
+            <div class="channel-editor">
+                <div class="wizard-toolbar">
+                    <a class="editor-back" href="@CancelHref(server)" title="@CancelTitle" aria-label="@CancelTitle">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+                    </a>
+                    <nav class="wizard-steps" aria-label="Шаги мастера">
+                        @for (var index = 0; index < ViewModel.Steps.Count; index++)
+                        {
+                            var stepIndex = index;
+                            <div class="wizard-step @(stepIndex == ViewModel.CurrentStep ? "current" : stepIndex < ViewModel.CurrentStep ? "complete" : null)" aria-current="@(stepIndex == ViewModel.CurrentStep ? "step" : null)">
+                                <span class="step-number">@(stepIndex + 1)</span>
+                                <span>@ViewModel.Steps[stepIndex]</span>
+                            </div>
+                        }
+                    </nav>
+                    <span class="toolbar-spacer" aria-hidden="true"></span>
+                </div>
+
+                <section class="editor-panel">
+                    <div class="common-fields">
+                        <label class="field path-field">
+                            <span>Имя канала</span>
+                            @if (ViewModel.IsEditing)
+                            {
+                                <input value="@ViewModel.ChannelPath" readonly aria-readonly="true" />
+                            }
+                            else
+                            {
+                                <input @bind="ViewModel.ChannelPath" maxlength="64" autocomplete="off" placeholder="например, camera-1" />
+                            }
+                        </label>
+                        <label class="enabled-field">
+                            <input type="checkbox" @bind="ViewModel.Enabled" />
+                            <span>Запустить после сохранения</span>
+                        </label>
+                        @if (ViewModel.IsEditing && ViewModel.SourceKind is { } lockedSourceKind)
+                        {
+                            <span class="source-lock">Тип: @ChannelText.SourceType(lockedSourceKind)</span>
+                        }
+                    </div>
+
+                    @if (ViewModel.ShowSourceChoice)
+                    {
+                        <div class="step-content">
+                            <h2>Выберите источник</h2>
+                            <p class="section-help">Источник нельзя будет поменять после создания канала.</p>
+                            <div class="source-choices">
+                                <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.Generator)">
+                                    <span class="choice-icon">▦</span>
+                                    <span><strong>@ChannelText.SourceType(ChannelSourceKind.Generator)</strong><small>Тестовое видео с настраиваемым паттерном</small></span>
+                                    <span class="choice-arrow">›</span>
+                                </button>
+                                <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.File)">
+                                    <span class="choice-icon">▤</span>
+                                    <span><strong>@ChannelText.SourceType(ChannelSourceKind.File)</strong><small>Файл из хранилища или загрузка нового</small></span>
+                                    <span class="choice-arrow">›</span>
+                                </button>
+                            </div>
+                        </div>
+                    }
+                    else if (ViewModel.IsEditing && ViewModel.SourceKind is null)
+                    {
+                        <div class="step-content loading-editor">
+                            <h2>@(ViewModel.Error is null ? "Загрузка настроек канала…" : "Не удалось загрузить канал")</h2>
+                            @if (ViewModel.Error is not null)
+                            {
+                                <p class="section-help">@ViewModel.Error</p>
+                            }
+                        </div>
+                    }
+                    else if (ViewModel.ShowGenerator)
+                    {
+                        <div class="step-content">
+                            <h2>Параметры генератора</h2>
+                            <div class="form-grid generator-grid">
+                                <label class="field">
+                                    <span>Паттерн</span>
+                                    <select @bind="ViewModel.GeneratorPattern">
+                                        @foreach (var pattern in ChannelEditorViewModel.Patterns)
+                                        {
+                                            <option value="@pattern">@ChannelText.Pattern(pattern)</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    <span>Кодек видео</span>
+                                    <select @bind="ViewModel.GeneratorCodec">
+                                        @foreach (var codec in ChannelEditorViewModel.GeneratorCodecs)
+                                        {
+                                            <option value="@codec">@ChannelText.CodecLabel(codec)</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    <span>Ширина, px</span>
+                                    <input type="number" min="16" max="7680" step="2" @bind="ViewModel.GeneratorWidth" />
+                                </label>
+                                <label class="field">
+                                    <span>Высота, px</span>
+                                    <input type="number" min="16" max="7680" step="2" @bind="ViewModel.GeneratorHeight" />
+                                </label>
+                                <label class="field">
+                                    <span>Частота кадров</span>
+                                    <input type="number" min="1" max="120" @bind="ViewModel.GeneratorFps" />
+                                </label>
+                                <label class="field">
+                                    <span>Режим кодирования</span>
+                                    <select @bind="ViewModel.GeneratorRateMode">
+                                        @foreach (var rate in RateModes)
+                                        {
+                                            <option value="@rate.Value">@rate.Label</option>
+                                        }
+                                    </select>
+                                </label>
+                                @if (ViewModel.GeneratorRateMode == EncoderRateMode.Quality)
+                                {
+                                    <label class="field">
+                                        <span>Качество (0–100)</span>
+                                        <input type="number" min="0" max="100" @bind="ViewModel.GeneratorQuality" />
+                                    </label>
+                                }
+                                else if (ViewModel.GeneratorRateMode == EncoderRateMode.ConstantBitrate)
+                                {
+                                    <label class="field">
+                                        <span>Битрейт, Кбит/с</span>
+                                        <input type="number" min="1" max="100000" step="100" @bind="ViewModel.GeneratorBitrateKbps" />
+                                    </label>
+                                }
+                            </div>
+                            <p class="section-help">Допустимый размер: 16–7680 px, обе стороны должны быть чётными; частота — 1–120 FPS.</p>
+                        </div>
+                    }
+                    else if (ViewModel.ShowFilePicker)
+                    {
+                        <div class="step-content">
+                            <h2>Выберите файл</h2>
+                            @if (ViewModel.File is { } selectedFile)
+                            {
+                                <StorageFileDetails @key="selectedFile.Id" File="selectedFile" Thumbnail="ViewModel.FileThumbnail"
+                                                    ThumbnailLoading="ViewModel.IsLoadingThumbnail" />
+                            }
+
+                            <div class="file-toolbar">
+                                <StorageUploadDropZone IsUploading="ViewModel.IsUploading" Progress="ViewModel.UploadProgress"
+                                                       FilesSelected="UploadFilesAsync" OnCancel="ViewModel.CancelUpload" />
+                                <label class="field search-field">
+                                    <span>Поиск в хранилище</span>
+                                    <input type="search" @bind="ViewModel.FileSearch" @bind:event="oninput" @bind:after="SearchFilesAsync" placeholder="Введите часть имени файла" autocomplete="off" />
+                                </label>
+                            </div>
+
+                            @if (ViewModel.FileError is not null)
+                            {
+                                <p class="inline-error" role="alert">@ViewModel.FileError</p>
+                            }
+
+                            <div class="storage-heading">
+                                <strong>Файлы хранилища</strong>
+                                <span>@(ViewModel.IsLoadingFiles ? "Загрузка…" : $"Показано {ViewModel.StorageFiles.Count} из {ViewModel.StorageTotal}")</span>
+                            </div>
+                            @if (ViewModel.StorageFiles.Count == 0 && !ViewModel.IsLoadingFiles && ViewModel.FileError is null)
+                            {
+                                <div class="storage-empty">@(string.IsNullOrWhiteSpace(ViewModel.FileSearch) ? "В хранилище пока нет файлов." : "Ничего не найдено.")</div>
+                            }
+                            else
+                            {
+                                <div class="storage-list" aria-label="Файлы хранилища">
+                                    @foreach (var file in ViewModel.StorageFiles)
+                                    {
+                                        <button type="button" class="storage-file @(ViewModel.File?.Id == file.Id ? "selected" : null)" @key="file.Id" @onclick="() => ViewModel.SelectFile(file)">
+                                            <span class="storage-file-icon">@(file.MediaInfo?.Streams.Any(s => s is VideoStreamInfoResponse) == true ? "▶" : "♫")</span>
+                                            <span class="storage-file-name"><strong>@file.Filename</strong><small>@ChannelText.FileSummary(file, includeAudioTrackCount: true)</small></span>
+                                            <span class="storage-file-date">@file.UploadDate.ToLocalTime().ToString("g")</span>
+                                            @if (ViewModel.File?.Id == file.Id)
+                                            {
+                                                <span class="selected-check">✓</span>
+                                            }
+                                        </button>
+                                    }
+                                </div>
+                            }
+                            @if (ViewModel.HasMoreFiles)
+                            {
+                                <button type="button" class="load-more" disabled="@ViewModel.IsLoadingFiles" @onclick="LoadMoreFilesAsync">
+                                    @(ViewModel.IsLoadingFiles ? "Загрузка…" : "Показать ещё")
+                                </button>
+                            }
+                        </div>
+                    }
+                    else if (ViewModel.ShowTranscoding)
+                    {
+                        <div class="step-content">
+                            <h2>Перекодирование</h2>
+                            <label class="toggle-row main-toggle">
+                                <input type="checkbox" @bind="ViewModel.TranscodingEnabled" />
+                                <span><strong>Перекодировать дорожки</strong><small>Если выключено, файл передаётся без перекодирования.</small></span>
+                            </label>
+                            @if (ViewModel.TranscodingEnabled)
+                            {
+                                <section class="transcode-track">
+                                    <label class="toggle-row">
+                                        <input type="checkbox" @bind="ViewModel.TranscodeVideo" />
+                                        <span><strong>Видео</strong><small>Преобразовать видеодорожку</small></span>
+                                    </label>
+                                    @if (ViewModel.TranscodeVideo)
+                                    {
+                                        <div class="form-grid nested-grid transcode-form">
+                                            <label class="field"><span>Кодек</span><select @bind="ViewModel.VideoCodec">@foreach (var codec in ChannelEditorViewModel.VideoCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }</select></label>
+                                            <label class="field"><span>Размер</span><select @bind="ViewModel.VideoSizeMode"><option value="@VideoSizeMode.Scale">Масштаб</option><option value="@VideoSizeMode.Fixed">Фиксированный</option></select></label>
+                                            @if (ViewModel.VideoSizeMode == VideoSizeMode.Scale)
+                                            {
+                                                <label class="field">
+                                                    <span>Масштаб, %</span>
+                                                    <input type="number" min="1" max="400" list="scale-presets" @bind="ViewModel.VideoScalePercent" />
+                                                    <datalist id="scale-presets">@foreach (var scale in ChannelEditorViewModel.ScalePresets) { <option value="@scale" /> }</datalist>
+                                                </label>
+                                            }
+                                            else
+                                            {
+                                                <div class="dimension-row">
+                                                    <span class="dimension-label">Кадр</span>
+                                                    <div class="fixed-dimensions">
+                                                        <label class="field"><span>Ширина, px</span><input type="number" min="2" max="8192" step="2" placeholder="Автоматически" @bind="ViewModel.VideoFixedWidth" /></label>
+                                                        <label class="field"><span>Высота, px</span><input type="number" min="2" max="8192" step="2" placeholder="Автоматически" @bind="ViewModel.VideoFixedHeight" /></label>
+                                                    </div>
+                                                </div>
+                                            }
+                                            <label class="field"><span>Режим кодирования</span><select @bind="ViewModel.VideoRateMode">@foreach (var rate in RateModes) { <option value="@rate.Value">@rate.Label</option> }</select></label>
+                                            @if (ViewModel.VideoRateMode == EncoderRateMode.Quality)
+                                            {
+                                                <label class="field"><span>Качество (0–100)</span><input type="number" min="0" max="100" @bind="ViewModel.VideoQuality" /></label>
+                                            }
+                                            else if (ViewModel.VideoRateMode == EncoderRateMode.ConstantBitrate)
+                                            {
+                                                <label class="field"><span>Битрейт, Кбит/с</span><input type="number" min="1" max="100000" step="100" @bind="ViewModel.VideoBitrateKbps" /></label>
+                                            }
+                                        </div>
+                                        @if (ViewModel.VideoSizeMode == VideoSizeMode.Fixed)
+                                        {
+                                            <p class="section-help dimension-help">Оставьте одну сторону пустой — она рассчитается по пропорции другой.</p>
+                                        }
+                                    }
+                                </section>
+                                <section class="transcode-track">
+                                    <label class="toggle-row">
+                                        <input type="checkbox" @bind="ViewModel.TranscodeAudio" />
+                                        <span><strong>Аудио</strong><small>Преобразовать аудиодорожку</small></span>
+                                    </label>
+                                    @if (ViewModel.TranscodeAudio)
+                                    {
+                                        <div class="form-grid nested-grid transcode-form">
+                                            <label class="field"><span>Кодек</span><select @bind="ViewModel.AudioCodec">@foreach (var codec in ChannelEditorViewModel.AudioCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }</select></label>
+                                            <label class="field"><span>Частота дискретизации</span><select @bind="ViewModel.AudioSampleRate">@foreach (var rate in ChannelEditorViewModel.SampleRates) { <option value="@rate">@Units.SampleRate(rate)</option> }</select></label>
+                                            <label class="field"><span>Каналы</span><select @bind="ViewModel.AudioChannels"><option value="1">Моно</option><option value="2">Стерео</option></select></label>
+                                            <label class="field"><span>Битрейт, Кбит/с</span><input type="number" min="1" max="1000" step="8" @bind="ViewModel.AudioBitrateKbps" /></label>
+                                        </div>
+                                    }
+                                </section>
+                            }
+                        </div>
+                    }
+
+                    @if (ViewModel.ValidationError is not null)
+                    {
+                        <div class="inline-error" role="alert">@ViewModel.ValidationError</div>
+                    }
+
+                    <footer class="wizard-actions">
+                        @if (ViewModel.CurrentStep > 0)
+                        {
+                            <button type="button" class="secondary-button" disabled="@(ViewModel.IsLoading || ViewModel.IsUploading)" @onclick="ViewModel.PreviousStep">Назад</button>
+                        }
+                        else
+                        {
+                            <span></span>
+                        }
+                        @if (ViewModel.ShowSourceChoice)
+                        {
+                            <span class="footer-hint">Сначала выберите тип источника</span>
+                        }
+                        else if (ViewModel.IsLastStep)
+                        {
+                            <button type="button" class="primary-button" disabled="@(ViewModel.IsSaving || ViewModel.IsLoading || ViewModel.IsUploading || ViewModel.SourceKind is null)" @onclick="SaveAsync">
+                                @(ViewModel.IsSaving ? "Сохранение…" : ViewModel.IsEditing ? "Сохранить изменения" : "Создать канал")
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="primary-button" disabled="@(ViewModel.IsLoading || ViewModel.IsUploading)" @onclick="NextStep">Далее</button>
+                        }
+                    </footer>
+                </section>
+            </div>
+        }
+    </ChildContent>
+</ServerPage>
+
+@code {
+    private int _loadedFilesForStep = -1;
+    [Parameter] public string? Path { get; set; }
+
+    private static (EncoderRateMode Value, string Label)[] RateModes { get; } =
+    [
+        (EncoderRateMode.Automatic, "Автоматически"),
+        (EncoderRateMode.Quality, "Качество (VBR)"),
+        (EncoderRateMode.ConstantBitrate, "Фиксированный битрейт (CBR)")
+    ];
+    private string CancelTitle => ViewModel.IsEditing ? "Вернуться к каналу" : "К списку каналов";
+
+    protected override void ApplyParameters()
+    {
+        base.ApplyParameters();
+        ViewModel.EditingPath = Path;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        if (ViewModel.ShowFilePicker && _loadedFilesForStep != ViewModel.CurrentStep)
+        {
+            _loadedFilesForStep = ViewModel.CurrentStep;
+            await ViewModel.SearchFilesAsync(ViewModel.FileSearch);
+        }
+        else if (!ViewModel.ShowFilePicker)
+        {
+            _loadedFilesForStep = -1;
+        }
+    }
+
+    private Task SearchFilesAsync() => ViewModel.SearchFilesAsync(ViewModel.FileSearch);
+
+    private Task LoadMoreFilesAsync() => ViewModel.SearchFilesAsync(ViewModel.FileSearch, append: true);
+
+    private async Task UploadFilesAsync(InputFileChangeEventArgs args)
+    {
+        var uploads = args.GetMultipleFiles(args.FileCount)
+            .Select(file => new ChannelFileUpload(file.Name, file.Size, () => file.OpenReadStream(long.MaxValue)))
+            .ToArray();
+        await ViewModel.UploadFilesAsync(uploads);
+    }
+
+    private void NextStep() => ViewModel.NextStep();
+
+    private async Task SaveAsync()
+    {
+        var result = await ViewModel.SaveAsync();
+        if (result is not null && ViewModel.Server is { } server)
+            Navigation.NavigateTo(server.ChannelHref(result.Path));
+    }
+
+    private string CancelHref(ServerSession server) => ViewModel.IsEditing
+        ? server.ChannelHref(ViewModel.EditingPath!)
+        : server.Href(ServerRoutes.Channels);
+
+}

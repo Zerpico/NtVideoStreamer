@@ -1,0 +1,18 @@
+@using NtStreamer.Client.Shared.ViewModels
+
+<section class="metric-history-card">
+    <div class="metric-heading">
+        <span>@Title</span>
+        <strong>@Value</strong>
+    </div>
+    <small>@Detail</small>
+    <Sparkline History="History" Color="Color" />
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string Detail { get; set; } = "";
+    [Parameter, EditorRequired] public MetricHistory History { get; set; } = default!;
+    [Parameter] public string Color { get; set; } = "var(--colorBrandForeground1)";
+}
