@@ -1,0 +1,16 @@
+<Project Sdk="WixToolset.Sdk/4.0.5">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <OutputName>NtStreamer</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <ShouldWarnAboutSrc>false</ShouldWarnAboutSrc>
+    <AppPublishDir Condition="'$(AppPublishDir)' == ''">$(MSBuildThisFileDirectory)..\..\publish\NtStreamer-win-x64</AppPublishDir>
+    <AppVersion Condition="'$(AppVersion)' == ''">0.9.13</AppVersion>
+    <DefineConstants>PublishDir=$(AppPublishDir);AppVersion=$(AppVersion);ConfigTemplate=$(MSBuildProjectDirectory)\server_config.default.json</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="4.0.5" />
+    <Compile Include="$(MSBuildProjectDirectory)\obj\GeneratedApplicationFiles.wxs" />
+  </ItemGroup>
+</Project>

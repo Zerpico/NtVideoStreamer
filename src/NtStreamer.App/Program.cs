@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.App.Commands;
@@ -36,6 +37,8 @@ internal static class Program
             Args = args,
             WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
         });
+
+        builder.Services.AddWindowsService(options => options.ServiceName = "NtStreamer");
 
         builder.AddCustomConfiguration<ServerConfig>();
         //builder.Services.Configure<ServerConfig>(builder.Configuration);

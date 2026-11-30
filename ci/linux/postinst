@@ -1,0 +1,65 @@
+#!/bin/sh
+set -e
+
+config_dir=/etc/ntstreamer
+config_file="$config_dir/server_config.json"
+data_dir=/var/lib/ntstreamer
+media_dir="$data_dir/media"
+
+if ! getent group ntstreamer >/dev/null 2>&1; then
+    addgroup --system ntstreamer
+fi
+if ! getent passwd ntstreamer >/dev/null 2>&1; then
+    adduser --system --ingroup ntstreamer --home "$data_dir" --no-create-home ntstreamer
+fi
+
+install -d -o ntstreamer -g ntstreamer -m 0750 "$config_dir" "$data_dir" "$media_dir"
+# Older configs commonly use the relative default "media", resolved against
+# AppContext.BaseDirectory (/opt/ntstreamer). Keep that legacy path writable.
+install -d -o ntstreamer -g ntstreamer -m 0750 /opt/ntstreamer/media
+
+# Migrate the legacy .NET LocalApplicationData config, but never replace an
+# already configured package installation.
+if [ ! -e "$config_file" ]; then
+    migrate_from() {
+        if [ -f "$1" ] && [ ! -L "$1" ]; then
+            mv "$1" "$config_file"
+            return 0
+        fi
+        return 1
+    }
+
+    migrated=0
+    if [ -n "${LOCALAPPDATA:-}" ] && migrate_from "$LOCALAPPDATA/NtStreamer/server_config.json"; then
+        migrated=1
+    fi
+    if [ "$migrated" -eq 0 ] && [ -n "${XDG_DATA_HOME:-}" ] && migrate_from "$XDG_DATA_HOME/NtStreamer/server_config.json"; then
+        migrated=1
+    fi
+    if [ "$migrated" -eq 0 ] && [ -n "${HOME:-}" ] && migrate_from "$HOME/.local/share/NtStreamer/server_config.json"; then
+        migrated=1
+    fi
+    for old_home in /home/* /root; do
+        [ "$migrated" -eq 0 ] || break
+        [ -d "$old_home" ] || continue
+        if migrate_from "$old_home/.local/share/NtStreamer/server_config.json"; then
+            migrated=1
+        fi
+    done
+fi
+
+# Seed a fresh installation with a writable persistent media path. Existing
+# migrated or user-edited configuration is kept intact.
+if [ ! -e "$config_file" ]; then
+    install -o ntstreamer -g ntstreamer -m 0640 \
+        /usr/share/ntstreamer/server_config.default.json "$config_file"
+fi
+chown ntstreamer:ntstreamer "$config_file"
+chmod 0640 "$config_file"
+
+if command -v deb-systemd-invoke >/dev/null 2>&1; then
+    deb-systemd-invoke enable ntstreamer.service >/dev/null || true
+    deb-systemd-invoke start ntstreamer.service >/dev/null || true
+fi
+
+exit 0

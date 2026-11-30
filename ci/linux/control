@@ -1,0 +1,9 @@
+Package: ntstreamer
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: amd64
+Depends: adduser, init-system-helpers
+Maintainer: NtStreamer maintainers
+Description: NtStreamer self-contained streaming server
+ A media streaming server with an embedded standalone WebAssembly client.
