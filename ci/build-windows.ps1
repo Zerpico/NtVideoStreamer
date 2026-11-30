@@ -86,6 +86,7 @@ Copy-Item (Join-Path $webOutput 'wwwroot/*') $wwwroot -Recurse -Force
 if (-not $PublishOnly) {
     Write-Host 'Building WiX MSI'
     New-Item -ItemType Directory -Path $installerOutput -Force | Out-Null
+    & (Join-Path $PSScriptRoot 'windows/Generate-LicenseRtf.ps1') -Source (Join-Path $repoRoot 'LICENSE') -Output (Join-Path $PSScriptRoot 'windows/obj/License.rtf')
     $wixProject = Join-Path $PSScriptRoot 'windows/NtStreamer.Msi.wixproj'
     $generatedWxs = Join-Path $PSScriptRoot 'windows/obj/GeneratedApplicationFiles.wxs'
     & (Join-Path $PSScriptRoot 'windows/Generate-ApplicationFiles.ps1') -PublishDirectory $appOutput -OutputPath $generatedWxs

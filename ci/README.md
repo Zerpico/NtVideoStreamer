@@ -26,12 +26,39 @@ dotnet workload install wasm-tools
 ./ci/build-windows.ps1
 ```
 
-WiX Toolset 4 is restored from NuGet by the MSI project. This creates
+WiX Toolset 5.0.2 is restored from NuGet by the MSI project. This creates
 `publish/NtStreamer-win-x64/` and
 `publish/installers/NtStreamer-<version>-win-x64.msi`. The MSI installs and
 starts the native `NtStreamer` Windows service; its command line uses
 `run -c "%ProgramData%\NtStreamer\server_config.json"` and its initial config
 stores media under `%ProgramData%\NtStreamer\media`.
+
+### Windows installer UI
+
+The MSI uses the standard `WixUI_Minimal` set: a Russian welcome + license
+screen, then progress, then finish. The license is generated from the repository
+`LICENSE` into RTF by `ci/windows/Generate-LicenseRtf.ps1`; `ci/build-windows.ps1`
+runs it before building the MSI. Double-click starts the UI; `msiexec /i <msi>
+/qn` performs a silent install. Maintenance, cancel, repair and verify dialogs
+are the stock WixUI ones, so there is no custom dialog code.
+
+Branding images live in `resources/`:
+
+- `dialog.png` (493×312) — dialog background for welcome/license, maintenance
+  and finish. It has a narrow dark brand strip on the left and a light right
+  side for black text.
+- `banner.png` (493×58) — top banner for progress, maintenance-type, verify and
+  the stock error/prepare dialogs. It has a light background with the logo on
+  the right and space for the black title on the left.
+
+Both must stay regular 24-bit RGB PNGs with exactly those dimensions; the test
+script checks the format and dimensions. The dark full-screen originals are kept
+as `dialog-dark.png`/`banner-dark.png` but are not used by the installer. If you
+replace the artwork, keep the right side of `dialog.png` light and the left side
+of `banner.png` clear for the black text.
+
+Service install, `server_config.json` migration and upgrade behavior are
+unchanged; see the port note below.
 
 The root `build.sh` and `build.bat` are convenience wrappers for these canonical
 scripts. Both backend publishes use `SelfContained=true`, partial trimming,

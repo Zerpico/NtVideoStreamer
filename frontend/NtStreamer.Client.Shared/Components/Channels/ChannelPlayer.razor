@@ -86,6 +86,12 @@
             ? "failed"
             : "connecting";
 
+    [System.Diagnostics.CodeAnalysis.DynamicDependency(
+        System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties,
+        typeof(PlayerStartOption))]
+    [System.Diagnostics.CodeAnalysis.DynamicDependency(
+        System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties,
+        typeof(PlayerStartTrack))]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_disposed)
@@ -108,18 +114,18 @@
         {
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/player.js");
             _callback ??= DotNetObjectReference.Create(this);
-            var options = ViewModel.PlaybackOptions.Options.Select(option => new
+            var options = ViewModel.PlaybackOptions.Options.Select(option => new PlayerStartOption
             {
-                option.Id,
-                option.Path,
+                Id = option.Id,
+                Path = option.Path,
                 Transport = option.Transport.ToString(),
                 Container = option.Container?.ToString(),
-                Tracks = option.Tracks.Select(track => new
+                Tracks = option.Tracks.Select(track => new PlayerStartTrack
                 {
-                    track.Index,
+                    Index = track.Index,
                     MediaType = track.MediaType.ToString(),
-                    track.CodecHint
-                })
+                    CodecHint = track.CodecHint
+                }).ToArray()
             }).ToArray();
             var hasAudio = Channel.Tracks?.Any(track => track.MediaType == NtStreamer.SDK.Models.MediaType.Audio) == true
                 || ViewModel.PlaybackOptions.Options.Any(option => option.Tracks.Any(track => track.MediaType == NtStreamer.SDK.Models.MediaType.Audio));

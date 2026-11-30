@@ -18,6 +18,18 @@
         </div>
     </div>
     <div id="app"></div>
+    <script>
+        // SkiaSharp.Views.Blazor calls ResizeObserver.unobserve with an element
+        // that may already be detached during navigation. Guard the native API.
+        (function () {
+            if (typeof ResizeObserver === 'undefined') return;
+            const original = ResizeObserver.prototype.unobserve;
+            ResizeObserver.prototype.unobserve = function (target) {
+                if (!(target instanceof Element)) return;
+                return original.call(this, target);
+            };
+        })();
+    </script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>
