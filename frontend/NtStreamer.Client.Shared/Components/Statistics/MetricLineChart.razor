@@ -14,12 +14,20 @@
     @if (Stages.Any(stage => History(stage).Count > 0))
     {
         <div class="chart-frame">
-            <CartesianChart Series="@_series"
-                            XAxes="@_xAxes"
-                            YAxes="@_yAxes"
-                            AnimationsSpeed="@AnimationSpeed"
-                            LegendPosition="@HiddenLegend"
-                            FindingStrategy="@PointFindingStrategy" />
+            @* Skia-канвас LiveCharts работает только в browser-WASM ([JSImport]); нативные хосты рисуют SVG. *@
+            @if (OperatingSystem.IsBrowser())
+            {
+                <CartesianChart Series="@_series"
+                                XAxes="@_xAxes"
+                                YAxes="@_yAxes"
+                                AnimationsSpeed="@AnimationSpeed"
+                                LegendPosition="@HiddenLegend"
+                                FindingStrategy="@PointFindingStrategy" />
+            }
+            else
+            {
+                <SvgLineChart Lines="@Stages.Select(stage => new SvgChartLine(History(stage), StageColor(stage.Stage))).ToArray()" />
+            }
         </div>
         <div class="chart-legend">
             @foreach (var stage in Stages)
@@ -70,12 +78,16 @@
 
     protected override void OnInitialized()
     {
-        LiveChartsSetup.Configure();
+        if (OperatingSystem.IsBrowser())
+            LiveChartsSetup.Configure();
         base.OnInitialized();
     }
 
     protected override void OnParametersSet()
     {
+        if (!OperatingSystem.IsBrowser())
+            return;
+
         if (_renderedMode != Mode)
         {
             ResetSeries();

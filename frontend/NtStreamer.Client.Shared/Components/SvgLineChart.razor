@@ -1,0 +1,79 @@
+@using System.Globalization
+@using System.Text
+
+@* Линейный график без JS interop для хостов, где Skia-канвас недоступен (Photino, MAUI). *@
+<svg class="svg-line-chart" viewBox="0 0 @ViewWidth @ViewHeight" preserveAspectRatio="none" aria-hidden="true">
+    @foreach (var path in BuildPaths())
+    {
+        @if (path.Area is not null)
+        {
+            <polygon points="@path.Area" style="fill:@path.Color" fill-opacity="0.13" stroke="none" />
+        }
+        <polyline points="@path.Line" style="stroke:@path.Color" fill="none" stroke-width="1.5"
+                  stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+    }
+</svg>
+
+@code {
+    private const double ViewWidth = 1000;
+    private const double ViewHeight = 100;
+
+    [Parameter, EditorRequired] public IReadOnlyList<SvgChartLine> Lines { get; set; } = [];
+
+    private List<RenderedPath> BuildPaths()
+    {
+        var result = new List<RenderedPath>();
+        long minTime = long.MaxValue, maxTime = long.MinValue;
+        var maxValue = 0d;
+
+        foreach (var line in Lines)
+        {
+            var history = line.History;
+            for (var i = 0; i < history.Count; i++)
+                maxValue = Math.Max(maxValue, history[i]);
+            if (history.Count == 0)
+                continue;
+            minTime = Math.Min(minTime, history.TimestampAt(0).ToUnixTimeMilliseconds());
+            maxTime = Math.Max(maxTime, history.TimestampAt(history.Count - 1).ToUnixTimeMilliseconds());
+        }
+
+        if (minTime == long.MaxValue)
+            return result;
+
+        var timeSpan = Math.Max(1, maxTime - minTime);
+        var valueSpan = maxValue > 0 ? maxValue : 1;
+
+        foreach (var line in Lines)
+        {
+            var history = line.History;
+            if (history.Count == 0)
+                continue;
+
+            var points = new StringBuilder();
+            double firstX = 0, lastX = 0;
+            for (var i = 0; i < history.Count; i++)
+            {
+                var x = history.Count == 1 && maxTime == minTime
+                    ? ViewWidth
+                    : (history.TimestampAt(i).ToUnixTimeMilliseconds() - minTime) * ViewWidth / timeSpan;
+                var y = ViewHeight - Math.Clamp(history[i] / valueSpan, 0, 1) * ViewHeight;
+                if (i == 0)
+                    firstX = x;
+                lastX = x;
+                points.Append(Format(x)).Append(',').Append(Format(y)).Append(' ');
+            }
+
+            var linePoints = points.ToString().TrimEnd();
+            var area = line.Fill
+                ? $"{Format(firstX)},{Format(ViewHeight)} {linePoints} {Format(lastX)},{Format(ViewHeight)}"
+                : null;
+            result.Add(new RenderedPath(linePoints, area, line.Color));
+        }
+
+        return result;
+    }
+
+    private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private sealed record RenderedPath(string Line, string? Area, string Color);
+}
