@@ -77,7 +77,7 @@ internal static unsafe class VideoThumbnailExtractor
             sws = ffmpeg.sws_getContext(
                 srcWidth, srcHeight, (AVPixelFormat)frame->format,
                 dstWidth, dstHeight, jpegFormat,
-                ffmpeg.SWS_BILINEAR, null, null, null);
+                (int)SwsFlags.SWS_BILINEAR, null, null, null);
             if (sws == null)
                 return null;
 

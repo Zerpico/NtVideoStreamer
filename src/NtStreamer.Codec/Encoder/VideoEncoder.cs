@@ -529,7 +529,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         return ffmpeg.sws_getCachedContext(swsContext,
             srcFrame.Width, srcFrame.Height, srcFrame.PixelFormat,
             dstFrame.Width, dstFrame.Height, dstFrame.PixelFormat,
-            ffmpeg.SWS_BILINEAR, null, null, null);
+            (int)SwsFlags.SWS_BILINEAR, null, null, null);
     }
 
     private static bool NeedFormatConversion(AVPixelFormat src, AVPixelFormat dst) =>
