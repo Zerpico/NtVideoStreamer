@@ -39,9 +39,8 @@ public static class WebServerBuilderExtensions
             var myConfigOptions = serverOptions.ApplicationServices.GetService<IOptions<ServerConfig>>();
             int port = myConfigOptions?.Value.Http?.Port ?? 0;
 
-            long maxUploadBytes = myConfigOptions?.Value.Storage?.MaxUploadBytes ?? 0;
-            if (maxUploadBytes > 0)
-                serverOptions.Limits.MaxRequestBodySize = maxUploadBytes + 1024 * 1024;
+            var storage = myConfigOptions?.Value.Storage ?? new StorageConfig();
+            serverOptions.Limits.MaxRequestBodySize = RequestBodyLimits.ForUploads(storage.EffectiveMaxUploadBytes);
 
             serverOptions.Listen(IPAddress.Any, port > 0 ? port : 5000);
         });
@@ -208,4 +207,15 @@ public static class WebServerBuilderExtensions
             Predicate = static r => r.Tags.Contains("live")
         });
     }
+}
+
+/// <summary>
+/// Kestrel-лимит тела запроса для загрузок: лимит хранилища плюс запас на multipart-обвязку.
+/// Без явного значения Kestrel держит свой дефолт (30 МБ) и обрывает соединение до проверок хранилища.
+/// </summary>
+internal static class RequestBodyLimits
+{
+    private const long MultipartOverheadBytes = 1024 * 1024;
+
+    public static long ForUploads(long maxUploadBytes) => maxUploadBytes + MultipartOverheadBytes;
 }

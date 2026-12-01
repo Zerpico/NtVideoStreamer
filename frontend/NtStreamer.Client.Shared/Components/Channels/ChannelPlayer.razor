@@ -44,7 +44,7 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13 3a4 4 0 0 0-2-3.46M16 5a8 8 0 0 1 0 14" /></svg>
                     }
                 </button>
-                <input class="volume" type="range" min="0" max="1" step="0.01" value="@ViewModel.PlayerVolume" aria-label="Громкость" title="Громкость" @oninput="SetVolumeAsync" />
+                <input class="volume" type="range" min="0" max="1" step="0.01" value="@VolumeText" aria-label="Громкость" title="Громкость" @oninput="SetVolumeAsync" />
             }
         </div>
 
@@ -174,6 +174,9 @@
         if (_module is not null && double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var volume))
             await _module.InvokeVoidAsync("setVolume", _video, volume);
     }
+
+    // Blazor форматирует числовые атрибуты текущей культурой: "0,37" недопустим для input[type=range].
+    private string VolumeText => ViewModel.PlayerVolume.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task ToggleFullscreenAsync()
     {

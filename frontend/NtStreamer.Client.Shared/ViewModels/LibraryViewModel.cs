@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Formatting;
 using NtStreamer.Client.Shared.Servers;
 using NtStreamer.SDK.Models.Responses;
 
@@ -228,7 +229,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
                 }
                 catch (Exception exception)
                 {
-                    failures.Add($"{upload.Filename}: {exception.Message}");
+                    failures.Add($"{upload.Filename}: {UploadErrors.Describe(exception)}");
                 }
             }
 
