@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NtStreamer.Client.Shared.Servers;
+using NtStreamer.SDK;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
@@ -59,7 +60,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
 
     /// <summary>Apply the editable HTTP/RTSP ports, then wait for the supervised server restart.</summary>
     /// <returns>The new direct HTTP address if it changed, otherwise <see langword="null"/>.</returns>
-    public async Task<Uri?> SaveAsync()
+    public async Task<Uri?> SaveAsync(bool reloadOnAddressChange = false)
     {
         if (Server is not { } server || Endpoints is not { } current || !CanSaveSettings)
             return null;
@@ -94,10 +95,18 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
                 {
                     Port = HttpPort
                 }.Uri);
+
+                if (reloadOnAddressChange)
+                {
+                    Info = await WaitForRestartAsync(newDirectAddress, _activationToken);
+                    SaveStatus = "Порты применены. Переход на новый адрес…";
+                    return newDirectAddress;
+                }
+
                 _catalog.UpdateAddress(server, newDirectAddress);
             }
 
-            Info = await WaitForRestartAsync(server, _activationToken);
+            Info = await WaitForRestartAsync(server.Client, _activationToken);
             ApplyEndpoints(await server.Client.GetServerEndpointsAsync(_activationToken));
             SaveStatus = "Порты применены.";
             return newDirectAddress;
@@ -146,7 +155,22 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
 
     private static bool IsValidPort(int port) => port is >= 1 and <= ushort.MaxValue;
 
-    private static async Task<ServerInfoResponse> WaitForRestartAsync(ServerSession server, CancellationToken ct)
+    /// <summary>Waits for the server on an address the app does not use yet, with a throwaway client.</summary>
+    private static async Task<ServerInfoResponse> WaitForRestartAsync(Uri address, CancellationToken ct)
+    {
+        using var http = new HttpClient { BaseAddress = address };
+        var client = new NtStreamerClient(http, jsonOptions: null);
+        try
+        {
+            return await WaitForRestartAsync(client, ct);
+        }
+        finally
+        {
+            await client.Realtime.DisposeAsync();
+        }
+    }
+
+    private static async Task<ServerInfoResponse> WaitForRestartAsync(NtStreamerClient client, CancellationToken ct)
     {
         // ServerController sends the HTTP response first, then stops the process after one second.
         await Task.Delay(TimeSpan.FromMilliseconds(1200), ct);
@@ -157,7 +181,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
             ct.ThrowIfCancellationRequested();
             try
             {
-                return await server.Client.GetServerInfoAsync(ct);
+                return await client.GetServerInfoAsync(ct);
             }
             catch (HttpRequestException)
             {
