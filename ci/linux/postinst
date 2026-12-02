@@ -3,8 +3,10 @@ set -e
 
 config_dir=/etc/ntstreamer
 config_file="$config_dir/server_config.json"
+legacy_config_file="${HOME:-}/.local/share/NtStreamer/server_config.json"
 data_dir=/var/lib/ntstreamer
 media_dir="$data_dir/media"
+legacy_media_dir=/opt/ntstreamer/media
 
 if ! getent group ntstreamer >/dev/null 2>&1; then
     addgroup --system ntstreamer
@@ -13,40 +15,32 @@ if ! getent passwd ntstreamer >/dev/null 2>&1; then
     adduser --system --ingroup ntstreamer --home "$data_dir" --no-create-home ntstreamer
 fi
 
-install -d -o ntstreamer -g ntstreamer -m 0750 "$config_dir" "$data_dir" "$media_dir"
-# Older configs commonly use the relative default "media", resolved against
-# AppContext.BaseDirectory (/opt/ntstreamer). Keep that legacy path writable.
-install -d -o ntstreamer -g ntstreamer -m 0750 /opt/ntstreamer/media
+install -d -o ntstreamer -g ntstreamer -m 0750 "$config_dir" "$data_dir"
 
-# Migrate the legacy .NET LocalApplicationData config, but never replace an
-# already configured package installation.
-if [ ! -e "$config_file" ]; then
-    migrate_from() {
-        if [ -f "$1" ] && [ ! -L "$1" ]; then
-            mv "$1" "$config_file"
-            return 0
-        fi
-        return 1
-    }
-
-    migrated=0
-    if [ -n "${LOCALAPPDATA:-}" ] && migrate_from "$LOCALAPPDATA/NtStreamer/server_config.json"; then
-        migrated=1
-    fi
-    if [ "$migrated" -eq 0 ] && [ -n "${XDG_DATA_HOME:-}" ] && migrate_from "$XDG_DATA_HOME/NtStreamer/server_config.json"; then
-        migrated=1
-    fi
-    if [ "$migrated" -eq 0 ] && [ -n "${HOME:-}" ] && migrate_from "$HOME/.local/share/NtStreamer/server_config.json"; then
-        migrated=1
-    fi
-    for old_home in /home/* /root; do
-        [ "$migrated" -eq 0 ] || break
-        [ -d "$old_home" ] || continue
-        if migrate_from "$old_home/.local/share/NtStreamer/server_config.json"; then
-            migrated=1
-        fi
-    done
+# Migrate the legacy per-user config, but never replace an already configured
+# package installation.
+migrated=0
+if [ ! -e "$config_file" ] && [ -n "${HOME:-}" ] && \
+    [ -f "$legacy_config_file" ] && [ ! -L "$legacy_config_file" ]; then
+    mv "$legacy_config_file" "$config_file"
+    migrated=1
 fi
+
+if [ "$migrated" -eq 1 ]; then
+    # Move the whole legacy media directory, including hidden files such as
+    # the .index.db storage index, replacing any existing persistent media.
+    if [ -d "$legacy_media_dir" ] && [ ! -L "$legacy_media_dir" ]; then
+        rm -rf "$media_dir"
+        mv "$legacy_media_dir" "$media_dir"
+        chown -R ntstreamer:ntstreamer "$media_dir"
+    fi
+    sed -i 's#\("RootPath"[[:space:]]*:[[:space:]]*\)"\([^"\\]\|\\.\)*"#\1"'"$media_dir"'"#' "$config_file"
+else
+    # Older package configs commonly use the relative default "media", resolved
+    # against AppContext.BaseDirectory (/opt/ntstreamer). Keep it writable.
+    install -d -o ntstreamer -g ntstreamer -m 0750 "$legacy_media_dir"
+fi
+install -d -o ntstreamer -g ntstreamer -m 0750 "$media_dir"
 
 # Seed a fresh installation with a writable persistent media path. Existing
 # migrated or user-edited configuration is kept intact.
