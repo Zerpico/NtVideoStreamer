@@ -7,7 +7,11 @@
            Language="1049"
            UpgradeCode="F3D00416-3D67-4C60-987A-D74A502741EF"
            Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="Установлена более новая версия NtStreamer." />
+    <MajorUpgrade Schedule="afterInstallValidate"
+                  AllowSameVersionUpgrades="yes"
+                  IgnoreLanguage="yes"
+                  DowngradeErrorMessage="Установлена более новая версия NtStreamer." />
+    <Property Id="REINSTALLMODE" Value="amus" />
     <MediaTemplate EmbedCab="yes" />
 
     <ui:WixUI Id="WixUI_Minimal" />
