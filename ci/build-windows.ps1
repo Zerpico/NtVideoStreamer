@@ -73,7 +73,6 @@ Invoke-Dotnet @(
     '-p:DebugType=None',
     '-p:DebugSymbols=false',
     '-p:PublishSingleFile=true',
-    '-p:IncludeNativeLibrariesForSelfExtract=true',
     '-p:PublishAot=false'
 )
 

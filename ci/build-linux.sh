@@ -49,7 +49,6 @@ dotnet publish src/NtStreamer.App/App.csproj \
     -p:DebugType=None \
     -p:DebugSymbols=false \
     -p:PublishSingleFile=true \
-    -p:IncludeNativeLibrariesForSelfExtract=true \
     -p:PublishAot=false
 
 echo "[3/3] Merging WebAssembly wwwroot into backend output"
