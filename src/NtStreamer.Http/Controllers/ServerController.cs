@@ -26,7 +26,8 @@ internal static class ServerEndpoint
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
 
-        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfoResponse>().AllowAnonymous();
+        serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfoResponse>().AllowAnonymous()
+            .RequireCors(WebServerBuilderExtensions.ServerInfoCorsPolicy);
         serverInfoV1.MapGet("/endpoints", GetEndpoints).Produces<ServerEndpointsResponse>().AllowAnonymous();
         serverInfoV1.MapPost("/endpoints", ChangeEndpoints).Produces<ServerEndpointsResponse>(200).Produces(400).AllowAnonymous();
         return builder;

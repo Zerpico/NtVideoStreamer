@@ -26,6 +26,12 @@ public static class WebServerBuilderExtensions
     private const string BitAlivenessEndpointPath = "/alive";
     private const string BitHealthCheckPolicyName = "HealthChecks";
 
+    /// <summary>
+    /// Server info is polled cross-origin after an HTTP port change: the page still lives on the old port,
+    /// while the server already listens on the new one, so it is a different origin for the browser.
+    /// </summary>
+    internal const string ServerInfoCorsPolicy = "server-info";
+
     private const string ApiPathPrefix = "/api";
     private const string FrameworkPath = "/_framework";
     private const string ImmutableCacheControl = "public, max-age=31536000, immutable";
@@ -82,11 +88,14 @@ public static class WebServerBuilderExtensions
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
         services.AddCors(options =>
+        {
             options.AddPolicy("wasm", policy => policy.WithOrigins("http://localhost:7255", "http://localhost:7256")
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 .AllowCredentials()
-            ));
+            );
+            options.AddPolicy(ServerInfoCorsPolicy, policy => policy.AllowAnyOrigin().WithMethods(HttpMethods.Get));
+        });
 
         services.AddEndpointsApiExplorer();
         services.AddApiVersioning(options =>
@@ -121,6 +130,11 @@ public static class WebServerBuilderExtensions
     public static WebApplication ConfigureHttp(this WebApplication app)
     {
         app.UseRouting();
+        // Endpoint policies (RequireCors) work in any environment; the "wasm" dev server policy only in Development.
+        if (app.Environment.IsDevelopment())
+            app.UseCors("wasm");
+        else
+            app.UseCors();
         app.UseWebSockets();
         app.UseAntiforgery();
         //app.UseAuthentication();
@@ -143,7 +157,6 @@ public static class WebServerBuilderExtensions
 
         if (app.Environment.IsDevelopment())
         {
-            app.UseCors("wasm");
             app.UseDeveloperExceptionPage();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
