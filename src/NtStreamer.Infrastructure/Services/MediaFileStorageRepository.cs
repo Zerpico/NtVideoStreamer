@@ -75,8 +75,8 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
                 throw new StorageLimitExceededException($"Хранилище заполнено: {totalBytes + expected} > {maxTotal} байт.");
         }
 
-        var filepath = Path.Combine(_options.Value.RootPath, Path.GetFileName(Path.GetRandomFileName()));
-        var absolutePath = GetAbsoluteFilePath(filepath);
+        var filepath = Path.GetFileName(Path.GetRandomFileName());
+        var absolutePath = Path.Combine(GetStorageRoot(), filepath);
         var tmpPath = absolutePath + ".tmp";
         var sha256 = string.Empty;
         long length = 0;
@@ -163,11 +163,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             throw new KeyNotFoundException($"File '{id}' not found");
         }
 
-        var absolutePath = GetAbsoluteFilePathForRecord(record.Filepath);
-        if (!File.Exists(absolutePath))
-        {
-            throw new FileNotFoundException($"File '{id}' not found on disk", absolutePath);
-        }
+        var absolutePath = GetExistingFilePathForRecord(record);
 
         return new FileStream(absolutePath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize,
             FileOptions.Asynchronous);
@@ -278,7 +274,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             throw new KeyNotFoundException($"File '{id}' not found");
         }
 
-        return GetAbsoluteFilePathForRecord(record.Filepath);
+        return GetExistingFilePathForRecord(record);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -291,11 +287,11 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             return false;
         }
 
-        var absolutePath = GetAbsoluteFilePathForRecord(record.Filepath);
+        var absolutePath = FindFilePathForRecord(record.Filepath);
 
         // Сначала диск, потом БД: если файл сейчас играет, File.Delete бросит IOException
         // и запись останется (HTTP-слой отдаст 409).
-        if (File.Exists(absolutePath))
+        if (absolutePath != null)
             File.Delete(absolutePath);
 
         await db.Files.Where(x => x.Id == id).DeleteAsync(cancellationToken);
@@ -390,21 +386,49 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
             mediaInfo);
     }
 
-    /// <summary>Путь записи БД с проверкой, что он не выходит за корень хранилища.</summary>
-    private string GetAbsoluteFilePathForRecord(string? path)
+    private string GetExistingFilePathForRecord(FileRecord record)
     {
-        var fullPath = GetAbsoluteFilePath(path);
-        var root = GetAbsoluteFilePath(_options.Value.RootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
+        return FindFilePathForRecord(record.Filepath)
+               ?? throw new FileNotFoundException(
+                   $"Файл '{record.Id}' ('{record.Filename}') не найден в хранилище '{GetStorageRoot()}'.",
+                   record.Filepath);
+    }
 
-        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+    /// <summary>
+    /// Ищет файл записи БД внутри корня хранилища: сначала <c>RootPath + Filepath</c>, затем
+    /// <c>RootPath + имя файла</c>. Второй вариант нужен для старых записей, где в <c>Filepath</c>
+    /// сохранён прежний <c>RootPath</c> (например, <c>media/xxx</c>), а корень с тех пор сменился.
+    /// Пути за пределами корня не рассматриваются.
+    /// </summary>
+    private string? FindFilePathForRecord(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
         {
-            throw new InvalidOperationException($"Путь '{path}' из индекса хранилища выходит за пределы '{_options.Value.RootPath}'.");
+            return null;
         }
 
-        return fullPath;
+        var root = GetStorageRoot();
+        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                         + Path.DirectorySeparatorChar;
+
+        foreach (var candidate in new[] { path, Path.GetFileName(path) })
+        {
+            if (string.IsNullOrEmpty(candidate))
+            {
+                continue;
+            }
+
+            var fullPath = Path.GetFullPath(Path.Combine(root, candidate));
+            if (fullPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
+            {
+                return fullPath;
+            }
+        }
+
+        return null;
     }
+
+    private string GetStorageRoot() => GetAbsoluteFilePath(_options.Value.RootPath);
 
     private static string GetAbsoluteFilePath(string? path)
     {
