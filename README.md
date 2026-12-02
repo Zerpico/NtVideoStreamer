@@ -11,10 +11,10 @@
 - ✅ **WebSocket MSE** - live-стриминг через fMP4 для веб-клиентов
 - ✅ **HTTP API** + Swagger - управление каналами, источниками, метриками
 - ✅ **Источники:**
-  - Видеофайлы (`mp4`, `mkv`, `avi`)
+  - Видеофайлы (`mp4`, `mkv`, `avi` и др.)
   - Генератор тестового сигнала (цветные полосы, движущийся квадрат)
 - ✅ **Кодеки:**
-  - Видео: H.264, H.265, H.266 (VVC), VP8, VP9, MPEG-2, MPEG-4, MJPEG (частично)
+  - Видео: H.264, H.265, VP8, VP9, MPEG-2, MPEG-4, MJPEG (частично)
   - Аудио: AAC, MP3, Opus, PCM (G.711 a-law/μ-law)
   - Субтитры: MOV_TEXT, SubRip (SRT), WebVTT
 - ✅ **Blazor WASM фронтенд** - дашборд, управление каналами, live-диагностика
@@ -28,7 +28,7 @@
   - Фильтры
   - Аудио-обработка
 - **Протоколы**
-  - WebRTC
+  - MPEG-DASH
   - HLS
   - RTMP
 - **Источники**  
@@ -62,7 +62,7 @@ graph TB
         direction LR
         RTSP["✅ RTSP "]
         RTMP["⏳ RTMP \n (planned)"]
-        WebRTC["⏳ WebRTC \n (planned)"]
+        MPEG-DASH["⏳ MPEG-DASH \n (planned)"]
         MSE["✅ MSE \n (fMp4) "]
         HLS["⏳ HLS \n (planned)"]
     end
@@ -75,7 +75,7 @@ graph TB
 
     MC --> RTSP
     MC --> RTMP
-    MC --> WebRTC
+    MC --> MPEG-DASH
     MC --> HLS
     MC --> MSE
 ```
@@ -130,36 +130,47 @@ graph LR
 
 ---
 
-## Быстрый старт
+## Установка
 
-```bash
-# Сборка
-dotnet build NtStreamer.sln
+.NET на целевой машине не нужен: сервер self-contained, веб-клиент встроен.
 
-# Тесты
-dotnet test NtStreamer.sln
+- **Windows** - запустить `NtStreamer-<version>-win-x64.msi`; сервер ставится как служба `NtStreamer`.
+- **Linux (Debian/Ubuntu)** - `sudo apt install ./NtStreamer_<version>_amd64.deb`; сервер ставится как служба systemd `ntstreamer`.
 
-# Запуск сервера
-dotnet run --project src/NtStreamer.App
+Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`. Существующий конфиг при обновлении не перезаписывается.
 
-# Запуск фронтенда
-dotnet run --project frontend/Frontend.Web
-```
-
-Платформа: **.NET 10** | Порты по умолчанию: HTTP `8080`, RTSP `8554`
+| ОС | Конфиг |
+|----|--------|
+| Windows | `C:\ProgramData\NtStreamer\server_config.json` |
+| Linux | `/etc/ntstreamer/server_config.json` |
 
 ---
 
 ## Сборка
 
 ```bash
-# Windows
-build.bat              # RID по умолчанию win-x64
-build.bat <RID>        # явный RID (см. примечание про FFMpeg.runtime ниже)
+# Сборка и тесты
+dotnet build NtStreamer.sln
+dotnet test NtStreamer.sln
 
-# Linux / macOS
-./build.sh             # RID по умолчанию linux-x64
-./build.sh <RID>       # явный RID
+# Сервер (HTTP 8080, RTSP 8554)
+dotnet run --project src/NtStreamer.App -- run
+dotnet run --project src/NtStreamer.App -- run -c path/to/server_config.json
+
+# Веб-клиент (http://localhost:7255, подключается к серверу на localhost:8080)
+dotnet run --project frontend/NtStreamer.Client.Web
+```
+
+Без `-c` сервер берёт конфиг из `LocalApplicationData/NtStreamer/server_config.json`
+(`%LOCALAPPDATA%\NtStreamer` на Windows, `~/.local/share/NtStreamer` на Linux).
+
+Полная сборка с установщиками 
+```
+# Windows: публикация + MSI
+build.bat
+
+# Linux: публикация + .deb
+./build.sh
 ```
 
 ### Зависимости для сборки
@@ -167,53 +178,9 @@ build.bat <RID>        # явный RID (см. примечание про FFMpe
 | Зависимость | Нужна для | Как поставить |
 |-------------|-----------|---------------|
 | **.NET 10 SDK** | сборка всего решения | <https://dotnet.microsoft.com/download> |
-| **Workload `wasm-tools`** | AOT-компиляция Blazor WASM (шаг 2) | `dotnet workload install wasm-tools` |
-| **нативный FFmpeg 6.1** | рантайм бэкенда (декод/энкод) | НЕ ставится отдельно - тянется NuGet-пакетом `FFMpeg.runtime`, его нативные библиотеки (`avcodec-60.dll` / `libavcodec.so.60` и др.) |
-
----
-
-## Конфигурация
-
-```json
-{
-  "http": { "port": 8080 },
-  "rtsp": { "port": 8554 },
-  "common": {
-    "cache_gops": 1,
-    "cache_max_packets": 64,
-    "cache_max_duration_ms": 3000
-  },
-  "sources": [
-    {
-      "type": "generator",
-      "path": "test",
-      "enabled": true,
-      "width": 640,
-      "height": 480,
-      "fps": 25,
-      "videoCodec": "HEVC"
-    },
-    {
-      "type": "file",
-      "path": "demo",
-      "enabled": false,
-      "storageFileId": "9c1f2a34-7b6c-4d5e-8f90-1a2b3c4d5e6f",
-      "transcoding": {
-        "video": { "codec": "H264", "bitrate": 2000000 }
-      }
-    }
-  ]
-}
-```
-
-Поддерживаемые типы источников:
-- `"generator"` - тестовый сигнал (настраиваемые ширина, высота, FPS, кодек: `H264`, `HEVC`, `VVC`, `VP8`, `VP9`, `MPEG2VIDEO`, `MPEG4`, `MJPEG`; если `videoCodec` не указан - используется `H264`)
-- `"file"` - видеофайл (`mp4`, `mkv`, `avi`) из медиахранилища: `storageFileId` - идентификатор записи,
-  отданный `POST /api/v1/storage/files`. Без перекодирования (`transcoding: null`) файл отдаётся как есть.
-
-Имя поля в конфиге - camelCase. Путь к файлу на диске сервера каналу больше не задать: файл берётся
-только из медиахранилища. Старые записи с `filePath` сервер по-прежнему читает и запускает (с
-предупреждением в лог), но правка такого канала через API переводит его на `storageFileId`.
+| **Workload `wasm-tools`** | AOT-компиляция Blazor WASM | `dotnet workload install wasm-tools` |
+| **`dpkg-deb`** | сборка `.deb` (Linux) | есть в Debian/Ubuntu (пакет `dpkg`) |
+| **WiX Toolset 5** | сборка MSI (Windows) | НЕ ставится отдельно - восстанавливается из NuGet |
 
 ---
 
