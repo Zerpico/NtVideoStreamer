@@ -56,8 +56,8 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
 
 public record HttpConfig
 {
-    public int Port { get; init; } = 8080;
-    public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
+    public int Port { get; set; } = 8080;
+    public LogLevelConfig LogLevel { get; set; } = LogLevelConfig.Info;
     public HttpConfig() { }
     public HttpConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info)
     {
@@ -68,8 +68,8 @@ public record HttpConfig
 
 public record RtspConfig
 {
-    public int Port { get; init; } = 8554;
-    public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
+    public int Port { get; set; } = 8554;
+    public LogLevelConfig LogLevel { get; set; } = LogLevelConfig.Info;
     public RtspConfig() { }
     public RtspConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info)
     {
@@ -80,14 +80,14 @@ public record RtspConfig
 
 public record CommonConfig
 {
-    public LogLevelConfig LogLevel { get; init; } = LogLevelConfig.Info;
-    public int CacheGops { get; init; } = 1;
-    public long CacheMaxDurationMs { get; init; } = 3000;
-    public int JournalMaxPackets { get; init; } = 4096;
-    public int DispatcherGroups { get; init; } = 1;
-    public int SubscriberMaxPackets { get; init; } = 4096;
-    public long SubscriberMaxBytes { get; init; } = 32L * 1024 * 1024;
-    public long JournalMaxBytes { get; init; } = 32L * 1024 * 1024;
+    public LogLevelConfig LogLevel { get; set; } = LogLevelConfig.Info;
+    public int CacheGops { get; set; } = 1;
+    public long CacheMaxDurationMs { get; set; } = 3000;
+    public int JournalMaxPackets { get; set; } = 4096;
+    public int DispatcherGroups { get; set; } = 1;
+    public int SubscriberMaxPackets { get; set; } = 4096;
+    public long SubscriberMaxBytes { get; set; } = 32L * 1024 * 1024;
+    public long JournalMaxBytes { get; set; } = 32L * 1024 * 1024;
     public CommonConfig() { }
     public CommonConfig(LogLevelConfig logLevel = LogLevelConfig.Info, int cacheGops = 1,
         long cacheMaxDurationMs = 3000)
@@ -102,13 +102,13 @@ public record StorageConfig
 {
     public const long DefaultMaxUploadBytes = 2L * 1024 * 1024 * 1024;
 
-    public string RootPath { get; init; } = "media";
+    public string RootPath { get; set; } = "media";
 
     /// <summary>Максимальный размер одного загружаемого файла, байт. 0 - значение по умолчанию.</summary>
-    public long MaxUploadBytes { get; init; } = DefaultMaxUploadBytes;
+    public long MaxUploadBytes { get; set; } = DefaultMaxUploadBytes;
 
     /// <summary>Максимальный суммарный объём хранилища, байт. 0 - без ограничения.</summary>
-    public long MaxTotalBytes { get; init; } = 0;
+    public long MaxTotalBytes { get; set; } = 0;
 
     /// <summary>Действующий лимит файла: 0 в конфиге означает <see cref="DefaultMaxUploadBytes"/>.</summary>
     [JsonIgnore]
@@ -130,10 +130,10 @@ public record StorageConfig
 public record MuxerConfig
 {
     /// <summary> Длина fMP4-фрагмента (moof+mdat), мс </summary>
-    public ulong Fmp4FragmentMs { get; init; } = 500;
+    public ulong Fmp4FragmentMs { get; set; } = 500;
 
     /// <summary> Целевая длина WebM Cluster'а, мс. Cluster режется по видео-keyframe </summary>
-    public long WebmClusterMs { get; init; } = 1000;
+    public long WebmClusterMs { get; set; } = 1000;
 
     public MuxerConfig() { }
 
