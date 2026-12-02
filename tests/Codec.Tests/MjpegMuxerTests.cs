@@ -31,12 +31,7 @@ public class MjpegMuxerTests
 
         engine.InitializeTrack(track);
 
-        var jpgFiles = Directory.GetFiles(TestFramesPath, "*.jpg")
-            .OrderBy(f => f)
-            .Take(TestFrameCount)
-            .ToArray();
-
-        jpgFiles.Length.Should().Be(TestFrameCount, "должно быть достаточно тестовых кадров");
+        var jpgFiles = GetTestFrames(TestFrameCount);
 
         for (int i = 0; i < jpgFiles.Length; i++)
         {
@@ -77,64 +72,62 @@ public class MjpegMuxerTests
     [Fact]
     public void MjpegTrack_SavesMp4ToFile()
     {
-        var outputPath = @"E:\testVideo\output_mjpeg_test.mp4";
-        var fragments = new List<byte[]>();
-        var engine = new Fmp4Muxer(300, data => fragments.Add(data));
+        var jpgFiles = GetTestFrames(TestFrameCount);
+        var outputPath = Path.Combine(Path.GetTempPath(), $"ntstreamer_mjpeg_{Guid.NewGuid():N}.mp4");
 
-        var track = new TestVideoTrack
+        try
         {
-            Index = 0,
-            TrackId = "v0",
-            Width = TestWidth,
-            Height = TestHeight,
-            FrameRate = TestFps,
-            TimebaseDen = 90000
-        };
+            var fragments = new List<byte[]>();
+            using var engine = new Fmp4Muxer(300, data => fragments.Add(data));
 
-        engine.InitializeTrack(track);
+            var track = new TestVideoTrack
+            {
+                Index = 0,
+                TrackId = "v0",
+                Width = TestWidth,
+                Height = TestHeight,
+                FrameRate = TestFps,
+                TimebaseDen = 90000
+            };
 
-        var jpgFiles = Directory.GetFiles(TestFramesPath, "*.jpg")
-            .OrderBy(f => f)
-            .Take(TestFrameCount)
-            .ToArray();
+            engine.InitializeTrack(track);
 
-        for (int i = 0; i < jpgFiles.Length; i++)
-        {
-            var jpegData = File.ReadAllBytes(jpgFiles[i]);
-            var timestamp = TimeSpan.FromSeconds(i / TestFps);
+            for (int i = 0; i < jpgFiles.Length; i++)
+            {
+                var jpegData = File.ReadAllBytes(jpgFiles[i]);
+                var timestamp = TimeSpan.FromSeconds(i / TestFps);
 
-            var packet = PooledMediaPacket.Create(
-                jpegData,
-                CodecType.MJPEG,
-                streamIndex: 0,
-                timestamp,
-                isKeyPacket: true);
+                var packet = PooledMediaPacket.Create(
+                    jpegData,
+                    CodecType.MJPEG,
+                    streamIndex: 0,
+                    timestamp,
+                    isKeyPacket: true);
 
-            engine.ProcessPacket(packet);
+                engine.ProcessPacket(packet);
+            }
+
+            engine.Flush();
+
+            using var fs = File.Create(outputPath);
+            foreach (var fragment in fragments)
+            {
+                fs.Write(fragment, 0, fragment.Length);
+            }
+
+            fs.Flush();
+            new FileInfo(outputPath).Length.Should().BeGreaterThan(0, "MP4 файл не должен быть пустым");
         }
-
-        engine.Flush();
-        engine.Dispose();
-
-        using var fs = File.Create(outputPath);
-        foreach (var fragment in fragments)
+        finally
         {
-            fs.Write(fragment, 0, fragment.Length);
+            File.Delete(outputPath);
         }
-
-        File.Exists(outputPath).Should().BeTrue("MP4 файл должен быть создан");
-        new FileInfo(outputPath).Length.Should().BeGreaterThan(0, "MP4 файл не должен быть пустым");
     }
 
     [Fact]
     public void MjpegTrack_ParsesDimensionsFromJpeg()
     {
-        var jpgFiles = Directory.GetFiles(TestFramesPath, "*.jpg")
-            .OrderBy(f => f)
-            .Take(1)
-            .ToArray();
-
-        jpgFiles.Length.Should().Be(1, "должен быть хотя бы один тестовый кадр");
+        var jpgFiles = GetTestFrames(1);
 
         var jpegData = File.ReadAllBytes(jpgFiles[0]);
 
@@ -154,12 +147,7 @@ public class MjpegMuxerTests
     [Fact]
     public void MjpegTrack_UsesExplicitDimensions()
     {
-        var jpgFiles = Directory.GetFiles(TestFramesPath, "*.jpg")
-            .OrderBy(f => f)
-            .Take(1)
-            .ToArray();
-
-        var jpegData = File.ReadAllBytes(jpgFiles[0]);
+        var jpegData = File.ReadAllBytes(GetTestFrames(1)[0]);
 
         const ushort explicitWidth = 1920;
         const ushort explicitHeight = 1080;
@@ -172,6 +160,22 @@ public class MjpegMuxerTests
 
         track.Width.Should().Be(explicitWidth, "Width не должен измениться");
         track.Height.Should().Be(explicitHeight, "Height не должен измениться");
+    }
+
+    private static string[] GetTestFrames(int count)
+    {
+        if (!Directory.Exists(TestFramesPath))
+            Assert.Skip($"Нет тестовых кадров в {TestFramesPath}");
+
+        var files = Directory.GetFiles(TestFramesPath, "*.jpg")
+            .OrderBy(f => f)
+            .Take(count)
+            .ToArray();
+
+        if (files.Length < count)
+            Assert.Skip($"В {TestFramesPath} нужно минимум {count} кадров, найдено {files.Length}");
+
+        return files;
     }
 
     private class TestVideoTrack : VideoTrack

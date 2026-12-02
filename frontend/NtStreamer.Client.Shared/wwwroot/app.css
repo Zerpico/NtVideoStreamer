@@ -1,6 +1,10 @@
 @import '/_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css';
 
 html { background: #fafafa; }
+
+/* Splash лежит внутри #app: Blazor заменяет его при первом рендере, JS для снятия не нужен.
+   Прогресс - CSS-переменные, которые blazor.webassembly.js выставляет на <html> при загрузке.
+   В WebView-хостах (Photino, MAUI) переменных нет: надпись сразу закрашена целиком, процента нет. */
 #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; gap: 12px; overflow: hidden; text-align: center; background: #fafafa; color: #242424; font-family: 'Segoe UI', sans-serif; isolation: isolate; }
 #splash::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, #bfbfbf 0% 14.2857%, #bfbf00 14.2857% 28.5714%, #00bfbf 28.5714% 42.8571%, #00bf00 42.8571% 57.1429%, #bf00bf 57.1429% 71.4286%, #bf0000 71.4286% 85.7143%, #0000bf 85.7143% 100%); opacity: .65; }
 #splash .splash-band { position: relative; width: 100vw; padding: clamp(16px, 3vw, 36px) 12px; background: #080808; color: #fff; }
@@ -9,6 +13,7 @@ html { background: #fafafa; }
 #splash strong::before { z-index: 0; color: #656565; -webkit-text-fill-color: #656565; filter: blur(1.5px); transform: translate(.08em, .06em); }
 #splash strong::after { z-index: 1; color: #fff; -webkit-text-fill-color: #fff; clip-path: inset(0 calc(100% - var(--blazor-load-percentage, 100%)) 0 0); transition: clip-path 80ms linear; }
 #splash span { display: block; margin-top: 14px; color: #ddd; font-family: 'Courier New', Courier, monospace; font-size: clamp(18px, 2.5vw, 28px); }
+#splash span::after { content: var(--blazor-load-percentage-text, ''); margin-left: .5em; }
 #splash noscript { display: block; margin-top: 12px; color: #ddd; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) {
     #splash strong::after { transition: none; }

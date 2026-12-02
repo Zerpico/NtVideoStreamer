@@ -17,11 +17,12 @@ internal static class Program
     {
         var builder = PhotinoBlazorApp.CreateBuilder(args);
 
+        var viewport = new PhotinoWindowViewport();
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
+        builder.Services.AddSingleton<IWindowViewport>(viewport);
         builder.Services.AddServerCatalog(new FileServerStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.DataFolderName)));
         builder.Services.AddFluentUIComponents();
-        LiveChartsSetup.Configure();
         builder.RootComponents.Add<HostRoutes>("#app");
         builder.RootComponents.Add<Microsoft.AspNetCore.Components.Web.HeadOutlet>("head::after");
 
@@ -31,6 +32,7 @@ internal static class Program
 
         using var app = builder.Build();
         app.MainWindow.SetTitle(AppInfo.Name);
+        viewport.Attach(app.MainWindow);
         return app.Run();
     }
 }

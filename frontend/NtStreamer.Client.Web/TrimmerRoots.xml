@@ -1,0 +1,26 @@
+<linker>
+  <!-- Router and ComponentFactory discover routes and [Inject] members reflectively.
+       Keep only routed components and components with injected properties, not the full assembly. -->
+  <assembly fullname="NtStreamer.Client.Shared">
+    <type fullname="NtStreamer.Client.Shared.Components.ServerPageBase`1" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Components.ServerPage" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Components.Channels.ChannelDetails" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Components.Channels.ChannelLinks" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Components.Channels.ChannelPlayer" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Components.Storage.StorageFileDetails" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Components.Storage.StorageUploadDropZone" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Layout.MainLayout" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Layout.NavMenu" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.ChannelEditor" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.Channels" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.Library" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.NotFound" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.Overview" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.Servers" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.Settings" preserve="all" />
+    <type fullname="NtStreamer.Client.Shared.Pages.Statistics" preserve="all" />
+  </assembly>
+  <assembly fullname="NtStreamer.Client.Web">
+    <type fullname="NtStreamer.Client.Web.Components.Pages.Error" preserve="all" />
+  </assembly>
+</linker>

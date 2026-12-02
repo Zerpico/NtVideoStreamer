@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@implements IDisposable
+@inject IServiceProvider Services
+@using Microsoft.Extensions.DependencyInjection
 
 <FluentLayout>
     <FluentLayoutItem Area="LayoutArea.Header" Class="app-header">
@@ -37,53 +38,39 @@
     private const int CompactBelowWidth = 1100;
 
     private bool _compact;
-    private DotNetObjectReference<MainLayout>? _self;
-    private IJSObjectReference? _module;
-    private IJSObjectReference? _observer;
+    private IWindowViewport? _viewport;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (!firstRender || _viewport is not null)
             return;
 
-        _self = DotNetObjectReference.Create(this);
-        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/NtStreamer.Client.Shared/Layout/MainLayout.razor.js");
-        await _module.InvokeVoidAsync("dismissSplash");
-        _observer = await _module.InvokeAsync<IJSObjectReference>("observeWidth", _self, CompactBelowWidth);
-        OnNarrowChanged(await _observer.InvokeAsync<bool>("isNarrow"));
-    }
+        // Сервис регистрирует хост: браузер слушает resize, Desktop - событие окна Photino.
+        // Хосты без сервиса (MAUI) остаются с ручным переключателем меню.
+        _viewport = Services.GetService<IWindowViewport>();
+        if (_viewport is null)
+            return;
 
-    /// <summary>
-    /// Окно пересекло порог ширины. Вид меню, выбранный кнопкой, действует до этого момента,
-    /// дальше снова решает ширина окна.
-    /// </summary>
-    [JSInvokable]
-    public void OnNarrowChanged(bool narrow)
-    {
-        _compact = narrow;
+        _viewport.WidthChanged += OnWidthChanged;
+        await _viewport.StartAsync();
+        ApplyWidth(_viewport.Width);
         StateHasChanged();
     }
 
+    private void OnWidthChanged(int width) =>
+        _ = InvokeAsync(() =>
+        {
+            ApplyWidth(width);
+            StateHasChanged();
+        });
+
+    private void ApplyWidth(int width) => _compact = width < CompactBelowWidth;
+
     private void ToggleCompact() => _compact = !_compact;
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
-        try
-        {
-            if (_observer is not null)
-            {
-                await _observer.InvokeVoidAsync("dispose");
-                await _observer.DisposeAsync();
-            }
-
-            if (_module is not null)
-                await _module.DisposeAsync();
-        }
-        catch (JSDisconnectedException)
-        {
-            // Окно уже закрыто - снимать подписку негде.
-        }
-
-        _self?.Dispose();
+        if (_viewport is not null)
+            _viewport.WidthChanged -= OnWidthChanged;
     }
 }

@@ -1,0 +1,21 @@
+[Unit]
+Description=NtStreamer media streaming server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=ntstreamer
+Group=ntstreamer
+WorkingDirectory=/opt/ntstreamer
+ExecStart=/opt/ntstreamer/NtStreamer.App run -c /etc/ntstreamer/server_config.json
+Restart=always
+RestartSec=3
+StateDirectory=ntstreamer
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

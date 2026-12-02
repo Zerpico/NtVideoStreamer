@@ -10,14 +10,27 @@
     <link rel="icon" type="image/x-icon" href="_content/NtStreamer.Client.Shared/favicon.ico" />
 </head>
 <body>
-    <div id="splash" role="status" aria-live="polite">
-        <div class="splash-band">
-            <strong>NtStreamer</strong>
-            <span>Загрузка…</span>
-            <noscript>Для работы приложения включите JavaScript.</noscript>
+    <div id="app">
+        <div id="splash" role="status" aria-live="polite">
+            <div class="splash-band">
+                <strong>NtStreamer</strong>
+                <span>Загрузка…</span>
+                <noscript>Для работы приложения включите JavaScript.</noscript>
+            </div>
         </div>
     </div>
-    <div id="app"></div>
+    <script>
+        // SkiaSharp.Views.Blazor calls ResizeObserver.unobserve with an element
+        // that may already be detached during navigation. Guard the native API.
+        (function () {
+            if (typeof ResizeObserver === 'undefined') return;
+            const original = ResizeObserver.prototype.unobserve;
+            ResizeObserver.prototype.unobserve = function (target) {
+                if (!(target instanceof Element)) return;
+                return original.call(this, target);
+            };
+        })();
+    </script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>

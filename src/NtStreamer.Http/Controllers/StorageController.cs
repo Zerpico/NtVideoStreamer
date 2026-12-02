@@ -184,7 +184,7 @@ internal static class StorageEndpoint
         CancellationToken cancellationToken)
     {
         var logger = loggerFactory.CreateLogger(nameof(StorageEndpoint));
-        long maxUploadBytes = storageOptions.Value.MaxUploadBytes;
+        long maxUploadBytes = storageOptions.Value.EffectiveMaxUploadBytes;
 
         if (file.Length == 0)
         {
@@ -194,7 +194,7 @@ internal static class StorageEndpoint
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (maxUploadBytes > 0 && file.Length > maxUploadBytes)
+        if (file.Length > maxUploadBytes)
         {
             return Results.Problem(
                 title: "File is too large",

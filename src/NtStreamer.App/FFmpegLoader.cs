@@ -151,6 +151,11 @@ public class FFmpegEngine
 
     private static bool FindForInternalPath(ref string rootDir, string currentDir, Dictionary<string, bool> foundLibraries)
     {
+        // In a single-file publish, bundled native libraries are extracted to a temporary
+        // directory. The host exposes that directory through NATIVE_DLL_SEARCH_DIRECTORIES.
+        string[] nativeSearchDirectories = (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
         foreach (var library in FunctionResolverBase.LibraryDependenciesMap)
         {
             //пробуем получить библиотеки ffmpeg с названием и версией
@@ -172,9 +177,20 @@ public class FFmpegEngine
             }
             else
             {
+                foreach (var searchDirectory in nativeSearchDirectories)
+                {
+                    if (!File.Exists(Path.Combine(searchDirectory, fullLibraryName)))
+                        continue;
+
+                    foundLibraries[library.Key] = true;
+                    rootDir = searchDirectory;
+                    break;
+                }
+
                 //пытаемся найти библиотеку ffmpeg в папке runtimes
                 var osFolder = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "win" : "linux";
-                if (File.Exists(Path.Combine(currentDir, "runtimes", $"{osFolder}-{GetNameBitProcess()}", "native", fullLibraryName)))
+                if (!foundLibraries[library.Key] &&
+                    File.Exists(Path.Combine(currentDir, "runtimes", $"{osFolder}-{GetNameBitProcess()}", "native", fullLibraryName)))
                 {
                     foundLibraries[library.Key] = true;
                     rootDir = Path.Combine(currentDir, "runtimes", $"{osFolder}-{GetNameBitProcess()}", "native");

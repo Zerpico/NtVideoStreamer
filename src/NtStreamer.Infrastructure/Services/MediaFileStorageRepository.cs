@@ -60,11 +60,11 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
 
         await EnsureInitializedAsync(cancellationToken);
 
-        var maxUpload = _options.Value.MaxUploadBytes;
+        var maxUpload = _options.Value.EffectiveMaxUploadBytes;
         var maxTotal = _options.Value.MaxTotalBytes;
         var expected = content.CanSeek ? Math.Max(0, content.Length - content.Position) : 0;
 
-        if (maxUpload > 0 && expected > maxUpload)
+        if (expected > maxUpload)
             throw new StorageLimitExceededException($"Файл больше допустимого размера ({expected} > {maxUpload} байт).");
 
         long totalBytes = 0;
@@ -99,7 +99,7 @@ public sealed class MediaFileStorageRepository : IFileStorageRepository
                                 break;
 
                             length += read;
-                            if (maxUpload > 0 && length > maxUpload)
+                            if (length > maxUpload)
                                 throw new StorageLimitExceededException($"Файл больше допустимого размера ({maxUpload} байт).");
                             if (maxTotal > 0 && totalBytes + length > maxTotal)
                                 throw new StorageLimitExceededException($"Превышена квота хранилища ({maxTotal} байт).");

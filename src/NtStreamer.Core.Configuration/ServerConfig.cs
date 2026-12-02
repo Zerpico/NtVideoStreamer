@@ -1,4 +1,6 @@
-﻿namespace NtStreamer.Core.Configuration;
+﻿using System.Text.Json.Serialization;
+
+namespace NtStreamer.Core.Configuration;
 
 public interface ICreatableConfig<T>
 {
@@ -98,17 +100,23 @@ public record CommonConfig
 
 public record StorageConfig
 {
+    public const long DefaultMaxUploadBytes = 2L * 1024 * 1024 * 1024;
+
     public string RootPath { get; init; } = "media";
 
-    /// <summary>Максимальный размер одного загружаемого файла, байт. 0 - без ограничения.</summary>
-    public long MaxUploadBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+    /// <summary>Максимальный размер одного загружаемого файла, байт. 0 - значение по умолчанию.</summary>
+    public long MaxUploadBytes { get; init; } = DefaultMaxUploadBytes;
 
     /// <summary>Максимальный суммарный объём хранилища, байт. 0 - без ограничения.</summary>
     public long MaxTotalBytes { get; init; } = 0;
 
+    /// <summary>Действующий лимит файла: 0 в конфиге означает <see cref="DefaultMaxUploadBytes"/>.</summary>
+    [JsonIgnore]
+    public long EffectiveMaxUploadBytes => MaxUploadBytes > 0 ? MaxUploadBytes : DefaultMaxUploadBytes;
+
     public StorageConfig() { }
 
-    public StorageConfig(string rootPath, long maxUploadBytes = 2L * 1024 * 1024 * 1024, long maxTotalBytes = 0)
+    public StorageConfig(string rootPath, long maxUploadBytes = DefaultMaxUploadBytes, long maxTotalBytes = 0)
     {
         RootPath = rootPath;
         MaxUploadBytes = maxUploadBytes;

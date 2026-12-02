@@ -17,6 +17,7 @@ builder.Services.AddServerCatalog(new FixedServerStore(new ServerInfo("origin", 
 
 builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
+builder.Services.AddSingleton<IWindowViewport, JsWindowViewport>();
 
 LiveChartsSetup.Configure();
 

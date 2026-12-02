@@ -1,0 +1,74 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="NtStreamer"
+           Manufacturer="NtStreamer"
+           Version="$(var.AppVersion)"
+           Language="1049"
+           UpgradeCode="F3D00416-3D67-4C60-987A-D74A502741EF"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="Установлена более новая версия NtStreamer." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <ui:WixUI Id="WixUI_Minimal" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.BrandingDir)\dialog.png" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.BrandingDir)\banner.png" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <Icon Id="AppIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+
+    <Feature Id="MainFeature" Title="NtStreamer" Level="1">
+      <ComponentGroupRef Id="ApplicationFiles" />
+      <ComponentRef Id="NtStreamerService" />
+      <ComponentRef Id="ProgramDataConfig" />
+      <ComponentRef Id="LicenseFile" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="NtStreamer" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAFOLDER" Name="NtStreamer" />
+    </StandardDirectory>
+
+    <Component Id="NtStreamerService" Directory="INSTALLFOLDER" Guid="9F44225D-5954-4550-BA91-43CCBB1F6CDA">
+      <File Id="NtStreamerAppExe" Source="$(var.PublishDir)\NtStreamer.App.exe" KeyPath="yes" />
+      <ServiceInstall Id="NtStreamerWindowsService"
+                      Name="NtStreamer"
+                      DisplayName="NtStreamer Server"
+                      Description="NtStreamer media streaming server"
+                      Type="ownProcess"
+                      Start="auto"
+                      ErrorControl="normal"
+                      Account="LocalSystem"
+                      Arguments="run -c &quot;[CommonAppDataFolder]NtStreamer\server_config.json&quot;">
+        <util:ServiceConfig FirstFailureActionType="restart"
+                            SecondFailureActionType="restart"
+                            ThirdFailureActionType="none"
+                            RestartServiceDelayInSeconds="5"
+                            ResetPeriodInDays="1" />
+      </ServiceInstall>
+      <ServiceControl Id="NtStreamerServiceControl"
+                      Name="NtStreamer"
+                      Start="install"
+                      Stop="both"
+                      Remove="uninstall"
+                      Wait="yes" />
+    </Component>
+
+    <Component Id="ProgramDataConfig" Directory="DATAFOLDER" Guid="ACCF69DC-CE8B-48B5-9E6C-0E1FCA9BF177" Permanent="yes" NeverOverwrite="yes">
+      <File Id="InitialServerConfig"
+            Source="$(var.ConfigTemplate)"
+            Name="server_config.json"
+            KeyPath="yes" />
+    </Component>
+
+    <Component Id="LicenseFile" Directory="INSTALLFOLDER" Guid="*">
+      <File Id="LicenseTxt" Source="$(var.LicensePath)" Name="LICENSE.txt" KeyPath="yes" />
+    </Component>
+  </Fragment>
+</Wix>

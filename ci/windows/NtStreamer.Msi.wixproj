@@ -1,0 +1,23 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <OutputName>NtStreamer</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <ShouldWarnAboutSrc>false</ShouldWarnAboutSrc>
+    <AppPublishDir Condition="'$(AppPublishDir)' == ''">$(MSBuildThisFileDirectory)..\..\publish\NtStreamer-win-x64</AppPublishDir>
+    <AppVersion Condition="'$(AppVersion)' == ''">0.9.13</AppVersion>
+    <Cultures>ru-RU</Cultures>
+    <RepoRoot>$(MSBuildThisFileDirectory)..\..\</RepoRoot>
+    <BrandingDir>$(RepoRoot)resources</BrandingDir>
+    <IconPath>$(BrandingDir)\icon.ico</IconPath>
+    <LicensePath>$(RepoRoot)LICENSE</LicensePath>
+    <LicenseRtf Condition="'$(LicenseRtf)' == ''">$(MSBuildProjectDirectory)\obj\License.rtf</LicenseRtf>
+    <DefineConstants>PublishDir=$(AppPublishDir);AppVersion=$(AppVersion);ConfigTemplate=$(MSBuildProjectDirectory)\server_config.default.json;BrandingDir=$(BrandingDir);IconPath=$(IconPath);LicensePath=$(LicensePath);LicenseRtf=$(LicenseRtf)</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <Compile Include="$(MSBuildProjectDirectory)\obj\GeneratedApplicationFiles.wxs" />
+  </ItemGroup>
+</Project>

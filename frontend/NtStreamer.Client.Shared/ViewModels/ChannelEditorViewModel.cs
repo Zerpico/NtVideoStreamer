@@ -398,7 +398,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 }
                 catch (Exception exception)
                 {
-                    errors.Add($"{upload.Filename}: {exception.Message}");
+                    errors.Add($"{upload.Filename}: {UploadErrors.Describe(exception)}");
                 }
             }
 
