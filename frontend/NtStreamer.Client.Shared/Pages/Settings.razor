@@ -1,6 +1,7 @@
 @page "/settings"
 @page "/s/{ServerId}/settings"
 @inherits ServerPageBase<SettingsViewModel>
+@inject IJSRuntime JS
 @using NtStreamer.SDK.Models
 @using NtStreamer.SDK.Models.Responses
 
@@ -134,14 +135,24 @@
         if (previousAddress is null)
             return;
 
-        var servedByThisServer = SameOrigin(new Uri(Navigation.BaseUri), previousAddress);
-        var newAddress = await ViewModel.SaveAsync(reloadOnAddressChange: servedByThisServer);
-        if (newAddress is null || !servedByThisServer)
+        // Web is loaded from this server: after an HTTP port change the whole page moves to the new port,
+        // like following a link, as soon as the new address opens. No API calls go to the new address.
+        if (!SameOrigin(new Uri(Navigation.BaseUri), previousAddress))
+        {
+            await ViewModel.SaveAsync();
             return;
+        }
 
-        var currentPage = new Uri(Navigation.Uri);
-        var target = new UriBuilder(currentPage) { Port = newAddress.Port }.Uri;
-        Navigation.NavigateTo(target.AbsoluteUri, forceLoad: true);
+        await ViewModel.SaveAsync(NavigateWhenAvailableAsync);
+    }
+
+    private async Task<bool> NavigateWhenAvailableAsync(Uri newAddress)
+    {
+        var target = new UriBuilder(new Uri(Navigation.Uri)) { Port = newAddress.Port }.Uri;
+        await using var module = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/NtStreamer.Client.Shared/server-redirect.js");
+        // ServerController sends the response first and stops the process after one second.
+        return await module.InvokeAsync<bool>("navigateWhenAvailable", target.AbsoluteUri, 1200, 45000, 500);
     }
 
     private static bool SameOrigin(Uri left, Uri right) =>

@@ -60,7 +60,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
 
     /// <summary>Apply the editable HTTP/RTSP ports, then wait for the supervised server restart.</summary>
     /// <returns>The new direct HTTP address if it changed, otherwise <see langword="null"/>.</returns>
-    public async Task<Uri?> SaveAsync(bool reloadOnAddressChange = false)
+    public async Task<Uri?> SaveAsync(Func<Uri, Task<bool>>? navigateToNewAddress = null)
     {
         if (Server is not { } server || Endpoints is not { } current || !CanSaveSettings)
             return null;
@@ -96,9 +96,11 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
                     Port = HttpPort
                 }.Uri);
 
-                if (reloadOnAddressChange)
+                if (navigateToNewAddress is not null)
                 {
-                    Info = await WaitForRestartAsync(newDirectAddress, _activationToken);
+                    if (!await navigateToNewAddress(newDirectAddress))
+                        throw new TimeoutException("The server did not come back after the port change.");
+
                     SaveStatus = "Порты применены. Переход на новый адрес…";
                     return newDirectAddress;
                 }
@@ -154,21 +156,6 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
         endpoints.Protocols.FirstOrDefault(item => item.Name == protocol)?.Port ?? 0;
 
     private static bool IsValidPort(int port) => port is >= 1 and <= ushort.MaxValue;
-
-    /// <summary>Waits for the server on an address the app does not use yet, with a throwaway client.</summary>
-    private static async Task<ServerInfoResponse> WaitForRestartAsync(Uri address, CancellationToken ct)
-    {
-        using var http = new HttpClient { BaseAddress = address };
-        var client = new NtStreamerClient(http, jsonOptions: null);
-        try
-        {
-            return await WaitForRestartAsync(client, ct);
-        }
-        finally
-        {
-            await client.Realtime.DisposeAsync();
-        }
-    }
 
     private static async Task<ServerInfoResponse> WaitForRestartAsync(NtStreamerClient client, CancellationToken ct)
     {
