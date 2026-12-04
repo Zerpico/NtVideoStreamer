@@ -1,9 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 
-namespace NtStreamer.Core.Models;
+namespace NtStreamer.Core.Models.Delivery;
 
 /// <summary>
 /// Набор индексов треков для доставки. Неизменяемый, отсортированный, без дублей, поэтому

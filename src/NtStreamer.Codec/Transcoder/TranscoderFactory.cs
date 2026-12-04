@@ -109,7 +109,7 @@ public sealed class TranscoderFactory
     {
         outputTrack = track;
 
-        var sourceSampleRate = track.SampleRate > 0 ? track.SampleRate : 48000;
+        var sourceSampleRate = SampleRate.TryCreate(track.SampleRate, out var trackRate) ? trackRate : SampleRate.Hz48000;
         var sourceChannels = track.Channels > 0 ? track.Channels : 2;
 
         // Telephony/PCM codecs only exist at fixed rates in RTP; clamp the target before any comparison.
@@ -141,7 +141,7 @@ public sealed class TranscoderFactory
             // Prefer the encoder's real extradata (exact AudioSpecificConfig) so SDP advertises what the stream
             // actually carries; TrackFactory falls back to a synthesized config when it is empty.
             outputTrack = TrackFactory.CreateAudioTrack(
-                config.Codec, track.Index, track.TrackId, targetSampleRate, targetChannels, transcoder.TargetExtradata,
+                config.Codec, track.Index, track.TrackId, targetSampleRate.Hz, targetChannels, transcoder.TargetExtradata,
                 bitsPerCodedSample: G726BitsForTarget(config));
             return transcoder;
         }
@@ -157,17 +157,17 @@ public sealed class TranscoderFactory
     /// Telephony-кодеки живут только на своей фиксированной частоте: G.722 - 16 kHz mono (RTP clock 8 kHz обрабатывается треком),
     /// G.711/G.726 - 8 kHz mono, остальные берут заданные значения
     /// </summary>
-    private static (int SampleRate, int Channels) NormalizeTelephonyTarget(
-        CodecType codec, int configuredRate, int configuredChannels, int sourceRate, int sourceChannels)
+    private static (SampleRate SampleRate, int Channels) NormalizeTelephonyTarget(
+        CodecType codec, SampleRate configuredRate, int configuredChannels, SampleRate sourceRate, int sourceChannels)
     {
-        var rate = configuredRate > 0 ? configuredRate : sourceRate;
+        var rate = configuredRate.IsEmpty ? sourceRate : configuredRate;
         var channels = configuredChannels > 0 ? configuredChannels : sourceChannels;
 
         return codec switch
         {
-            CodecType.PCM_ALAW or CodecType.PCM_MULAW => (8000, 1),
-            CodecType.ADPCM_G722 => (16000, 1),
-            CodecType.ADPCM_G726 or CodecType.ADPCM_G726LE => (8000, 1),
+            CodecType.PCM_ALAW or CodecType.PCM_MULAW => (SampleRate.Hz8000, 1),
+            CodecType.ADPCM_G722 => (SampleRate.Hz16000, 1),
+            CodecType.ADPCM_G726 or CodecType.ADPCM_G726LE => (SampleRate.Hz8000, 1),
             _ => (rate, channels),
         };
     }

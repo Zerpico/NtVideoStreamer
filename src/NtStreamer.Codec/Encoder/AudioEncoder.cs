@@ -57,7 +57,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
 
     public int Channels => _channels;
 
-    public EncoderConfig EncoderConfig { get; private set; } = new AudioEncoderConfig(0, 0, 0);
+    public EncoderConfig EncoderConfig { get; private set; } = new AudioEncoderConfig(default, 0, 0);
 
     public CodecType CodecType { get; private set; } = CodecType.NONE;
 
@@ -76,7 +76,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     {
         DisposeCodec();
 
-        _sampleRate = parameter.AudioParameter.SampleRate;
+        _sampleRate = parameter.AudioParameter.SampleRate.Hz;
         _channels = parameter.AudioParameter.Channels;
         CodecType = parameter.Codec.ToCodecType();
 
@@ -84,7 +84,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
         _codecContext = _context.Pointer;
 
         // EncoderConfig reflects the actual parameters the encoder was opened with (including the real sample format).
-        EncoderConfig = new AudioEncoderConfig(_sampleRate, _channels, (int)_sampleFormat);
+        EncoderConfig = new AudioEncoderConfig(parameter.AudioParameter.SampleRate, _channels, (int)_sampleFormat);
 
         _fifo = ffmpeg.av_audio_fifo_alloc(_sampleFormat, _channels, _frameSize * 4);
         if (_fifo == null)

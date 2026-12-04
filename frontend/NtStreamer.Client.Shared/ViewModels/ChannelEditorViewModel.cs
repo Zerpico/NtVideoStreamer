@@ -93,7 +93,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     [ObservableProperty] public partial int VideoQuality { get; set; } = 55;
     [ObservableProperty] public partial int VideoBitrateKbps { get; set; } = 4000;
     [ObservableProperty] public partial CodecType AudioCodec { get; set; } = CodecType.AAC;
-    [ObservableProperty] public partial int AudioSampleRate { get; set; } = 48000;
+    [ObservableProperty] public partial SampleRate AudioSampleRate { get; set; } = SampleRate.Hz48000;
     [ObservableProperty] public partial int AudioChannels { get; set; } = 2;
     [ObservableProperty] public partial int AudioBitrateKbps { get; set; } = 128;
 
@@ -119,7 +119,11 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         [CodecType.H264, CodecType.HEVC, CodecType.VVC, CodecType.VP8, CodecType.VP9, CodecType.MPEG2VIDEO, CodecType.MPEG4, CodecType.MJPEG];
     public static IReadOnlyList<CodecType> VideoCodecs { get; } = TranscodeCatalog.VideoCodecs;
     public static IReadOnlyList<CodecType> AudioCodecs { get; } = TranscodeCatalog.AudioCodecs;
-    public static IReadOnlyList<int> SampleRates { get; } = [8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
+    public static IReadOnlyList<SampleRate> SampleRates { get; } =
+    [
+        SampleRate.Hz8000, SampleRate.Hz16000, SampleRate.Hz22050, SampleRate.Hz24000,
+        SampleRate.Hz32000, SampleRate.Hz44100, SampleRate.Hz48000, SampleRate.Hz96000
+    ];
     public static IReadOnlyList<int> ScalePresets { get; } = [10, 25, 50, 75, 90, 100, 150, 200];
 
     partial void OnEditingPathChanged(string? value)
@@ -777,7 +781,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         VideoQuality = 55;
         VideoBitrateKbps = 4000;
         AudioCodec = CodecType.AAC;
-        AudioSampleRate = 48000;
+        AudioSampleRate = SampleRate.Hz48000;
         AudioChannels = 2;
         AudioBitrateKbps = 128;
     }

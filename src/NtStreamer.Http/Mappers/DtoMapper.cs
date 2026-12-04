@@ -1,6 +1,7 @@
 ﻿using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 using NtStreamer.Http.Services;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -201,6 +202,11 @@ internal static class DtoMapper
         CodecType.PCM_MULAW => SDK.Models.CodecType.PCM_MULAW,
         CodecType.PCM_S16LE => SDK.Models.CodecType.PCM_S16LE,
         CodecType.PCM_S16BE => SDK.Models.CodecType.PCM_S16BE,
+        CodecType.PCM_U8 => SDK.Models.CodecType.PCM_U8,
+        CodecType.PCM_S24LE => SDK.Models.CodecType.PCM_S24LE,
+        CodecType.PCM_S32LE => SDK.Models.CodecType.PCM_S32LE,
+        CodecType.PCM_F32LE => SDK.Models.CodecType.PCM_F32LE,
+        CodecType.PCM_F64LE => SDK.Models.CodecType.PCM_F64LE,
         CodecType.ADPCM_G722 => SDK.Models.CodecType.ADPCM_G722,
         CodecType.ADPCM_G726 => SDK.Models.CodecType.ADPCM_G726,
         CodecType.ADPCM_G726LE => SDK.Models.CodecType.ADPCM_G726LE,
@@ -332,7 +338,7 @@ internal static class DtoMapper
             Audio = tc.Audio is null ? null : new SDK.Models.AudioTranscodeConfig
             {
                 Codec = ToSdkCodecType(tc.Audio.Codec),
-                SampleRate = tc.Audio.SampleRate,
+                SampleRate = SDK.Models.SampleRate.TryCreate(tc.Audio.SampleRate.Hz, out var sdkRate) ? sdkRate : default,
                 Channels = tc.Audio.Channels,
                 Bitrate = tc.Audio.Bitrate
             }
@@ -368,7 +374,7 @@ internal static class DtoMapper
             Audio = tc.Audio is null ? null : new AudioTranscodeConfig
             {
                 Codec = ToCoreCodecType(tc.Audio.Codec) ?? CodecType.AAC,
-                SampleRate = tc.Audio.SampleRate,
+                SampleRate = SampleRate.TryCreate(tc.Audio.SampleRate.Hz, out var coreRate) ? coreRate : default,
                 Channels = tc.Audio.Channels,
                 Bitrate = tc.Audio.Bitrate
             }
@@ -401,6 +407,11 @@ internal static class DtoMapper
         SDK.Models.CodecType.PCM_MULAW => CodecType.PCM_MULAW,
         SDK.Models.CodecType.PCM_S16LE => CodecType.PCM_S16LE,
         SDK.Models.CodecType.PCM_S16BE => CodecType.PCM_S16BE,
+        SDK.Models.CodecType.PCM_U8 => CodecType.PCM_U8,
+        SDK.Models.CodecType.PCM_S24LE => CodecType.PCM_S24LE,
+        SDK.Models.CodecType.PCM_S32LE => CodecType.PCM_S32LE,
+        SDK.Models.CodecType.PCM_F32LE => CodecType.PCM_F32LE,
+        SDK.Models.CodecType.PCM_F64LE => CodecType.PCM_F64LE,
         SDK.Models.CodecType.ADPCM_G722 => CodecType.ADPCM_G722,
         SDK.Models.CodecType.ADPCM_G726 => CodecType.ADPCM_G726,
         SDK.Models.CodecType.ADPCM_G726LE => CodecType.ADPCM_G726LE,

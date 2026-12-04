@@ -136,7 +136,7 @@ public static class ChannelText
         }
         else lines.Add(new("Видео", "Без перекодирования"));
         if (config.Audio is { } a)
-            lines.Add(new("Аудио", $"{Input(false)} → {CodecLabel(a.Codec)} · {Units.SampleRate(a.SampleRate)} · {a.Channels} кан." + (a.Bitrate is { } b ? $" · {Units.Bitrate(b)}" : "")));
+            lines.Add(new("Аудио", $"{Input(false)} → {CodecLabel(a.Codec)} · {Units.SampleRate(a.SampleRate.Hz)} · {a.Channels} кан." + (a.Bitrate is { } b ? $" · {Units.Bitrate(b)}" : "")));
         else lines.Add(new("Аудио", "Без перекодирования"));
         if (config.Filters is { Count: > 0 } filters)
             lines.Add(new("Фильтры", $"{filters.Count} (параметры недоступны в API)"));

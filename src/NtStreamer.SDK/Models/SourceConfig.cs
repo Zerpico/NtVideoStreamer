@@ -108,7 +108,7 @@ public class VideoTranscodeConfig
 public class AudioTranscodeConfig
 {
     public CodecType Codec { get; set; } = CodecType.AAC;
-    public int SampleRate { get; set; } = 48000;
+    public SampleRate SampleRate { get; set; } = SampleRate.Hz48000;
     public int Channels { get; set; } = 2;
     public int? Bitrate { get; set; }
 

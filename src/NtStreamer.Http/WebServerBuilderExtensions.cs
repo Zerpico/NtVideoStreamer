@@ -75,6 +75,7 @@ public static class WebServerBuilderExtensions
             .AddScheme<AuthenticationSchemeOptions, BasicAuthenticationHandler>(BasicAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
         */
+        services.AddApiRateLimiting();
         services.AddRequestTimeouts(
             configure: static timeouts =>
                 timeouts.AddPolicy("HealthChecks", TimeSpan.FromSeconds(5)));
@@ -137,6 +138,7 @@ public static class WebServerBuilderExtensions
             app.UseCors();
         app.UseWebSockets();
         app.UseAntiforgery();
+        app.UseRateLimiter();
         //app.UseAuthentication();
         //app.UseAuthorization();
 

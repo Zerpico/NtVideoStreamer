@@ -136,9 +136,9 @@ internal static unsafe class EncoderFactory
             ? requestedFormat
             : PickSampleFormat(codec);
 
-        codecContext->sample_rate = parameters.AudioParameter.SampleRate;
+        codecContext->sample_rate = parameters.AudioParameter.SampleRate.Hz;
         codecContext->sample_fmt = sampleFormat;
-        codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate };
+        codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate.Hz };
         ffmpeg.av_channel_layout_default(&codecContext->ch_layout, Math.Max(1, parameters.AudioParameter.Channels));
         codecContext->bit_rate = parameters.Bitrate ?? 128000;
 

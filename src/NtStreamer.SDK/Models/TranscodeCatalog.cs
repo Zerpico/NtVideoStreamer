@@ -47,26 +47,24 @@ public static class TranscodeCatalog
 
     /// <summary>Частоты, которые примет энкодер этого кодека; другую сервер не отклоняет - дорожка
     /// молча идёт как есть.</summary>
-    public static IReadOnlyList<int> SampleRatesFor(CodecType codec)
+    public static IReadOnlyList<SampleRate> SampleRatesFor(CodecType codec)
     {
         return codec switch
         {
             // Таблица частот AAC AudioSpecificConfig (TrackFactory.BuildAudioSpecificConfig).
-            CodecType.AAC =>
-            [
+            CodecType.AAC => Rates(
                 7350, 8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
-                64_000, 88_200, 96_000
-            ],
+                64_000, 88_200, 96_000),
             // Слои III и II делят один набор (ISO 11172-3 / 13818-3).
-            CodecType.MP3 or CodecType.MP2 =>
-            [
+            CodecType.MP3 or CodecType.MP2 => Rates(
                 8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000,
-                44_100, 48_000
-            ],
+                44_100, 48_000),
             // Libopus принимает только эти пять и ресемплирует остальное сам.
-            CodecType.OPUS => [8000, 12_000, 16_000, 24_000, 48_000],
+            CodecType.OPUS => Rates(8000, 12_000, 16_000, 24_000, 48_000),
             _ => []
         };
+
+        static SampleRate[] Rates(params int[] hz) => Array.ConvertAll(hz, rate => new SampleRate(rate));
     }
 
     /// <summary>Процент - долью источника, как её хранит контракт (<see cref="VideoTranscodeConfig.Width"/>).</summary>

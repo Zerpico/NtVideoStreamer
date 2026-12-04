@@ -7,6 +7,7 @@ using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Delivery;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -367,10 +368,10 @@ internal static class ChannelEndpoint
             return $"аудио {audio.Codec} сервер не отдаёт - выберите одно из {Join(TranscodeCatalog.AudioCodecs)}.";
         }
 
-        IReadOnlyList<int> rates = TranscodeCatalog.SampleRatesFor(audio.Codec);
+        IReadOnlyList<SDK.Models.SampleRate> rates = TranscodeCatalog.SampleRatesFor(audio.Codec);
         if (!rates.Contains(audio.SampleRate))
         {
-            return $"{audio.SampleRate} Гц - не частота для {audio.Codec}; допустимы: {string.Join(", ", rates)}.";
+            return $"{audio.SampleRate.Hz} Гц - не частота для {audio.Codec}; допустимы: {string.Join(", ", rates.Select(r => r.Hz))}.";
         }
 
         // EncoderFactory сводит каналы к моно или стерео молча, а нечётное число ломает разметку
@@ -395,8 +396,8 @@ internal static class ChannelEndpoint
     {
         return ofThisKind.Contains(codec)
                && DtoMapper.ToCoreCodecType(codec) is { } core
-               && (StreamCodecCatalog.CanDeliver(Core.Models.StreamContainer.Fmp4, core)
-                   || StreamCodecCatalog.CanDeliver(Core.Models.StreamContainer.Webm, core));
+               && (StreamCodecCatalog.CanDeliver(Core.Models.Delivery.StreamContainer.Fmp4, core)
+                   || StreamCodecCatalog.CanDeliver(Core.Models.Delivery.StreamContainer.Webm, core));
     }
 
     private static string Join(IReadOnlyList<SDK.Models.CodecType> codecs)

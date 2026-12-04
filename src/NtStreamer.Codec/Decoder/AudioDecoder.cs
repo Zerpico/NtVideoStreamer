@@ -32,7 +32,7 @@ internal sealed unsafe class AudioDecoder : IDisposable
 
         var codecId = parameter.CodecId;
         var audioParam = parameter.AudioParameter;
-        var sampleRate = audioParam.SampleRate;
+        var sampleRate = audioParam.SampleRate.Hz;
         var channels = audioParam.Channels;
 
         var codec = ffmpeg.avcodec_find_decoder(codecId);

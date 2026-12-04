@@ -12,6 +12,47 @@ public enum MediaType
 }
 
 /// <summary>
+/// Формат сырого кадра (клиентский контракт); зеркалит серверный NtStreamer.Core.Models.FramePixelFormat.
+/// </summary>
+public enum PixelFormat
+{
+    Unknown,
+    YUV420P,
+    YUYV422,
+    RGB24,
+    BGR24,
+    YUV422P,
+    YUV444P,
+    GRAY8,
+    YUVJ420P,
+    UYVY422,
+    BGR8,
+    RGB8,
+    NV12,
+    NV21,
+    ARGB,
+    RGBA,
+    BGRA,
+    GRAY16BE,
+    GRAY16LE,
+    RGB565BE,
+    RGB565LE,
+    RGB555LE,
+    BGR565BE,
+    BGR565LE,
+    RGBA64LE,
+    YVYU422,
+    YA16BE,
+    YA16LE,
+    BGR0,
+    P010LE,
+    GRAY12BE,
+    GRAY12LE,
+    GRAY10BE,
+    GRAY10LE,
+}
+
+/// <summary>
 /// Кодеки, которые сервер может отдать клиенту; остальное маппится в Unknown
 /// </summary>
 public enum CodecType
@@ -54,4 +95,11 @@ public enum CodecType
     MOV_TEXT,
     SUBRIP,
     WEBVTT,
+
+    // Сырой PCM с устройств захвата
+    PCM_U8,
+    PCM_S24LE,
+    PCM_S32LE,
+    PCM_F32LE,
+    PCM_F64LE,
 }

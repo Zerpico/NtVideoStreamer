@@ -57,7 +57,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         }
     }
 
-    public IMediaEncoder CreateAudioEncoder(CodecType codecType, int sampleRate, int channels, int bitrate)
+    public IMediaEncoder CreateAudioEncoder(CodecType codecType, SampleRate sampleRate, int channels, int bitrate)
     {
         var encoder = new AudioEncoder(_loggerFactory);
         try

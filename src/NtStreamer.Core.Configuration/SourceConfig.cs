@@ -118,7 +118,7 @@ public class AudioTranscodeConfig
     public CodecType Codec { get; set; } = CodecType.AAC;
 
     /// <summary> Частота дискретизации </summary>
-    public int SampleRate { get; set; } = 48000;
+    public SampleRate SampleRate { get; set; } = SampleRate.Hz48000;
 
     /// <summary> Число каналов </summary>
     public int Channels { get; set; } = 2;

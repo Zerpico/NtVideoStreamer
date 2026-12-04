@@ -1,4 +1,4 @@
-namespace NtStreamer.Core.Models;
+namespace NtStreamer.Core.Models.Delivery;
 
 /// <summary>Способ доставки потока (транспорт).</summary>
 public enum StreamTransport

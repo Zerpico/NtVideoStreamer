@@ -4,7 +4,7 @@ namespace NtStreamer.Core.Abstractions.Codecs;
 
 public abstract record EncoderConfig;
 public record VideoEncoderConfig(int Width, int Height, double Fps) : EncoderConfig;
-public record AudioEncoderConfig(int SampleRate, int Channels, int SampleFormat) : EncoderConfig;
+public record AudioEncoderConfig(SampleRate SampleRate, int Channels, int SampleFormat) : EncoderConfig;
 
 public interface IMediaEncoder : IDisposable
 {
