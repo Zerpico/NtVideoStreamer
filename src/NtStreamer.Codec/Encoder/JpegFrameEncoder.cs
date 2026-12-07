@@ -1,4 +1,5 @@
 using FFmpeg.AutoGen;
+using NtStreamer.Codec.Types;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Devices;
@@ -123,67 +124,12 @@ internal sealed unsafe class JpegFrameEncoder : IJpegFrameEncoder
 
     private static byte[] EncodeRaw(CapturedFrame frame, AVPixelFormat format)
     {
-        var linesizes = new int_array4();
-        if (ffmpeg.av_image_fill_linesizes(ref linesizes, format, frame.Width) < 0)
-        {
-            throw new CaptureModeNotSupportedException($"Формат кадра '{frame.Format}' не поддерживается для снимка.");
-        }
-
-        // Драйвер может выравнивать строки: шаг первой плоскости берём из кадра, остальные - пропорционально.
-        // Если с таким шагом кадр не помещается в буфер, значит буфер уже плотный (так его отдаёт
-        // IMFMediaBuffer.Lock) - остаёмся на минимальном шаге.
-        var padded = linesizes;
-        int stride = Math.Abs(frame.Stride);
-        if (stride > linesizes[0])
-        {
-            int minimal = linesizes[0];
-            for (uint i = 0; i < 4; i++)
-            {
-                if (padded[i] > 0)
-                {
-                    padded[i] = (int)((long)padded[i] * stride / minimal);
-                }
-            }
-        }
-
         fixed (byte* data = frame.Data)
         {
-            var planes = new byte_ptrArray4();
-            int required = ffmpeg.av_image_fill_pointers(ref planes, format, frame.Height, data, padded);
-            if (required >= 0 && required <= frame.Data.Length)
-            {
-                linesizes = padded;
-            }
-            else
-            {
-                required = ffmpeg.av_image_fill_pointers(ref planes, format, frame.Height, data, linesizes);
-            }
-
-            if (required < 0 || required > frame.Data.Length)
-            {
-                throw new CaptureModeNotSupportedException(
-                    $"Кадр {frame.Width}x{frame.Height} {frame.Format} неполный: {frame.Data.Length} байт из {Math.Max(required, 0)}.");
-            }
-
             var source = ffmpeg.av_frame_alloc();
             try
             {
-                source->format = (int)format;
-                source->width = frame.Width;
-                source->height = frame.Height;
-                for (uint i = 0; i < 4; i++)
-                {
-                    source->data[i] = planes[i];
-                    source->linesize[i] = linesizes[i];
-                }
-
-                // Отрицательный шаг - кадр снизу вверх (RGB у Media Foundation): начинаем с последней строки.
-                if (frame.Stride < 0)
-                {
-                    source->data[0] += (long)(frame.Height - 1) * source->linesize[0];
-                    source->linesize[0] = -source->linesize[0];
-                }
-
+                CapturedFrameLayout.Fill(source, frame, format, data);
                 return EncodeFrame(source, frame.Width & ~1, frame.Height & ~1, SnapshotQuality)
                        ?? throw new InvalidOperationException("FFmpeg не смог закодировать кадр в JPEG.");
             }

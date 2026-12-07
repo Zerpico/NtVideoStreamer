@@ -142,6 +142,52 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
         return await _snapshots.GetAsync(device, mode, cancellationToken);
     }
 
+    public async Task<IVideoCaptureSession?> OpenVideoAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken)
+    {
+        var (device, backend) = await FindAsync(id, CaptureDeviceType.Video, cancellationToken);
+        return device is null ? null : await OpenAsync(device, () => backend!.OpenVideoAsync(device, mode, cancellationToken), cancellationToken);
+    }
+
+    public async Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken)
+    {
+        var (device, backend) = await FindAsync(id, CaptureDeviceType.Audio, cancellationToken);
+        return device is null ? null : await OpenAsync(device, () => backend!.OpenAudioAsync(device, mode, cancellationToken), cancellationToken);
+    }
+
+    private async Task<(CaptureDeviceInfo? Device, ICaptureDeviceBackend? Backend)> FindAsync(
+        string id, CaptureDeviceType type, CancellationToken cancellationToken)
+    {
+        var devices = await GetDevicesAsync(cancellationToken);
+        var device = devices.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
+        var backend = device is null ? null : _backends.FirstOrDefault(b => b.Backend == device.Backend);
+        if (device is null || backend is null)
+        {
+            return (null, null);
+        }
+
+        if (device.Type != type)
+        {
+            throw new CaptureModeNotSupportedException($"Устройство '{device.Name}' - не {(type == CaptureDeviceType.Video ? "камера" : "микрофон")}.");
+        }
+
+        return (device, backend);
+    }
+
+    // Открытие - под замком устройства, как снимок и чтение режимов; чтение кадров - уже без него.
+    private async Task<T> OpenAsync<T>(CaptureDeviceInfo device, Func<Task<T>> open, CancellationToken cancellationToken)
+    {
+        var gate = _deviceLocks.GetOrAdd(device.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await open();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     private async Task<DeviceSnapshot> CaptureJpegAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
     {
         var backend = _backends.First(b => b.Backend == device.Backend);

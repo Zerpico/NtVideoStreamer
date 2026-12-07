@@ -24,4 +24,52 @@ public interface ICaptureDeviceService
     /// <exception cref="CaptureThrottledException"/>
     /// <exception cref="TimeoutException"/>
     Task<DeviceSnapshot?> GetSnapshotAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Открыть камеру в режиме, подходящем под <paramref name="mode"/>. null - устройства с таким id нет.
+    /// Из подходящих берётся самый большой кадр, затем большая частота, затем H.264 > HEVC > MJPEG > сырые.
+    /// </summary>
+    /// <exception cref="CaptureDeviceBusyException"/>
+    /// <exception cref="CaptureModeNotSupportedException">Подходящего режима нет</exception>
+    Task<IVideoCaptureSession?> OpenVideoAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Открыть микрофон ровно в режиме <paramref name="mode"/>. null - устройства с таким id нет.
+    /// </summary>
+    /// <exception cref="CaptureDeviceBusyException"/>
+    /// <exception cref="CaptureModeNotSupportedException"/>
+    Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Открытая камера: кадры читаются блокирующим вызовом из одного потока.
+/// </summary>
+public interface IVideoCaptureSession : IDisposable
+{
+    int Width { get; }
+    int Height { get; }
+    VideoFormat Format { get; }
+    FrameRate FrameRate { get; }
+
+    /// <summary>
+    /// Следующий кадр. Отмена гасит устройство: после неё сессию остаётся только закрыть.
+    /// </summary>
+    /// <exception cref="CaptureDeviceBusyException">Устройство отключено или прервало поток</exception>
+    /// <exception cref="OperationCanceledException"/>
+    CapturedFrame Read(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Открытый микрофон: PCM читается блокирующим вызовом из одного потока.
+/// </summary>
+public interface IAudioCaptureSession : IDisposable
+{
+    AudioCapability Mode { get; }
+
+    /// <summary>
+    /// Следующий кусок PCM. Отмена гасит устройство: после неё сессию остаётся только закрыть.
+    /// </summary>
+    /// <exception cref="CaptureDeviceBusyException">Устройство отключено или прервало поток</exception>
+    /// <exception cref="OperationCanceledException"/>
+    CapturedAudio Read(CancellationToken cancellationToken);
 }

@@ -224,18 +224,52 @@ public class ProducerRegistryTests
         Assert.Single(channel.Tracks);
     }
 
+    /// <summary>
+    /// Источник, который при старте ещё не знает треков (устройство подключается):
+    /// канал есть, но пустой, и ожидающий зритель дожидается объявления треков.
+    /// </summary>
+    [Fact]
+    public async Task WaitForProducer_WaitsUntilProducerDeclaresTracks()
+    {
+        var (channels, producers) = CreateRegistries();
+        var producer = new FakeProducer("ch8") { DeclareOnStart = false };
+
+        await producers.AttachProducerAsync(producer, CancellationToken.None);
+        var waiting = ((IChannelRegistry)channels).WaitForProducerAsync(
+            "ch8", TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.Empty(channels.TryGetChannel("ch8")!.Tracks);
+        Assert.False(waiting.IsCompleted);
+
+        producer.DeclareTracks();
+
+        var channel = await waiting;
+        Assert.Single(channel.Tracks);
+    }
+
     private sealed class FakeProducer : IMediaProducer
     {
+        private IPublishingChannel? _channel;
+
         public FakeProducer(string path) => Path = path;
 
         public string Path { get; }
         public bool FailOnStart { get; init; }
-        public IReadOnlyList<MediaTrack> Tracks { get; } = new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "video" } };
+        public bool DeclareOnStart { get; init; } = true;
 
-        public Task StartAsync(IPublishingChannel channel, CancellationToken cancellationToken) =>
-            FailOnStart
+        public Task StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
+        {
+            _channel = channel;
+            if (DeclareOnStart)
+                DeclareTracks();
+            return FailOnStart
                 ? Task.FromException(new InvalidOperationException("start failed"))
                 : Task.CompletedTask;
+        }
+
+        public void DeclareTracks() =>
+            _channel!.InitializeTracks(new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "video" } });
+
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

@@ -52,7 +52,27 @@ internal static class CapabilityGrouping
     /// не ограничивают выбор: из JPEG-совместимых режимов берётся самый большой кадр,
     /// при равенстве - MJPEG, затем режим с большей частотой.
     /// </summary>
-    public static int PickMode(IReadOnlyList<VideoMode> modes, VideoModeRequest request)
+    public static int PickMode(IReadOnlyList<VideoMode> modes, VideoModeRequest request) =>
+        Pick(modes, request, SupportsSnapshot, static (a, b) =>
+        {
+            int c = (a.Format.Codec == CodecType.MJPEG).CompareTo(b.Format.Codec == CodecType.MJPEG);
+            return c != 0 ? c : a.FrameRate.Value.CompareTo(b.FrameRate.Value);
+        });
+
+    /// <summary>
+    /// Индекс нативного режима под запрос сессии; -1 - подходящего нет. Из подходящих берётся
+    /// самый большой кадр, затем большая частота, затем H.264 > HEVC > MJPEG > сырые.
+    /// </summary>
+    public static int PickStreamMode(IReadOnlyList<VideoMode> modes, VideoModeRequest request) =>
+        Pick(modes, request, static m => m.Width > 0 && m.Height > 0, static (a, b) =>
+        {
+            int c = a.FrameRate.Value.CompareTo(b.FrameRate.Value);
+            return c != 0 ? c : StreamRank(a.Format).CompareTo(StreamRank(b.Format));
+        });
+
+    /// <param name="compare">Порядок среди режимов одной площади кадра</param>
+    private static int Pick(IReadOnlyList<VideoMode> modes, VideoModeRequest request,
+        Func<VideoMode, bool> usable, Comparison<VideoMode> compare)
     {
         int best = -1;
         for (int i = 0; i < modes.Count; i++)
@@ -61,7 +81,8 @@ internal static class CapabilityGrouping
             if ((request.Width is { } w && m.Width != w)
                 || (request.Height is { } h && m.Height != h)
                 || (request.Format is { } f && m.Format != f)
-                || !SupportsSnapshot(m))
+                || (request.Fps is { } fps && Math.Abs(m.FrameRate.Value - fps) >= 0.01)
+                || !usable(m))
             {
                 continue;
             }
@@ -74,18 +95,20 @@ internal static class CapabilityGrouping
 
         return best;
 
-        static int Compare(VideoMode a, VideoMode b)
+        int Compare(VideoMode a, VideoMode b)
         {
             int c = ((long)a.Width * a.Height).CompareTo((long)b.Width * b.Height);
-            if (c != 0)
-            {
-                return c;
-            }
-
-            c = (a.Format.Codec == CodecType.MJPEG).CompareTo(b.Format.Codec == CodecType.MJPEG);
-            return c != 0 ? c : a.FrameRate.Value.CompareTo(b.FrameRate.Value);
+            return c != 0 ? c : compare(a, b);
         }
     }
+
+    private static int StreamRank(VideoFormat format) => format.Codec switch
+    {
+        CodecType.H264 => 3,
+        CodecType.HEVC => 2,
+        CodecType.MJPEG => 1,
+        _ => 0,
+    };
 
     internal static bool SupportsSnapshot(VideoMode mode) => mode.Width >= 2 && mode.Height >= 2
         && (mode.Format.Codec == CodecType.MJPEG || mode.Format.PixelFormat is not null);

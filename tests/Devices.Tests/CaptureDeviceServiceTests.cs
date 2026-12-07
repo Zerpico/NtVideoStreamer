@@ -45,6 +45,12 @@ public class CaptureDeviceServiceTests
 
             return new CapturedFrame(4, 2, VideoFormat.Compressed(CodecType.MJPEG), 0, [0xFF, 0xD8, 0xFF, 0xD9]);
         }
+
+        public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class PassthroughEncoder : IJpegFrameEncoder

@@ -7,13 +7,14 @@ using NtStreamer.Codec.Scaler;
 using NtStreamer.Codec.Types;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 
 namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
 /// Видео-энкодер используемый в VideoTranscoder
 /// </summary>
-internal sealed unsafe class VideoEncoder : IMediaEncoder
+internal sealed unsafe class VideoEncoder : IVideoEncoder
 {
     // Time base входящих PTS: тики TimeSpan (1 тик = 100 ns, т.е. 10 000 000 в секунду).
     private static readonly AVRational TickTimeBase = new() { num = 1, den = (int)TimeSpan.TicksPerSecond };
@@ -28,14 +29,14 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     private VideoFrame? _hwFrame;
     private VideoFrame? _swFrame;
     private VideoFrame? _transferFrame;
-    private VideoFrame? _inputFrame;
     private FfMediaPacket _packet = FfMediaPacket.AllocateEmpty();
     private SwsContext* _swsContext;
     private VideoScale? _scale;
     private AVPixelFormat _swFormat;
 
-    // Buffers output packets when driven through the single-packet IMediaEncoder contract.
+    // Buffers output packets when driven through the single-packet IVideoEncoder contract.
     private readonly Queue<PooledMediaPacket> _pending = new();
+    private long _lastCapturedPts = long.MinValue;
     private bool _disposed;
 
     public VideoEncoder(ILoggerFactory loggerFactory)
@@ -55,7 +56,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     /// <summary> Time base энкодера - для перевода выходных таймстампов обратно в реальное время </summary>
     public AVRational TimeBase => _context?.TimeBase ?? new AVRational { num = 1, den = 1 };
 
-    public EncoderConfig EncoderConfig { get; private set; } = new VideoEncoderConfig(0, 0, 0);
+    public double Fps { get; private set; }
 
     public CodecType CodecType { get; private set; } = CodecType.NONE;
 
@@ -69,8 +70,7 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         _hwFramesCtx = hwFramesCtx;
         CodecId = parameters.CodecId;
         CodecType = CodecId.ToCodecType();
-        EncoderConfig = new VideoEncoderConfig(
-            parameters.FrameParameter.Width, parameters.FrameParameter.Height, parameters.Fps > 0 ? parameters.Fps : 25);
+        Fps = parameters.Fps > 0 ? parameters.Fps : 25;
 
         if (_context.Pointer->hw_frames_ctx != null)
         {
@@ -90,51 +90,52 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
     public byte[] GetExtradata() => _codecParameters?.GetExtradata() ?? [];
 
     /// <summary>
-    /// Точка входа IMediaEncoder для byte-array продюсеров (генератор). ptsTicks - PTS в тиках
-    /// TimeSpan. Кодирует один плотный planar YUV420P кадр и отдаёт один пакет; лишние пакеты
-    /// буферизуются и вернутся на следующих вызовах.
+    /// Кодирует один кадр и отдаёт один пакет; лишние пакеты буферизуются и вернутся на следующих вызовах.
     /// </summary>
-    PooledMediaPacket? IMediaEncoder.EncodeFrame(ReadOnlySpan<byte> rawFrame, long ptsTicks)
+    PooledMediaPacket? IVideoEncoder.Encode(CapturedFrame frame)
     {
         if (_context == null || _context.IsDisposed)
             return null;
 
-        var inputFormat = IsPlanarYuv420(_swFormat) ? _swFormat : AVPixelFormat.AV_PIX_FMT_YUV420P;
-        _inputFrame ??= VideoFrame.CreateFrame(_context.Width, _context.Height, inputFormat);
+        if (frame.Format.PixelFormat is not { } pixelFormat)
+            throw new CaptureModeNotSupportedException($"Кадр '{frame.Format}' не сырой.");
 
-        if (ffmpeg.av_frame_make_writable(_inputFrame) < 0)
-            return null;
+        // Кадры чаще частоты энкодера попадают в одну его метку - такие пропускаем.
+        var pts = ffmpeg.av_rescale_q(frame.Timestamp.Ticks, TickTimeBase, _context.TimeBase);
+        if (pts <= _lastCapturedPts)
+            return _pending.Count > 0 ? _pending.Dequeue() : null;
 
-        WriteYuv420Planes(_inputFrame, rawFrame, _context.Width, _context.Height);
-        _inputFrame.Pts = ptsTicks;
-
-        foreach (var packet in Encode(_inputFrame, CancellationToken.None, out _))
+        _lastCapturedPts = pts;
+        fixed (byte* data = frame.Data)
         {
-            var pooled = ToPooled(packet);
-            packet.Dispose();
-            if (pooled != null)
-                _pending.Enqueue(pooled);
+            using var source = VideoFrame.CreateEmpty();
+            CapturedFrameLayout.Fill(source.Pointer, frame, Extensions.FixLegacyFormat((AVPixelFormat)(int)pixelFormat), data);
+            source.Pts = frame.Timestamp.Ticks;
+            EnqueuePooled(Encode(source, CancellationToken.None, out _));
         }
 
         return _pending.Count > 0 ? _pending.Dequeue() : null;
     }
 
-    void IMediaEncoder.Flush()
+    void IMediaEncoder.Flush() => EnqueuePooled(Flush(CancellationToken.None));
+
+    void IMediaEncoder.Reset()
     {
-        foreach (var packet in Flush(CancellationToken.None))
+        Reset();
+        _lastCapturedPts = long.MinValue;
+        while (_pending.Count > 0)
+            _pending.Dequeue().Dispose();
+    }
+
+    private void EnqueuePooled(List<FfMediaPacket> packets)
+    {
+        foreach (var packet in packets)
         {
             var pooled = ToPooled(packet);
             packet.Dispose();
             if (pooled != null)
                 _pending.Enqueue(pooled);
         }
-    }
-
-    void IMediaEncoder.Reset()
-    {
-        Reset();
-        while (_pending.Count > 0)
-            _pending.Dequeue().Dispose();
     }
 
     /// <summary>Выходной пакет энкодера -> PooledMediaPacket (stream index 0)</summary>
@@ -466,9 +467,6 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
         _transferFrame?.Dispose();
         _transferFrame = null;
 
-        _inputFrame?.Dispose();
-        _inputFrame = null;
-
         if (_swsContext != null)
         {
             ffmpeg.sws_freeContext(_swsContext);
@@ -489,39 +487,6 @@ internal sealed unsafe class VideoEncoder : IMediaEncoder
 
         while (_pending.Count > 0)
             _pending.Dequeue().Dispose();
-    }
-
-    /// <summary>3-плоскостной planar YUV 4:2:0 (Y+Cb+Cr). NV12/P010 сюда не входят - у них 2 плоскости</summary>
-    private static bool IsPlanarYuv420(AVPixelFormat format) =>
-        format is AVPixelFormat.AV_PIX_FMT_YUV420P or AVPixelFormat.AV_PIX_FMT_YUVJ420P;
-
-    /// <summary>
-    /// Копирует плотный planar YUV420P (Y = w*h, затем U и V по (w/2)*(h/2), без паддинга)
-    /// в плоскости кадра, соблюдая linesize.
-    /// </summary>
-    private static void WriteYuv420Planes(VideoFrame frame, ReadOnlySpan<byte> yuv420, int width, int height)
-    {
-        var ptr = frame.Pointer;
-
-        byte* yPlane = ptr->data[0];
-        int yLinesize = ptr->linesize[0];
-        for (int y = 0; y < height; y++)
-            yuv420.Slice(y * width, width).CopyTo(new Span<byte>(yPlane + y * yLinesize, width));
-
-        int halfW = width / 2;
-        int halfH = height / 2;
-        int uvOffset = width * height;
-
-        byte* cbPlane = ptr->data[1];
-        int cbLinesize = ptr->linesize[1];
-        for (int y = 0; y < halfH; y++)
-            yuv420.Slice(uvOffset + y * halfW, halfW).CopyTo(new Span<byte>(cbPlane + y * cbLinesize, halfW));
-
-        byte* crPlane = ptr->data[2];
-        int crLinesize = ptr->linesize[2];
-        int vOffset = uvOffset + halfW * halfH;
-        for (int y = 0; y < halfH; y++)
-            yuv420.Slice(vOffset + y * halfW, halfW).CopyTo(new Span<byte>(crPlane + y * crLinesize, halfW));
     }
 
     private static SwsContext* SwsGetCachedContext(SwsContext* swsContext, VideoFrame srcFrame, VideoFrame dstFrame)

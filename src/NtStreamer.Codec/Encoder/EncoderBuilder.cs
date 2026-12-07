@@ -10,7 +10,7 @@ namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
 /// Публичная фабрика энкодеров (DI: IEncoderBuilder). Просто собирает общие VideoEncoder /
-/// AudioEncoder (оба IMediaEncoder, контексты открывает EncoderFactory), без per-codec логики.
+/// AudioEncoder (IVideoEncoder / IAudioEncoder, контексты открывает EncoderFactory), без per-codec логики.
 /// </summary>
 internal sealed class EncoderBuilder : IEncoderBuilder
 {
@@ -24,7 +24,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         _selector = new HardwareAccelerationSelector(HardwareCapabilityCache.Shared, loggerFactory);
     }
 
-    public IMediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps, bool globalHeader = false,
+    public IVideoEncoder CreateVideoEncoder(CodecType codecType, int width, int height, double fps, bool globalHeader = false,
         int? bitrate = null, int? maxBitrate = null, int? quality = null)
     {
         var encoder = new VideoEncoder(_loggerFactory);
@@ -57,7 +57,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         }
     }
 
-    public IMediaEncoder CreateAudioEncoder(CodecType codecType, SampleRate sampleRate, int channels, int bitrate)
+    public IAudioEncoder CreateAudioEncoder(CodecType codecType, SampleRate sampleRate, int channels, int? bitrate)
     {
         var encoder = new AudioEncoder(_loggerFactory);
         try

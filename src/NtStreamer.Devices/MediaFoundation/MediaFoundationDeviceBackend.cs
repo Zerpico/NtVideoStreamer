@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions.Devices;
@@ -51,39 +50,92 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
 
     public Task<CaptureDeviceDetails> GetDetailsAsync(CaptureDeviceInfo device, CancellationToken cancellationToken)
     {
-        return Task.Run(() =>
+        return Run(device, () =>
         {
-            _runtime.EnsureStarted();
-            try
+            using var reader = MfReader.TryOpen(device);
+            if (reader is null)
             {
-                return ReadDetails(device);
+                // Устройство пропало между перечислением и запросом режимов.
+                return new CaptureDeviceDetails(device, [], []);
             }
-            catch (SharpGenException ex) when (IsBusy(ex.HResult))
-            {
-                throw new CaptureDeviceBusyException(
-                    $"Устройство '{device.Name}' занято другим приложением или доступ к нему запрещён.", ex);
-            }
+
+            return device.Type == CaptureDeviceType.Video
+                ? new CaptureDeviceDetails(device, CapabilityGrouping.GroupVideo(ReadVideoModes(reader)), [])
+                : new CaptureDeviceDetails(device, [], CapabilityGrouping.GroupAudio(ReadAudioModes(reader)));
         }, cancellationToken);
     }
 
     public Task<CapturedFrame> CaptureFrameAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
     {
-        if (device.Type != CaptureDeviceType.Video)
+        return Run(device, () =>
         {
-            throw new CaptureModeNotSupportedException($"Снимок доступен только для видеоустройств, '{device.Name}' - аудио.");
-        }
+            using var reader = MfReader.Open(device);
+            SelectSnapshotMode(reader, device, mode);
+            for (int i = 0; i < WarmupFrames; i++)
+            {
+                reader.Read(cancellationToken, out _).Dispose();
+            }
 
+            return ReadVideoFrame(reader, device, cancellationToken);
+        }, cancellationToken);
+    }
+
+    public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
+    {
+        return Run<IVideoCaptureSession>(device, () =>
+        {
+            var reader = MfReader.Open(device);
+            try
+            {
+                var native = ReadVideoModes(reader);
+                int picked = CapabilityGrouping.PickStreamMode(native, mode);
+                var target = picked >= 0 ? native[picked] : default;
+                if (picked < 0 || !reader.TrySelect(t => TryReadVideoMode(t, out var m) && m == target))
+                {
+                    throw new CaptureModeNotSupportedException($"У устройства '{device.Name}' нет режима {mode}.");
+                }
+
+                return new VideoSession(reader, device, target);
+            }
+            catch
+            {
+                reader.Dispose();
+                throw;
+            }
+        }, cancellationToken);
+    }
+
+    public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, CancellationToken cancellationToken)
+    {
+        return Run<IAudioCaptureSession>(device, () =>
+        {
+            var reader = MfReader.Open(device);
+            try
+            {
+                if (!reader.TrySelect(t => TryReadAudioMode(t, out var m) && m == mode))
+                {
+                    throw new CaptureModeNotSupportedException(
+                        $"У устройства '{device.Name}' нет режима {mode.SampleRate} Гц, {mode.Channels} кан., {mode.Codec}.");
+                }
+
+                return new AudioSession(reader, mode);
+            }
+            catch
+            {
+                reader.Dispose();
+                throw;
+            }
+        }, cancellationToken);
+    }
+
+    private Task<T> Run<T>(CaptureDeviceInfo device, Func<T> action, CancellationToken cancellationToken)
+    {
         return Task.Run(() =>
         {
             _runtime.EnsureStarted();
             try
             {
-                return CaptureFrame(device, mode, cancellationToken);
-            }
-            catch (SharpGenException ex) when (cancellationToken.IsCancellationRequested)
-            {
-                // Отмена гасит источник, и ReadSample выходит с ошибкой MF.
-                throw new OperationCanceledException("Захват кадра отменён.", ex, cancellationToken);
+                return action();
             }
             catch (SharpGenException ex) when (IsBusy(ex.HResult))
             {
@@ -91,124 +143,51 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
                     $"Устройство '{device.Name}' занято другим приложением или доступ к нему запрещён.", ex);
             }
         }, cancellationToken);
-    }
-
-    private CapturedFrame CaptureFrame(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
-    {
-        using var collection = MediaFactory.MFEnumVideoDeviceSources();
-        var key = SystemPathKey(device.Type);
-        var activate = collection.FirstOrDefault(a =>
-            string.Equals(TryGetString(a, key), device.SystemPath, StringComparison.OrdinalIgnoreCase));
-        if (activate is null)
-        {
-            throw new CaptureDeviceBusyException($"Устройство '{device.Name}' отключено.");
-        }
-
-        var source = activate.ActivateObject<IMFMediaSource>();
-        try
-        {
-            // ReadSample блокирующий и токен не слушает: при отмене гасим источник, и чтение прерывается.
-            using var cancelRegistration = cancellationToken.Register(() => Release(source.Shutdown));
-            cancellationToken.ThrowIfCancellationRequested();
-
-            using var reader = MediaFactory.MFCreateSourceReaderFromMediaSource(source, null!);
-            reader.SetStreamSelection(SourceReaderIndex.AllStreams, false);
-            reader.SetStreamSelection(SourceReaderIndex.FirstVideoStream, true);
-            SelectMode(reader, device, mode);
-
-            return ReadFrame(reader, device, cancellationToken);
-        }
-        finally
-        {
-            Release(source.Shutdown);
-            source.Dispose();
-            Release(() => activate.ShutdownObject().CheckError());
-        }
     }
 
     /// <summary>
     /// Без параметров сохраняем текущий режим, если он подходит для JPEG:
     /// при общем доступе к камере смена режима может быть недоступна.
     /// </summary>
-    private static void SelectMode(IMFSourceReader reader, CaptureDeviceInfo device, VideoModeRequest mode)
+    private static void SelectSnapshotMode(MfReader reader, CaptureDeviceInfo device, VideoModeRequest mode)
     {
         if (mode.IsAuto)
         {
-            using var current = reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream);
+            using var current = reader.CurrentType();
             if (TryReadVideoMode(current, out var videoMode) && CapabilityGrouping.SupportsSnapshot(videoMode))
             {
                 return;
             }
         }
 
-        var native = new List<VideoMode>();
-        var indices = new List<int>();
-        int index = 0;
-        foreach (var type in NativeTypes(reader, SourceReaderIndex.FirstVideoStream))
-        {
-            using (type)
-            {
-                if (TryReadVideoMode(type, out var videoMode))
-                {
-                    native.Add(videoMode);
-                    indices.Add(index);
-                }
-            }
-
-            index++;
-        }
-
+        var native = ReadVideoModes(reader);
         int picked = CapabilityGrouping.PickMode(native, mode);
         if (picked < 0)
         {
-            throw new CaptureModeNotSupportedException(
-                $"У устройства '{device.Name}' нет режима {mode.Width?.ToString() ?? "*"}x{mode.Height?.ToString() ?? "*"} {mode.Format?.ToString() ?? "*"}.");
+            throw new CaptureModeNotSupportedException($"У устройства '{device.Name}' нет режима {mode}.");
         }
 
-        using var chosen = reader.GetNativeMediaType(SourceReaderIndex.FirstVideoStream, indices[picked]);
-        reader.SetCurrentMediaType(SourceReaderIndex.FirstVideoStream, chosen);
+        var target = native[picked];
+        reader.TrySelect(t => TryReadVideoMode(t, out var m) && m == target);
     }
 
-    private static CapturedFrame ReadFrame(IMFSourceReader reader, CaptureDeviceInfo device, CancellationToken cancellationToken)
+    private static CapturedFrame ReadVideoFrame(MfReader reader, CaptureDeviceInfo device, CancellationToken cancellationToken)
     {
-        int frames = 0;
-        while (true)
+        using var sample = reader.Read(cancellationToken, out long timestamp);
+
+        // Тип читаем на каждом кадре: драйвер может сменить stride.
+        using var type = reader.CurrentType();
+        if (!TryReadVideoMode(type, out var current))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var sample = reader.ReadSample(SourceReaderIndex.FirstVideoStream, SourceReaderControlFlag.None,
-                out _, out SourceReaderFlag flags, out _);
-
-            if ((flags & (SourceReaderFlag.Error | SourceReaderFlag.EndOfStream)) != 0)
-            {
-                throw new CaptureDeviceBusyException($"Устройство '{device.Name}' прервало поток кадров.");
-            }
-
-            if (sample is null || (flags & SourceReaderFlag.StreamTick) != 0 || ++frames <= WarmupFrames)
-            {
-                continue;
-            }
-
-            using var type = reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream);
-            if (!TryReadVideoMode(type, out var videoMode))
-            {
-                throw new CaptureModeNotSupportedException($"Устройство '{device.Name}' отдало кадр без размера или формата.");
-            }
-
-            int stride = type.GetUInt32(MediaTypeAttributeKeys.DefaultStride, out uint s).Success ? unchecked((int)s) : 0;
-
-            using var buffer = sample.ConvertToContiguousBuffer();
-            buffer.Lock(out IntPtr data, out _, out int length);
-            try
-            {
-                var bytes = new byte[length];
-                Marshal.Copy(data, bytes, 0, length);
-                return new CapturedFrame(videoMode.Width, videoMode.Height, videoMode.Format, stride, bytes);
-            }
-            finally
-            {
-                buffer.Unlock();
-            }
+            throw new CaptureModeNotSupportedException($"Устройство '{device.Name}' отдало кадр без размера или формата.");
         }
+
+        int stride = type.GetUInt32(MediaTypeAttributeKeys.DefaultStride, out uint s).Success ? unchecked((int)s) : 0;
+        bool isKey = current.Format.Kind == VideoFormatKind.Raw || current.Format.Codec == CodecType.MJPEG
+            || (sample.GetUInt32(SampleAttributeKeys.CleanPoint, out uint clean).Success && clean != 0);
+
+        return new CapturedFrame(current.Width, current.Height, current.Format, stride, MfReader.CopyData(sample),
+            TimeSpan.FromTicks(timestamp), isKey);
     }
 
     private static bool TryReadVideoMode(IMFMediaType type, out VideoMode mode)
@@ -228,6 +207,29 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         return true;
     }
 
+    private static bool TryReadAudioMode(IMFMediaType type, out AudioCapability mode)
+    {
+        mode = null!;
+        if (type.GetGUID(MediaTypeAttributeKeys.Subtype, out Guid subtype).Failure
+            || type.GetUInt32(MediaTypeAttributeKeys.AudioSamplesPerSecond, out uint rate).Failure
+            || type.GetUInt32(MediaTypeAttributeKeys.AudioNumChannels, out uint channels).Failure)
+        {
+            return false;
+        }
+
+        uint bits = type.GetUInt32(MediaTypeAttributeKeys.AudioBitsPerSample, out uint b).Success ? b : 0;
+        uint blockAlign = type.GetUInt32(MediaTypeAttributeKeys.AudioBlockAlignment, out uint a).Success ? a : 0;
+        if (AudioCodec(subtype, bits, blockAlign, channels) is not { } codec
+            || !SampleRate.TryCreate(rate, out var sampleRate)
+            || channels == 0)
+        {
+            return false;
+        }
+
+        mode = new AudioCapability(sampleRate, (int)channels, codec);
+        return true;
+    }
+
     private List<CaptureDeviceInfo> Enumerate(CaptureDeviceType type)
     {
         var devices = new List<CaptureDeviceInfo>();
@@ -240,7 +242,7 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
             try
             {
                 string name = activate.GetString(CaptureDeviceAttributeKeys.FriendlyName);
-                string path = activate.GetString(SystemPathKey(type));
+                string path = activate.GetString(MfReader.SystemPathKey(type));
                 devices.Add(new CaptureDeviceInfo(DeviceIds.Create(type, path), name, type, Backend, path));
             }
             catch (SharpGenException ex)
@@ -252,73 +254,10 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         return devices;
     }
 
-    private static CaptureDeviceDetails ReadDetails(CaptureDeviceInfo device)
-    {
-        using var collection = device.Type == CaptureDeviceType.Video
-            ? MediaFactory.MFEnumVideoDeviceSources()
-            : MediaFactory.MFEnumAudioDeviceSources();
-
-        var key = SystemPathKey(device.Type);
-        var activate = collection.FirstOrDefault(a =>
-            string.Equals(TryGetString(a, key), device.SystemPath, StringComparison.OrdinalIgnoreCase));
-        if (activate is null)
-        {
-            // Устройство пропало между перечислением и запросом режимов.
-            return new CaptureDeviceDetails(device, [], []);
-        }
-
-        var source = activate.ActivateObject<IMFMediaSource>();
-        try
-        {
-            using var reader = MediaFactory.MFCreateSourceReaderFromMediaSource(source, null!);
-            return device.Type == CaptureDeviceType.Video
-                ? new CaptureDeviceDetails(device, CapabilityGrouping.GroupVideo(ReadVideoModes(reader)), [])
-                : new CaptureDeviceDetails(device, [], CapabilityGrouping.GroupAudio(ReadAudioModes(reader)));
-        }
-        finally
-        {
-            // Source reader при освобождении сам гасит источник; повторное завершение вернёт
-            // MF_E_SHUTDOWN, а если reader не создался - источник нужно погасить здесь.
-            Release(source.Shutdown);
-            source.Dispose();
-            Release(() => activate.ShutdownObject().CheckError());
-        }
-    }
-
-    private static void Release(Action shutdown)
-    {
-        try
-        {
-            shutdown();
-        }
-        catch (SharpGenException ex) when (ex.HResult == ResultCode.Shutdown.Code)
-        {
-        }
-    }
-
-    private static IEnumerable<IMFMediaType> NativeTypes(IMFSourceReader reader, SourceReaderIndex stream)
-    {
-        for (int i = 0; ; i++)
-        {
-            IMFMediaType type;
-            try
-            {
-                type = reader.GetNativeMediaType(stream, i);
-            }
-            catch (SharpGenException ex) when (ex.HResult == ResultCode.NoMoreTypes.Code
-                                               || ex.HResult == ResultCode.Invalidstreamnumber.Code)
-            {
-                yield break;
-            }
-
-            yield return type;
-        }
-    }
-
-    private static List<VideoMode> ReadVideoModes(IMFSourceReader reader)
+    private static List<VideoMode> ReadVideoModes(MfReader reader)
     {
         var modes = new List<VideoMode>();
-        foreach (var type in NativeTypes(reader, SourceReaderIndex.FirstVideoStream))
+        foreach (var type in reader.NativeTypes())
         {
             using (type)
             {
@@ -332,30 +271,17 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         return modes;
     }
 
-    private static List<AudioCapability> ReadAudioModes(IMFSourceReader reader)
+    private static List<AudioCapability> ReadAudioModes(MfReader reader)
     {
         var modes = new List<AudioCapability>();
-        foreach (var type in NativeTypes(reader, SourceReaderIndex.FirstAudioStream))
+        foreach (var type in reader.NativeTypes())
         {
             using (type)
             {
-                if (type.GetGUID(MediaTypeAttributeKeys.Subtype, out Guid subtype).Failure
-                    || type.GetUInt32(MediaTypeAttributeKeys.AudioSamplesPerSecond, out uint rate).Failure
-                    || type.GetUInt32(MediaTypeAttributeKeys.AudioNumChannels, out uint channels).Failure)
+                if (TryReadAudioMode(type, out var mode))
                 {
-                    continue;
+                    modes.Add(mode);
                 }
-
-                uint bits = type.GetUInt32(MediaTypeAttributeKeys.AudioBitsPerSample, out uint b).Success ? b : 0;
-                uint blockAlign = type.GetUInt32(MediaTypeAttributeKeys.AudioBlockAlignment, out uint a).Success ? a : 0;
-                if (AudioCodec(subtype, bits, blockAlign, channels) is not { } codec
-                    || !SampleRate.TryCreate(rate, out var sampleRate)
-                    || channels == 0)
-                {
-                    continue;
-                }
-
-                modes.Add(new AudioCapability(sampleRate, (int)channels, codec));
             }
         }
 
@@ -392,26 +318,35 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         };
     }
 
-    private static Guid SystemPathKey(CaptureDeviceType type) => type == CaptureDeviceType.Video
-        ? CaptureDeviceAttributeKeys.SourceTypeVidcapSymbolicLink
-        : CaptureDeviceAttributeKeys.SourceTypeAudcapEndpointId;
-
-    private static string? TryGetString(IMFActivate activate, Guid key)
-    {
-        try
-        {
-            return activate.GetString(key);
-        }
-        catch (SharpGenException)
-        {
-            return null;
-        }
-    }
-
     private static bool IsBusy(int hresult) =>
         hresult is EAccessDenied or ESharingViolation or EBusy
         || hresult == ResultCode.HwMftFailedStartStreaming.Code
         || hresult == ResultCode.VideoRecordingDeviceInvalidated.Code
         || hresult == ResultCode.VideoRecordingDevicePreempted.Code
         || hresult == ResultCode.AudioRecordingDeviceInvalidated.Code;
+
+    private sealed class VideoSession(MfReader reader, CaptureDeviceInfo device, VideoMode mode) : IVideoCaptureSession
+    {
+        public int Width => mode.Width;
+        public int Height => mode.Height;
+        public Core.Models.Devices.VideoFormat Format => mode.Format;
+        public FrameRate FrameRate => mode.FrameRate;
+
+        public CapturedFrame Read(CancellationToken cancellationToken) => ReadVideoFrame(reader, device, cancellationToken);
+
+        public void Dispose() => reader.Dispose();
+    }
+
+    private sealed class AudioSession(MfReader reader, AudioCapability mode) : IAudioCaptureSession
+    {
+        public AudioCapability Mode => mode;
+
+        public CapturedAudio Read(CancellationToken cancellationToken)
+        {
+            using var sample = reader.Read(cancellationToken, out long timestamp);
+            return new CapturedAudio(mode, MfReader.CopyData(sample), TimeSpan.FromTicks(timestamp));
+        }
+
+        public void Dispose() => reader.Dispose();
+    }
 }

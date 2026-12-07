@@ -55,10 +55,9 @@ internal sealed class ProducerRegistryService : IProducerRegistry, IHostedServic
 
         try
         {
-            channel.InitializeTracks(producer.Tracks);
             await producer.StartAsync(channel, ct).ConfigureAwait(false);
-            _logger.LogInformation("Producer '{Type}' attached to '{Path}' with {Tracks} tracks",
-                producer.GetType().Name, producer.Path, producer.Tracks.Count);
+            _logger.LogInformation("Producer '{Type}' attached to '{Path}'",
+                producer.GetType().Name, producer.Path);
             return channel;
         }
         catch

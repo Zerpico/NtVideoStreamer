@@ -37,6 +37,25 @@ public sealed class TranscoderFactory
         MediaTrack sourceTrack, TranscodingConfig config, out MediaTrack outputTrack,
         IMetricsSink? metricsSink = null, string channel = "")
     {
+        try
+        {
+            return Create(sourceTrack, config, out outputTrack, metricsSink, channel);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to create transcoder for track {Index}; falling back to passthrough", sourceTrack.Index);
+            outputTrack = sourceTrack;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Как <see cref="TryCreate"/>, но ошибка создания транскодера - исключение, а не passthrough.
+    /// </summary>
+    public ITranscoder? Create(
+        MediaTrack sourceTrack, TranscodingConfig config, out MediaTrack outputTrack,
+        IMetricsSink? metricsSink = null, string channel = "")
+    {
         outputTrack = sourceTrack;
 
         var reporter = metricsSink != null
@@ -45,13 +64,13 @@ public sealed class TranscoderFactory
 
         return sourceTrack switch
         {
-            VideoTrack videoTrack when config.Video is not null => TryCreateVideo(videoTrack, config.Video, out outputTrack, reporter),
-            AudioTrack audioTrack when config.Audio is not null => TryCreateAudio(audioTrack, config.Audio, out outputTrack, reporter),
+            VideoTrack videoTrack when config.Video is not null => CreateVideo(videoTrack, config.Video, out outputTrack, reporter),
+            AudioTrack audioTrack when config.Audio is not null => CreateAudio(audioTrack, config.Audio, out outputTrack, reporter),
             _ => null,
         };
     }
 
-    private ITranscoder? TryCreateVideo(VideoTrack track, VideoTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
+    private ITranscoder CreateVideo(VideoTrack track, VideoTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
     {
         outputTrack = track;
 
@@ -93,11 +112,10 @@ public sealed class TranscoderFactory
                 fps: track.FrameRate > 0 ? track.FrameRate : null);
             return transcoder;
         }
-        catch (Exception ex)
+        catch
         {
             transcoder?.Dispose();
-            _logger.LogError(ex, "Failed to create video transcoder for track {Index}; falling back to passthrough", track.Index);
-            return null;
+            throw;
         }
     }
 
@@ -105,7 +123,7 @@ public sealed class TranscoderFactory
     private static string Side(double? value) =>
         value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "src";
 
-    private ITranscoder? TryCreateAudio(AudioTrack track, AudioTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
+    private ITranscoder? CreateAudio(AudioTrack track, AudioTranscodeConfig config, out MediaTrack outputTrack, TranscodeMetricsReporter? metrics)
     {
         outputTrack = track;
 
@@ -145,11 +163,10 @@ public sealed class TranscoderFactory
                 bitsPerCodedSample: G726BitsForTarget(config));
             return transcoder;
         }
-        catch (Exception ex)
+        catch
         {
             transcoder?.Dispose();
-            _logger.LogError(ex, "Failed to create audio transcoder for track {Index}; falling back to passthrough", track.Index);
-            return null;
+            throw;
         }
     }
 

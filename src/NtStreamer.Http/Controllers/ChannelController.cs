@@ -114,7 +114,7 @@ internal static class ChannelEndpoint
         }
 
         IMediaChannel? channel = channels.TryGetChannel(decodedPath);
-        if (channel == null)
+        if (channel == null || channel.Tracks.Count == 0)
         {
             return Results.Ok(new PlaybackOptionsResponse());
         }

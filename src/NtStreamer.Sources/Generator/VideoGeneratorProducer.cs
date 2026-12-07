@@ -30,8 +30,9 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     private readonly IEncoderBuilder _encoderBuilder;
     private readonly IMetricsSink? _metricsSink;
 
+    private readonly MediaTrack[] _tracks;
+
     public string Path { get; init; }
-    public IReadOnlyList<MediaTrack> Tracks { get; }
 
     private const int VideoTrackIndex = 0;
 
@@ -91,7 +92,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         _logger = logger ?? NullLogger<VideoGeneratorProducer>.Instance;
 
         MediaTrack videoTrack = CreateTrack(_codecType);
-        Tracks = new MediaTrack[] { videoTrack };
+        _tracks = new MediaTrack[] { videoTrack };
     }
 
     private MediaTrack CreateTrack(CodecType codecType)
@@ -101,6 +102,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
+        channel.InitializeTracks(_tracks);
         _channel = channel;
         _generator = new VideoRealTimeGenerator(
             _encoderBuilder.CreateVideoEncoder(_codecType, _config.Width, _config.Height, _config.Fps,

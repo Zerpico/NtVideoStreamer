@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 
 namespace NtStreamer.Codec.Demuxer.FFmpegUtils;
 
@@ -26,6 +28,21 @@ internal static class Extensions
         AVPixelFormat.AV_PIX_FMT_YUVJ440P => AVPixelFormat.AV_PIX_FMT_YUV440P,
         AVPixelFormat.AV_PIX_FMT_YUVJ411P => AVPixelFormat.AV_PIX_FMT_YUV411P,
         _ => format,
+    };
+
+    /// <summary>
+    /// Формат сэмплов FFmpeg для interleaved PCM и размер сэмпла во входном буфере.
+    /// Упакованного 24-битного формата в FFmpeg нет: S24 расширяется до S32 при копировании.
+    /// </summary>
+    public static (AVSampleFormat Format, int BytesPerSample) ToSampleFormat(this CodecType codec) => codec switch
+    {
+        CodecType.PCM_U8 => (AVSampleFormat.AV_SAMPLE_FMT_U8, 1),
+        CodecType.PCM_S16LE => (AVSampleFormat.AV_SAMPLE_FMT_S16, 2),
+        CodecType.PCM_S24LE => (AVSampleFormat.AV_SAMPLE_FMT_S32, 3),
+        CodecType.PCM_S32LE => (AVSampleFormat.AV_SAMPLE_FMT_S32, 4),
+        CodecType.PCM_F32LE => (AVSampleFormat.AV_SAMPLE_FMT_FLT, 4),
+        CodecType.PCM_F64LE => (AVSampleFormat.AV_SAMPLE_FMT_DBL, 8),
+        _ => throw new CaptureModeNotSupportedException($"Формат звука {codec} не поддерживается."),
     };
 
     /// <summary>

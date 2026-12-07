@@ -94,7 +94,8 @@ internal static class DtoMapper
     public static ChannelInfoResponse ToChannelInfo(
         SourceConfig source, IMediaChannel? channel, bool legacySizes)
     {
-        if (channel == null)
+        // Канал без треков - источник ещё подключается: включён, но не активен.
+        if (channel == null || channel.Tracks.Count == 0)
         {
             return new ChannelInfoResponse
             {

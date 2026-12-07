@@ -128,6 +128,37 @@ public class CapabilityGroupingTests
     }
 
     [Fact]
+    public void PickStreamMode_NoConstraints_LargestFastestThenCodec()
+    {
+        var h264 = VideoFormat.Compressed(CodecType.H264);
+        var hevc = VideoFormat.Compressed(CodecType.HEVC);
+        VideoMode[] modes =
+        [
+            new(1280, 720, Mjpg, new FrameRate(30, 1)),
+            new(1280, 720, hevc, new FrameRate(30, 1)),
+            new(1280, 720, h264, new FrameRate(30, 1)),
+            new(1280, 720, Yuy2, new FrameRate(60, 1)),
+            new(640, 480, h264, new FrameRate(60, 1)),
+        ];
+
+        CapabilityGrouping.PickStreamMode(modes, VideoModeRequest.Auto).Should().Be(3);
+        CapabilityGrouping.PickStreamMode(modes, new VideoModeRequest(Fps: 30)).Should().Be(2);
+    }
+
+    [Fact]
+    public void PickStreamMode_ByFps_MatchesFractionalRate()
+    {
+        VideoMode[] modes =
+        [
+            new(1920, 1080, Nv12, new FrameRate(30, 1)),
+            new(1920, 1080, Nv12, new FrameRate(30000, 1001)),
+        ];
+
+        CapabilityGrouping.PickStreamMode(modes, new VideoModeRequest(Fps: 29.97)).Should().Be(1);
+        CapabilityGrouping.PickStreamMode(modes, new VideoModeRequest(Fps: 25)).Should().Be(-1);
+    }
+
+    [Fact]
     public void GroupAudio_RemovesDuplicatesAndSorts()
     {
         var modes = new[]

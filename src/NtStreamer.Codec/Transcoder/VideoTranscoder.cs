@@ -18,13 +18,22 @@ namespace NtStreamer.Codec.Transcoder;
 /// </summary>
 internal sealed class VideoTranscoder : ITranscoder
 {
+    private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<VideoTranscoder> _logger;
-    private readonly VideoDecoder _decoder;
     private readonly VideoEncoder _encoder;
-    private readonly CodecType _sourceCodec;
+    private readonly int _sourceWidth;
+    private readonly int _sourceHeight;
     private readonly int _targetWidth;
     private readonly int _targetHeight;
     private readonly TranscodeMetricsReporter? _metrics;
+
+    // Декодер пересоздаётся на лету: при смене кодека на входе или когда HW-декодер не справился
+    // с новым разрешением. Энкодер и выходной трек не меняются.
+    private VideoDecoder _decoder;
+    private CodecType _sourceCodec;
+    private AVHWDeviceType _decodeDevice;
+    private bool _decoderRecreated;
+    private bool _recreatePending;
 
     private bool _disposed;
 
@@ -45,9 +54,13 @@ internal sealed class VideoTranscoder : ITranscoder
         StreamIndex = streamIndex;
         TargetCodec = targetCodec;
         _sourceCodec = sourceCodec;
+        _decodeDevice = deviceSelection.DecodeDevice;
+        _sourceWidth = sourceWidth;
+        _sourceHeight = sourceHeight;
         _targetWidth = targetWidth;
         _targetHeight = targetHeight;
         _metrics = metrics;
+        _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<VideoTranscoder>();
 
         var fps = frameRate > 0 ? frameRate : 25;
@@ -57,10 +70,7 @@ internal sealed class VideoTranscoder : ITranscoder
 
         try
         {
-            _decoder.Initialize(new DecoderParameter(
-                new FrameParameter(sourceWidth, sourceHeight, AVPixelFormat.AV_PIX_FMT_YUV420P),
-                sourceCodec.ToAvCodecId(),
-                deviceSelection.DecodeDevice));
+            _decoder.Initialize(DecoderParameters());
 
             // The encoder is opened eagerly so its parameters (extradata) are available before the first frame.
             // The software encoder is offered the decoder pool's CPU format (NV12 in practice) as its input format:
@@ -103,15 +113,34 @@ internal sealed class VideoTranscoder : ITranscoder
 
         try
         {
-            // Re-send the same packet until the decoder accepts it (it may need to drain first).
-            while (!_decoder.SendPacket(inputPacket))
+            if (packet.CodecType != CodecType.NONE && packet.CodecType != _sourceCodec)
             {
-                DrainDecoder(outputs, cancellationToken);
-                if (cancellationToken.IsCancellationRequested)
+                // Новый кодек декодировать можно только с ключевого кадра.
+                if (!packet.IsKeyPacket)
                     return outputs;
+
+                _logger.LogInformation("Video track {Index}: source codec changed {Old} -> {New}, recreating decoder",
+                    StreamIndex, _sourceCodec, packet.CodecType);
+                _sourceCodec = packet.CodecType;
+                RecreateDecoder(outputs, cancellationToken);
+            }
+            else if (_recreatePending && packet.IsKeyPacket)
+            {
+                RecreateDecoder(outputs, cancellationToken);
             }
 
-            DrainDecoder(outputs, cancellationToken);
+            if (!Decode(inputPacket, outputs, cancellationToken) && packet.IsKeyPacket
+                && _decodeDevice != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE)
+            {
+                // HW-пул выделен под прежнее разрешение. Новый декодер выделит пул сам; не помог - программный.
+                if (_decoderRecreated)
+                    _decodeDevice = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
+
+                _logger.LogWarning("Video track {Index}: hardware decoder failed on a key frame, recreating ({Device})",
+                    StreamIndex, _decodeDevice);
+                RecreateDecoder(outputs, cancellationToken);
+                Decode(inputPacket, outputs, cancellationToken);
+            }
         }
         finally
         {
@@ -120,6 +149,43 @@ internal sealed class VideoTranscoder : ITranscoder
 
         return outputs;
     }
+
+    /// <returns>false - декодер не смог отдать кадр</returns>
+    private bool Decode(FfMediaPacket inputPacket, List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
+    {
+        var ok = true;
+
+        // Re-send the same packet until the decoder accepts it (it may need to drain first).
+        while (!_decoder.SendPacket(inputPacket))
+        {
+            ok &= DrainDecoder(outputs, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return ok;
+        }
+
+        return DrainDecoder(outputs, cancellationToken) && ok;
+    }
+
+    /// <summary>
+    /// Дослать кадры из старого декодера в энкодер и открыть новый под текущие кодек и устройство.
+    /// </summary>
+    private void RecreateDecoder(List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
+    {
+        _decoder.SendEof();
+        DrainDecoder(outputs, cancellationToken);
+        _decoder.Dispose();
+
+        // Пул под новое разрешение декодер выделит сам после разбора битстрима.
+        _decoder = new VideoDecoder(_loggerFactory);
+        _decoder.Initialize(DecoderParameters(), preallocateHwFrames: false);
+        _decoderRecreated = true;
+        _recreatePending = false;
+    }
+
+    private DecoderParameter DecoderParameters() => new(
+        new FrameParameter(_sourceWidth, _sourceHeight, AVPixelFormat.AV_PIX_FMT_YUV420P),
+        _sourceCodec.ToAvCodecId(),
+        _decodeDevice);
 
     public IReadOnlyList<PooledMediaPacket> Flush(CancellationToken cancellationToken)
     {
@@ -139,7 +205,8 @@ internal sealed class VideoTranscoder : ITranscoder
         return outputs;
     }
 
-    private void DrainDecoder(List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
+    /// <returns>false - декодер сообщил об ошибке</returns>
+    private bool DrainDecoder(List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -152,12 +219,14 @@ internal sealed class VideoTranscoder : ITranscoder
                     _logger.LogDebug("Video decoder reported an error while draining");
                     _metrics?.DecodeFailed();
                 }
-                return;
+                return !failed;
             }
             _metrics?.Decoded(t0);
 
             ProcessFrame(frame, outputs, cancellationToken);
         }
+
+        return true;
     }
 
     private void ProcessFrame(VideoFrame decoded, List<PooledMediaPacket> outputs, CancellationToken cancellationToken)
@@ -170,6 +239,14 @@ internal sealed class VideoTranscoder : ITranscoder
             {
                 _logger.LogDebug("Video encoder reported an error");
                 _metrics?.EncodeSkipped();
+
+                // Пул нового HW-декодера не тот, на котором открыт HW-энкодер: на следующем
+                // ключевом кадре переходим на программный декодер (кадры загрузит энкодер).
+                if (_decoderRecreated && _decodeDevice != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE)
+                {
+                    _decodeDevice = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
+                    _recreatePending = true;
+                }
             }
 
             foreach (var encoded in packets)

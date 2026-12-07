@@ -6,6 +6,7 @@ using NtStreamer.Codec.Models;
 using NtStreamer.Codec.Types;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Codec.Demuxer.FFmpegUtils;
 
 namespace NtStreamer.Codec.Encoder;
@@ -15,7 +16,7 @@ namespace NtStreamer.Codec.Encoder;
 /// При несовпадении формата/rate/каналов сначала ресемплит аудио данные
 /// Сэмплы буферизуются в AVAudioFifo ради кадров фиксированного размера. AAC/MP3/Opus.
 /// </summary>
-internal sealed unsafe class AudioEncoder : IMediaEncoder
+internal sealed unsafe class AudioEncoder : IAudioEncoder
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
@@ -28,7 +29,7 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     // Lazily created; converts input frames to the encoder's format only when they differ (mirrors VideoScale).
     private AudioResampler? _resampler;
 
-    // Reusable input frame and output queue for the single-packet IMediaEncoder contract.
+    // Reusable input frame and output queue for the single-packet IAudioEncoder contract.
     private AudioFrame? _inputFrame;
     private readonly Queue<PooledMediaPacket> _pending = new();
 
@@ -57,8 +58,6 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
 
     public int Channels => _channels;
 
-    public EncoderConfig EncoderConfig { get; private set; } = new AudioEncoderConfig(default, 0, 0);
-
     public CodecType CodecType { get; private set; } = CodecType.NONE;
 
     /// <summary>Extradata кодека (например AAC AudioSpecificConfig) от энкодера, либо пусто.</summary>
@@ -83,9 +82,6 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
         _context = EncoderFactory.CreateAudioEncoderContext(_loggerFactory, parameter, out _sampleFormat, out _frameSize);
         _codecContext = _context.Pointer;
 
-        // EncoderConfig reflects the actual parameters the encoder was opened with (including the real sample format).
-        EncoderConfig = new AudioEncoderConfig(parameter.AudioParameter.SampleRate, _channels, (int)_sampleFormat);
-
         _fifo = ffmpeg.av_audio_fifo_alloc(_sampleFormat, _channels, _frameSize * 4);
         if (_fifo == null)
             throw new InvalidOperationException("Failed to allocate audio FIFO");
@@ -96,28 +92,28 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Точка входа IMediaEncoder для byte-array продюсеров. rawFrame - сырые сэмплы в формате
-    /// энкодера (см. EncoderConfig), ptsTicks - PTS в тиках TimeSpan. Отдаёт один пакет; лишние
-    /// буферизуются и вернутся на следующих вызовах.
+    /// Кусок PCM в его собственном формате: в формат энкодера его приводит ресемплер.
+    /// Отдаёт один пакет; лишние буферизуются и вернутся на следующих вызовах.
     /// </summary>
-    PooledMediaPacket? IMediaEncoder.EncodeFrame(ReadOnlySpan<byte> rawFrame, long ptsTicks)
+    PooledMediaPacket? IAudioEncoder.Encode(CapturedAudio audio)
     {
         if (_codecContext == null)
             return null;
 
-        var bytesPerSample = ffmpeg.av_get_bytes_per_sample(_sampleFormat);
-        if (bytesPerSample <= 0 || _channels <= 0)
+        var (format, bytesPerSample) = audio.Format.Codec.ToSampleFormat();
+        var channels = audio.Format.Channels;
+        if (channels <= 0)
             return null;
 
-        var nbSamples = rawFrame.Length / (bytesPerSample * _channels);
+        var nbSamples = audio.Data.Length / (bytesPerSample * channels);
         if (nbSamples <= 0)
             return null;
 
-        var frame = BuildInputFrame(rawFrame, nbSamples);
+        var frame = BuildInputFrame(audio.Data, nbSamples, format, bytesPerSample, audio.Format.SampleRate.Hz, channels);
         if (frame == null)
             return null;
 
-        foreach (var packet in Encode(frame, ptsTicks, streamIndex: 0, CancellationToken.None))
+        foreach (var packet in Encode(frame, audio.Timestamp.Ticks, streamIndex: 0, CancellationToken.None))
             _pending.Enqueue(packet);
 
         return _pending.Count > 0 ? _pending.Dequeue() : null;
@@ -144,24 +140,25 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
     }
 
     /// <summary>
-    /// Копирует сырые сэмплы в переиспользуемый input-кадр в формате энкодера. rawFrame разложен
-    /// как ждёт энкодер: для planar - плоскости по каналам подряд, для packed - interleaved.
+    /// Копирует сырые сэмплы в переиспользуемый input-кадр в формате <paramref name="format"/>. rawFrame
+    /// разложен по нему: для planar - плоскости по каналам подряд, для packed - interleaved.
+    /// <paramref name="bytesPerSample"/> = 3 - упакованный S24, расширяется до S32.
     /// </summary>
-    private AudioFrame? BuildInputFrame(ReadOnlySpan<byte> rawFrame, int nbSamples)
+    private AudioFrame? BuildInputFrame(
+        ReadOnlySpan<byte> rawFrame, int nbSamples, AVSampleFormat format, int bytesPerSample, int sampleRate, int channels)
     {
         _inputFrame ??= AudioFrame.CreateEmpty();
         _inputFrame.Wipe();
 
-        _inputFrame.SampleFormat = _sampleFormat;
-        _inputFrame.SampleRate = _sampleRate;
+        _inputFrame.SampleFormat = format;
+        _inputFrame.SampleRate = sampleRate;
         _inputFrame.NbSamples = nbSamples;
-        _inputFrame.SetDefaultChannelLayout(_channels);
+        _inputFrame.SetDefaultChannelLayout(channels);
 
         if (ffmpeg.av_frame_get_buffer(_inputFrame, 0) < 0 || ffmpeg.av_frame_make_writable(_inputFrame) < 0)
             return null;
 
-        var planar = ffmpeg.av_sample_fmt_is_planar(_sampleFormat) != 0;
-        var bytesPerSample = ffmpeg.av_get_bytes_per_sample(_sampleFormat);
+        var planar = ffmpeg.av_sample_fmt_is_planar(format) != 0;
 
         fixed (byte* src = rawFrame)
         {
@@ -169,13 +166,26 @@ internal sealed unsafe class AudioEncoder : IMediaEncoder
             {
                 // Each channel occupies a contiguous plane of nbSamples * bytesPerSample bytes.
                 var planeBytes = nbSamples * bytesPerSample;
-                for (var ch = 0; ch < _channels; ch++)
+                for (var ch = 0; ch < channels; ch++)
                     Buffer.MemoryCopy(src + ch * planeBytes, _inputFrame.Pointer->data[(uint)ch], planeBytes, planeBytes);
+            }
+            else if (bytesPerSample == 3)
+            {
+                // Packed S24 -> S32: старшие три байта, младший нулевой.
+                var count = nbSamples * channels;
+                var dst = _inputFrame.Pointer->data[0];
+                for (int i = 0, j = 0; i < count * 3; i += 3, j += 4)
+                {
+                    dst[j] = 0;
+                    dst[j + 1] = src[i];
+                    dst[j + 2] = src[i + 1];
+                    dst[j + 3] = src[i + 2];
+                }
             }
             else
             {
                 // Interleaved: a single buffer of nbSamples * channels * bytesPerSample bytes.
-                var totalBytes = (long)nbSamples * _channels * bytesPerSample;
+                var totalBytes = (long)nbSamples * channels * bytesPerSample;
                 Buffer.MemoryCopy(src, _inputFrame.Pointer->data[0], totalBytes, Math.Min(totalBytes, rawFrame.Length));
             }
         }
