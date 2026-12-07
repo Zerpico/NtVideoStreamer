@@ -1,6 +1,6 @@
 using FluentAssertions;
-using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Devices.MediaFoundation;
 
 namespace Devices.Tests;

@@ -1,3 +1,4 @@
+using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Devices;
 
 namespace NtStreamer.Devices;
@@ -48,8 +49,8 @@ internal static class CapabilityGrouping
 
     /// <summary>
     /// Индекс нативного режима под запрос снимка; -1 - подходящего нет. Незаданные поля запроса
-    /// не ограничивают выбор: из подходящих берётся самый большой кадр, при равенстве - сжатый
-    /// (его не нужно перекодировать и он быстрее приходит по USB), затем - с большей частотой.
+    /// не ограничивают выбор: из JPEG-совместимых режимов берётся самый большой кадр,
+    /// при равенстве - MJPEG, затем режим с большей частотой.
     /// </summary>
     public static int PickMode(IReadOnlyList<VideoMode> modes, VideoModeRequest request)
     {
@@ -60,7 +61,7 @@ internal static class CapabilityGrouping
             if ((request.Width is { } w && m.Width != w)
                 || (request.Height is { } h && m.Height != h)
                 || (request.Format is { } f && m.Format != f)
-                || m.Width <= 0 || m.Height <= 0)
+                || !SupportsSnapshot(m))
             {
                 continue;
             }
@@ -81,12 +82,13 @@ internal static class CapabilityGrouping
                 return c;
             }
 
-            c = IsCompressed(a).CompareTo(IsCompressed(b));
+            c = (a.Format.Codec == CodecType.MJPEG).CompareTo(b.Format.Codec == CodecType.MJPEG);
             return c != 0 ? c : a.FrameRate.Value.CompareTo(b.FrameRate.Value);
         }
-
-        static bool IsCompressed(VideoMode m) => m.Format.Kind == VideoFormatKind.Compressed;
     }
+
+    internal static bool SupportsSnapshot(VideoMode mode) => mode.Width >= 2 && mode.Height >= 2
+        && (mode.Format.Codec == CodecType.MJPEG || mode.Format.PixelFormat is not null);
 
     /// <summary>60/2 и 30/1 - одна и та же частота.</summary>
     internal static FrameRate Reduce(FrameRate rate)

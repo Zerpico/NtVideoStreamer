@@ -119,12 +119,33 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         [CodecType.H264, CodecType.HEVC, CodecType.VVC, CodecType.VP8, CodecType.VP9, CodecType.MPEG2VIDEO, CodecType.MPEG4, CodecType.MJPEG];
     public static IReadOnlyList<CodecType> VideoCodecs { get; } = TranscodeCatalog.VideoCodecs;
     public static IReadOnlyList<CodecType> AudioCodecs { get; } = TranscodeCatalog.AudioCodecs;
-    public static IReadOnlyList<SampleRate> SampleRates { get; } =
-    [
-        SampleRate.Hz8000, SampleRate.Hz16000, SampleRate.Hz22050, SampleRate.Hz24000,
-        SampleRate.Hz32000, SampleRate.Hz44100, SampleRate.Hz48000, SampleRate.Hz96000
-    ];
+    public IReadOnlyList<SampleRate> SampleRates => TranscodeCatalog.SampleRatesFor(AudioCodec);
+
+    public int AudioSampleRateHz
+    {
+        get => AudioSampleRate.Hz;
+        set
+        {
+            if (SampleRate.TryCreate(value, out var rate) && SampleRates.Contains(rate))
+                AudioSampleRate = rate;
+        }
+    }
     public static IReadOnlyList<int> ScalePresets { get; } = [10, 25, 50, 75, 90, 100, 150, 200];
+
+    partial void OnAudioCodecChanged(CodecType value)
+    {
+        AudioSampleRate = NormalizeSampleRate(AudioSampleRate);
+        OnPropertyChanged(nameof(SampleRates));
+    }
+
+    partial void OnAudioSampleRateChanged(SampleRate value) => OnPropertyChanged(nameof(AudioSampleRateHz));
+
+    private SampleRate NormalizeSampleRate(SampleRate rate)
+    {
+        var rates = SampleRates;
+        return rates.Count == 0 || rates.Contains(rate) ? rate
+            : rates.Contains(SampleRate.Hz48000) ? SampleRate.Hz48000 : rates[0];
+    }
 
     partial void OnEditingPathChanged(string? value)
     {
@@ -738,7 +759,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         if (config?.Audio is { } audio)
         {
             AudioCodec = audio.Codec;
-            AudioSampleRate = audio.SampleRate;
+            AudioSampleRate = NormalizeSampleRate(audio.SampleRate);
             AudioChannels = audio.Channels;
             if (audio.Bitrate is { } bitrate)
                 AudioBitrateKbps = Math.Max(1, UnitConversions.BitsPerSecondToKilobitsPerSecond(bitrate));

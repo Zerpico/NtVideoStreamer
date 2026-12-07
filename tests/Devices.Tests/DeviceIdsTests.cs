@@ -1,5 +1,5 @@
 using FluentAssertions;
-using NtStreamer.Core.Abstractions.Devices;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Devices;
 
 namespace Devices.Tests;

@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Devices;
 
 namespace Devices.Tests;
@@ -13,6 +14,7 @@ public class CaptureDeviceServiceTests
         public int EnumerateCalls;
         public int DetailsCalls;
         public Exception? DetailsError;
+        public Func<CancellationToken, Task>? BeforeCapture;
 
         public CaptureBackend Backend => CaptureBackend.MediaFoundation;
 
@@ -35,10 +37,13 @@ public class CaptureDeviceServiceTests
 
         public int CaptureCalls;
 
-        public Task<CapturedFrame> CaptureFrameAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
+        public async Task<CapturedFrame> CaptureFrameAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref CaptureCalls);
-            return Task.FromResult(new CapturedFrame(4, 2, VideoFormat.Compressed(CodecType.MJPEG), 0, [0xFF, 0xD8, 0xFF, 0xD9]));
+            if (BeforeCapture is { } before)
+                await before(cancellationToken);
+
+            return new CapturedFrame(4, 2, VideoFormat.Compressed(CodecType.MJPEG), 0, [0xFF, 0xD8, 0xFF, 0xD9]);
         }
     }
 
@@ -57,7 +62,7 @@ public class CaptureDeviceServiceTests
     public async Task GetDevices_ListsVideoFirstAndCaches()
     {
         var backend = new FakeBackend(Mic, Cam);
-        using var service = Create(backend);
+        await using var service = Create(backend);
 
         var first = await service.GetDevicesAsync(TestContext.Current.CancellationToken);
         await service.GetDevicesAsync(TestContext.Current.CancellationToken);
@@ -69,7 +74,7 @@ public class CaptureDeviceServiceTests
     [Fact]
     public async Task GetDetails_UnknownId_ReturnsNull()
     {
-        using var service = Create(new FakeBackend(Cam));
+        await using var service = Create(new FakeBackend(Cam));
 
         var details = await service.GetDetailsAsync("video-ffffffffffffffff", TestContext.Current.CancellationToken);
 
@@ -80,7 +85,7 @@ public class CaptureDeviceServiceTests
     public async Task GetDetails_IsCached()
     {
         var backend = new FakeBackend(Mic);
-        using var service = Create(backend);
+        await using var service = Create(backend);
 
         await service.GetDetailsAsync(Mic.Id, TestContext.Current.CancellationToken);
         var details = await service.GetDetailsAsync(Mic.Id, TestContext.Current.CancellationToken);
@@ -93,7 +98,7 @@ public class CaptureDeviceServiceTests
     public async Task GetDetails_BusyDevice_IsNotCached()
     {
         var backend = new FakeBackend(Cam) { DetailsError = new CaptureDeviceBusyException("busy") };
-        using var service = Create(backend);
+        await using var service = Create(backend);
 
         var act = () => service.GetDetailsAsync(Cam.Id, TestContext.Current.CancellationToken);
 
@@ -105,7 +110,7 @@ public class CaptureDeviceServiceTests
     [Fact]
     public async Task GetSnapshot_UnknownId_ReturnsNull()
     {
-        using var service = Create(new FakeBackend(Cam));
+        await using var service = Create(new FakeBackend(Cam));
 
         var snapshot = await service.GetSnapshotAsync("video-ffffffffffffffff", VideoModeRequest.Auto,
             TestContext.Current.CancellationToken);
@@ -117,7 +122,7 @@ public class CaptureDeviceServiceTests
     public async Task GetSnapshot_AudioDevice_NotSupported()
     {
         var backend = new FakeBackend(Mic);
-        using var service = Create(backend);
+        await using var service = Create(backend);
 
         var act = () => service.GetSnapshotAsync(Mic.Id, VideoModeRequest.Auto, TestContext.Current.CancellationToken);
 
@@ -129,7 +134,7 @@ public class CaptureDeviceServiceTests
     public async Task GetSnapshot_EncodesAndCaches()
     {
         var backend = new FakeBackend(Cam);
-        using var service = Create(backend);
+        await using var service = Create(backend);
         var ct = TestContext.Current.CancellationToken;
 
         var first = await service.GetSnapshotAsync(Cam.Id, VideoModeRequest.Auto, ct);
@@ -139,5 +144,49 @@ public class CaptureDeviceServiceTests
         first.Width.Should().Be(4);
         second!.Jpeg.Should().BeSameAs(first.Jpeg);
         backend.CaptureCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Dispose_WaitsForCapture_AfterClientLeaves()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backend = new FakeBackend(Cam) { BeforeCapture = WaitAndCleanUp };
+        await using var service = Create(backend);
+        using var client = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var operation = service.GetSnapshotAsync(Cam.Id, VideoModeRequest.Auto, client.Token);
+
+        // Снимок продолжает работать, даже когда его единственный клиент ушёл.
+        await client.CancelAsync();
+        await operation.Awaiting(t => t).Should().ThrowAsync<OperationCanceledException>();
+        cleanupStarted.Task.IsCompleted.Should().BeFalse();
+
+        Task disposal = service.DisposeAsync().AsTask();
+        try
+        {
+            await cleanupStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            disposal.IsCompleted.Should().BeFalse();
+            Func<Task> newOperation = () => service.GetSnapshotAsync(Cam.Id, VideoModeRequest.Auto, ct);
+            await newOperation.Should().ThrowAsync<ObjectDisposedException>();
+        }
+        finally
+        {
+            releaseCleanup.TrySetResult();
+            await disposal;
+        }
+
+        async Task WaitAndCleanUp(CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                cleanupStarted.TrySetResult();
+                await releaseCleanup.Task.WaitAsync(ct);
+            }
+        }
     }
 }

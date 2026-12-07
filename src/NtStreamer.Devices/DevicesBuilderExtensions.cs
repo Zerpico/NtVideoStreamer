@@ -16,6 +16,7 @@ public static class DevicesBuilderExtensions
     {
         if (OperatingSystem.IsWindows())
         {
+            // DI освобождает зависимости в обратном порядке: сначала захваты, затем MFShutdown.
             builder.Services.TryAddSingleton<MediaFoundationRuntime>();
             builder.Services.TryAddEnumerable(
                 ServiceDescriptor.Singleton<ICaptureDeviceBackend, MediaFoundationDeviceBackend>());

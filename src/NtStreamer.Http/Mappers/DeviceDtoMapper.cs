@@ -33,7 +33,6 @@ internal static class DeviceDtoMapper
             Name = details.Info.Name,
             Type = ToSdk(details.Info.Type),
             Backend = ToSdk(details.Info.Backend),
-            SystemPath = details.Info.SystemPath,
             Capabilities = capabilities,
         };
     }

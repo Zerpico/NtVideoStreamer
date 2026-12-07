@@ -215,13 +215,14 @@ internal sealed unsafe class JpegFrameEncoder : IJpegFrameEncoder
             {
                 packet->data = dataPtr;
                 packet->size = data.Length;
-            }
-            // data.CopyTo(new Span<byte>(packet->data, data.Length));
 
-            if (ffmpeg.av_bsf_send_packet(context, packet) < 0
-                || ffmpeg.av_bsf_receive_packet(context, packet) < 0
-                || packet->data == null || packet->size <= 0)
-                return data;
+                if (ffmpeg.av_bsf_send_packet(context, packet) < 0)
+                    return data;
+                if (ffmpeg.av_bsf_receive_packet(context, packet) < 0)
+                    return data;
+                if (packet->data == null || packet->size <= 0)
+                    return data;
+            }
 
             return new ReadOnlySpan<byte>(packet->data, packet->size).ToArray();
         }

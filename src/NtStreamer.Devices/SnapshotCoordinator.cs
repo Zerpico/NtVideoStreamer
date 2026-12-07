@@ -9,14 +9,12 @@ namespace NtStreamer.Devices;
 /// <list type="bullet">
 /// <item>на устройство - один захват за раз; запросы с тем же режимом ждут его результат;</item>
 /// <item>готовый JPEG живёт <see cref="SnapshotLimits.CacheTtl"/> и отдаётся без захвата;</item>
-/// <item>между открытиями одного устройства - не меньше <see cref="SnapshotLimits.MinInterval"/>;</item>
-/// <item>одновременно захватываются не больше <see cref="SnapshotLimits.MaxConcurrentCaptures"/> устройств;</item>
-/// <item>«устройство занято» запоминается на <see cref="SnapshotLimits.BusyTtl"/>.</item>
+/// <item>после захвата, удачного или нет, устройство не открывается <see cref="SnapshotLimits.MinInterval"/>.</item>
 /// </list>
 /// Всё, что не укладывается в лимиты, сразу получает <see cref="CaptureThrottledException"/> - очереди нет.
 /// Хранится только последний JPEG устройства, сырой кадр живёт лишь на время кодирования.
 /// </summary>
-internal sealed class SnapshotCoordinator : IDisposable
+internal sealed class SnapshotCoordinator : IAsyncDisposable
 {
     public delegate Task<DeviceSnapshot> CaptureFunc(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken);
 
@@ -27,7 +25,6 @@ internal sealed class SnapshotCoordinator : IDisposable
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, DeviceState> _devices = new(StringComparer.Ordinal);
-    private int _activeCaptures;
 
     public SnapshotCoordinator(CaptureFunc capture, SnapshotLimits limits, TimeProvider time)
     {
@@ -45,7 +42,7 @@ internal sealed class SnapshotCoordinator : IDisposable
 
         lock (_lock)
         {
-            long now = _time.GetTimestamp();
+            ObjectDisposedException.ThrowIf(_shutdown.IsCancellationRequested, this);
 
             if (!_devices.TryGetValue(device.Id, out state!))
             {
@@ -53,15 +50,9 @@ internal sealed class SnapshotCoordinator : IDisposable
                 _devices[device.Id] = state;
             }
 
-            if (state.Snapshot is { } snapshot && state.CachedMode == mode
-                && Elapsed(state.CachedAt, now) < _limits.CacheTtl)
-            {
-                return snapshot with { Age = Elapsed(state.CachedAt, now) };
-            }
-
             if (state.InFlight is { } inFlight)
             {
-                if (state.ActiveMode != mode)
+                if (state.Mode != mode)
                 {
                     throw Throttled(device, _limits.MinInterval);
                 }
@@ -70,13 +61,23 @@ internal sealed class SnapshotCoordinator : IDisposable
             }
             else
             {
-                CheckCaptureAllowed(device, state, now);
+                if (state.FinishedAt is { } finishedAt)
+                {
+                    var age = _time.GetElapsedTime(finishedAt);
+                    if (state.Snapshot is { } snapshot && state.Mode == mode && age < _limits.CacheTtl)
+                    {
+                        return snapshot with { Age = age };
+                    }
+
+                    if (age < _limits.MinInterval)
+                    {
+                        throw Throttled(device, _limits.MinInterval - age);
+                    }
+                }
+
                 completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 pending = completion.Task;
-                _activeCaptures++;
-                state.LastStart = now;
-                state.Busy = null;
-                state.ActiveMode = mode;
+                state.Mode = mode;
                 state.InFlight = pending;
             }
         }
@@ -91,71 +92,32 @@ internal sealed class SnapshotCoordinator : IDisposable
         return await pending.WaitAsync(cancellationToken);
     }
 
-    // Вызывается под _lock, до регистрации нового захвата.
-    private void CheckCaptureAllowed(CaptureDeviceInfo device, DeviceState state, long now)
-    {
-        if (state.Busy is { } busy && Elapsed(busy.Stamp, now) < _limits.BusyTtl)
-        {
-            throw new CaptureDeviceBusyException(busy.Error.Message, busy.Error);
-        }
-
-        if (state.LastStart is { } lastStart && Elapsed(lastStart, now) < _limits.MinInterval)
-        {
-            throw Throttled(device, _limits.MinInterval - Elapsed(lastStart, now));
-        }
-
-        if (_activeCaptures >= _limits.MaxConcurrentCaptures)
-        {
-            throw Throttled(device, _limits.MinInterval);
-        }
-    }
-
     // Один захват обслуживает всех ожидающих; результат или ошибка передаются через completion.
     private async Task CaptureAndCompleteAsync(CaptureDeviceInfo device, VideoModeRequest mode,
         DeviceState state, TaskCompletionSource<DeviceSnapshot> completion)
     {
-        DeviceSnapshot? snapshot = null;
-        Exception? error = null;
         try
         {
-            snapshot = await CaptureWithTimeoutAsync(device, mode);
+            var snapshot = await CaptureWithTimeoutAsync(device, mode);
+            Finish(state, snapshot);
+            completion.SetResult(snapshot);
         }
         catch (Exception ex)
         {
-            error = ex;
+            Finish(state, null);
+            completion.SetException(ex);
+            // Ошибка учтена и тогда, когда все клиенты уже отменили ожидание.
+            _ = completion.Task.Exception;
         }
+    }
 
+    private void Finish(DeviceState state, DeviceSnapshot? snapshot)
+    {
         lock (_lock)
         {
-            _activeCaptures--;
             state.InFlight = null;
-            state.ActiveMode = null;
-
-            if (snapshot is not null)
-            {
-                state.Snapshot = snapshot;
-                state.CachedMode = mode;
-                state.CachedAt = _time.GetTimestamp();
-                completion.SetResult(snapshot);
-            }
-            else
-            {
-                if (error is CaptureDeviceBusyException busy)
-                {
-                    state.Busy = (busy, _time.GetTimestamp());
-                }
-
-                if (error is OperationCanceledException cancelled)
-                {
-                    completion.SetCanceled(cancelled.CancellationToken);
-                }
-                else
-                {
-                    completion.SetException(error!);
-                    // Ошибка учтена и тогда, когда все клиенты уже отменили ожидание.
-                    _ = completion.Task.Exception;
-                }
-            }
+            state.Snapshot = snapshot;
+            state.FinishedAt = _time.GetTimestamp();
         }
     }
 
@@ -174,28 +136,41 @@ internal sealed class SnapshotCoordinator : IDisposable
         }
     }
 
-    private TimeSpan Elapsed(long from, long to) => _time.GetElapsedTime(from, to);
-
     private static CaptureThrottledException Throttled(CaptureDeviceInfo device, TimeSpan retryAfter) =>
         new($"Снимки с устройства '{device.Name}' запрашиваются слишком часто.", retryAfter);
 
-    public void Dispose()
+    /// <summary>
+    /// Отменяет захваты и ждёт, пока они отпустят устройства: захват может пережить запрос, который его начал.
+    /// </summary>
+    public async ValueTask DisposeAsync()
     {
-        _shutdown.Cancel();
+        Task cancellation;
+        Task[] pending;
+        lock (_lock)
+        {
+            if (_shutdown.IsCancellationRequested)
+            {
+                return;
+            }
+
+            // Токен отменяется сразу, а колбэки отмены выполняются уже вне замка.
+            cancellation = _shutdown.CancelAsync();
+            pending = [.. _devices.Values.Select(s => s.InFlight).OfType<Task>()];
+        }
+
+        await Task.WhenAll([cancellation, .. pending]).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _shutdown.Dispose();
     }
 
     private sealed class DeviceState
     {
+        /// <summary> Режим текущего или последнего захвата </summary>
+        public VideoModeRequest? Mode;
         public Task<DeviceSnapshot>? InFlight;
-        public VideoModeRequest? ActiveMode;
 
-        /// <summary> Последний снимок; просроченный не удаляется, а заменяется следующим </summary>
+        /// <summary> Результат последнего захвата; просроченный не удаляется, а заменяется следующим </summary>
         public DeviceSnapshot? Snapshot;
-        public VideoModeRequest? CachedMode;
-        public long CachedAt;
-        public long? LastStart;
-        public (CaptureDeviceBusyException Error, long Stamp)? Busy;
+        public long? FinishedAt;
     }
 }
 
@@ -206,7 +181,5 @@ internal sealed record SnapshotLimits
 {
     public TimeSpan CacheTtl { get; init; } = TimeSpan.FromSeconds(3);
     public TimeSpan MinInterval { get; init; } = TimeSpan.FromSeconds(1);
-    public TimeSpan BusyTtl { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan CaptureTimeout { get; init; } = TimeSpan.FromSeconds(5);
-    public int MaxConcurrentCaptures { get; init; } = 2;
 }

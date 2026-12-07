@@ -1,6 +1,6 @@
 using FluentAssertions;
-using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Devices;
 
 namespace Devices.Tests;
@@ -100,6 +100,23 @@ public class CapabilityGroupingTests
     {
         CapabilityGrouping.PickMode(CameraModes, new VideoModeRequest(640, 480)).Should().Be(0);
         CapabilityGrouping.PickMode(CameraModes, new VideoModeRequest(640, 480, Nv12)).Should().Be(4);
+    }
+
+    [Theory]
+    [InlineData(CodecType.H264)]
+    [InlineData(CodecType.HEVC)]
+    public void PickMode_SkipsUnsupportedSnapshotCodec_ButListsIt(CodecType codec)
+    {
+        var format = VideoFormat.Compressed(codec);
+        VideoMode[] modes =
+        [
+            new(1280, 720, format, new FrameRate(30, 1)),
+            new(1280, 720, Yuy2, new FrameRate(15, 1)),
+        ];
+
+        CapabilityGrouping.PickMode(modes, new VideoModeRequest(1280, 720)).Should().Be(1);
+        CapabilityGrouping.PickMode(modes, new VideoModeRequest(Format: format)).Should().Be(-1);
+        CapabilityGrouping.GroupVideo(modes).Select(c => c.Format).Should().Contain(format);
     }
 
     [Fact]

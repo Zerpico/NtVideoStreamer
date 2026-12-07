@@ -264,7 +264,7 @@
                                     {
                                         <div class="form-grid nested-grid transcode-form">
                                             <label class="field"><span>Кодек</span><select @bind="ViewModel.AudioCodec">@foreach (var codec in ChannelEditorViewModel.AudioCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }</select></label>
-                                            <label class="field"><span>Частота дискретизации</span><select value="@ViewModel.AudioSampleRate.Hz" @onchange="e => ViewModel.AudioSampleRate = SampleRate.TryCreate(long.Parse((string)e.Value!), out var r) ? r : SampleRate.Hz48000">@foreach (var rate in ChannelEditorViewModel.SampleRates) { <option value="@rate.Hz">@Units.SampleRate(rate.Hz)</option> }</select></label>
+                                            <label class="field"><span>Частота дискретизации</span><select @bind="ViewModel.AudioSampleRateHz">@foreach (var rate in ViewModel.SampleRates) { <option value="@rate.Hz">@Units.SampleRate(rate.Hz)</option> }</select></label>
                                             <label class="field"><span>Каналы</span><select @bind="ViewModel.AudioChannels"><option value="1">Моно</option><option value="2">Стерео</option></select></label>
                                             <label class="field"><span>Битрейт, Кбит/с</span><input type="number" min="1" max="1000" step="8" @bind="ViewModel.AudioBitrateKbps" /></label>
                                         </div>

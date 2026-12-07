@@ -2,6 +2,7 @@ using FluentAssertions;
 using Mse.Tests.TestDoubles;
 using NtStreamer.Codec.Media;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 
 namespace Mse.Tests;
 

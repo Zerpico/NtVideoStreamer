@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Devices;
 
 namespace Devices.Tests;
@@ -35,7 +36,7 @@ public class SnapshotCoordinatorTests
     public async Task SameMode_ConcurrentRequests_ShareOneCapture()
     {
         var gate = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var coordinator = Create((_, _, _) => gate.Task);
+        await using var coordinator = Create((_, _, ct) => gate.Task.WaitAsync(ct));
 
         var first = coordinator.GetAsync(Cam1, Hd, Ct);
         var second = coordinator.GetAsync(Cam1, Hd with { }, Ct);
@@ -48,7 +49,7 @@ public class SnapshotCoordinatorTests
     [Fact]
     public async Task Cache_ServedWithinTtl_ThenRecaptured()
     {
-        using var coordinator = CreateImmediate();
+        await using var coordinator = CreateImmediate();
 
         await coordinator.GetAsync(Cam1, Hd, Ct);
         _time.Advance(TimeSpan.FromSeconds(2));
@@ -68,7 +69,7 @@ public class SnapshotCoordinatorTests
     public async Task OtherMode_DuringCapture_IsThrottled()
     {
         var gate = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var coordinator = Create((_, _, _) => gate.Task);
+        await using var coordinator = Create((_, _, ct) => gate.Task.WaitAsync(ct));
 
         var first = coordinator.GetAsync(Cam1, Hd, Ct);
         var act = () => coordinator.GetAsync(Cam1, VideoModeRequest.Auto, Ct);
@@ -81,7 +82,7 @@ public class SnapshotCoordinatorTests
     [Fact]
     public async Task OtherMode_WithinMinInterval_IsThrottledWithRemainingTime()
     {
-        using var coordinator = CreateImmediate();
+        await using var coordinator = CreateImmediate();
 
         await coordinator.GetAsync(Cam1, Hd, Ct);
         _time.Advance(TimeSpan.FromMilliseconds(400));
@@ -98,7 +99,7 @@ public class SnapshotCoordinatorTests
     [Fact]
     public async Task OtherDevice_IsNotAffectedByMinInterval()
     {
-        using var coordinator = CreateImmediate();
+        await using var coordinator = CreateImmediate();
 
         await coordinator.GetAsync(Cam1, Hd, Ct);
         await coordinator.GetAsync(Cam2, Hd, Ct);
@@ -107,20 +108,32 @@ public class SnapshotCoordinatorTests
     }
 
     [Fact]
-    public async Task GlobalConcurrencyLimit_RejectsExtraDevices()
+    public async Task MinInterval_CountsFromCaptureEnd()
     {
         var gate = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var coordinator = Create((_, _, _) => gate.Task, new SnapshotLimits { MaxConcurrentCaptures = 2 });
+        await using var coordinator = Create((_, _, ct) => gate.Task.WaitAsync(ct));
 
         var first = coordinator.GetAsync(Cam1, Hd, Ct);
-        var second = coordinator.GetAsync(Cam2, Hd, Ct);
-        var act = () => coordinator.GetAsync(Cam3, Hd, Ct);
-
-        await act.Should().ThrowAsync<CaptureThrottledException>();
+        _time.Advance(TimeSpan.FromSeconds(2));
         gate.SetResult(Jpeg());
-        await Task.WhenAll(first, second);
+        await first;
 
-        await coordinator.GetAsync(Cam3, Hd, Ct);
+        var act = () => coordinator.GetAsync(Cam1, VideoModeRequest.Auto, Ct);
+        (await act.Should().ThrowAsync<CaptureThrottledException>())
+            .Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task DifferentDevices_CaptureConcurrently()
+    {
+        var gate = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var coordinator = Create((_, _, ct) => gate.Task.WaitAsync(ct));
+
+        var pending = new[] { Cam1, Cam2, Cam3 }.Select(cam => coordinator.GetAsync(cam, Hd, Ct)).ToArray();
+        gate.SetResult(Jpeg());
+        await Task.WhenAll(pending);
+
+        _calls.Should().Be(3);
     }
 
     [Fact]
@@ -128,10 +141,10 @@ public class SnapshotCoordinatorTests
     {
         var gate = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken captureToken = default;
-        using var coordinator = Create((_, _, ct) =>
+        await using var coordinator = Create((_, _, ct) =>
         {
             captureToken = ct;
-            return gate.Task;
+            return gate.Task.WaitAsync(ct);
         });
         using var clientCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
@@ -150,27 +163,29 @@ public class SnapshotCoordinatorTests
     [Fact]
     public async Task Dispose_CancelsActiveCapture()
     {
-        var coordinator = Create(async (_, _, ct) =>
+        await using var coordinator = Create(async (_, _, ct) =>
         {
             await Task.Delay(Timeout.Infinite, ct);
             return Jpeg();
         });
 
         var pending = coordinator.GetAsync(Cam1, Hd, Ct);
-        coordinator.Dispose();
+        await coordinator.DisposeAsync();
 
         await pending.Awaiting(t => t).Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]
-    public async Task FailedCapture_ReleasesSlotAndCanBeRetried()
+    public async Task FailedCapture_CanBeRetriedAfterInterval()
     {
-        using var coordinator = Create((_, _, _) => _calls == 1
+        await using var coordinator = Create((_, _, _) => _calls == 1
             ? throw new InvalidOperationException("capture failed")
-            : Task.FromResult(Jpeg()), new SnapshotLimits { MaxConcurrentCaptures = 1 });
+            : Task.FromResult(Jpeg()));
 
         var failed = coordinator.GetAsync(Cam1, Hd, Ct);
         await failed.Awaiting(t => t).Should().ThrowAsync<InvalidOperationException>();
+        var tooEarly = () => coordinator.GetAsync(Cam1, Hd, Ct);
+        await tooEarly.Should().ThrowAsync<CaptureThrottledException>();
 
         _time.Advance(TimeSpan.FromSeconds(1));
         await coordinator.GetAsync(Cam1, Hd, Ct);
@@ -181,7 +196,7 @@ public class SnapshotCoordinatorTests
     public async Task AllWaitersCancelled_CaptureStillPopulatesCache()
     {
         var gate = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var coordinator = Create((_, _, _) => gate.Task);
+        await using var coordinator = Create((_, _, ct) => gate.Task.WaitAsync(ct));
         using var clientCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
         var cancelled = coordinator.GetAsync(Cam1, Hd, clientCts.Token);
@@ -199,14 +214,14 @@ public class SnapshotCoordinatorTests
     }
 
     [Fact]
-    public async Task BusyDevice_IsRememberedBriefly()
+    public async Task BusyDevice_IsNotReopenedWithinInterval()
     {
-        using var coordinator = Create((_, _, _) => throw new CaptureDeviceBusyException("busy"));
+        await using var coordinator = Create((_, _, _) => throw new CaptureDeviceBusyException("busy"));
 
         var act = () => coordinator.GetAsync(Cam1, Hd, Ct);
 
         await act.Should().ThrowAsync<CaptureDeviceBusyException>();
-        await act.Should().ThrowAsync<CaptureDeviceBusyException>();
+        await act.Should().ThrowAsync<CaptureThrottledException>();
         _calls.Should().Be(1);
 
         _time.Advance(TimeSpan.FromSeconds(1));
@@ -217,7 +232,7 @@ public class SnapshotCoordinatorTests
     [Fact]
     public async Task OtherMode_AfterInterval_ReplacesCachedSnapshot()
     {
-        using var coordinator = CreateImmediate();
+        await using var coordinator = CreateImmediate();
 
         await coordinator.GetAsync(Cam1, Hd, Ct);
         _time.Advance(TimeSpan.FromSeconds(1));
@@ -232,12 +247,12 @@ public class SnapshotCoordinatorTests
     public async Task HungCapture_TimesOut()
     {
         using var started = new SemaphoreSlim(0);
-        using var coordinator = Create(async (_, _, ct) =>
+        await using var coordinator = Create(async (_, _, ct) =>
         {
             started.Release();
             await Task.Delay(Timeout.Infinite, ct);
             return Jpeg();
-        }, new SnapshotLimits { MaxConcurrentCaptures = 1 });
+        });
 
         Func<Task> pending = () => coordinator.GetAsync(Cam1, Hd, Ct);
         var first = pending();
@@ -245,7 +260,8 @@ public class SnapshotCoordinatorTests
         _time.Advance(TimeSpan.FromSeconds(5));
         await first.Awaiting(t => t).Should().ThrowAsync<TimeoutException>();
 
-        // Слот захвата освобождён (лимит - один захват): после интервала устройство снова открывается.
+        // Зависший захват отпустил устройство: после интервала его снова можно открыть.
+        _time.Advance(TimeSpan.FromSeconds(1));
         var second = pending();
         await started.WaitAsync(Ct);
         _time.Advance(TimeSpan.FromSeconds(5));
@@ -256,7 +272,7 @@ public class SnapshotCoordinatorTests
     [Fact]
     public async Task DifferentFormats_DoNotShareCachedSnapshot()
     {
-        using var coordinator = CreateImmediate();
+        await using var coordinator = CreateImmediate();
         await coordinator.GetAsync(Cam1, Hd, Ct);
         _time.Advance(TimeSpan.FromSeconds(1));
 

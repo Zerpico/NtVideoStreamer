@@ -48,9 +48,6 @@ public class CaptureDeviceResponse
 /// <summary>Устройство захвата вместе с режимами, которые оно умеет отдавать.</summary>
 public sealed class CaptureDeviceDetailsResponse : CaptureDeviceResponse
 {
-    /// <summary> Системный путь устройства - для диагностики </summary>
-    public string SystemPath { get; set; } = "";
-
     public IReadOnlyList<DeviceCapabilityResponse> Capabilities { get; set; } = [];
 }
 

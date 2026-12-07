@@ -6,6 +6,7 @@ using NtStreamer.Codec.Media;
 using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 
 namespace Mse.Tests;
 

@@ -4,7 +4,7 @@ using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models;
 using NtStreamer.Telemetry.Abstractions;
 using NtStreamer.Telemetry.Metrics;
-using CoreTransport = NtStreamer.Core.Models.StreamTransport;
+using CoreTransport = NtStreamer.Core.Models.Delivery.StreamTransport;
 using SdkTransport = NtStreamer.SDK.Models.StreamTransport;
 
 namespace NtStreamer.Http.Tests;

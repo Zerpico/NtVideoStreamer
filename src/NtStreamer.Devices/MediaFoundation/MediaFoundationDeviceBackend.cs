@@ -127,14 +127,18 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
     }
 
     /// <summary>
-    /// Без параметров остаётся текущий режим устройства: если камеру уже держит другое приложение
-    /// (Frame Server в общем режиме), сменить режим не дадут, а текущий отдадут.
+    /// Без параметров сохраняем текущий режим, если он подходит для JPEG:
+    /// при общем доступе к камере смена режима может быть недоступна.
     /// </summary>
     private static void SelectMode(IMFSourceReader reader, CaptureDeviceInfo device, VideoModeRequest mode)
     {
         if (mode.IsAuto)
         {
-            return;
+            using var current = reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream);
+            if (TryReadVideoMode(current, out var videoMode) && CapabilityGrouping.SupportsSnapshot(videoMode))
+            {
+                return;
+            }
         }
 
         var native = new List<VideoMode>();

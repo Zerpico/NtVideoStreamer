@@ -9,7 +9,7 @@ namespace NtStreamer.Devices;
 /// Устройства всех бэкендов платформы. Перечисление дешёвое, но не бесплатное, а чтение режимов
 /// открывает устройство (сотни миллисекунд), поэтому оба результата кэшируются.
 /// </summary>
-internal sealed class CaptureDeviceService : ICaptureDeviceService, IDisposable
+internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDisposable
 {
     private static readonly TimeSpan ListTtl = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DetailsTtl = TimeSpan.FromSeconds(30);
@@ -20,6 +20,7 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IDisposable
     private readonly TimeProvider _time;
     private readonly SnapshotCoordinator _snapshots;
 
+    // Используем только WaitAsync: системные wait handles не создаются.
     private readonly SemaphoreSlim _listLock = new(1, 1);
     private DeviceListSnapshot? _devices;
 
@@ -145,7 +146,7 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IDisposable
     {
         var backend = _backends.First(b => b.Backend == device.Backend);
 
-        // Тот же замок, что и у чтения режимов: два открытия одного устройства подряд второе получит как «занято».
+        // Снимок и чтение режимов не открывают устройство одновременно.
         var gate = _deviceLocks.GetOrAdd(device.Id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         CapturedFrame frame;
@@ -179,13 +180,6 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IDisposable
 
     private sealed record DeviceListSnapshot(IReadOnlyList<CaptureDeviceInfo> Devices, long Stamp);
 
-    public void Dispose()
-    {
-        _snapshots.Dispose();
-        _listLock.Dispose();
-        foreach (var gate in _deviceLocks.Values)
-        {
-            gate.Dispose();
-        }
-    }
+    // HTTP-запросы завершает хост; общий захват может пережить свой запрос.
+    public ValueTask DisposeAsync() => _snapshots.DisposeAsync();
 }
