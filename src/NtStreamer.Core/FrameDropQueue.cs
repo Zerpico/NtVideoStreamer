@@ -42,21 +42,22 @@ public sealed class FrameDropQueue<T>
 
     public long Dropped => Volatile.Read(ref _dropped);
 
-    public void Enqueue(T item)
+    /// <returns>Сколько кадров отброшено этим вызовом, включая сам <paramref name="item"/>.</returns>
+    public int Enqueue(T item)
     {
         lock (_gate)
         {
             if (_needKey && !_isKey(item))
             {
                 Drop(item);
-                return;
+                return 1;
             }
 
             _needKey = false;
             _items.Enqueue(item);
-            if (_items.Count > _max)
-                Trim();
+            var dropped = _items.Count > _max ? Trim() : 0;
             Monitor.Pulse(_gate);
+            return dropped;
         }
     }
 
@@ -103,7 +104,7 @@ public sealed class FrameDropQueue<T>
         }
     }
 
-    private void Trim()
+    private int Trim()
     {
         // Режем по самому раннему ключевому кадру, после которого остаётся не больше min;
         // если такого нет - по последнему ключевому (старые GOP уходят целиком).
@@ -130,6 +131,7 @@ public sealed class FrameDropQueue<T>
 
         if (_items.Count == 0)
             _needKey = true;
+        return cut;
     }
 
     private void Drop(T item)

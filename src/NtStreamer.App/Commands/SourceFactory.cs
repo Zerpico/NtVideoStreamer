@@ -1,11 +1,14 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Abstractions;
+using NtStreamer.Application.Devices;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Infrastructure.Contracts;
+using NtStreamer.Sources.Device;
 using NtStreamer.Sources.File;
 using NtStreamer.Sources.Generator;
 
@@ -24,6 +27,7 @@ public sealed class SourceFactory : ISourceFactory
     {
         FileSourceConfig fsc => CreateFileSourceAsync(fsc, cancellationToken),
         GeneratorSourceConfig gsc => Task.FromResult(CreateGenerator(gsc)),
+        DeviceSourceConfig dsc => CreateDeviceSourceAsync(dsc, cancellationToken),
         _ => throw new ArgumentException($"Unknown source config type: {config.GetType().Name}")
     };
 
@@ -82,5 +86,29 @@ public sealed class SourceFactory : ISourceFactory
         var metricsSink = _services.GetRequiredService<IMetricsSink>();
 
         return new VideoGeneratorProducer(config, encoderBuilder, logger, metricsSink);
+    }
+
+    /// <summary>
+    /// Ошибка самого конфига не даёт создать источник. Неподходящее устройство только пишется в лог:
+    /// источник всё равно запускается и ждёт устройство, переподключаясь.
+    /// </summary>
+    private async Task<IMediaProducer> CreateDeviceSourceAsync(DeviceSourceConfig config, CancellationToken cancellationToken)
+    {
+        var devices = _services.GetRequiredService<ICaptureDeviceService>();
+        var loggerFactory = _services.GetRequiredService<ILoggerFactory>();
+        var source = new DeviceSource(config, devices, _services.GetRequiredService<IEncoderBuilder>(), loggerFactory,
+            _services.GetRequiredService<IMetricsSink>());
+
+        try
+        {
+            if (await DeviceSourceValidator.ValidateAsync(config, devices, cancellationToken) is { } problem)
+                loggerFactory.CreateLogger<SourceFactory>().LogWarning("Channel '{Path}': {Problem}", config.Path, problem.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            loggerFactory.CreateLogger<SourceFactory>().LogWarning(ex, "Channel '{Path}': devices were not checked", config.Path);
+        }
+
+        return source;
     }
 }

@@ -33,10 +33,10 @@ public static class TranscodeCatalog
     /// <summary>Лучшее качество на шкале 0..100.</summary>
     public const int MaxQuality = 100;
 
-    /// <summary>Видеокодеки, которые сервер отдаёт хотя бы одним браузерным контейнером.</summary>
+    /// <summary>Видеокодеки, которые сервер отдаёт хотя бы одним способом доставки.</summary>
     public static IReadOnlyList<CodecType> VideoCodecs { get; } =
     [
-        CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9
+        CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9, CodecType.MJPEG
     ];
 
     /// <summary>Аудиокодеки того же рода доставки; см. <see cref="VideoCodecs"/>.</summary>

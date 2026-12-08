@@ -264,6 +264,16 @@ internal static class DtoMapper
                 MaxBitrate = gsc.MaxBitrate,
                 Quality = gsc.Quality
             },
+            DeviceSourceConfig dsc => new SDK.Models.DeviceSourceConfig
+            {
+                Path = dsc.Path,
+                Enabled = dsc.Enabled,
+                VideoDeviceId = dsc.VideoDeviceId,
+                VideoMode = dsc.VideoMode is null ? null : DeviceDtoMapper.ToSdk(dsc.VideoMode),
+                AudioDeviceId = dsc.AudioDeviceId,
+                AudioMode = dsc.AudioMode is null ? null : DeviceDtoMapper.ToAudioCapability(dsc.AudioMode),
+                Transcoding = dsc.Transcoding is null ? null : ToSdkTranscoding(dsc.Transcoding, legacySizes)
+            },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
         };
     }
@@ -293,6 +303,16 @@ internal static class DtoMapper
             Bitrate = generator.Bitrate,
             MaxBitrate = generator.MaxBitrate,
             Quality = generator.Quality
+        },
+        SDK.Models.DeviceSourceConfig device => new DeviceSourceConfig
+        {
+            Path = device.Path,
+            Enabled = device.Enabled,
+            VideoDeviceId = device.VideoDeviceId,
+            VideoMode = device.VideoMode is null ? null : DeviceDtoMapper.ToCore(device.VideoMode),
+            AudioDeviceId = device.AudioDeviceId,
+            AudioMode = device.AudioMode is null ? null : DeviceDtoMapper.ToCore(device.AudioMode),
+            Transcoding = device.Transcoding is null ? null : ToCoreTranscoding(device.Transcoding)
         },
         _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
     };

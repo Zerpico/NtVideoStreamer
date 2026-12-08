@@ -98,7 +98,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ChannelInfoResponse> AddSourceAsync(SourceConfig request, CancellationToken ct = default)
     {
         var response = await _httpClient.PostAsJsonAsync("api/v2/channels/", request, _jsonOptions, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound && request is not DeviceSourceConfig)
         {
             if (request is GeneratorSourceConfig generator &&
                 (generator.Bitrate is not null || generator.MaxBitrate is not null || generator.Quality is not null))
@@ -115,7 +115,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PutAsJsonAsync($"api/v2/channels/{encoded}", request, _jsonOptions, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound && request is not DeviceSourceConfig)
         {
             if (request is GeneratorSourceConfig generator &&
                 (generator.Bitrate is not null || generator.MaxBitrate is not null || generator.Quality is not null))
@@ -124,7 +124,9 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         }
 
         // Второй 404 - уже настоящий: канала нет. Первый означал только «сервер не знает v2».
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        // У источника-устройства 404 с ProblemDetails - «устройство не найдено», пустой - «канала нет».
+        if (response.StatusCode == HttpStatusCode.NotFound
+            && (request is not DeviceSourceConfig || response.Content.Headers.ContentType?.MediaType != "application/problem+json"))
             return null;
 
         await EnsureSuccessAsync(response, ct);

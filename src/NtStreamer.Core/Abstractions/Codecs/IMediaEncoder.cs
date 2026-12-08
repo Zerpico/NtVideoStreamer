@@ -11,7 +11,8 @@ public interface IMediaEncoder : IDisposable
     /// <summary> Extradata кодека (SPS/PPS, AudioSpecificConfig), либо пусто </summary>
     byte[] GetExtradata();
 
-    void Flush();
+    /// <summary> Дописать всё, что осталось в энкодере </summary>
+    IReadOnlyList<PooledMediaPacket> Flush();
     void Reset();
 }
 
@@ -23,10 +24,10 @@ public interface IVideoEncoder : IMediaEncoder
 
     /// <summary>
     /// Кодировать сырой кадр в любом пиксельном формате и с любым шагом строк.
-    /// PTS - <see cref="CapturedFrame.Timestamp"/>. null - энкодер забуферил вход или пропустил кадр
+    /// PTS - <see cref="CapturedFrame.Timestamp"/>. Все готовые пакеты; пусто - энкодер забуферил вход или пропустил кадр
     /// </summary>
     /// <exception cref="CaptureModeNotSupportedException">Формат кадра не знаком FFmpeg или кадр неполный</exception>
-    PooledMediaPacket? Encode(CapturedFrame frame);
+    IReadOnlyList<PooledMediaPacket> Encode(CapturedFrame frame);
 }
 
 public interface IAudioEncoder : IMediaEncoder
@@ -36,8 +37,8 @@ public interface IAudioEncoder : IMediaEncoder
 
     /// <summary>
     /// Кодировать кусок interleaved PCM в его формате, с ресемплингом.
-    /// PTS - <see cref="CapturedAudio.Timestamp"/>. null - энкодер забуферил вход
+    /// PTS - <see cref="CapturedAudio.Timestamp"/>. Все готовые пакеты (0..N на кусок); пусто - энкодер забуферил вход
     /// </summary>
     /// <exception cref="CaptureModeNotSupportedException">PCM-кодек не поддерживается</exception>
-    PooledMediaPacket? Encode(CapturedAudio audio);
+    IReadOnlyList<PooledMediaPacket> Encode(CapturedAudio audio);
 }

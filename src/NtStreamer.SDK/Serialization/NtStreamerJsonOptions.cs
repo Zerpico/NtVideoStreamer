@@ -15,6 +15,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(SourceConfig))]
 [JsonSerializable(typeof(FileSourceConfig))]
 [JsonSerializable(typeof(GeneratorSourceConfig))]
+[JsonSerializable(typeof(DeviceSourceConfig))]
 [JsonSerializable(typeof(ChannelInfoResponse))]
 [JsonSerializable(typeof(List<ChannelInfoResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<ChannelInfoResponse>))]

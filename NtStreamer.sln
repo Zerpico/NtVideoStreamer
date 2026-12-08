@@ -63,6 +63,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Devices", "src\NtStreamer.D
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Devices.Tests", "tests\Devices.Tests\Devices.Tests.csproj", "{182445A4-EAC2-40EE-A64D-FAD62E55961C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sources.Tests", "tests\Sources.Tests\Sources.Tests.csproj", "{645148ED-3B5C-4C51-8D46-356F8F2785DD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -355,6 +357,18 @@ Global
 		{182445A4-EAC2-40EE-A64D-FAD62E55961C}.Release|x64.Build.0 = Release|Any CPU
 		{182445A4-EAC2-40EE-A64D-FAD62E55961C}.Release|x86.ActiveCfg = Release|Any CPU
 		{182445A4-EAC2-40EE-A64D-FAD62E55961C}.Release|x86.Build.0 = Release|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Debug|x64.Build.0 = Debug|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Debug|x86.Build.0 = Debug|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Release|x64.ActiveCfg = Release|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Release|x64.Build.0 = Release|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Release|x86.ActiveCfg = Release|Any CPU
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -372,6 +386,7 @@ Global
 		{175C8F75-A01F-47E2-956B-2244B2A7DA90} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{83DBB7C8-6CD5-48BD-89B7-E8946B91A8C0} = {A7479EAC-638E-4DDF-9EDC-D18472CBA6C9}
 		{182445A4-EAC2-40EE-A64D-FAD62E55961C} = {A7479EAC-638E-4DDF-9EDC-D18472CBA6C9}
+		{645148ED-3B5C-4C51-8D46-356F8F2785DD} = {A7479EAC-638E-4DDF-9EDC-D18472CBA6C9}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B20AC118-B30C-4C66-8EBB-56FA0FDCE7FA}

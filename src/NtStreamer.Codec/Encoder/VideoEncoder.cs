@@ -34,9 +34,7 @@ internal sealed unsafe class VideoEncoder : IVideoEncoder
     private VideoScale? _scale;
     private AVPixelFormat _swFormat;
 
-    // Buffers output packets when driven through the single-packet IVideoEncoder contract.
-    private readonly Queue<PooledMediaPacket> _pending = new();
-    private long _lastCapturedPts = long.MinValue;
+    private long _lastPts = long.MinValue;
     private bool _disposed;
 
     public VideoEncoder(ILoggerFactory loggerFactory)
@@ -90,52 +88,41 @@ internal sealed unsafe class VideoEncoder : IVideoEncoder
     public byte[] GetExtradata() => _codecParameters?.GetExtradata() ?? [];
 
     /// <summary>
-    /// Кодирует один кадр и отдаёт один пакет; лишние пакеты буферизуются и вернутся на следующих вызовах.
+    /// Кодирует один кадр и отдаёт все готовые пакеты.
     /// </summary>
-    PooledMediaPacket? IVideoEncoder.Encode(CapturedFrame frame)
+    IReadOnlyList<PooledMediaPacket> IVideoEncoder.Encode(CapturedFrame frame)
     {
         if (_context == null || _context.IsDisposed)
-            return null;
+            return [];
 
         if (frame.Format.PixelFormat is not { } pixelFormat)
             throw new CaptureModeNotSupportedException($"Кадр '{frame.Format}' не сырой.");
 
-        // Кадры чаще частоты энкодера попадают в одну его метку - такие пропускаем.
-        var pts = ffmpeg.av_rescale_q(frame.Timestamp.Ticks, TickTimeBase, _context.TimeBase);
-        if (pts <= _lastCapturedPts)
-            return _pending.Count > 0 ? _pending.Dequeue() : null;
-
-        _lastCapturedPts = pts;
         fixed (byte* data = frame.Data)
         {
             using var source = VideoFrame.CreateEmpty();
             CapturedFrameLayout.Fill(source.Pointer, frame, Extensions.FixLegacyFormat((AVPixelFormat)(int)pixelFormat), data);
             source.Pts = frame.Timestamp.Ticks;
-            EnqueuePooled(Encode(source, CancellationToken.None, out _));
+            return ToPooled(Encode(source, CancellationToken.None, out _));
         }
-
-        return _pending.Count > 0 ? _pending.Dequeue() : null;
     }
 
-    void IMediaEncoder.Flush() => EnqueuePooled(Flush(CancellationToken.None));
+    IReadOnlyList<PooledMediaPacket> IMediaEncoder.Flush() => ToPooled(Flush(CancellationToken.None));
 
-    void IMediaEncoder.Reset()
-    {
-        Reset();
-        _lastCapturedPts = long.MinValue;
-        while (_pending.Count > 0)
-            _pending.Dequeue().Dispose();
-    }
+    void IMediaEncoder.Reset() => Reset();
 
-    private void EnqueuePooled(List<FfMediaPacket> packets)
+    private List<PooledMediaPacket> ToPooled(List<FfMediaPacket> packets)
     {
+        var result = new List<PooledMediaPacket>(packets.Count);
         foreach (var packet in packets)
         {
             var pooled = ToPooled(packet);
             packet.Dispose();
             if (pooled != null)
-                _pending.Enqueue(pooled);
+                result.Add(pooled);
         }
+
+        return result;
     }
 
     /// <summary>Выходной пакет энкодера -> PooledMediaPacket (stream index 0)</summary>
@@ -177,7 +164,15 @@ internal sealed unsafe class VideoEncoder : IVideoEncoder
             // time base, so rescale before sending; otherwise libx264 treats the huge tick value as a frame number and
             // the output timestamps blow up. The reverse rescale happens in VideoTranscoder via CodecTimeBase.
             if (convertFrame->pts != ffmpeg.AV_NOPTS_VALUE)
+            {
                 convertFrame->pts = ffmpeg.av_rescale_q(convertFrame->pts, TickTimeBase, _context.TimeBase);
+
+                // Кадры чаще частоты энкодера попадают в одну его метку - такие пропускаем.
+                if (convertFrame->pts <= _lastPts)
+                    return packets;
+
+                _lastPts = convertFrame->pts;
+            }
 
             var sendRet = ffmpeg.avcodec_send_frame(_context, convertFrame);
             if (sendRet < 0)
@@ -233,6 +228,7 @@ internal sealed unsafe class VideoEncoder : IVideoEncoder
     {
         if (_context is { IsDisposed: false })
             ffmpeg.avcodec_flush_buffers(_context);
+        _lastPts = long.MinValue;
     }
 
     /// <summary>Дочитывает всё, что осталось в буфере энкодера</summary>
@@ -484,9 +480,6 @@ internal sealed unsafe class VideoEncoder : IVideoEncoder
         _scale?.Dispose();
         _scale = null;
         _packet.Dispose();
-
-        while (_pending.Count > 0)
-            _pending.Dequeue().Dispose();
     }
 
     private static SwsContext* SwsGetCachedContext(SwsContext* swsContext, VideoFrame srcFrame, VideoFrame dstFrame)

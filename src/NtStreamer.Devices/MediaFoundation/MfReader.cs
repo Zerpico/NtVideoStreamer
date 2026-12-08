@@ -7,24 +7,34 @@ using Vortice.MediaFoundation;
 namespace NtStreamer.Devices.MediaFoundation;
 
 /// <summary>
-/// Открытое устройство MF: источник и синхронный SourceReader на одном потоке.
+/// Открытое устройство MF: источник и асинхронный SourceReader. Кадры читает один поток.
 /// </summary>
+/// <remarks>
+/// Синхронный ReadSample у молчащей камеры не прерывается ни Flush, ни Shutdown источника,
+/// поэтому чтение асинхронное: ждём колбэк MF и при этом слушаем отмену.
+/// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed class MfReader : IDisposable
 {
+    /// <summary> Сколько Dispose ждёт, пока MF отменит висящее чтение </summary>
+    private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(2);
+
     private readonly CaptureDeviceInfo _device;
     private readonly IMFActivateCollection _collection;
     private readonly IMFActivate _activate;
     private readonly IMFMediaSource _source;
+    private readonly ReadCallback _callback;
     private readonly SourceReaderIndex _stream;
+    private int _disposed;
 
     private MfReader(CaptureDeviceInfo device, IMFActivateCollection collection, IMFActivate activate,
-        IMFMediaSource source, IMFSourceReader reader, SourceReaderIndex stream)
+        IMFMediaSource source, IMFSourceReader reader, ReadCallback callback, SourceReaderIndex stream)
     {
         _device = device;
         _collection = collection;
         _activate = activate;
         _source = source;
+        _callback = callback;
         _stream = stream;
         Reader = reader;
     }
@@ -34,33 +44,50 @@ internal sealed class MfReader : IDisposable
     /// <summary> Открыть устройство; null - его уже нет в системе </summary>
     public static MfReader? TryOpen(CaptureDeviceInfo device)
     {
+        // Свой счётчик MFStartup: MF не гаснет, пока открыт хоть один reader.
+        MediaFactory.MFStartup().CheckError();
+
         bool video = device.Type == CaptureDeviceType.Video;
-        var collection = video ? MediaFactory.MFEnumVideoDeviceSources() : MediaFactory.MFEnumAudioDeviceSources();
+        var callback = new ReadCallback();
+        IMFActivateCollection? collection = null;
         IMFActivate? activate = null;
         IMFMediaSource? source = null;
+        IMFSourceReader? reader = null;
+        MfReader? opened = null;
         try
         {
+            collection = video ? MediaFactory.MFEnumVideoDeviceSources() : MediaFactory.MFEnumAudioDeviceSources();
             var key = SystemPathKey(device.Type);
             activate = collection.FirstOrDefault(a =>
                 string.Equals(TryGetString(a, key), device.SystemPath, StringComparison.OrdinalIgnoreCase));
             if (activate is null)
             {
-                collection.Dispose();
                 return null;
             }
 
             var stream = video ? SourceReaderIndex.FirstVideoStream : SourceReaderIndex.FirstAudioStream;
             source = activate.ActivateObject<IMFMediaSource>();
-            var reader = MediaFactory.MFCreateSourceReaderFromMediaSource(source, null!);
+            using (var attributes = MediaFactory.MFCreateAttributes(1))
+            {
+                attributes.Set(SourceReaderAttributeKeys.AsyncCallback, callback).CheckError();
+                reader = MediaFactory.MFCreateSourceReaderFromMediaSource(source, attributes);
+            }
+
             reader.SetStreamSelection(SourceReaderIndex.AllStreams, false);
             reader.SetStreamSelection(stream, true);
-            return new MfReader(device, collection, activate, source, reader, stream);
+            opened = new MfReader(device, collection, activate, source, reader, callback, stream);
+            return opened;
         }
-        catch
+        finally
         {
-            Shutdown(source, activate);
-            collection.Dispose();
-            throw;
+            if (opened is null)
+            {
+                reader?.Dispose();
+                Shutdown(source, activate);
+                collection?.Dispose();
+                callback.Dispose();
+                MediaFactory.MFShutdown();
+            }
         }
     }
 
@@ -76,37 +103,69 @@ internal sealed class MfReader : IDisposable
 
     /// <summary>
     /// Следующий сэмпл потока; пропускает пустые чтения (stream tick, смена типа).
+    /// После отмены reader остаётся только закрыть: запрос к MF уже отправлен.
     /// </summary>
     public IMFSample Read(CancellationToken cancellationToken, out long timestamp)
     {
-        // ReadSample блокирующий и токен не слушает: при отмене гасим источник, и чтение прерывается.
-        using var registration = cancellationToken.Register(() => Release(_source.Shutdown));
         try
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var sample = Reader.ReadSample(_stream, SourceReaderControlFlag.None, out _, out SourceReaderFlag flags, out timestamp);
-                if ((flags & (SourceReaderFlag.Error | SourceReaderFlag.EndOfStream)) != 0)
+                var result = ReadNext(cancellationToken);
+                if (result.Status.Failure)
                 {
-                    sample?.Dispose();
+                    result.Sample?.Dispose();
+                    result.Status.CheckError();
+                }
+
+                if ((result.Flags & (SourceReaderFlag.Error | SourceReaderFlag.EndOfStream)) != 0)
+                {
+                    result.Sample?.Dispose();
                     throw new CaptureDeviceBusyException($"Устройство '{_device.Name}' прервало поток.");
                 }
 
-                if (sample is not null)
+                if (result.Sample is not null)
                 {
-                    return sample;
+                    timestamp = result.Timestamp;
+                    return result.Sample;
                 }
             }
-        }
-        catch (SharpGenException ex) when (cancellationToken.IsCancellationRequested)
-        {
-            throw new OperationCanceledException("Чтение с устройства отменено.", ex, cancellationToken);
         }
         catch (SharpGenException ex)
         {
             throw new CaptureDeviceBusyException($"Устройство '{_device.Name}' прервало поток.", ex);
         }
+    }
+
+    private ReadResult ReadNext(CancellationToken cancellationToken)
+    {
+        // Ожидание ставим до запроса: MF может ответить раньше, чем ReadSample вернётся.
+        var pending = _callback.Expect();
+        RequestSample();
+        try
+        {
+            return pending.WaitAsync(cancellationToken).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Запрос остался в MF: если сэмпл всё же придёт, освобождаем его здесь.
+            pending.ContinueWith(static t => t.Result.Sample?.Dispose(), CancellationToken.None,
+                TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// ReadSample в асинхронном режиме: MF требует null во всех out-параметрах, а обёртка Vortice их передаёт.
+    /// </summary>
+    private unsafe void RequestSample()
+    {
+        nint reader = Reader.NativePointer;
+        var readSample = (delegate* unmanaged[Stdcall]<nint, int, int, void*, void*, void*, void*, int>)(*(void***)reader)[9];
+        new Result(readSample(reader, (int)_stream, 0, null, null, null, null)).CheckError();
+        GC.KeepAlive(Reader);
     }
 
     /// <summary> Копия содержимого сэмпла </summary>
@@ -165,10 +224,28 @@ internal sealed class MfReader : IDisposable
 
     public void Dispose()
     {
-        // Source reader при освобождении сам гасит источник; повторное завершение вернёт MF_E_SHUTDOWN.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        // Висящий запрос чтения снимаем до освобождения reader. Асинхронный Flush завершается колбэком OnFlush.
+        try
+        {
+            Reader.Flush(_stream);
+            _callback.Flushed.Wait(FlushTimeout);
+        }
+        catch (SharpGenException)
+        {
+        }
+
+        // Source reader при освобождении сам гасит источник и отпускает колбэк;
+        // повторное завершение источника вернёт MF_E_SHUTDOWN.
         Reader.Dispose();
         Shutdown(_source, _activate);
         _collection.Dispose();
+        _callback.Dispose();
+        MediaFactory.MFShutdown();
     }
 
     private static void Shutdown(IMFMediaSource? source, IMFActivate? activate)
@@ -205,6 +282,42 @@ internal sealed class MfReader : IDisposable
         catch (SharpGenException)
         {
             return null;
+        }
+    }
+
+    private readonly record struct ReadResult(Result Status, SourceReaderFlag Flags, long Timestamp, IMFSample? Sample);
+
+    /// <summary> Колбэк асинхронного reader: MF вызывает его со своих рабочих потоков </summary>
+    private sealed class ReadCallback : IMFSourceReaderCallbackBase
+    {
+        private TaskCompletionSource<ReadResult>? _pending;
+
+        public ManualResetEventSlim Flushed { get; } = new();
+
+        public Task<ReadResult> Expect()
+        {
+            var pending = new TaskCompletionSource<ReadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref _pending, pending);
+            return pending.Task;
+        }
+
+        public override void OnReadSample(Result hrStatus, SourceReaderIndex streamIndex, SourceReaderFlag streamFlags,
+            long llTimestamp, IMFSample sample)
+        {
+            // Ссылку на сэмпл MF держит только на время вызова - берём свою.
+            sample?.AddRef();
+            var waiter = Interlocked.Exchange(ref _pending, null);
+            if (waiter is null || !waiter.TrySetResult(new ReadResult(hrStatus, streamFlags, llTimestamp, sample)))
+            {
+                sample?.Dispose();
+            }
+        }
+
+        public override void OnFlush(SourceReaderIndex streamIndex)
+        {
+            // Flush снимает висящий запрос молча, без OnReadSample.
+            Interlocked.Exchange(ref _pending, null)?.TrySetCanceled();
+            Flushed.Set();
         }
     }
 }

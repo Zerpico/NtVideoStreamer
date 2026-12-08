@@ -135,11 +135,11 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         {
             while (!ct.IsCancellationRequested)
             {
-                PooledMediaPacket? pkt;
+                IReadOnlyList<PooledMediaPacket> packets;
                 var encodeStart = Stopwatch.GetTimestamp();
                 try
                 {
-                    pkt = generator.GetNextPacket();
+                    packets = generator.GetNextPackets();
                 }
                 catch (Exception ex)
                 {
@@ -147,33 +147,31 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                     break;
                 }
 
-                if (pkt == null)
+                foreach (var pkt in packets)
                 {
-                    continue;
-                }
+                    pkt.StreamIndex = VideoTrackIndex;
 
-                pkt.StreamIndex = VideoTrackIndex;
+                    // Генератор = энкодер: GetNextPackets рисует и кодирует кадр. Эмитим EncodeMetric
+                    // (байты результата + длительность). Source-стадии нет - генератор не читает извне.
+                    _metricsSink?.Record(new EncodeMetric
+                    {
+                        Channel = Path,
+                        TrackIndex = VideoTrackIndex,
+                        TimestampTicks = Stopwatch.GetTimestamp(),
+                        Bytes = pkt.DataLength,
+                        DurationTicks = Stopwatch.GetTimestamp() - encodeStart
+                    });
 
-                // Генератор = энкодер: GetNextPacket рисует и кодирует кадр. Эмитим EncodeMetric
-                // (байты результата + длительность). Source-стадии нет - генератор не читает извне.
-                _metricsSink?.Record(new EncodeMetric
-                {
-                    Channel = Path,
-                    TrackIndex = VideoTrackIndex,
-                    TimestampTicks = Stopwatch.GetTimestamp(),
-                    Bytes = pkt.DataLength,
-                    DurationTicks = Stopwatch.GetTimestamp() - encodeStart
-                });
+                    if (timeline.Push(pkt))
+                    {
+                        while (timeline.TryRead(out var normalized))
+                            channel.Publish(normalized!);
+                    }
 
-                if (timeline.Push(pkt))
-                {
-                    while (timeline.TryRead(out var normalized))
-                        channel.Publish(normalized!);
-                }
-
-                if (++published % 100 == 0)
-                {
-                    _logger.LogDebug("Generator '{Path}' published {Count} packets", Path, published);
+                    if (++published % 100 == 0)
+                    {
+                        _logger.LogDebug("Generator '{Path}' published {Count} packets", Path, published);
+                    }
                 }
             }
         }

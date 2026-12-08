@@ -43,10 +43,10 @@ public sealed class VideoRealTimeGenerator : IDisposable
     }
 
     /// <summary>
-    /// Отдаёт следующий закодированный пакет с real-time задержкой: кадр рисуется и
+    /// Отдаёт пакеты следующего кадра с real-time задержкой: кадр рисуется и
     /// кодируется сразу, потом поток ждёт до момента презентации следующего кадра
     /// </summary>
-    public PooledMediaPacket? GetNextPacket()
+    public IReadOnlyList<PooledMediaPacket> GetNextPackets()
     {
         lock (_lock)
         {
@@ -58,7 +58,7 @@ public sealed class VideoRealTimeGenerator : IDisposable
 
             GenerateFrame();
             var timestamp = TimeSpan.FromTicks((long)(_frameIndex * TimeSpan.TicksPerSecond / _fps));
-            PooledMediaPacket? encodedData = _encoder.Encode(
+            var encodedData = _encoder.Encode(
                 new CapturedFrame(_width, _height, YuvFormat, 0, _yuvBuffer, timestamp));
 
             _frameIndex++;

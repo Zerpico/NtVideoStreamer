@@ -5,6 +5,7 @@ namespace NtStreamer.Devices.MediaFoundation;
 
 /// <summary>
 /// MFStartup на весь процесс: один раз при первом обращении, MFShutdown - при остановке хоста.
+/// Открытые <see cref="MfReader"/> держат свой счётчик MFStartup и переживают остановку хоста.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class MediaFoundationRuntime : IDisposable

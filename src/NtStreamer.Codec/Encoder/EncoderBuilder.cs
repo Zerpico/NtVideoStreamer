@@ -30,10 +30,6 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         var encoder = new VideoEncoder(_loggerFactory);
         try
         {
-            var pixelFormat = codecType == CodecType.MJPEG
-                ? AVPixelFormat.AV_PIX_FMT_YUVJ420P
-                : AVPixelFormat.AV_PIX_FMT_YUV420P;
-
             var codecId = codecType.ToAvCodecId();
 
             // Пробуем аппаратный энкодер, fallback на software, если устройство недоступно/не открылось
@@ -41,7 +37,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
 
             encoder.Initialize(
                 new EncoderParameter(
-                    new FrameParameter(width, height, pixelFormat),
+                    new FrameParameter(width, height, AVPixelFormat.AV_PIX_FMT_YUV420P),
                     codecId,
                     fps,
                     deviceType,

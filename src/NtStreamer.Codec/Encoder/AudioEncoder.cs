@@ -29,9 +29,8 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
     // Lazily created; converts input frames to the encoder's format only when they differ (mirrors VideoScale).
     private AudioResampler? _resampler;
 
-    // Reusable input frame and output queue for the single-packet IAudioEncoder contract.
+    // Reusable input frame for IAudioEncoder.Encode.
     private AudioFrame? _inputFrame;
-    private readonly Queue<PooledMediaPacket> _pending = new();
 
     private int _sampleRate;
     private int _channels;
@@ -93,37 +92,30 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
 
     /// <summary>
     /// Кусок PCM в его собственном формате: в формат энкодера его приводит ресемплер.
-    /// Отдаёт один пакет; лишние буферизуются и вернутся на следующих вызовах.
+    /// Отдаёт все пакеты, которые набрались в FIFO: из одного куска их может выйти 0..N.
     /// </summary>
-    PooledMediaPacket? IAudioEncoder.Encode(CapturedAudio audio)
+    IReadOnlyList<PooledMediaPacket> IAudioEncoder.Encode(CapturedAudio audio)
     {
         if (_codecContext == null)
-            return null;
+            return [];
 
         var (format, bytesPerSample) = audio.Format.Codec.ToSampleFormat();
         var channels = audio.Format.Channels;
         if (channels <= 0)
-            return null;
+            return [];
 
         var nbSamples = audio.Data.Length / (bytesPerSample * channels);
         if (nbSamples <= 0)
-            return null;
+            return [];
 
         var frame = BuildInputFrame(audio.Data, nbSamples, format, bytesPerSample, audio.Format.SampleRate.Hz, channels);
         if (frame == null)
-            return null;
+            return [];
 
-        foreach (var packet in Encode(frame, audio.Timestamp.Ticks, streamIndex: 0, CancellationToken.None))
-            _pending.Enqueue(packet);
-
-        return _pending.Count > 0 ? _pending.Dequeue() : null;
+        return Encode(frame, audio.Timestamp.Ticks, streamIndex: 0, CancellationToken.None);
     }
 
-    void IMediaEncoder.Flush()
-    {
-        foreach (var packet in Flush(streamIndex: 0, CancellationToken.None))
-            _pending.Enqueue(packet);
-    }
+    IReadOnlyList<PooledMediaPacket> IMediaEncoder.Flush() => Flush(streamIndex: 0, CancellationToken.None);
 
     void IMediaEncoder.Reset()
     {
@@ -132,11 +124,7 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
         if (_fifo != null)
             ffmpeg.av_audio_fifo_reset(_fifo);
 
-        _nextPtsInSamples = 0;
         _startPtsInitialized = false;
-
-        while (_pending.Count > 0)
-            _pending.Dequeue().Dispose();
     }
 
     /// <summary>
@@ -205,7 +193,9 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
 
         if (!_startPtsInitialized)
         {
-            _startPtsInTicks = inputPts > 0 ? inputPts : 0;
+            // Счётчик сэмплов после Reset не обнуляется (не все энкодеры сбрасывают очередь меток),
+            // поэтому база сдвигается на уже насчитанное.
+            _startPtsInTicks = (inputPts > 0 ? inputPts : 0) - SamplesToDurationTicks(_nextPtsInSamples);
             _startPtsInitialized = true;
         }
 
@@ -393,8 +383,5 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
         _inputFrame?.Dispose();
         _inputFrame = null;
         _encoderPacket.Dispose();
-
-        while (_pending.Count > 0)
-            _pending.Dequeue().Dispose();
     }
 }

@@ -8,6 +8,13 @@ public sealed record VideoModeRequest(int? Width = null, int? Height = null, Vid
 
     public bool IsAuto => Width is null && Height is null && Format is null && Fps is null;
 
+    /// <summary> Режим устройства подходит: все заданные поля совпадают </summary>
+    public bool Matches(VideoCapability mode) =>
+        (Width is null || mode.Width == Width)
+        && (Height is null || mode.Height == Height)
+        && (Format is null || mode.Format == Format)
+        && (Fps is not { } fps || mode.FrameRates.Any(r => Math.Abs(r.Value - fps) < 0.01));
+
     public override string ToString() =>
         $"{Width?.ToString() ?? "*"}x{Height?.ToString() ?? "*"} {Format?.ToString() ?? "*"} {Fps?.ToString("0.##") ?? "*"} fps";
 }

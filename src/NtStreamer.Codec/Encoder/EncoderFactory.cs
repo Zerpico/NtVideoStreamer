@@ -238,6 +238,10 @@ internal static unsafe class EncoderFactory
             }
         }
 
+        // Программный mjpeg принимает YUV420P только как full-range; YUVJ* - устаревшие форматы.
+        if (codecId == AVCodecID.AV_CODEC_ID_MJPEG)
+            codecContext->color_range = AVColorRange.AVCOL_RANGE_JPEG;
+
         if (hwDeviceCtx != null)
             codecContext->hw_device_ctx = ffmpeg.av_buffer_ref(hwDeviceCtx.Pointer);
 
@@ -565,7 +569,9 @@ internal static unsafe class EncoderFactory
             },
             AVCodecID.AV_CODEC_ID_MJPEG => new Dictionary<string, string>
             {
-                ["huffman"] = "0"
+                ["huffman"] = "0",
+                // RTP/JPEG (RFC 2435) ждёт две таблицы квантования, даже если они совпадают.
+                ["force_duplicated_matrix"] = "1"
             },
 
             AVCodecID.AV_CODEC_ID_MPEG4 => new Dictionary<string, string>(),

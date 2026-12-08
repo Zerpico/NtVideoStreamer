@@ -34,7 +34,7 @@ internal sealed class HardwareAccelerationSelector
         foreach (var device in Priority)
         {
             var canDecode = _cache.CanDecode(sourceCodec, device);
-            var canEncode = _cache.CanEncode(targetCodec, device);
+            var canEncode = CanEncode(targetCodec, device);
 
             if (canDecode && canEncode)
             {
@@ -76,7 +76,7 @@ internal sealed class HardwareAccelerationSelector
     {
         foreach (var device in Priority)
         {
-            if (_cache.CanEncode(targetCodec, device))
+            if (CanEncode(targetCodec, device))
             {
                 _logger.LogInformation(
                     "Hardware selection: {Device} encode for {Target} (encode-only)", device, targetCodec);
@@ -88,4 +88,8 @@ internal sealed class HardwareAccelerationSelector
             "Hardware selection: software encode for {Target} (no compatible hardware encoder)", targetCodec);
         return AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
     }
+
+    /// <summary>MJPEG кодируем только программно: mjpeg_qsv пишет три таблицы квантования, а RTP/JPEG ждёт две.</summary>
+    private bool CanEncode(AVCodecID targetCodec, AVHWDeviceType device) =>
+        targetCodec != AVCodecID.AV_CODEC_ID_MJPEG && _cache.CanEncode(targetCodec, device);
 }

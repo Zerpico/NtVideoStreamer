@@ -72,16 +72,48 @@ internal static class DeviceDtoMapper
         Fps = capability.FrameRates.Select(r => Math.Round(r.Value, 2)).Distinct().ToList(),
     };
 
-    private static AudioCapabilityResponse ToAudioCapability(AudioCapability capability) => new()
+    public static AudioCapabilityResponse ToAudioCapability(AudioCapability capability) => new()
     {
         SampleRate = new SDK.Models.SampleRate(capability.SampleRate.Hz),
         Channels = capability.Channels,
         Codec = DtoMapper.ToSdkCodecType(capability.Codec),
     };
 
+    /// <exception cref="ArgumentException">Кодек не PCM-формат Core</exception>
+    public static AudioCapability ToCore(AudioCapabilityResponse mode) => new(
+        new SampleRate(mode.SampleRate.Hz),
+        mode.Channels,
+        DtoMapper.ToCoreCodecType(mode.Codec) ?? throw new ArgumentException($"Неизвестный формат звука {mode.Codec}."));
+
+    public static SDK.Models.DeviceVideoMode ToSdk(Core.Configuration.DeviceVideoMode mode) => new()
+    {
+        Width = mode.Width,
+        Height = mode.Height,
+        PixelFormat = mode.PixelFormat is { } pixel ? ToSdk(pixel) : null,
+        Codec = mode.Codec is { } codec ? DtoMapper.ToSdkCodecType(codec) : null,
+        Fps = mode.Fps,
+    };
+
+    /// <exception cref="ArgumentException">Формат кадра или кодек неизвестен Core</exception>
+    public static Core.Configuration.DeviceVideoMode ToCore(SDK.Models.DeviceVideoMode mode) => new()
+    {
+        Width = mode.Width,
+        Height = mode.Height,
+        PixelFormat = mode.PixelFormat is { } pixel ? ToCore(pixel) : null,
+        Codec = mode.Codec is { } codec
+            ? DtoMapper.ToCoreCodecType(codec) ?? throw new ArgumentException($"Неизвестный кодек {codec}.")
+            : null,
+        Fps = mode.Fps,
+    };
+
     // Имена SDK-перечисления совпадают с Core; незнакомое - Unknown.
     private static SdkPixelFormat ToSdk(FramePixelFormat format) =>
         Enum.TryParse(format.ToString(), out SdkPixelFormat sdk) ? sdk : SdkPixelFormat.Unknown;
+
+    private static FramePixelFormat ToCore(SdkPixelFormat format) =>
+        format != SdkPixelFormat.Unknown && Enum.TryParse(format.ToString(), out FramePixelFormat core)
+            ? core
+            : throw new ArgumentException($"Неизвестный формат кадра {format}.");
 
     private static SdkDeviceType ToSdk(CoreDeviceType type) => type switch
     {
