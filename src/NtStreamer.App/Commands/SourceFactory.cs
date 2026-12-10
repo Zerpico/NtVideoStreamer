@@ -7,6 +7,7 @@ using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.Sources.Device;
 using NtStreamer.Sources.File;
@@ -89,16 +90,24 @@ public sealed class SourceFactory : ISourceFactory
     }
 
     /// <summary>
-    /// Ошибка самого конфига не даёт создать источник. Неподходящее устройство только пишется в лог:
-    /// источник всё равно запускается и ждёт устройство, переподключаясь.
+    /// Ошибка самого конфига или открытое другим источником устройство не дают создать источник.
+    /// Неподходящее устройство только пишется в лог: источник всё равно запускается и ждёт устройство, переподключаясь.
     /// </summary>
+    /// <exception cref="CaptureDeviceBusyException"/>
     private async Task<IMediaProducer> CreateDeviceSourceAsync(DeviceSourceConfig config, CancellationToken cancellationToken)
     {
         var devices = _services.GetRequiredService<ICaptureDeviceService>();
-        var loggerFactory = _services.GetRequiredService<ILoggerFactory>();
-        var source = new DeviceSource(config, devices, _services.GetRequiredService<IEncoderBuilder>(), loggerFactory,
-            _services.GetRequiredService<IMetricsSink>());
+        foreach (var id in new[] { config.VideoDeviceId, config.AudioDeviceId })
+        {
+            if (id is not null && devices.IsBusy(id))
+            {
+                var name = (await devices.GetDevicesAsync(cancellationToken))
+                    .FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
+                throw CaptureDeviceBusyException.InUse(name);
+            }
+        }
 
+        var loggerFactory = _services.GetRequiredService<ILoggerFactory>();
         try
         {
             if (await DeviceSourceValidator.ValidateAsync(config, devices, cancellationToken) is { } problem)
@@ -109,6 +118,7 @@ public sealed class SourceFactory : ISourceFactory
             loggerFactory.CreateLogger<SourceFactory>().LogWarning(ex, "Channel '{Path}': devices were not checked", config.Path);
         }
 
-        return source;
+        return new DeviceSource(config, devices, _services.GetRequiredService<IEncoderBuilder>(), loggerFactory,
+            _services.GetRequiredService<IMetricsSink>());
     }
 }

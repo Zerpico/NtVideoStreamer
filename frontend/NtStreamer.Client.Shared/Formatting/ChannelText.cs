@@ -12,6 +12,7 @@ public static class ChannelText
     {
         ChannelSourceKind.File => FileSourceLabel,
         ChannelSourceKind.Generator => GeneratorSourceLabel,
+        ChannelSourceKind.Device => DeviceSourceLabel,
         _ => "Неизвестный тип"
     };
 
@@ -19,11 +20,13 @@ public static class ChannelText
     {
         FileSourceConfig => SourceType(ChannelSourceKind.File),
         GeneratorSourceConfig => SourceType(ChannelSourceKind.Generator),
+        DeviceSourceConfig => SourceType(ChannelSourceKind.Device),
         _ => SourceType((ChannelSourceKind?)null)
     };
 
     private const string FileSourceLabel = "Файл";
     private const string GeneratorSourceLabel = "Генератор";
+    private const string DeviceSourceLabel = "Устройство";
 
     public static string CodecLabel(CodecType codec) => codec switch
     {

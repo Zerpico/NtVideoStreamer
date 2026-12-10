@@ -1,0 +1,5 @@
+.camera-snapshot { position: relative; display: grid; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #101010; color: #ddd; }
+.camera-snapshot img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.snapshot-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 16px; color: #bbb; font-size: 12px; text-align: center; }
+.snapshot-missing svg { width: 30px; height: 30px; fill: currentColor; opacity: .75; }
+.snapshot-status { position: absolute; right: 7px; bottom: 7px; padding: 3px 6px; border-radius: 3px; background: rgb(0 0 0 / 65%); color: #eee; font-size: 10px; }

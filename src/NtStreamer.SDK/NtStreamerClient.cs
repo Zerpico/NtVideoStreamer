@@ -362,6 +362,31 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         return true;
     }
 
+    public async Task<IReadOnlyList<CaptureDeviceResponse>> GetDevicesAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/devices", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<CaptureDeviceResponse>>(_jsonOptions, ct) ?? [];
+    }
+
+    public async Task<CaptureDeviceDetailsResponse?> GetDeviceAsync(string id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/devices/{WebUtility.UrlEncode(id)}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CaptureDeviceDetailsResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<byte[]?> GetDeviceSnapshotAsync(string id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/devices/{WebUtility.UrlEncode(id)}/snapshot", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
     public void Dispose() => Realtime.Dispose();
 }
 

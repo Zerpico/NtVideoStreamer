@@ -179,7 +179,7 @@ internal sealed class SnapshotCoordinator : IAsyncDisposable
 /// </summary>
 internal sealed record SnapshotLimits
 {
-    public TimeSpan CacheTtl { get; init; } = TimeSpan.FromSeconds(3);
+    public TimeSpan CacheTtl { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan MinInterval { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan CaptureTimeout { get; init; } = TimeSpan.FromSeconds(5);
 }

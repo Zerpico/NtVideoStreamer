@@ -28,16 +28,19 @@ internal interface ICaptureDeviceBackend
 
     /// <summary>
     /// Открыть камеру в режиме, подходящем под <paramref name="mode"/>, см. <see cref="ICaptureDeviceService.OpenVideoAsync"/>.
-    /// Вызывающий гарантирует, что устройство - камера.
+    /// Вызывающий гарантирует, что устройство - камера. Сессия вызывает <paramref name="onClose"/> в <c>Dispose</c>.
     /// </summary>
     /// <exception cref="CaptureDeviceBusyException"/>
     /// <exception cref="CaptureModeNotSupportedException"/>
-    Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken);
+    Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, Action onClose,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Открыть микрофон ровно в режиме <paramref name="mode"/>. Вызывающий гарантирует, что устройство - микрофон.
+    /// Сессия вызывает <paramref name="onClose"/> в <c>Dispose</c>.
     /// </summary>
     /// <exception cref="CaptureDeviceBusyException"/>
     /// <exception cref="CaptureModeNotSupportedException"/>
-    Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, CancellationToken cancellationToken);
+    Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, Action onClose,
+        CancellationToken cancellationToken);
 }

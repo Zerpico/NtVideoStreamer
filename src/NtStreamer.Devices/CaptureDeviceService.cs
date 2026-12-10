@@ -28,6 +28,10 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
     private readonly ConcurrentDictionary<string, (CaptureDeviceDetails Details, long Stamp)> _details =
         new(StringComparer.Ordinal);
 
+    // Устройства с открытой сессией -> метка открытия: повторное закрытие старой сессии не освободит новую.
+    // Снимок держит только замок устройства.
+    private readonly ConcurrentDictionary<string, object> _busy = new(StringComparer.OrdinalIgnoreCase);
+
     public CaptureDeviceService(
         IEnumerable<ICaptureDeviceBackend> backends,
         IJpegFrameEncoder jpegEncoder,
@@ -115,6 +119,12 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
                 return cached;
             }
 
+            // Второе открытие рвёт поток сессии; пока устройство открыто, режимы не меняются.
+            if (IsBusy(device.Id))
+            {
+                return _details.TryGetValue(device.Id, out var entry) ? entry.Details : throw CaptureDeviceBusyException.InUse(device.Name);
+            }
+
             var details = await backend.GetDetailsAsync(device, cancellationToken);
             _details[device.Id] = (details, _time.GetTimestamp());
             return details;
@@ -139,19 +149,37 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
             throw new CaptureModeNotSupportedException($"Снимок доступен только для видеоустройств, '{device.Name}' - аудио.");
         }
 
+        // До координатора: иначе отказ запишется как неудачный захват и следующий запрос получит 429.
+        if (IsBusy(device.Id))
+        {
+            throw CaptureDeviceBusyException.InUse(device.Name);
+        }
+
         return await _snapshots.GetAsync(device, mode, cancellationToken);
     }
+
+    public bool IsBusy(string id) => _busy.ContainsKey(id);
 
     public async Task<IVideoCaptureSession?> OpenVideoAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken)
     {
         var (device, backend) = await FindAsync(id, CaptureDeviceType.Video, cancellationToken);
-        return device is null ? null : await OpenAsync(device, () => backend!.OpenVideoAsync(device, mode, cancellationToken), cancellationToken);
+        if (device is null)
+        {
+            return null;
+        }
+
+        return await OpenAsync(device, backend!, onClose => backend!.OpenVideoAsync(device, mode, onClose, cancellationToken), cancellationToken);
     }
 
     public async Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken)
     {
         var (device, backend) = await FindAsync(id, CaptureDeviceType.Audio, cancellationToken);
-        return device is null ? null : await OpenAsync(device, () => backend!.OpenAudioAsync(device, mode, cancellationToken), cancellationToken);
+        if (device is null)
+        {
+            return null;
+        }
+
+        return await OpenAsync(device, backend!, onClose => backend!.OpenAudioAsync(device, mode, onClose, cancellationToken), cancellationToken);
     }
 
     private async Task<(CaptureDeviceInfo? Device, ICaptureDeviceBackend? Backend)> FindAsync(
@@ -174,13 +202,37 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
     }
 
     // Открытие - под замком устройства, как снимок и чтение режимов; чтение кадров - уже без него.
-    private async Task<T> OpenAsync<T>(CaptureDeviceInfo device, Func<Task<T>> open, CancellationToken cancellationToken)
+    // Устройство занято до закрытия сессии: open получает колбэк, который сессия вызывает в Dispose.
+    // Режимы читаются заранее: пока устройство открыто, GetDetailsAsync отдаёт только их.
+    private async Task<T> OpenAsync<T>(CaptureDeviceInfo device, ICaptureDeviceBackend backend, Func<Action, Task<T>> open,
+        CancellationToken cancellationToken)
     {
         var gate = _deviceLocks.GetOrAdd(device.Id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
         {
-            return await open();
+            var opening = new object();
+            if (!_busy.TryAdd(device.Id, opening))
+            {
+                throw CaptureDeviceBusyException.InUse(device.Name);
+            }
+
+            void Release() => _busy.TryRemove(KeyValuePair.Create(device.Id, opening));
+
+            try
+            {
+                if (!_details.ContainsKey(device.Id))
+                {
+                    _details[device.Id] = (await backend.GetDetailsAsync(device, cancellationToken), _time.GetTimestamp());
+                }
+
+                return await open(Release);
+            }
+            catch
+            {
+                Release();
+                throw;
+            }
         }
         finally
         {
@@ -192,12 +244,17 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
     {
         var backend = _backends.First(b => b.Backend == device.Backend);
 
-        // Снимок и чтение режимов не открывают устройство одновременно.
+        // Замок устройства и есть резерв снимка: сессия ждёт его же, чтобы открыться.
         var gate = _deviceLocks.GetOrAdd(device.Id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         CapturedFrame frame;
         try
         {
+            if (IsBusy(device.Id))
+            {
+                throw CaptureDeviceBusyException.InUse(device.Name);
+            }
+
             frame = await backend.CaptureFrameAsync(device, mode, cancellationToken);
         }
         finally

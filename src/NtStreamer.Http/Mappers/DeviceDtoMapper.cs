@@ -13,15 +13,16 @@ namespace NtStreamer.Http.Mappers;
 
 internal static class DeviceDtoMapper
 {
-    public static CaptureDeviceResponse ToDevice(CaptureDeviceInfo device) => new()
+    public static CaptureDeviceResponse ToDevice(CaptureDeviceInfo device, bool busy) => new()
     {
         Id = device.Id,
         Name = device.Name,
         Type = ToSdk(device.Type),
         Backend = ToSdk(device.Backend),
+        Busy = busy,
     };
 
-    public static CaptureDeviceDetailsResponse ToDeviceDetails(CaptureDeviceDetails details)
+    public static CaptureDeviceDetailsResponse ToDeviceDetails(CaptureDeviceDetails details, bool busy)
     {
         var capabilities = new List<DeviceCapabilityResponse>(details.Video.Count + details.Audio.Count);
         capabilities.AddRange(details.Video.Select(ToVideoCapability));
@@ -33,6 +34,7 @@ internal static class DeviceDtoMapper
             Name = details.Info.Name,
             Type = ToSdk(details.Info.Type),
             Backend = ToSdk(details.Info.Backend),
+            Busy = busy,
             Capabilities = capabilities,
         };
     }

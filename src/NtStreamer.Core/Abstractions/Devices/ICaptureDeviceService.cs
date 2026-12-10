@@ -11,15 +11,19 @@ public interface ICaptureDeviceService
     Task<IReadOnlyList<CaptureDeviceInfo>> GetDevicesAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Режимы устройства. null - устройства с таким id нет.
+    /// Режимы устройства. null - устройства с таким id нет. Открытое устройство не открывается повторно:
+    /// режимы берутся из кэша.
     /// </summary>
     /// <exception cref="CaptureDeviceBusyException">Устройство занято другим приложением или недоступно</exception>
     Task<CaptureDeviceDetails?> GetDetailsAsync(string id, CancellationToken cancellationToken);
 
+    /// <summary> У устройства открыта сессия: одно устройство - один пользователь на сервере </summary>
+    bool IsBusy(string id);
+
     /// <summary>
     /// JPEG-снимок видеоустройства. null - устройства с таким id нет.
     /// </summary>
-    /// <exception cref="CaptureDeviceBusyException"/>
+    /// <exception cref="CaptureDeviceBusyException">Устройство открыто или занято другим приложением</exception>
     /// <exception cref="CaptureModeNotSupportedException"/>
     /// <exception cref="CaptureThrottledException"/>
     /// <exception cref="TimeoutException"/>
@@ -28,15 +32,17 @@ public interface ICaptureDeviceService
     /// <summary>
     /// Открыть камеру в режиме, подходящем под <paramref name="mode"/>. null - устройства с таким id нет.
     /// Из подходящих берётся самый большой кадр, затем большая частота, затем H.264 > HEVC > MJPEG > сырые.
+    /// Устройство занято до <c>Dispose</c> сессии.
     /// </summary>
-    /// <exception cref="CaptureDeviceBusyException"/>
+    /// <exception cref="CaptureDeviceBusyException">Устройство уже открыто или занято другим приложением</exception>
     /// <exception cref="CaptureModeNotSupportedException">Подходящего режима нет</exception>
     Task<IVideoCaptureSession?> OpenVideoAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken);
 
     /// <summary>
     /// Открыть микрофон ровно в режиме <paramref name="mode"/>. null - устройства с таким id нет.
+    /// Устройство занято до <c>Dispose</c> сессии.
     /// </summary>
-    /// <exception cref="CaptureDeviceBusyException"/>
+    /// <exception cref="CaptureDeviceBusyException">Устройство уже открыто или занято другим приложением</exception>
     /// <exception cref="CaptureModeNotSupportedException"/>
     Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken);
 }

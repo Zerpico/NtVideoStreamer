@@ -111,12 +111,12 @@ internal static class DeviceEndpoint
     }
 
     /// <summary> Сколько секунд клиент может не перезапрашивать снимок: столько же живёт кэш на сервере </summary>
-    private const int SnapshotMaxAge = 3;
+    private const int SnapshotMaxAge = 5;
 
     private static async Task<IResult> GetDevices(ICaptureDeviceService devices, CancellationToken cancellationToken)
     {
         IReadOnlyList<CaptureDeviceInfo> list = await devices.GetDevicesAsync(cancellationToken);
-        return Results.Ok(list.Select(DeviceDtoMapper.ToDevice).ToList());
+        return Results.Ok(list.Select(device => DeviceDtoMapper.ToDevice(device, devices.IsBusy(device.Id))).ToList());
     }
 
     private static async Task<IResult> GetDevice(
@@ -131,7 +131,7 @@ internal static class DeviceEndpoint
             return details is null
                 ? Results.Problem(title: "Device not found", detail: $"Устройство '{id}' не найдено.",
                     statusCode: StatusCodes.Status404NotFound)
-                : Results.Ok(DeviceDtoMapper.ToDeviceDetails(details));
+                : Results.Ok(DeviceDtoMapper.ToDeviceDetails(details, devices.IsBusy(details.Info.Id)));
         }
         catch (CaptureDeviceBusyException ex)
         {

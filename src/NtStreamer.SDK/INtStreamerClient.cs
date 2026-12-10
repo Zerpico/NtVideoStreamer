@@ -102,4 +102,16 @@ public interface INtStreamerClient
     /// <summary>Проверяет доступность файла Range-запросом без загрузки файла целиком.</summary>
     Task<bool> CheckStorageFileDownloadAsync(Guid id, CancellationToken ct = default);
     Task<bool> DeleteStorageFileAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Камеры, карты захвата и микрофоны сервера: <c>GET /api/v1/devices</c>.</summary>
+    Task<IReadOnlyList<CaptureDeviceResponse>> GetDevicesAsync(CancellationToken ct = default);
+
+    /// <summary>Устройство с режимами: <c>GET /api/v1/devices/{id}</c>; null - устройства нет.</summary>
+    Task<CaptureDeviceDetailsResponse?> GetDeviceAsync(string id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Кадр с камеры в JPEG: <c>GET /api/v1/devices/{id}/snapshot</c>; null - устройства нет.
+    /// Занятая камера (409), частые запросы (429) и таймаут (504) - исключение с ответом сервера.
+    /// </summary>
+    Task<byte[]?> GetDeviceSnapshotAsync(string id, CancellationToken ct = default);
 }

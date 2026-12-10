@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Devices;
@@ -46,11 +47,32 @@ public class CaptureDeviceServiceTests
             return new CapturedFrame(4, 2, VideoFormat.Compressed(CodecType.MJPEG), 0, [0xFF, 0xD8, 0xFF, 0xD9]);
         }
 
-        public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public Exception? OpenError;
+        public int ClosedSessions;
 
-        public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, CancellationToken cancellationToken) =>
+        public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, Action onClose,
+            CancellationToken cancellationToken) =>
+            OpenError is not null ? throw OpenError : Task.FromResult<IVideoCaptureSession>(new FakeSession(this, onClose));
+
+        public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, Action onClose,
+            CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class FakeSession(FakeBackend backend, Action onClose) : IVideoCaptureSession
+    {
+        public int Width => 4;
+        public int Height => 2;
+        public VideoFormat Format => VideoFormat.Compressed(CodecType.MJPEG);
+        public FrameRate FrameRate => new(30, 1);
+
+        public CapturedFrame Read(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public void Dispose()
+        {
+            backend.ClosedSessions++;
+            onClose();
+        }
     }
 
     private sealed class PassthroughEncoder : IJpegFrameEncoder
@@ -150,6 +172,109 @@ public class CaptureDeviceServiceTests
         first.Width.Should().Be(4);
         second!.Jpeg.Should().BeSameAs(first.Jpeg);
         backend.CaptureCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task OpenVideo_Twice_Throws_UntilSessionClosed()
+    {
+        var backend = new FakeBackend(Cam);
+        await using var service = Create(backend);
+        var ct = TestContext.Current.CancellationToken;
+
+        var session = await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, ct);
+        service.IsBusy(Cam.Id).Should().BeTrue();
+        var second = () => service.OpenVideoAsync(Cam.Id.ToUpperInvariant(), VideoModeRequest.Auto, ct);
+        await second.Should().ThrowAsync<CaptureDeviceBusyException>().WithMessage("*'Cam'*");
+
+        session!.Dispose();
+        backend.ClosedSessions.Should().Be(1);
+        service.IsBusy(Cam.Id).Should().BeFalse();
+        (await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, ct))!.Dispose();
+    }
+
+    [Fact]
+    public async Task Session_SecondDispose_DoesNotReleaseNewOwner()
+    {
+        var backend = new FakeBackend(Cam);
+        await using var service = Create(backend);
+        var ct = TestContext.Current.CancellationToken;
+
+        var old = await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, ct);
+        old!.Dispose();
+        using var current = await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, ct);
+        old.Dispose();
+
+        service.IsBusy(Cam.Id).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OpenVideo_Failed_DoesNotHoldDevice()
+    {
+        var backend = new FakeBackend(Cam) { OpenError = new CaptureDeviceBusyException("занято другим приложением") };
+        await using var service = Create(backend);
+
+        var act = () => service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<CaptureDeviceBusyException>();
+        service.IsBusy(Cam.Id).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetSnapshot_OpenCamera_Throws_WithoutCapture()
+    {
+        var backend = new FakeBackend(Cam);
+        await using var service = Create(backend);
+        using var session = await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, TestContext.Current.CancellationToken);
+
+        var act = () => service.GetSnapshotAsync(Cam.Id, VideoModeRequest.Auto, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<CaptureDeviceBusyException>();
+        backend.CaptureCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task OpenVideo_DuringSnapshot_WaitsForCapture()
+    {
+        var capturing = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var backend = new FakeBackend(Cam)
+        {
+            BeforeCapture = async _ =>
+            {
+                capturing.SetResult();
+                await release.Task;
+            },
+        };
+        await using var service = Create(backend);
+        var ct = TestContext.Current.CancellationToken;
+
+        var snapshot = service.GetSnapshotAsync(Cam.Id, VideoModeRequest.Auto, ct);
+        await capturing.Task.WaitAsync(ct);
+        var open = service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, ct);
+        await Task.Delay(50, ct);
+        open.IsCompleted.Should().BeFalse();
+
+        release.SetResult();
+        await snapshot;
+        using var session = await open;
+        service.IsBusy(Cam.Id).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetDetails_OpenDevice_ComesFromCache_WithoutBackend()
+    {
+        var backend = new FakeBackend(Cam);
+        var time = new FakeTimeProvider();
+        await using var service = new CaptureDeviceService([backend], new PassthroughEncoder(),
+            NullLogger<CaptureDeviceService>.Instance, time);
+        var ct = TestContext.Current.CancellationToken;
+
+        using var session = await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, ct);
+        backend.DetailsCalls.Should().Be(1, "режимы читаются перед открытием");
+        time.Advance(TimeSpan.FromMinutes(5));
+
+        (await service.GetDetailsAsync(Cam.Id, ct)).Should().NotBeNull();
+        backend.DetailsCalls.Should().Be(1);
     }
 
     [Fact]

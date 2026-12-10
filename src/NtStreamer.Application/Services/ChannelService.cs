@@ -4,6 +4,7 @@ using NtStreamer.Application.Configuration;
 using NtStreamer.Application.Realtime;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Models.Devices;
 
 namespace NtStreamer.Application.Services;
 
@@ -96,25 +97,17 @@ internal sealed class ChannelService : IChannelService
         if (source.Enabled)
             return false;
 
+        var enabledSource = source.Clone();
+        enabledSource.Enabled = true;
+        var started = await StartAsync(enabledSource, ct);
+
         var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = true; return c; });
         await SaveConfigAsync(newSources, ct);
 
-        try
-        {
-            var enabledSource = source.Clone();
-            enabledSource.Enabled = true;
-            await _sourceManager.AttachAsync(enabledSource, ct);
+        if (started)
             _logger.LogInformation("Channel '{Path}' enabled", normalizedPath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to enable channel '{Path}'", normalizedPath);
-            _changes.Publish(new ChannelChange(normalizedPath, ChannelChangeKind.Updated));
-            return false;
-        }
-
         _changes.Publish(new ChannelChange(normalizedPath, ChannelChangeKind.Updated));
-        return true;
+        return started;
     }
 
     private async Task<bool> DisableCoreAsync(string path, CancellationToken ct)
@@ -144,21 +137,12 @@ internal sealed class ChannelService : IChannelService
         if (existing != null)
             return null;
 
+        if (config.Enabled)
+            await StartAsync(config, ct);
+
         var newSources = _configProvider.Current.Sources.ToList();
         newSources.Add(config);
         await SaveConfigAsync(newSources, ct);
-
-        if (config.Enabled)
-        {
-            try
-            {
-                await _sourceManager.AttachAsync(config, ct);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to start producer for '{Path}'", config.Path);
-            }
-        }
 
         _changes.Publish(new ChannelChange(config.Path, ChannelChangeKind.Added));
 
@@ -195,70 +179,32 @@ internal sealed class ChannelService : IChannelService
             return null;
 
         var pathChanged = !existing.Path.Equals(newConfig.Path, StringComparison.OrdinalIgnoreCase);
+        if (pathChanged && FindSource(newConfig.Path) != null)
+            return null;
 
-        if (pathChanged)
-        {
-            var existingWithNewPath = FindSource(newConfig.Path);
-            if (existingWithNewPath != null)
-                return null;
-
+        // Старый источник отдаёт устройства новому. Новому не досталось устройство - старый
+        // запускается обратно, конфиг не меняется.
+        if (existing.Enabled)
             await _sourceManager.DetachAsync(normalizedPath, ct);
 
-            var newSources = _configProvider.Current.Sources
-                .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
-                .ToList();
-            await SaveConfigAsync(newSources, ct);
-
-            if (newConfig.Enabled)
-            {
-                try
-                {
-                    await _sourceManager.AttachAsync(newConfig, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to restart producer for '{Path}'", newConfig.Path);
-                }
-            }
-        }
-        else
+        if (newConfig.Enabled)
         {
-            var wasEnabled = existing.Enabled;
-            var shouldBeEnabled = newConfig.Enabled;
-
-            var newSources = _configProvider.Current.Sources
-                .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
-                .ToList();
-            await SaveConfigAsync(newSources, ct);
-
-            if (wasEnabled && !shouldBeEnabled)
+            try
             {
-                await _sourceManager.DetachAsync(normalizedPath, ct);
+                await StartAsync(newConfig, ct);
             }
-            else if (!wasEnabled && shouldBeEnabled)
+            catch (CaptureDeviceBusyException)
             {
-                try
-                {
-                    await _sourceManager.AttachAsync(newConfig, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to start producer for '{Path}'", normalizedPath);
-                }
-            }
-            else if (wasEnabled && shouldBeEnabled)
-            {
-                await _sourceManager.DetachAsync(normalizedPath, ct);
-                try
-                {
-                    await _sourceManager.AttachAsync(newConfig, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to restart producer for '{Path}'", normalizedPath);
-                }
+                if (existing.Enabled)
+                    await StartAsync(existing, ct);
+                throw;
             }
         }
+
+        var newSources = _configProvider.Current.Sources
+            .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
+            .ToList();
+        await SaveConfigAsync(newSources, ct);
 
         _changes.Publish(new ChannelChange(
             newConfig.Path,
@@ -267,6 +213,22 @@ internal sealed class ChannelService : IChannelService
 
         var channel = _channelRegistry.TryGetChannel(newConfig.Path);
         return new ChannelState(newConfig, channel);
+    }
+
+    /// <summary> Запуск источника; false - источник не создан (ошибка в логе) </summary>
+    /// <exception cref="CaptureDeviceBusyException">Устройство взято другим источником: конфиг не сохраняем</exception>
+    private async Task<bool> StartAsync(SourceConfig config, CancellationToken ct)
+    {
+        try
+        {
+            await _sourceManager.AttachAsync(config, ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is not CaptureDeviceBusyException)
+        {
+            _logger.LogError(ex, "Failed to start producer for '{Path}'", config.Path);
+            return false;
+        }
     }
 
     private SourceConfig? FindSource(string path)

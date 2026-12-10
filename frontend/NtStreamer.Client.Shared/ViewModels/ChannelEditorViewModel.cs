@@ -9,7 +9,8 @@ namespace NtStreamer.Client.Shared.ViewModels;
 public enum ChannelSourceKind
 {
     Generator,
-    File
+    File,
+    Device
 }
 
 public enum EncoderRateMode
@@ -34,22 +35,26 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     private CancellationTokenSource? _fileRequest;
     private CancellationTokenSource? _uploadCancellation;
     private CancellationTokenSource? _thumbnailRequest;
+    private CancellationTokenSource? _snapshotRequest;
     private IReadOnlyList<UploadFileResponse> _legacySearchFiles = [];
     private int _fileRequestId;
     private int _thumbnailRequestId;
     private int _nextOffset;
     private List<FilterConfig> _preservedFilters = [];
 
+    // Конфиг редактируемого канала-устройства: его режимы подставляются, когда загрузятся камера и микрофон.
+    private DeviceSourceConfig? _editedDevice;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(IsNew), nameof(Steps), nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowSourceChoice), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(IsNew), nameof(Steps), nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowSourceChoice), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding), nameof(ShowDevice))]
     public partial string? EditingPath { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Steps), nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    [NotifyPropertyChangedFor(nameof(Steps), nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding), nameof(ShowDevice))]
     public partial ChannelSourceKind? SourceKind { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowSourceChoice), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding))]
+    [NotifyPropertyChangedFor(nameof(CurrentStepTitle), nameof(IsLastStep), nameof(ShowSourceChoice), nameof(ShowGenerator), nameof(ShowFilePicker), nameof(ShowTranscoding), nameof(ShowDevice))]
     public partial int CurrentStep { get; set; }
 
     [ObservableProperty] public partial string ChannelPath { get; set; } = "";
@@ -97,22 +102,104 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     [ObservableProperty] public partial int AudioChannels { get; set; } = 2;
     [ObservableProperty] public partial int AudioBitrateKbps { get; set; } = 128;
 
+    [ObservableProperty] public partial IReadOnlyList<CaptureDeviceResponse> Cameras { get; private set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<CaptureDeviceResponse> Microphones { get; private set; } = [];
+    [ObservableProperty] public partial string? DeviceError { get; private set; }
+    [ObservableProperty] public partial byte[]? CameraSnapshot { get; private set; }
+    [ObservableProperty] public partial bool IsLoadingSnapshot { get; private set; }
+    [ObservableProperty] public partial string? SnapshotError { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CameraCodecs), nameof(CameraTranscodeCodecs))]
+    public partial IReadOnlyList<VideoCapabilityResponse> CameraModes { get; private set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MicrophoneChannels))]
+    public partial IReadOnlyList<AudioCapabilityResponse> MicrophoneModes { get; private set; } = [];
+
+    /// <summary>Камера; режимы подгружаются при выборе.</summary>
+    [ObservableProperty] public partial string? VideoDeviceId { get; set; }
+
+    /// <summary>Микрофон; пусто - без звука.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMicrophone))]
+    public partial string? AudioDeviceId { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeviceCodec), nameof(DeviceSize), nameof(DeviceFps), nameof(DeviceSizes), nameof(DeviceFpsList), nameof(DeviceNeedsTranscode))]
+    public partial DeviceVideoChoice? DeviceVideo { get; private set; }
+
     public bool IsEditing => !string.IsNullOrWhiteSpace(EditingPath);
     public bool IsNew => !IsEditing;
     public bool ShowSourceChoice => IsNew && CurrentStep == 0;
     public bool ShowGenerator => SourceKind == ChannelSourceKind.Generator && (IsEditing || CurrentStep == 1);
     public bool ShowFilePicker => SourceKind == ChannelSourceKind.File && (IsEditing ? CurrentStep == 0 : CurrentStep == 1);
     public bool ShowTranscoding => SourceKind == ChannelSourceKind.File && CurrentStep == (IsEditing ? 1 : 2);
+    public bool ShowDevice => SourceKind == ChannelSourceKind.Device && (IsEditing || CurrentStep == 1);
     public bool IsLastStep => CurrentStep >= Steps.Count - 1;
     public string CurrentStepTitle => Steps.Count == 0 ? "" : Steps[Math.Clamp(CurrentStep, 0, Steps.Count - 1)];
     public IReadOnlyList<string> Steps => IsEditing
-        ? SourceKind == ChannelSourceKind.File ? [ChannelText.SourceType(SourceKind), "Перекодирование"] : ["Параметры генератора"]
+        ? SourceKind switch
+        {
+            ChannelSourceKind.File => [ChannelText.SourceType(SourceKind), "Перекодирование"],
+            ChannelSourceKind.Device => [ChannelText.SourceType(SourceKind)],
+            _ => ["Параметры генератора"]
+        }
         : SourceKind switch
         {
             ChannelSourceKind.Generator => ["Источник", ChannelText.SourceType(SourceKind)],
             ChannelSourceKind.File => ["Источник", ChannelText.SourceType(SourceKind), "Перекодирование"],
+            ChannelSourceKind.Device => ["Источник", ChannelText.SourceType(SourceKind)],
             _ => ["Источник"]
         };
+
+    public IReadOnlyList<CodecType> CameraCodecs => DeviceVideoModes.CameraCodecs(CameraModes);
+    public IReadOnlyList<CodecType> CameraTranscodeCodecs => DeviceVideoModes.TranscodeCodecs(CameraModes);
+    public IReadOnlyList<(int Width, int Height)> DeviceSizes =>
+        DeviceVideo is { } choice ? DeviceVideoModes.Sizes(CameraModes, choice.Codec) : [];
+    public IReadOnlyList<double> DeviceFpsList =>
+        DeviceVideo is { } choice ? DeviceVideoModes.Fps(CameraModes, choice.Codec, choice.Width, choice.Height) : [];
+    public bool DeviceNeedsTranscode =>
+        DeviceVideo is { } choice && !DeviceVideoModes.IsCameraCodec(CameraModes, choice.Codec);
+    public bool HasMicrophone => !string.IsNullOrEmpty(AudioDeviceId);
+
+    /// <summary>Каналы звука: не больше, чем у микрофона, и не больше, чем делает сервер.</summary>
+    public IReadOnlyList<int> MicrophoneChannels =>
+        [.. Enumerable.Range(1, Math.Clamp(MicrophoneModes.Select(mode => mode.Channels).DefaultIfEmpty(TranscodeCatalog.MaxChannels).Max(), 1, TranscodeCatalog.MaxChannels))];
+
+    public CodecType DeviceCodec
+    {
+        get => DeviceVideo?.Codec ?? TranscodeCatalog.VideoCodecs[0];
+        set
+        {
+            if (DeviceVideo is { } choice)
+                DeviceVideo = DeviceVideoModes.WithCodec(CameraModes, choice, value);
+        }
+    }
+
+    /// <summary>Разрешение строкой <c>1280x720</c> - значение пункта списка.</summary>
+    public string DeviceSize
+    {
+        get => DeviceVideo is { } choice ? SizeKey(choice.Width, choice.Height) : "";
+        set
+        {
+            if (DeviceVideo is { } choice && value.Split('x') is [var width, var height]
+                && int.TryParse(width, out var w) && int.TryParse(height, out var h))
+                DeviceVideo = DeviceVideoModes.WithSize(CameraModes, choice, w, h);
+        }
+    }
+
+    public double DeviceFps
+    {
+        get => DeviceVideo?.Fps ?? 0;
+        set
+        {
+            if (DeviceVideo is { } choice)
+                DeviceVideo = choice with { Fps = value };
+        }
+    }
+
+    public static string SizeKey(int width, int height) => $"{width}x{height}";
 
     public static IReadOnlyList<FrameGeneratorType> Patterns { get; } = Enum.GetValues<FrameGeneratorType>();
     public static IReadOnlyList<CodecType> GeneratorCodecs { get; } =
@@ -147,6 +234,127 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             : rates.Contains(SampleRate.Hz48000) ? SampleRate.Hz48000 : rates[0];
     }
 
+    partial void OnVideoDeviceIdChanged(string? value)
+    {
+        CameraModes = [];
+        DeviceVideo = null;
+        DeviceError = null;
+        _snapshotRequest?.Cancel();
+        _snapshotRequest = null;
+        CameraSnapshot = null;
+        SnapshotError = null;
+        IsLoadingSnapshot = false;
+        if (value is null || Server is not { } server)
+            return;
+
+        if (string.IsNullOrWhiteSpace(ChannelPath) && Cameras.FirstOrDefault(camera => camera.Id == value) is { } camera)
+            ChannelPath = SuggestPath(camera.Name);
+
+        if (_activationToken.CanBeCanceled)
+        {
+            _snapshotRequest = CancellationTokenSource.CreateLinkedTokenSource(_activationToken);
+            _ = LoadSnapshotAsync(server, value, _snapshotRequest);
+        }
+
+        Load(token => server.Client.GetDeviceAsync(value, token), device =>
+        {
+            if (VideoDeviceId != value)
+                return;
+            if (device is null)
+            {
+                DeviceError = "Камера не подключена к серверу. Подключите её или выберите другую.";
+                return;
+            }
+
+            CameraModes = [.. device.Capabilities.OfType<VideoCapabilityResponse>()];
+            DeviceVideo = _editedDevice?.VideoDeviceId == value
+                ? DeviceVideoModes.FromConfig(CameraModes, _editedDevice)
+                : DeviceVideoModes.Best(CameraModes);
+        });
+    }
+
+    // Не через Load: снимок идёт до нескольких секунд и не должен блокировать форму, а его ошибка - не ошибка страницы.
+    private async Task LoadSnapshotAsync(ServerSession server, string deviceId, CancellationTokenSource request)
+    {
+        IsLoadingSnapshot = true;
+        try
+        {
+            var snapshot = await server.Client.GetDeviceSnapshotAsync(deviceId, request.Token);
+            if (ReferenceEquals(_snapshotRequest, request))
+            {
+                CameraSnapshot = snapshot is { Length: > 0 } ? snapshot : null;
+                SnapshotError = CameraSnapshot is null ? "Камера не отдала кадр." : null;
+            }
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (ReferenceEquals(_snapshotRequest, request))
+                SnapshotError = exception.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_snapshotRequest, request))
+            {
+                IsLoadingSnapshot = false;
+                _snapshotRequest = null;
+            }
+            request.Dispose();
+        }
+    }
+
+    partial void OnAudioDeviceIdChanged(string? value)
+    {
+        MicrophoneModes = [];
+        if (string.IsNullOrEmpty(value) || Server is not { } server)
+            return;
+
+        Load(token => server.Client.GetDeviceAsync(value, token), device =>
+        {
+            if (AudioDeviceId != value)
+                return;
+            if (device is null)
+            {
+                DeviceError = "Микрофон не подключён к серверу. Подключите его или выберите другой.";
+                return;
+            }
+
+            MicrophoneModes = [.. device.Capabilities.OfType<AudioCapabilityResponse>()];
+            if (_editedDevice?.AudioDeviceId == value)
+            {
+                AudioChannels = Math.Min(AudioChannels, MicrophoneChannels[^1]);
+                return;
+            }
+
+            // Родные каналы и частота микрофона, если кодек её принимает: без пересэмплирования.
+            AudioChannels = MicrophoneChannels[^1];
+            SampleRate native = MicrophoneModes.Select(mode => mode.SampleRate)
+                .Where(rate => SampleRates.Contains(rate))
+                .DefaultIfEmpty()
+                .Max();
+            if (!native.IsEmpty)
+                AudioSampleRate = native;
+        });
+    }
+
+    private void LoadDevices()
+    {
+        if (Server is not { } server || Cameras.Count > 0)
+            return;
+
+        Load(token => server.Client.GetDevicesAsync(token), devices =>
+        {
+            Cameras = [.. devices.Where(device => device.Type == CaptureDeviceType.Video)];
+            Microphones = [.. devices.Where(device => device.Type == CaptureDeviceType.Audio)];
+            if (VideoDeviceId is null && Cameras.Count > 0)
+                VideoDeviceId = Cameras[0].Id;
+            else if (VideoDeviceId is null)
+                DeviceError = "К серверу не подключено ни одной камеры.";
+        });
+    }
+
     partial void OnEditingPathChanged(string? value)
     {
         ArgumentChanged();
@@ -158,6 +366,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     {
         ValidationError = null;
         CurrentStep = IsEditing ? 0 : value is null ? 0 : 1;
+        if (value == ChannelSourceKind.Device)
+            LoadDevices();
     }
 
     protected override Task OnActivatedAsync(ServerSession server, CancellationToken ct)
@@ -173,7 +383,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         {
             var channel = await server.Client.GetChannelAsync(originalPath, token)
                 ?? throw new InvalidOperationException($"Канал «{originalPath}» не найден.");
-            if (channel.Source is not (GeneratorSourceConfig or FileSourceConfig))
+            if (channel.Source is not (GeneratorSourceConfig or FileSourceConfig or DeviceSourceConfig))
                 throw new InvalidOperationException("Тип источника этого канала не поддерживается.");
             return channel;
         }, channel =>
@@ -210,6 +420,13 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                         FileError = "Старый источник не связан с медиатекой. Выберите файл из хранилища.";
                     }
                     break;
+                case DeviceSourceConfig device:
+                    _editedDevice = device;
+                    LoadTranscoding(device.Transcoding);
+                    VideoDeviceId = device.VideoDeviceId;
+                    AudioDeviceId = device.AudioDeviceId;
+                    SourceKind = ChannelSourceKind.Device;
+                    break;
             }
         });
 
@@ -224,6 +441,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         _uploadCancellation?.Cancel();
         _thumbnailRequest?.Cancel();
         _thumbnailRequest = null;
+        _snapshotRequest?.Cancel();
+        _snapshotRequest = null;
         _fileRequestId++;
         _activationToken = default;
         File = null;
@@ -513,6 +732,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             return File is null ? "Выберите или загрузите файл." : null;
         if (ShowTranscoding)
             return ValidateTranscoding();
+        if (ShowDevice)
+            return ValidateDevice();
         return null;
     }
 
@@ -523,9 +744,25 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             return pathError;
         if (SourceKind is null)
             return "Выберите тип источника.";
-        return SourceKind == ChannelSourceKind.Generator
-            ? ValidateGenerator()
-            : File is null ? "Выберите или загрузите файл." : ValidateTranscoding();
+        return SourceKind switch
+        {
+            ChannelSourceKind.Generator => ValidateGenerator(),
+            ChannelSourceKind.Device => ValidateDevice(),
+            _ => File is null ? "Выберите или загрузите файл." : ValidateTranscoding()
+        };
+    }
+
+    private string? ValidateDevice()
+    {
+        if (DeviceVideo is not { } choice || DeviceVideoModes.Capture(CameraModes, choice) is null)
+            return "Выберите камеру и её режим.";
+        if (DeviceNeedsTranscode && VideoRateMode == EncoderRateMode.Quality && VideoQuality is < 0 or > 100)
+            return "Качество видео должно быть от 0 до 100.";
+        if (DeviceNeedsTranscode && VideoRateMode == EncoderRateMode.ConstantBitrate && VideoBitrateKbps is < 1 or > 100_000)
+            return "Битрейт видео должен быть от 1 до 100000 Кбит/с.";
+        if (HasMicrophone && AudioBitrateKbps is < 1 or > 1000)
+            return "Битрейт аудио должен быть от 1 до 1000 Кбит/с.";
+        return null;
     }
 
     private string? ValidatePath()
@@ -619,6 +856,28 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             };
         }
 
+        if (SourceKind == ChannelSourceKind.Device)
+        {
+            var choice = DeviceVideo!.Value;
+            return new DeviceSourceConfig
+            {
+                Path = path,
+                Enabled = Enabled,
+                VideoDeviceId = VideoDeviceId!,
+                VideoMode = DeviceVideoModes.Capture(CameraModes, choice),
+                AudioDeviceId = HasMicrophone ? AudioDeviceId : null,
+                Transcoding = DeviceNeedsTranscode || HasMicrophone
+                    ? new TranscodingConfig
+                    {
+                        // Размер кадра - как у камеры.
+                        Video = DeviceNeedsTranscode ? BuildVideo(choice.Codec, null, null) : null,
+                        Audio = HasMicrophone ? BuildAudio() : null,
+                        Filters = [.. _preservedFilters.Select(filter => filter.Clone())]
+                    }
+                    : null
+            };
+        }
+
         return new FileSourceConfig
         {
             Path = path,
@@ -632,29 +891,36 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     {
         if (!TranscodingEnabled)
             return null;
-        var (bitrate, maxBitrate, quality) = VideoRate();
         var (width, height) = VideoSize();
         return new TranscodingConfig
         {
-            Video = TranscodeVideo ? new VideoTranscodeConfig
-            {
-                Codec = VideoCodec,
-                Width = width,
-                Height = height,
-                Bitrate = bitrate,
-                MaxBitrate = maxBitrate,
-                Quality = quality
-            } : null,
-            Audio = TranscodeAudio ? new AudioTranscodeConfig
-            {
-                Codec = AudioCodec,
-                SampleRate = AudioSampleRate,
-                Channels = AudioChannels,
-                Bitrate = UnitConversions.KilobitsPerSecondToBitsPerSecond(AudioBitrateKbps)
-            } : null,
+            Video = TranscodeVideo ? BuildVideo(VideoCodec, width, height) : null,
+            Audio = TranscodeAudio ? BuildAudio() : null,
             Filters = [.. _preservedFilters.Select(filter => filter.Clone())]
         };
     }
+
+    private VideoTranscodeConfig BuildVideo(CodecType codec, double? width, double? height)
+    {
+        var (bitrate, maxBitrate, quality) = VideoRate();
+        return new VideoTranscodeConfig
+        {
+            Codec = codec,
+            Width = width,
+            Height = height,
+            Bitrate = bitrate,
+            MaxBitrate = maxBitrate,
+            Quality = quality
+        };
+    }
+
+    private AudioTranscodeConfig BuildAudio() => new()
+    {
+        Codec = AudioCodec,
+        SampleRate = AudioSampleRate,
+        Channels = AudioChannels,
+        Bitrate = UnitConversions.KilobitsPerSecondToBitsPerSecond(AudioBitrateKbps)
+    };
 
     private (int? Bitrate, int? MaxBitrate, int? Quality) GeneratorRate() => GeneratorRateMode switch
     {
@@ -805,6 +1071,12 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         AudioSampleRate = SampleRate.Hz48000;
         AudioChannels = 2;
         AudioBitrateKbps = 128;
+        _editedDevice = null;
+        DeviceError = null;
+        Cameras = [];
+        Microphones = [];
+        VideoDeviceId = null;
+        AudioDeviceId = null;
     }
 
     private static string SuggestPath(string filename)

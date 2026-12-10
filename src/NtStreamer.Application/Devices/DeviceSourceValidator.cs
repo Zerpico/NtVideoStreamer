@@ -9,7 +9,7 @@ public sealed record DeviceSourceProblem(bool DeviceMissing, string Message);
 
 /// <summary>
 /// Проверка источника-устройства по живым устройствам: есть ли они, того ли типа и есть ли у них
-/// заданные режимы. Одно устройство в двух каналах не проверяется - решает бэкенд.
+/// заданные режимы. Открытое другим источником устройство - отказ при создании источника, не здесь.
 /// </summary>
 public static class DeviceSourceValidator
 {

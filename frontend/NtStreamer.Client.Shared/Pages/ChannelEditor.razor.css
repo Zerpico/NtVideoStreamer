@@ -23,7 +23,7 @@
 .step-content { padding: 20px; }
 h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
 .section-help { margin: 0 0 16px; color: var(--colorNeutralForeground3); font-size: 12px; }
-.source-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.source-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
 .source-choice { display: flex; align-items: center; gap: 13px; min-height: 92px; padding: 16px; border: 1px solid var(--colorNeutralStroke2); border-radius: 7px; background: var(--colorNeutralBackground1); color: var(--colorNeutralForeground1); text-align: left; cursor: pointer; }
 .source-choice:hover { border-color: var(--colorBrandStroke1); background: var(--colorNeutralBackground2); }
 .source-choice > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; gap: 4px; }
@@ -77,6 +77,9 @@ h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
 .fixed-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .fixed-dimensions .field { display: flex; }
 .dimension-help { margin: 6px 0 12px 18%; }
+.device-video { display: grid; grid-template-columns: minmax(240px, .8fr) minmax(0, 1.2fr); gap: 16px; align-items: start; margin-top: 12px; }
+.device-video .transcode-form { margin-top: 0; }
+.device-video .section-help { margin: 8px 0 0; }
 
 .inline-error { margin: 12px 20px 0; padding: 9px 11px; border-radius: 4px; background: var(--colorPaletteRedBackground1); color: var(--colorPaletteRedForeground1); font-size: 12px; }
 .wizard-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; padding: 10px 20px; border-top: 1px solid var(--colorNeutralStroke2); background: var(--colorNeutralBackground2); }
@@ -103,4 +106,5 @@ h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
     .transcode-form > .field, .dimension-row { grid-template-columns: minmax(112px, 32%) minmax(0, 1fr); gap: 8px; }
     .fixed-dimensions { grid-template-columns: minmax(0, 1fr); }
     .dimension-help { margin-left: 32%; }
+    .device-video { grid-template-columns: minmax(0, 1fr); }
 }

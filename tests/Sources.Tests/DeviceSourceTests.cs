@@ -220,6 +220,8 @@ public class DeviceSourceTests
         public Task<DeviceSnapshot?> GetSnapshotAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public bool IsBusy(string id) => false;
+
         public Task<IVideoCaptureSession?> OpenVideoAsync(string id, VideoModeRequest mode, CancellationToken cancellationToken)
         {
             Opened.Enqueue(mode);

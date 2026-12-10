@@ -1,8 +1,12 @@
 namespace NtStreamer.Core.Models.Devices;
 
-/// <summary> Устройство занято другим приложением или доступ к нему запрещён </summary>
+/// <summary> Устройство занято (открыто на сервере или другим приложением) или доступ к нему запрещён </summary>
 public sealed class CaptureDeviceBusyException(string message, Exception? innerException = null)
-    : Exception(message, innerException);
+    : Exception(message, innerException)
+{
+    /// <summary> Устройство открыто на этом сервере </summary>
+    public static CaptureDeviceBusyException InUse(string deviceName) => new($"Устройство '{deviceName}' уже используется.");
+}
 
 /// <summary> Нет запрошенного режима или операция не подходит устройству </summary>
 public sealed class CaptureModeNotSupportedException(string message) : Exception(message);

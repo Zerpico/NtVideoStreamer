@@ -80,7 +80,8 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         }, cancellationToken);
     }
 
-    public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
+    public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, Action onClose,
+        CancellationToken cancellationToken)
     {
         return Run<IVideoCaptureSession>(device, () =>
         {
@@ -95,7 +96,7 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
                     throw new CaptureModeNotSupportedException($"У устройства '{device.Name}' нет режима {mode}.");
                 }
 
-                return new VideoSession(reader, device, target);
+                return new VideoSession(reader, device, target, onClose);
             }
             catch
             {
@@ -105,7 +106,8 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         }, cancellationToken);
     }
 
-    public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, CancellationToken cancellationToken)
+    public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, Action onClose,
+        CancellationToken cancellationToken)
     {
         return Run<IAudioCaptureSession>(device, () =>
         {
@@ -118,7 +120,7 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
                         $"У устройства '{device.Name}' нет режима {mode.SampleRate} Гц, {mode.Channels} кан., {mode.Codec}.");
                 }
 
-                return new AudioSession(reader, mode);
+                return new AudioSession(reader, mode, onClose);
             }
             catch
             {
@@ -325,7 +327,8 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
         || hresult == ResultCode.VideoRecordingDevicePreempted.Code
         || hresult == ResultCode.AudioRecordingDeviceInvalidated.Code;
 
-    private sealed class VideoSession(MfReader reader, CaptureDeviceInfo device, VideoMode mode) : IVideoCaptureSession
+    private sealed class VideoSession(MfReader reader, CaptureDeviceInfo device, VideoMode mode, Action onClose)
+        : IVideoCaptureSession
     {
         public int Width => mode.Width;
         public int Height => mode.Height;
@@ -334,10 +337,14 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
 
         public CapturedFrame Read(CancellationToken cancellationToken) => ReadVideoFrame(reader, device, cancellationToken);
 
-        public void Dispose() => reader.Dispose();
+        public void Dispose()
+        {
+            reader.Dispose();
+            onClose();
+        }
     }
 
-    private sealed class AudioSession(MfReader reader, AudioCapability mode) : IAudioCaptureSession
+    private sealed class AudioSession(MfReader reader, AudioCapability mode, Action onClose) : IAudioCaptureSession
     {
         public AudioCapability Mode => mode;
 
@@ -347,6 +354,10 @@ internal sealed class MediaFoundationDeviceBackend : ICaptureDeviceBackend
             return new CapturedAudio(mode, MfReader.CopyData(sample), TimeSpan.FromTicks(timestamp));
         }
 
-        public void Dispose() => reader.Dispose();
+        public void Dispose()
+        {
+            reader.Dispose();
+            onClose();
+        }
     }
 }

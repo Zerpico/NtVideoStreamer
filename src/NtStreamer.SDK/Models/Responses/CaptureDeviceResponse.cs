@@ -31,18 +31,21 @@ public class CaptureDeviceResponse
     // Без явного порядка сериализатор ставит поля наследника (CaptureDeviceDetailsResponse) раньше id.
 
     /// <summary> Стабильный идентификатор, например <c>video-3f9a1c2b5e7d0a14</c> </summary>
-    [JsonPropertyOrder(-4)]
+    [JsonPropertyOrder(-5)]
     public string Id { get; set; } = "";
 
     /// <summary> Имя устройства в системе </summary>
-    [JsonPropertyOrder(-3)]
+    [JsonPropertyOrder(-4)]
     public string Name { get; set; } = "";
 
-    [JsonPropertyOrder(-2)]
+    [JsonPropertyOrder(-3)]
     public CaptureDeviceType Type { get; set; }
 
-    [JsonPropertyOrder(-1)]
+    [JsonPropertyOrder(-2)]
     public CaptureBackend Backend { get; set; }
+
+    [JsonPropertyOrder(-1)]
+    public bool Busy { get; set; }
 }
 
 /// <summary>Устройство захвата вместе с режимами, которые оно умеет отдавать.</summary>

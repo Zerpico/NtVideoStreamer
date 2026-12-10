@@ -10,6 +10,7 @@ using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -29,7 +30,7 @@ internal static class ChannelEndpoint
         channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfoResponse>>();
         channels.MapGet("/{path}", GetChannel).Produces<ChannelInfoResponse>().Produces(404);
         channels.MapGet("/{path}/playback", GetPlaybackOptions).Produces<PlaybackOptionsResponse>().Produces(404);
-        channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404);
+        channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404).Produces(409);
         channels.MapPatch("/{path}/disable", DisableChannel).Produces(200).Produces(404);
         channels.MapPost("/", AddSource).Produces<ChannelInfoResponse>(201).Produces(400).Produces(404).Produces(409);
         channels.MapPut("/{path}", UpdateSource).Produces<ChannelInfoResponse>().Produces(400).Produces(404)
@@ -148,9 +149,19 @@ internal static class ChannelEndpoint
     private static async Task<IResult> EnableChannel(
         string path, IChannelService service, CancellationToken ct)
     {
-        var success = await service.EnableAsync(WebUtility.UrlDecode(path), ct);
-        return success ? Results.Ok() : Results.NotFound();
+        try
+        {
+            var success = await service.EnableAsync(WebUtility.UrlDecode(path), ct);
+            return success ? Results.Ok() : Results.NotFound();
+        }
+        catch (CaptureDeviceBusyException ex)
+        {
+            return DeviceBusy(path, ex);
+        }
     }
+
+    private static IResult DeviceBusy(string path, CaptureDeviceBusyException ex) =>
+        Problem("Device busy", $"Channel '{path}': {ex.Message}", StatusCodes.Status409Conflict);
 
     private static async Task<IResult> DisableChannel(
         string path, IChannelService service, CancellationToken ct)
@@ -180,7 +191,16 @@ internal static class ChannelEndpoint
             return invalid;
         }
 
-        ChannelState? state = await service.AddSourceAsync(config!, ct);
+        ChannelState? state;
+        try
+        {
+            state = await service.AddSourceAsync(config!, ct);
+        }
+        catch (CaptureDeviceBusyException ex)
+        {
+            return DeviceBusy(request.Path, ex);
+        }
+
         if (state == null)
         {
             return Problem("Channel already exists", $"Channel '{request.Path}' already exists",
@@ -213,7 +233,16 @@ internal static class ChannelEndpoint
             return invalid;
         }
 
-        ChannelState? state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config!, ct);
+        ChannelState? state;
+        try
+        {
+            state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config!, ct);
+        }
+        catch (CaptureDeviceBusyException ex)
+        {
+            return DeviceBusy(request.Path, ex);
+        }
+
         if (state == null)
         {
             return Results.NotFound();

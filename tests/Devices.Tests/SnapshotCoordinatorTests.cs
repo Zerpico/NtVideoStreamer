@@ -52,10 +52,10 @@ public class SnapshotCoordinatorTests
         await using var coordinator = CreateImmediate();
 
         await coordinator.GetAsync(Cam1, Hd, Ct);
-        _time.Advance(TimeSpan.FromSeconds(2));
+        _time.Advance(TimeSpan.FromSeconds(4));
         var cached = await coordinator.GetAsync(Cam1, Hd, Ct);
 
-        cached.Age.Should().Be(TimeSpan.FromSeconds(2));
+        cached.Age.Should().Be(TimeSpan.FromSeconds(4));
         _calls.Should().Be(1);
 
         _time.Advance(TimeSpan.FromSeconds(1));

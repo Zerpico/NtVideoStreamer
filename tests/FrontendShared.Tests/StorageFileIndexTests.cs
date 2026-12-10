@@ -759,5 +759,14 @@ public class StorageFileIndexTests
 
         public Task<SystemMetricsResponse> GetSystemMetricsAsync(CancellationToken ct = default) =>
             throw new NotSupportedException();
+
+        public Task<IReadOnlyList<CaptureDeviceResponse>> GetDevicesAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CaptureDeviceDetailsResponse?> GetDeviceAsync(string id, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<byte[]?> GetDeviceSnapshotAsync(string id, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 }

@@ -3,6 +3,7 @@
 @page "/channels/edit/{*Path}"
 @page "/s/{ServerId}/channels/edit/{*Path}"
 @inherits ServerPageBase<ChannelEditorViewModel>
+@using System.Globalization
 @using NtStreamer.Client.Shared.Formatting
 @using NtStreamer.SDK.Models
 @using NtStreamer.SDK.Models.Responses
@@ -67,6 +68,11 @@
                                 <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.File)">
                                     <span class="choice-icon">▤</span>
                                     <span><strong>@ChannelText.SourceType(ChannelSourceKind.File)</strong><small>Файл из хранилища или загрузка нового</small></span>
+                                    <span class="choice-arrow">›</span>
+                                </button>
+                                <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.Device)">
+                                    <span class="choice-icon">◉</span>
+                                    <span><strong>@ChannelText.SourceType(ChannelSourceKind.Device)</strong><small>Камера, карта захвата и микрофон сервера</small></span>
                                     <span class="choice-arrow">›</span>
                                 </button>
                             </div>
@@ -271,6 +277,106 @@
                                     }
                                 </section>
                             }
+                        </div>
+                    }
+                    else if (ViewModel.ShowDevice)
+                    {
+                        <div class="step-content">
+                            <h2>Устройство</h2>
+                            @if (ViewModel.DeviceError is not null)
+                            {
+                                <p class="inline-error" role="alert">@ViewModel.DeviceError</p>
+                            }
+                            <section class="transcode-track device-video">
+                                <CameraSnapshot Jpeg="ViewModel.CameraSnapshot" Loading="ViewModel.IsLoadingSnapshot" Error="@ViewModel.SnapshotError" />
+                                <div class="device-video-fields">
+                                <div class="form-grid transcode-form">
+                                    <label class="field">
+                                        <span>Камера</span>
+                                        <select @bind="ViewModel.VideoDeviceId">
+                                            @if (ViewModel.Cameras.All(camera => camera.Id != ViewModel.VideoDeviceId))
+                                            {
+                                                <option value="" disabled>Выберите камеру</option>
+                                            }
+                                            @foreach (var camera in ViewModel.Cameras)
+                                            {
+                                                <option value="@camera.Id">@camera.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    @if (ViewModel.DeviceVideo is not null)
+                                    {
+                                        <label class="field">
+                                            <span>Кодек</span>
+                                            <select @bind="ViewModel.DeviceCodec">
+                                                @if (ViewModel.CameraCodecs.Count > 0)
+                                                {
+                                                    <optgroup label="С камеры">
+                                                        @foreach (var codec in ViewModel.CameraCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }
+                                                    </optgroup>
+                                                }
+                                                <optgroup label="С перекодированием">
+                                                    @foreach (var codec in ViewModel.CameraTranscodeCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }
+                                                </optgroup>
+                                            </select>
+                                        </label>
+                                        <label class="field">
+                                            <span>Разрешение</span>
+                                            <select @bind="ViewModel.DeviceSize">
+                                                @foreach (var size in ViewModel.DeviceSizes) { <option value="@ChannelEditorViewModel.SizeKey(size.Width, size.Height)">@size.Width × @size.Height</option> }
+                                            </select>
+                                        </label>
+                                        <label class="field">
+                                            <span>Частота кадров</span>
+                                            <select @bind="ViewModel.DeviceFps" @bind:culture="CultureInfo.InvariantCulture">
+                                                @foreach (var fps in ViewModel.DeviceFpsList) { <option value="@fps.ToString(CultureInfo.InvariantCulture)">@fps.ToString("0.##") FPS</option> }
+                                            </select>
+                                        </label>
+                                        @if (ViewModel.DeviceNeedsTranscode)
+                                        {
+                                            <label class="field"><span>Режим кодирования</span><select @bind="ViewModel.VideoRateMode">@foreach (var rate in RateModes) { <option value="@rate.Value">@rate.Label</option> }</select></label>
+                                            @if (ViewModel.VideoRateMode == EncoderRateMode.Quality)
+                                            {
+                                                <label class="field"><span>Качество (0–100)</span><input type="number" min="0" max="100" @bind="ViewModel.VideoQuality" /></label>
+                                            }
+                                            else if (ViewModel.VideoRateMode == EncoderRateMode.ConstantBitrate)
+                                            {
+                                                <label class="field"><span>Битрейт, Кбит/с</span><input type="number" min="1" max="100000" step="100" @bind="ViewModel.VideoBitrateKbps" /></label>
+                                            }
+                                        }
+                                    }
+                                </div>
+                                @if (ViewModel.DeviceNeedsTranscode)
+                                {
+                                    <p class="section-help">* требуется перекодирование</p>
+                                }
+                                </div>
+                            </section>
+                            <section class="transcode-track">
+                                <div class="form-grid transcode-form">
+                                    <label class="field">
+                                        <span>Микрофон</span>
+                                        <select @bind="ViewModel.AudioDeviceId">
+                                            @if (ViewModel.HasMicrophone && ViewModel.Microphones.All(microphone => microphone.Id != ViewModel.AudioDeviceId))
+                                            {
+                                                <option value="@ViewModel.AudioDeviceId" disabled>Микрофон не подключён</option>
+                                            }
+                                            <option value="">Без звука</option>
+                                            @foreach (var microphone in ViewModel.Microphones)
+                                            {
+                                                <option value="@microphone.Id">@microphone.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    @if (ViewModel.HasMicrophone)
+                                    {
+                                        <label class="field"><span>Кодек</span><select @bind="ViewModel.AudioCodec">@foreach (var codec in ChannelEditorViewModel.AudioCodecs) { <option value="@codec">@ChannelText.CodecLabel(codec)</option> }</select></label>
+                                        <label class="field"><span>Частота дискретизации</span><select @bind="ViewModel.AudioSampleRateHz">@foreach (var rate in ViewModel.SampleRates) { <option value="@rate.Hz">@Units.SampleRate(rate.Hz)</option> }</select></label>
+                                        <label class="field"><span>Каналы</span><select @bind="ViewModel.AudioChannels">@foreach (var channels in ViewModel.MicrophoneChannels) { <option value="@channels">@(channels == 1 ? "Моно" : "Стерео")</option> }</select></label>
+                                        <label class="field"><span>Битрейт, Кбит/с</span><input type="number" min="1" max="1000" step="8" @bind="ViewModel.AudioBitrateKbps" /></label>
+                                    }
+                                </div>
+                            </section>
                         </div>
                     }
 
