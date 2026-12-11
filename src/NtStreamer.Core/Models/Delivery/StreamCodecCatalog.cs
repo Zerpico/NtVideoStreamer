@@ -1,4 +1,4 @@
-namespace NtStreamer.Core.Models;
+namespace NtStreamer.Core.Models.Delivery;
 
 /// <summary>
 /// Что умеет каждый контейнер: кодеки, базовый MIME, RFC 6381-строки. Единый источник

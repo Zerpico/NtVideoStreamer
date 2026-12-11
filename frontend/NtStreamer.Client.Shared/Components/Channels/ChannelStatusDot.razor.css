@@ -1,3 +1,5 @@
 .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--colorNeutralForegroundDisabled); }
 .live { background: var(--colorPaletteGreenForeground1, #107c10); }
-.waiting { background: var(--colorPaletteDarkOrangeForeground1, #ca5010); }
+.starting { background: var(--colorPaletteBlueForeground2, #0078d4); }
+.reconnecting { background: var(--colorPaletteYellowBackground3, #e5b400); }
+.stopped { background: var(--colorPaletteRedForeground1, #c50f1f); }

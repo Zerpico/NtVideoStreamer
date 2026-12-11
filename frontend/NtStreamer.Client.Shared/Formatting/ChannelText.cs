@@ -12,6 +12,7 @@ public static class ChannelText
     {
         ChannelSourceKind.File => FileSourceLabel,
         ChannelSourceKind.Generator => GeneratorSourceLabel,
+        ChannelSourceKind.Device => DeviceSourceLabel,
         _ => "Неизвестный тип"
     };
 
@@ -19,11 +20,13 @@ public static class ChannelText
     {
         FileSourceConfig => SourceType(ChannelSourceKind.File),
         GeneratorSourceConfig => SourceType(ChannelSourceKind.Generator),
+        DeviceSourceConfig => SourceType(ChannelSourceKind.Device),
         _ => SourceType((ChannelSourceKind?)null)
     };
 
     private const string FileSourceLabel = "Файл";
     private const string GeneratorSourceLabel = "Генератор";
+    private const string DeviceSourceLabel = "Устройство";
 
     public static string CodecLabel(CodecType codec) => codec switch
     {
@@ -136,17 +139,34 @@ public static class ChannelText
         }
         else lines.Add(new("Видео", "Без перекодирования"));
         if (config.Audio is { } a)
-            lines.Add(new("Аудио", $"{Input(false)} → {CodecLabel(a.Codec)} · {Units.SampleRate(a.SampleRate)} · {a.Channels} кан." + (a.Bitrate is { } b ? $" · {Units.Bitrate(b)}" : "")));
+            lines.Add(new("Аудио", $"{Input(false)} → {CodecLabel(a.Codec)} · {Units.SampleRate(a.SampleRate.Hz)} · {a.Channels} кан." + (a.Bitrate is { } b ? $" · {Units.Bitrate(b)}" : "")));
         else lines.Add(new("Аудио", "Без перекодирования"));
         if (config.Filters is { Count: > 0 } filters)
             lines.Add(new("Фильтры", $"{filters.Count} (параметры недоступны в API)"));
         return lines;
     }
-    public static string State(ChannelInfoResponse channel) => !channel.Enabled ? "Отключён"
-        : channel.IsActive ? "В эфире" : "Не запущен";
+    public static string State(ChannelInfoResponse channel)
+    {
+        var status = channel.Status;
+        var label = status.Phase switch
+        {
+            ChannelPhase.Disabled => "Отключён",
+            ChannelPhase.Starting => "Запускается",
+            ChannelPhase.Live => "В эфире",
+            ChannelPhase.Reconnecting => "Переподключение",
+            ChannelPhase.Stopped => "Остановлен",
+            _ => "Неизвестное состояние"
+        };
+        if (status.Problem is { } problem) label += $": {problem.Message}";
+        if (status.NextAttemptAt is { } at) label += $" · повтор в {at.ToLocalTime():HH:mm:ss}";
+        return label;
+    }
 
-    public static string StateClass(ChannelInfoResponse channel) => !channel.Enabled ? "disabled"
-        : channel.IsActive ? "live" : "waiting";
+    public static string StateClass(ChannelInfoResponse channel) => channel.Status.Phase switch
+    {
+        ChannelPhase.Live => "live", ChannelPhase.Starting => "starting", ChannelPhase.Reconnecting => "reconnecting",
+        ChannelPhase.Stopped => "stopped", ChannelPhase.Disabled => "disabled", _ => "unknown"
+    };
 
     public static string Track(TrackInfoResponse track) => track switch
     {

@@ -49,7 +49,7 @@ public class RealtimeContractTests
             {
                 Path = "cam",
                 Enabled = true,
-                IsActive = true,
+                Status = new(ChannelPhase.Live),
                 Source = new GeneratorSourceConfig { Path = "cam", Width = 640, Height = 480 },
                 Tracks =
                 [

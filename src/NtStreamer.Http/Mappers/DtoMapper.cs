@@ -1,6 +1,7 @@
 ﻿using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 using NtStreamer.Http.Services;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -91,26 +92,17 @@ internal static class DtoMapper
     /// <param name="legacySizes">Ответ уходит v1-клиенту: тот не прочитает дроби, и стороны сводятся
     /// к целым пикселям либо к «не задано».</param>
     public static ChannelInfoResponse ToChannelInfo(
-        SourceConfig source, IMediaChannel? channel, bool legacySizes)
+        NtStreamer.Application.Abstractions.ChannelState state, bool legacySizes)
     {
-        if (channel == null)
-        {
-            return new ChannelInfoResponse
-            {
-                Path = source.Path,
-                Enabled = source.Enabled,
-                IsActive = false,
-                Source = ToSourceConfigInfo(source, legacySizes)
-            };
-        }
-
+        var (source, channel, status) = state;
         return new ChannelInfoResponse
         {
-            Path = channel.Path,
+            Path = source.Path,
             Enabled = source.Enabled,
-            IsActive = true,
+            Status = new((SDK.Models.Responses.ChannelPhase)status.Phase,
+                status.Problem is { } p ? new(p.Code, p.Message) : null, status.NextAttemptAt),
             Source = ToSourceConfigInfo(source, legacySizes),
-            Tracks = channel.Tracks.Select(ToTrackInfo).ToList()
+            Tracks = channel?.Tracks.Select(ToTrackInfo).ToList()
         };
     }
 
@@ -201,6 +193,11 @@ internal static class DtoMapper
         CodecType.PCM_MULAW => SDK.Models.CodecType.PCM_MULAW,
         CodecType.PCM_S16LE => SDK.Models.CodecType.PCM_S16LE,
         CodecType.PCM_S16BE => SDK.Models.CodecType.PCM_S16BE,
+        CodecType.PCM_U8 => SDK.Models.CodecType.PCM_U8,
+        CodecType.PCM_S24LE => SDK.Models.CodecType.PCM_S24LE,
+        CodecType.PCM_S32LE => SDK.Models.CodecType.PCM_S32LE,
+        CodecType.PCM_F32LE => SDK.Models.CodecType.PCM_F32LE,
+        CodecType.PCM_F64LE => SDK.Models.CodecType.PCM_F64LE,
         CodecType.ADPCM_G722 => SDK.Models.CodecType.ADPCM_G722,
         CodecType.ADPCM_G726 => SDK.Models.CodecType.ADPCM_G726,
         CodecType.ADPCM_G726LE => SDK.Models.CodecType.ADPCM_G726LE,
@@ -257,6 +254,16 @@ internal static class DtoMapper
                 MaxBitrate = gsc.MaxBitrate,
                 Quality = gsc.Quality
             },
+            DeviceSourceConfig dsc => new SDK.Models.DeviceSourceConfig
+            {
+                Path = dsc.Path,
+                Enabled = dsc.Enabled,
+                VideoDeviceId = dsc.VideoDeviceId,
+                VideoMode = dsc.VideoMode is null ? null : DeviceDtoMapper.ToSdk(dsc.VideoMode),
+                AudioDeviceId = dsc.AudioDeviceId,
+                AudioMode = dsc.AudioMode is null ? null : DeviceDtoMapper.ToAudioCapability(dsc.AudioMode),
+                Transcoding = dsc.Transcoding is null ? null : ToSdkTranscoding(dsc.Transcoding, legacySizes)
+            },
             _ => throw new ArgumentException($"Unknown source type: {config.GetType().Name}")
         };
     }
@@ -286,6 +293,16 @@ internal static class DtoMapper
             Bitrate = generator.Bitrate,
             MaxBitrate = generator.MaxBitrate,
             Quality = generator.Quality
+        },
+        SDK.Models.DeviceSourceConfig device => new DeviceSourceConfig
+        {
+            Path = device.Path,
+            Enabled = device.Enabled,
+            VideoDeviceId = device.VideoDeviceId,
+            VideoMode = device.VideoMode is null ? null : DeviceDtoMapper.ToCore(device.VideoMode),
+            AudioDeviceId = device.AudioDeviceId,
+            AudioMode = device.AudioMode is null ? null : DeviceDtoMapper.ToCore(device.AudioMode),
+            Transcoding = device.Transcoding is null ? null : ToCoreTranscoding(device.Transcoding)
         },
         _ => throw new ArgumentException($"Unknown source type: {sdkConfig.GetType().Name}")
     };
@@ -332,7 +349,7 @@ internal static class DtoMapper
             Audio = tc.Audio is null ? null : new SDK.Models.AudioTranscodeConfig
             {
                 Codec = ToSdkCodecType(tc.Audio.Codec),
-                SampleRate = tc.Audio.SampleRate,
+                SampleRate = SDK.Models.SampleRate.TryCreate(tc.Audio.SampleRate.Hz, out var sdkRate) ? sdkRate : default,
                 Channels = tc.Audio.Channels,
                 Bitrate = tc.Audio.Bitrate
             }
@@ -368,7 +385,7 @@ internal static class DtoMapper
             Audio = tc.Audio is null ? null : new AudioTranscodeConfig
             {
                 Codec = ToCoreCodecType(tc.Audio.Codec) ?? CodecType.AAC,
-                SampleRate = tc.Audio.SampleRate,
+                SampleRate = SampleRate.TryCreate(tc.Audio.SampleRate.Hz, out var coreRate) ? coreRate : default,
                 Channels = tc.Audio.Channels,
                 Bitrate = tc.Audio.Bitrate
             }
@@ -401,6 +418,11 @@ internal static class DtoMapper
         SDK.Models.CodecType.PCM_MULAW => CodecType.PCM_MULAW,
         SDK.Models.CodecType.PCM_S16LE => CodecType.PCM_S16LE,
         SDK.Models.CodecType.PCM_S16BE => CodecType.PCM_S16BE,
+        SDK.Models.CodecType.PCM_U8 => CodecType.PCM_U8,
+        SDK.Models.CodecType.PCM_S24LE => CodecType.PCM_S24LE,
+        SDK.Models.CodecType.PCM_S32LE => CodecType.PCM_S32LE,
+        SDK.Models.CodecType.PCM_F32LE => CodecType.PCM_F32LE,
+        SDK.Models.CodecType.PCM_F64LE => CodecType.PCM_F64LE,
         SDK.Models.CodecType.ADPCM_G722 => CodecType.ADPCM_G722,
         SDK.Models.CodecType.ADPCM_G726 => CodecType.ADPCM_G726,
         SDK.Models.CodecType.ADPCM_G726LE => CodecType.ADPCM_G726LE,

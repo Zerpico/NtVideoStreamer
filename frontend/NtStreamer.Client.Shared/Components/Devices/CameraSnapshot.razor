@@ -1,0 +1,25 @@
+@* Кадр с камеры или заглушка, пока кадра нет. *@
+
+<div class="camera-snapshot">
+    @if (Jpeg is { Length: > 0 } jpeg)
+    {
+        <img src="@($"data:image/jpeg;base64,{Convert.ToBase64String(jpeg)}")" alt="Кадр с камеры" />
+        @if (Loading)
+        {
+            <span class="snapshot-status">Обновление…</span>
+        }
+    }
+    else
+    {
+        <div class="snapshot-missing">
+            <FluentIcon Value="@(new Icons.Regular.Size20.VideoUsb())" />
+            <span>@(Loading ? "Снимок с камеры…" : Error ?? "Превью недоступно")</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public byte[]? Jpeg { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? Error { get; set; }
+}

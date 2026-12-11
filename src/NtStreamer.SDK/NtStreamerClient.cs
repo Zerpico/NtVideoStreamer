@@ -98,7 +98,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ChannelInfoResponse> AddSourceAsync(SourceConfig request, CancellationToken ct = default)
     {
         var response = await _httpClient.PostAsJsonAsync("api/v2/channels/", request, _jsonOptions, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound && request is not DeviceSourceConfig)
         {
             if (request is GeneratorSourceConfig generator &&
                 (generator.Bitrate is not null || generator.MaxBitrate is not null || generator.Quality is not null))
@@ -115,7 +115,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     {
         var encoded = WebUtility.UrlEncode(path);
         var response = await _httpClient.PutAsJsonAsync($"api/v2/channels/{encoded}", request, _jsonOptions, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound && request is not DeviceSourceConfig)
         {
             if (request is GeneratorSourceConfig generator &&
                 (generator.Bitrate is not null || generator.MaxBitrate is not null || generator.Quality is not null))
@@ -124,7 +124,9 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         }
 
         // Второй 404 - уже настоящий: канала нет. Первый означал только «сервер не знает v2».
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        // У источника-устройства 404 с ProblemDetails - «устройство не найдено», пустой - «канала нет».
+        if (response.StatusCode == HttpStatusCode.NotFound
+            && (request is not DeviceSourceConfig || response.Content.Headers.ContentType?.MediaType != "application/problem+json"))
             return null;
 
         await EnsureSuccessAsync(response, ct);
@@ -358,6 +360,31 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
 
         await EnsureSuccessAsync(response, ct);
         return true;
+    }
+
+    public async Task<IReadOnlyList<CaptureDeviceResponse>> GetDevicesAsync(CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/devices", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<CaptureDeviceResponse>>(_jsonOptions, ct) ?? [];
+    }
+
+    public async Task<CaptureDeviceDetailsResponse?> GetDeviceAsync(string id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/devices/{WebUtility.UrlEncode(id)}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CaptureDeviceDetailsResponse>(_jsonOptions, ct);
+    }
+
+    public async Task<byte[]?> GetDeviceSnapshotAsync(string id, CancellationToken ct = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/devices/{WebUtility.UrlEncode(id)}/snapshot", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
     public void Dispose() => Realtime.Dispose();

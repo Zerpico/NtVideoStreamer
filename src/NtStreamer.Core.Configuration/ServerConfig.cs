@@ -27,6 +27,13 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
 
     public ServerConfig() { }
 
+    public ServerConfig WithSources(List<SourceConfig> sources)
+    {
+        var copy = (ServerConfig)MemberwiseClone();
+        copy.Sources = sources;
+        return copy;
+    }
+
     public ServerConfig CreateDefault() => new()
     {
         Http = new(8080),

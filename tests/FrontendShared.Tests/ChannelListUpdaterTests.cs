@@ -33,7 +33,7 @@ public class ChannelListUpdaterTests
 
         ChannelListItem item = items.Should().ContainSingle().Subject;
         item.Channel.Enabled.Should().BeFalse();
-        item.IsActive.Should().BeFalse();
+        item.Channel.Status.Phase.Should().Be(ChannelPhase.Disabled);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class ChannelListUpdaterTests
         {
             Path = path,
             Enabled = enabled,
-            IsActive = enabled,
+            Status = new(enabled ? ChannelPhase.Live : ChannelPhase.Disabled),
             Source = new GeneratorSourceConfig { Path = path }
         };
     }

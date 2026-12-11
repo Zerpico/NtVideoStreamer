@@ -5,8 +5,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Delivery;
+using NtStreamer.Application.Devices;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
+using NtStreamer.Core.Models.Devices;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -26,9 +30,9 @@ internal static class ChannelEndpoint
         channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfoResponse>>();
         channels.MapGet("/{path}", GetChannel).Produces<ChannelInfoResponse>().Produces(404);
         channels.MapGet("/{path}/playback", GetPlaybackOptions).Produces<PlaybackOptionsResponse>().Produces(404);
-        channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404);
+        channels.MapPatch("/{path}/enable", EnableChannel).Produces(200).Produces(404).Produces(409);
         channels.MapPatch("/{path}/disable", DisableChannel).Produces(200).Produces(404);
-        channels.MapPost("/", AddSource).Produces<ChannelInfoResponse>(201).Produces(400).Produces(409);
+        channels.MapPost("/", AddSource).Produces<ChannelInfoResponse>(201).Produces(400).Produces(404).Produces(409);
         channels.MapPut("/{path}", UpdateSource).Produces<ChannelInfoResponse>().Produces(400).Produces(404)
             .Produces(409);
         channels.MapDelete("/{path}", RemoveSource).Produces(200).Produces(404);
@@ -43,7 +47,7 @@ internal static class ChannelEndpoint
 
         channelsV2.MapGet("/", GetAllChannelsV2).Produces<IReadOnlyList<ChannelInfoResponse>>();
         channelsV2.MapGet("/{path}", GetChannelV2).Produces<ChannelInfoResponse>().Produces(404);
-        channelsV2.MapPost("/", AddSourceV2).Produces<ChannelInfoResponse>(201).Produces(400).Produces(409);
+        channelsV2.MapPost("/", AddSourceV2).Produces<ChannelInfoResponse>(201).Produces(400).Produces(404).Produces(409);
         channelsV2.MapPut("/{path}", UpdateSourceV2).Produces<ChannelInfoResponse>().Produces(400).Produces(404)
             .Produces(409);
 
@@ -64,7 +68,7 @@ internal static class ChannelEndpoint
         IChannelService service, CancellationToken ct, bool legacySizes)
     {
         IReadOnlyList<ChannelState> states = await service.GetAllChannelsAsync(ct);
-        var result = states.Select(s => DtoMapper.ToChannelInfo(s.Source, s.ActiveChannel, legacySizes)).ToList();
+        var result = states.Select(s => DtoMapper.ToChannelInfo(s, legacySizes)).ToList();
         return Results.Ok(result);
     }
 
@@ -89,7 +93,7 @@ internal static class ChannelEndpoint
             return Results.NotFound();
         }
 
-        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, legacySizes));
+        return Results.Ok(DtoMapper.ToChannelInfo(state, legacySizes));
     }
 
     /// <summary>
@@ -113,7 +117,7 @@ internal static class ChannelEndpoint
         }
 
         IMediaChannel? channel = channels.TryGetChannel(decodedPath);
-        if (channel == null)
+        if (channel == null || channel.Tracks.Count == 0 || state.Status.Phase is Core.Models.ChannelPhase.Stopped or Core.Models.ChannelPhase.Disabled)
         {
             return Results.Ok(new PlaybackOptionsResponse());
         }
@@ -145,9 +149,19 @@ internal static class ChannelEndpoint
     private static async Task<IResult> EnableChannel(
         string path, IChannelService service, CancellationToken ct)
     {
-        var success = await service.EnableAsync(WebUtility.UrlDecode(path), ct);
-        return success ? Results.Ok() : Results.NotFound();
+        try
+        {
+            var success = await service.EnableAsync(WebUtility.UrlDecode(path), ct);
+            return success ? Results.Ok() : Results.NotFound();
+        }
+        catch (CaptureDeviceBusyException ex)
+        {
+            return DeviceBusy(path, ex);
+        }
     }
+
+    private static IResult DeviceBusy(string path, CaptureDeviceBusyException ex) =>
+        Problem("Device busy", $"Channel '{path}': {ex.Message}", StatusCodes.Status409Conflict);
 
     private static async Task<IResult> DisableChannel(
         string path, IChannelService service, CancellationToken ct)
@@ -156,26 +170,37 @@ internal static class ChannelEndpoint
         return success ? Results.Ok() : Results.NotFound();
     }
 
-    private static Task<IResult> AddSource(SourceConfig request, IChannelService service, CancellationToken ct)
+    private static Task<IResult> AddSource(
+        SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
-        return AddSourceCore(request, service, ct, 1);
+        return AddSourceCore(request, service, devices, ct, 1);
     }
 
-    private static Task<IResult> AddSourceV2(SourceConfig request, IChannelService service, CancellationToken ct)
+    private static Task<IResult> AddSourceV2(
+        SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
-        return AddSourceCore(request, service, ct, 2);
+        return AddSourceCore(request, service, devices, ct, 2);
     }
 
     private static async Task<IResult> AddSourceCore(
-        SourceConfig request, IChannelService service, CancellationToken ct, int apiVersion)
+        SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct, int apiVersion)
     {
-        if (ValidateSource(request, apiVersion) is { } invalid)
+        var (config, invalid) = await ToValidConfigAsync(request, apiVersion, devices, ct);
+        if (invalid is not null)
         {
             return invalid;
         }
 
-        var config = DtoMapper.ToSourceConfig(request);
-        ChannelState? state = await service.AddSourceAsync(config, ct);
+        ChannelState? state;
+        try
+        {
+            state = await service.AddSourceAsync(config!, ct);
+        }
+        catch (CaptureDeviceBusyException ex)
+        {
+            return DeviceBusy(request.Path, ex);
+        }
+
         if (state == null)
         {
             return Problem("Channel already exists", $"Channel '{request.Path}' already exists",
@@ -183,37 +208,86 @@ internal static class ChannelEndpoint
         }
 
         return Results.Created($"/api/v{apiVersion}/channels/{state.Source.Path}",
-            DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, apiVersion < 2));
+            DtoMapper.ToChannelInfo(state, apiVersion < 2));
     }
 
     private static Task<IResult> UpdateSource(
-        string path, SourceConfig request, IChannelService service, CancellationToken ct)
+        string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
-        return UpdateSourceCore(path, request, service, ct, 1);
+        return UpdateSourceCore(path, request, service, devices, ct, 1);
     }
 
     private static Task<IResult> UpdateSourceV2(
-        string path, SourceConfig request, IChannelService service, CancellationToken ct)
+        string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
-        return UpdateSourceCore(path, request, service, ct, 2);
+        return UpdateSourceCore(path, request, service, devices, ct, 2);
     }
 
     private static async Task<IResult> UpdateSourceCore(
-        string path, SourceConfig request, IChannelService service, CancellationToken ct, int apiVersion)
+        string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct,
+        int apiVersion)
     {
-        if (ValidateSource(request, apiVersion) is { } invalid)
+        var (config, invalid) = await ToValidConfigAsync(request, apiVersion, devices, ct);
+        if (invalid is not null)
         {
             return invalid;
         }
 
-        var config = DtoMapper.ToSourceConfig(request);
-        ChannelState? state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config, ct);
+        ChannelState? state;
+        try
+        {
+            state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config!, ct);
+        }
+        catch (CaptureDeviceBusyException ex)
+        {
+            return DeviceBusy(request.Path, ex);
+        }
+
         if (state == null)
         {
             return Results.NotFound();
         }
 
-        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, apiVersion < 2));
+        return Results.Ok(DtoMapper.ToChannelInfo(state, apiVersion < 2));
+    }
+
+    /// <summary>
+    /// Проверка и маппинг источника. Устройство сверяется с подключёнными: нет такого - 404,
+    /// не того типа или без заданного режима - 400.
+    /// </summary>
+    private static async Task<(Core.Configuration.SourceConfig? Config, IResult? Error)> ToValidConfigAsync(
+        SourceConfig request, int apiVersion, ICaptureDeviceService devices, CancellationToken ct)
+    {
+        if (ValidateSource(request, apiVersion) is { } invalid)
+        {
+            return (null, invalid);
+        }
+
+        Core.Configuration.SourceConfig config;
+        try
+        {
+            config = DtoMapper.ToSourceConfig(request);
+        }
+        catch (ArgumentException ex)
+        {
+            return (null, Problem("Invalid source", $"Channel '{request.Path}': {ex.Message}",
+                StatusCodes.Status400BadRequest));
+        }
+
+        if (config is Core.Configuration.DeviceSourceConfig device)
+        {
+            DeviceSourceProblem? problem;
+            try { problem = await DeviceSourceValidator.ValidateAsync(device, devices, ct, rejectBusy: device.Enabled); }
+            catch (CaptureDeviceBusyException ex) { return (null, DeviceBusy(request.Path, ex)); }
+            if (problem is null) return (config, null);
+            return problem.DeviceMissing
+                ? (null, Problem("Device not found", $"Channel '{request.Path}': {problem.Message}",
+                    StatusCodes.Status404NotFound))
+                : (null, Problem("Invalid device source", $"Channel '{request.Path}': {problem.Message}",
+                    StatusCodes.Status400BadRequest));
+        }
+
+        return (config, null);
     }
 
     /// <summary>
@@ -292,7 +366,14 @@ internal static class ChannelEndpoint
 
         // v1 обязана принимать то, что шлют старые клиенты: отказ сломал бы их молча вместо того,
         // чтобы честно отклонить на новой версии. Поэтому жёсткие правила - только v2.
-        if (apiVersion >= 2 && request is FileSourceConfig { Transcoding: { } transcoding })
+        // Источника-устройства у старых клиентов нет: его правила действуют всегда.
+        var transcoding = request switch
+        {
+            FileSourceConfig file when apiVersion >= 2 => file.Transcoding,
+            DeviceSourceConfig device => device.Transcoding,
+            _ => null
+        };
+        if (transcoding is not null)
         {
             var error = ValidateVideo(transcoding.Video) ?? ValidateAudio(transcoding.Audio);
             if (error is not null)
@@ -312,7 +393,7 @@ internal static class ChannelEndpoint
             return null;
         }
 
-        if (!IsDeliverable(TranscodeCatalog.VideoCodecs, video.Codec))
+        if (!TranscodeCatalog.VideoCodecs.Contains(video.Codec))
         {
             return $"видео {video.Codec} сервер не отдаёт - выберите одно из {Join(TranscodeCatalog.VideoCodecs)}.";
         }
@@ -362,15 +443,15 @@ internal static class ChannelEndpoint
             return null;
         }
 
-        if (!IsDeliverable(TranscodeCatalog.AudioCodecs, audio.Codec))
+        if (!TranscodeCatalog.AudioCodecs.Contains(audio.Codec))
         {
             return $"аудио {audio.Codec} сервер не отдаёт - выберите одно из {Join(TranscodeCatalog.AudioCodecs)}.";
         }
 
-        IReadOnlyList<int> rates = TranscodeCatalog.SampleRatesFor(audio.Codec);
+        IReadOnlyList<SDK.Models.SampleRate> rates = TranscodeCatalog.SampleRatesFor(audio.Codec);
         if (!rates.Contains(audio.SampleRate))
         {
-            return $"{audio.SampleRate} Гц - не частота для {audio.Codec}; допустимы: {string.Join(", ", rates)}.";
+            return $"{audio.SampleRate.Hz} Гц - не частота для {audio.Codec}; допустимы: {string.Join(", ", rates.Select(r => r.Hz))}.";
         }
 
         // EncoderFactory сводит каналы к моно или стерео молча, а нечётное число ломает разметку
@@ -386,17 +467,6 @@ internal static class ChannelEndpoint
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Кодек доставляется хотя бы одним браузерным контейнером и относится к этому роду дорожек.
-    /// Пересечение контейнеров было бы неверно: H.264 живёт только в fMP4, VP8 - только в WebM.</summary>
-    private static bool IsDeliverable(IReadOnlyList<SDK.Models.CodecType> ofThisKind, SDK.Models.CodecType codec)
-    {
-        return ofThisKind.Contains(codec)
-               && DtoMapper.ToCoreCodecType(codec) is { } core
-               && (StreamCodecCatalog.CanDeliver(Core.Models.StreamContainer.Fmp4, core)
-                   || StreamCodecCatalog.CanDeliver(Core.Models.StreamContainer.Webm, core));
     }
 
     private static string Join(IReadOnlyList<SDK.Models.CodecType> codecs)

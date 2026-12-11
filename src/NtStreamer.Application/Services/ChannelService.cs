@@ -3,13 +3,18 @@ using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Configuration;
 using NtStreamer.Application.Realtime;
 using NtStreamer.Core.Abstractions;
+using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Models.Devices;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Application.Services;
 
 internal sealed class ChannelService : IChannelService
 {
     private readonly ISourceManager _sourceManager;
+    private readonly ChannelStatusStore _statuses;
+    private readonly ICaptureDeviceService? _devices;
     private readonly IChannelRegistry _channelRegistry;
     private readonly IAppConfigurationProvider<ServerConfig> _configProvider;
     private readonly IChannelChangeBus _changes;
@@ -24,9 +29,11 @@ internal sealed class ChannelService : IChannelService
         IChannelRegistry channelRegistry,
         IAppConfigurationProvider<ServerConfig> configProvider,
         IChannelChangeBus changes,
-        ILogger<ChannelService> logger)
+        ILogger<ChannelService> logger, ChannelStatusStore statuses, ICaptureDeviceService? devices = null)
     {
         _sourceManager = sourceManager;
+        _statuses = statuses;
+        _devices = devices;
         _channelRegistry = channelRegistry;
         _configProvider = configProvider;
         _changes = changes;
@@ -40,8 +47,7 @@ internal sealed class ChannelService : IChannelService
 
         foreach (var source in sources)
         {
-            var channel = _channelRegistry.TryGetChannel(source.Path);
-            result.Add(new ChannelState(source, channel));
+            result.Add(Snapshot(source));
         }
 
         return Task.FromResult<IReadOnlyList<ChannelState>>(result);
@@ -55,9 +61,11 @@ internal sealed class ChannelService : IChannelService
         if (source == null)
             return Task.FromResult<ChannelState?>(null);
 
-        var channel = _channelRegistry.TryGetChannel(normalizedPath);
-        return Task.FromResult<ChannelState?>(new ChannelState(source, channel));
+        return Task.FromResult<ChannelState?>(Snapshot(source));
     }
+
+    private ChannelState Snapshot(SourceConfig source) => new(source, _channelRegistry.TryGetChannel(source.Path),
+        source.Enabled ? _statuses.Find(source.Path)?.Status ?? ChannelStatus.Starting : ChannelStatus.Disabled);
 
     public Task<bool> EnableAsync(string path, CancellationToken ct) =>
         MutateAsync(() => EnableCoreAsync(path, ct), ct);
@@ -94,26 +102,24 @@ internal sealed class ChannelService : IChannelService
         if (source == null)
             return false;
         if (source.Enabled)
-            return false;
+        {
+            if (_statuses.Find(source.Path)?.Status.Phase != ChannelPhase.Stopped) return true;
+            ct.ThrowIfCancellationRequested();
+            if (!await _sourceManager.DetachAsync(source.Path, CancellationToken.None))
+                throw new InvalidOperationException($"Failed to detach source '{source.Path}'.");
+            await StartAsync(source, CancellationToken.None);
+            return true;
+        }
 
-        var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = true; return c; });
+        var enabledSource = source.Clone();
+        enabledSource.Enabled = true;
+        CheckDeviceAvailability(enabledSource);
+        var newSources = UpdateSourceInList(normalizedPath, (_, _) => enabledSource);
         await SaveConfigAsync(newSources, ct);
-
-        try
-        {
-            var enabledSource = source.Clone();
-            enabledSource.Enabled = true;
-            await _sourceManager.AttachAsync(enabledSource, ct);
+        var started = await ApplyAndNotifyAsync(() => StartAsync(enabledSource, CancellationToken.None),
+            new ChannelChange(normalizedPath, ChannelChangeKind.Updated));
+        if (started)
             _logger.LogInformation("Channel '{Path}' enabled", normalizedPath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to enable channel '{Path}'", normalizedPath);
-            _changes.Publish(new ChannelChange(normalizedPath, ChannelChangeKind.Updated));
-            return false;
-        }
-
-        _changes.Publish(new ChannelChange(normalizedPath, ChannelChangeKind.Updated));
         return true;
     }
 
@@ -126,13 +132,17 @@ internal sealed class ChannelService : IChannelService
         if (!source.Enabled)
             return false;
 
-        if (!await _sourceManager.DetachAsync(normalizedPath, ct))
-            return false;
+        var newSources = UpdateSourceInList(normalizedPath, (s, _) =>
+        {
+            var c = s.Clone();
+            c.Enabled = false;
+            return c;
+        });
 
-        var newSources = UpdateSourceInList(normalizedPath, (s, _) => { var c = s.Clone(); c.Enabled = false; return c; });
         await SaveConfigAsync(newSources, ct);
-
-        _changes.Publish(new ChannelChange(normalizedPath, ChannelChangeKind.Updated));
+        if (!await ApplyAndNotifyAsync(() => _sourceManager.DetachAsync(normalizedPath, CancellationToken.None),
+                new ChannelChange(normalizedPath, ChannelChangeKind.Updated)))
+            return false;
         _logger.LogInformation("Channel '{Path}' disabled", normalizedPath);
         return true;
     }
@@ -144,26 +154,15 @@ internal sealed class ChannelService : IChannelService
         if (existing != null)
             return null;
 
+        CheckDeviceAvailability(config);
         var newSources = _configProvider.Current.Sources.ToList();
         newSources.Add(config);
         await SaveConfigAsync(newSources, ct);
 
-        if (config.Enabled)
-        {
-            try
-            {
-                await _sourceManager.AttachAsync(config, ct);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to start producer for '{Path}'", config.Path);
-            }
-        }
+        await ApplyAndNotifyAsync(() => config.Enabled ? StartAsync(config, CancellationToken.None) : Task.FromResult(true),
+            new ChannelChange(config.Path, ChannelChangeKind.Added));
 
-        _changes.Publish(new ChannelChange(config.Path, ChannelChangeKind.Added));
-
-        var channel = _channelRegistry.TryGetChannel(config.Path);
-        return new ChannelState(config, channel);
+        return Snapshot(config);
     }
 
     private async Task<bool> RemoveSourceCoreAsync(string path, CancellationToken ct)
@@ -173,14 +172,14 @@ internal sealed class ChannelService : IChannelService
         if (source == null)
             return false;
 
-        await _sourceManager.DetachAsync(normalizedPath, ct);
-
         var newSources = _configProvider.Current.Sources
             .Where(s => !s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase))
             .ToList();
         await SaveConfigAsync(newSources, ct);
 
-        _changes.Publish(new ChannelChange(normalizedPath, ChannelChangeKind.Removed));
+        if (!await ApplyAndNotifyAsync(() => _sourceManager.DetachAsync(normalizedPath, CancellationToken.None),
+                new ChannelChange(normalizedPath, ChannelChangeKind.Removed)))
+            return false;
         _logger.LogInformation("Channel '{Path}' removed", normalizedPath);
         return true;
     }
@@ -195,78 +194,55 @@ internal sealed class ChannelService : IChannelService
             return null;
 
         var pathChanged = !existing.Path.Equals(newConfig.Path, StringComparison.OrdinalIgnoreCase);
+        if (pathChanged && FindSource(newConfig.Path) != null)
+            return null;
 
-        if (pathChanged)
+        CheckDeviceAvailability(newConfig, existing);
+        var newSources = _configProvider.Current.Sources
+            .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
+            .ToList();
+        await SaveConfigAsync(newSources, ct);
+
+        await ApplyAndNotifyAsync(async () =>
         {
-            var existingWithNewPath = FindSource(newConfig.Path);
-            if (existingWithNewPath != null)
-                return null;
+            if (existing.Enabled && !await _sourceManager.DetachAsync(normalizedPath, CancellationToken.None))
+                throw new InvalidOperationException($"Failed to detach source '{normalizedPath}'.");
+            return !newConfig.Enabled || await StartAsync(newConfig, CancellationToken.None);
+        }, new ChannelChange(newConfig.Path, ChannelChangeKind.Updated, pathChanged ? normalizedPath : null));
 
-            await _sourceManager.DetachAsync(normalizedPath, ct);
+        return Snapshot(newConfig);
+    }
 
-            var newSources = _configProvider.Current.Sources
-                .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
-                .ToList();
-            await SaveConfigAsync(newSources, ct);
-
-            if (newConfig.Enabled)
-            {
-                try
-                {
-                    await _sourceManager.AttachAsync(newConfig, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to restart producer for '{Path}'", newConfig.Path);
-                }
-            }
-        }
-        else
+    /// <summary> Запуск источника; false - источник не создан (ошибка в логе) </summary>
+    private async Task<bool> StartAsync(SourceConfig config, CancellationToken ct)
+    {
+        try
         {
-            var wasEnabled = existing.Enabled;
-            var shouldBeEnabled = newConfig.Enabled;
-
-            var newSources = _configProvider.Current.Sources
-                .Select(s => s.Path.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) ? newConfig : s)
-                .ToList();
-            await SaveConfigAsync(newSources, ct);
-
-            if (wasEnabled && !shouldBeEnabled)
-            {
-                await _sourceManager.DetachAsync(normalizedPath, ct);
-            }
-            else if (!wasEnabled && shouldBeEnabled)
-            {
-                try
-                {
-                    await _sourceManager.AttachAsync(newConfig, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to start producer for '{Path}'", normalizedPath);
-                }
-            }
-            else if (wasEnabled && shouldBeEnabled)
-            {
-                await _sourceManager.DetachAsync(normalizedPath, ct);
-                try
-                {
-                    await _sourceManager.AttachAsync(newConfig, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to restart producer for '{Path}'", normalizedPath);
-                }
-            }
+            return await _sourceManager.AttachAsync(config, ct) is not null;
         }
+        catch (Exception ex) when (ex is not CaptureDeviceBusyException)
+        {
+            _logger.LogError(ex, "Failed to start producer for '{Path}'", config.Path);
+            return false;
+        }
+    }
 
-        _changes.Publish(new ChannelChange(
-            newConfig.Path,
-            ChannelChangeKind.Updated,
-            pathChanged ? normalizedPath : null));
-
-        var channel = _channelRegistry.TryGetChannel(newConfig.Path);
-        return new ChannelState(newConfig, channel);
+    // Только при изменении конфига, внутри _mutations. Starting учитываем до открытия сессии,
+    // чтобы два последовательных запроса не успели записать одну и ту же камеру.
+    private void CheckDeviceAvailability(SourceConfig candidate, SourceConfig? previous = null)
+    {
+        if (candidate is not DeviceSourceConfig { Enabled: true } device) return;
+        foreach (var id in new[] { device.VideoDeviceId, device.AudioDeviceId })
+        {
+            if (id is null) continue;
+            bool Uses(DeviceSourceConfig d) => string.Equals(d.VideoDeviceId, id, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d.AudioDeviceId, id, StringComparison.OrdinalIgnoreCase);
+            bool StartingOrLive(DeviceSourceConfig d) => _statuses.Find(d.Path)?.Status.Phase is ChannelPhase.Starting or ChannelPhase.Live;
+            if (_configProvider.Current.Sources.OfType<DeviceSourceConfig>().Any(d => d.Enabled && d != previous && Uses(d) && StartingOrLive(d)))
+                throw CaptureDeviceBusyException.InUse(id);
+            if (_devices?.IsBusy(id) == true && !(previous is DeviceSourceConfig { Enabled: true } own && Uses(own) && StartingOrLive(own)))
+                throw CaptureDeviceBusyException.InUse(id);
+        }
     }
 
     private SourceConfig? FindSource(string path)
@@ -282,10 +258,13 @@ internal sealed class ChannelService : IChannelService
             .ToList();
     }
 
-    private async Task SaveConfigAsync(List<SourceConfig> newSources, CancellationToken ct)
+    private Task SaveConfigAsync(List<SourceConfig> newSources, CancellationToken ct) =>
+        _configProvider.SaveAsync(_configProvider.Current.WithSources(newSources), ct);
+
+    // Конфиг уже записан: подписчикам нужно перечитать его даже при ошибке запуска.
+    private async Task<bool> ApplyAndNotifyAsync(Func<Task<bool>> apply, ChannelChange change)
     {
-        var current = _configProvider.Current;
-        current.Sources = newSources;
-        await _configProvider.SaveAsync(current, ct);
+        try { return await apply(); }
+        finally { _changes.Publish(change); }
     }
 }

@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NtStreamer.Application.Realtime;
+using NtStreamer.Application.Abstractions;
+using NtStreamer.Application.Configuration;
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
@@ -103,7 +105,7 @@ public class ProducerRegistryTests
         Assert.Equal(0, channel.SubscriberCount);
     }
 
-    private static (ChannelRegistryService Channels, ProducerRegistryService Producers) CreateRegistries()
+    private static (ChannelRegistryService Channels, ProducerRegistryService Producers) CreateRegistries(ChannelStatusStore? statuses = null)
     {
         var metricsSink = new MetricsSink(new StaticOptionsMonitor<TelemetryConfig>(new TelemetryConfig()));
         var changes = new ChannelChangeBus(
@@ -113,7 +115,7 @@ public class ProducerRegistryTests
             Options.Create(new CommonConfig()),
             metricsSink,
             changes,
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance, statuses ?? new ChannelStatusStore(changes));
         var producers = new ProducerRegistryService(channels, NullLogger<ProducerRegistryService>.Instance);
         producers.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return (channels, producers);
@@ -224,18 +226,118 @@ public class ProducerRegistryTests
         Assert.Single(channel.Tracks);
     }
 
+    /// <summary>
+    /// Источник, который при старте ещё не знает треков (устройство подключается):
+    /// канал есть, но пустой, и ожидающий зритель дожидается объявления треков.
+    /// </summary>
+    [Fact]
+    public async Task WaitForProducer_WaitsUntilProducerDeclaresTracks()
+    {
+        var (channels, producers) = CreateRegistries();
+        var producer = new FakeProducer("ch8") { DeclareOnStart = false };
+
+        await producers.AttachProducerAsync(producer, CancellationToken.None);
+        var waiting = ((IChannelRegistry)channels).WaitForProducerAsync(
+            "ch8", TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.Empty(channels.TryGetChannel("ch8")!.Tracks);
+        Assert.False(waiting.IsCompleted);
+
+        producer.DeclareTracks();
+
+        var channel = await waiting;
+        Assert.Single(channel.Tracks);
+    }
+
+    [Fact]
+    public async Task Enable_RetriesOnlyStoppedSource_WithoutWritingConfiguration()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var changes = new ChannelChangeBus(Options.Create(new RealtimeConfig()), NullLogger<ChannelChangeBus>.Instance);
+        var statuses = new ChannelStatusStore(changes);
+        var (channels, producers) = CreateRegistries(statuses);
+        var config = new ServerConfig { Sources = [new GeneratorSourceConfig { Path = "camera", Enabled = true }] };
+        var manager = new SourceManager(new TestFactory(), producers, Options.Create(config), NullLogger<SourceManager>.Instance, statuses);
+        var service = new ChannelService(manager, channels, new ReadOnlyConfig(config), changes, NullLogger<ChannelService>.Instance, statuses);
+        await manager.StartAsync(ct);
+        var original = channels.TryGetChannel("camera")!;
+        Assert.Equal(ChannelPhase.Starting, (await service.GetChannelAsync("camera", ct))!.Status.Phase);
+        original.Publish(PooledMediaPacket.Create(new byte[] { 1 }, CodecType.H264, 0, TimeSpan.Zero, true));
+        Assert.Equal(ChannelPhase.Live, (await service.GetChannelAsync("camera", ct))!.Status.Phase);
+        Assert.True(await service.EnableAsync("camera", ct));
+        original.ReportStatus(new(ChannelPhase.Reconnecting));
+        Assert.True(await service.EnableAsync("camera", ct));
+        Assert.Same(original, channels.TryGetChannel("camera"));
+        original.ReportStatus(new(ChannelPhase.Stopped, new("window_closed", "окно захвата закрыто")));
+        Assert.True(await service.EnableAsync("camera", ct));
+        var restarted = channels.TryGetChannel("camera")!;
+        Assert.NotSame(original, restarted);
+        original.ReportStatus(new(ChannelPhase.Stopped));
+        Assert.Equal(ChannelPhase.Starting, (await service.GetChannelAsync("camera", ct))!.Status.Phase);
+        Assert.Single(restarted.Tracks);
+        await manager.StopAsync(ct);
+    }
+
+    private sealed class ReadOnlyConfig(ServerConfig config) : IAppConfigurationProvider<ServerConfig>
+    {
+        public ServerConfig Current => config;
+        public Task SaveAsync(ServerConfig value, CancellationToken ct) => throw new InvalidOperationException("Unexpected save");
+    }
+
+    [Theory]
+    [InlineData(true, "not_found")]
+    [InlineData(false, "access_denied")]
+    public async Task FactoryFailure_IsVisibleWithoutMediaChannel_AndCanRestart(bool missing, string code)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var changes = new ChannelChangeBus(Options.Create(new RealtimeConfig()), NullLogger<ChannelChangeBus>.Instance);
+        var statuses = new ChannelStatusStore(changes);
+        var (channels, producers) = CreateRegistries(statuses);
+        var factory = new TestFactory { Error = missing ? new FileNotFoundException() : new UnauthorizedAccessException() };
+        var config = new ServerConfig { Sources = [new FileSourceConfig { Path = "file", Enabled = true }] };
+        var manager = new SourceManager(factory, producers, Options.Create(config), NullLogger<SourceManager>.Instance, statuses);
+        var service = new ChannelService(manager, channels, new ReadOnlyConfig(config), changes, NullLogger<ChannelService>.Instance, statuses);
+        await manager.StartAsync(ct);
+        var state = Assert.Single(await service.GetAllChannelsAsync(ct));
+        Assert.Null(state.ActiveChannel);
+        Assert.Equal(ChannelPhase.Stopped, state.Status.Phase);
+        Assert.Equal(code, state.Status.Problem?.Code);
+        factory.Error = null;
+        Assert.True(await service.EnableAsync("file", ct));
+        Assert.NotNull((await service.GetChannelAsync("file", ct))!.ActiveChannel);
+        await manager.StopAsync(ct);
+    }
+
+    private sealed class TestFactory : ISourceFactory
+    {
+        public Exception? Error { get; set; }
+        public Task<IMediaProducer> CreateAsync(SourceConfig config, CancellationToken ct) =>
+            Error is not null ? throw Error : Task.FromResult<IMediaProducer>(new FakeProducer(config.Path));
+    }
+
     private sealed class FakeProducer : IMediaProducer
     {
+        private IPublishingChannel? _channel;
+
         public FakeProducer(string path) => Path = path;
 
         public string Path { get; }
         public bool FailOnStart { get; init; }
-        public IReadOnlyList<MediaTrack> Tracks { get; } = new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "video" } };
+        public bool DeclareOnStart { get; init; } = true;
 
-        public Task StartAsync(IPublishingChannel channel, CancellationToken cancellationToken) =>
-            FailOnStart
+        public Task StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
+        {
+            _channel = channel;
+            if (DeclareOnStart)
+                DeclareTracks();
+            return FailOnStart
                 ? Task.FromException(new InvalidOperationException("start failed"))
                 : Task.CompletedTask;
+        }
+
+        public void DeclareTracks() =>
+            _channel!.InitializeTracks(new MediaTrack[] { new FakeVideoTrack { Index = 0, TrackId = "video" } });
+
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

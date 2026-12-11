@@ -1,10 +1,12 @@
 ﻿using System.Text.Json.Serialization;
+using NtStreamer.SDK.Models.Responses;
 
 namespace NtStreamer.SDK.Models;
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(FileSourceConfig), typeDiscriminator: "file")]
 [JsonDerivedType(typeof(GeneratorSourceConfig), typeDiscriminator: "generator")]
+[JsonDerivedType(typeof(DeviceSourceConfig), typeDiscriminator: "device")]
 public abstract class SourceConfig
 {
     public required string Path { get; set; }
@@ -48,6 +50,41 @@ public sealed class GeneratorSourceConfig : SourceConfig
 
     /// <summary>Качество видео 0..100; несовместимо с заданным битрейтом.</summary>
     public int? Quality { get; set; }
+}
+
+/// <summary>
+/// Камера и, по желанию, микрофон (<c>GET /api/v1/devices</c>). Сырые кадры стримятся только
+/// с <see cref="TranscodingConfig.Video"/>, микрофон - только с <see cref="TranscodingConfig.Audio"/>.
+/// </summary>
+public sealed class DeviceSourceConfig : SourceConfig
+{
+    public required string VideoDeviceId { get; set; }
+
+    /// <summary>Режим камеры; null - лучший доступный.</summary>
+    public DeviceVideoMode? VideoMode { get; set; }
+
+    /// <summary>Микрофон; null - без звука.</summary>
+    public string? AudioDeviceId { get; set; }
+
+    /// <summary>Режим микрофона из <c>/devices/{id}</c>; null - ближайший к целевому формату звука.</summary>
+    public AudioCapabilityResponse? AudioMode { get; set; }
+
+    public TranscodingConfig? Transcoding { get; set; }
+}
+
+/// <summary>
+/// Видеорежим камеры из <c>/devices/{id}</c>: задаётся либо <see cref="PixelFormat"/> (сырые кадры),
+/// либо <see cref="Codec"/> (сжатый поток).
+/// </summary>
+public sealed class DeviceVideoMode
+{
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public PixelFormat? PixelFormat { get; set; }
+    public CodecType? Codec { get; set; }
+
+    /// <summary>null - наибольшая частота режима.</summary>
+    public double? Fps { get; set; }
 }
 
 public enum FrameGeneratorType
@@ -108,7 +145,7 @@ public class VideoTranscodeConfig
 public class AudioTranscodeConfig
 {
     public CodecType Codec { get; set; } = CodecType.AAC;
-    public int SampleRate { get; set; } = 48000;
+    public SampleRate SampleRate { get; set; } = SampleRate.Hz48000;
     public int Channels { get; set; } = 2;
     public int? Bitrate { get; set; }
 

@@ -1,5 +1,6 @@
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Application.Abstractions;
 
@@ -16,4 +17,4 @@ public interface IChannelService
 
 public sealed record ChannelState(
     SourceConfig Source,
-    IMediaChannel? ActiveChannel);
+    IMediaChannel? ActiveChannel, ChannelStatus Status);

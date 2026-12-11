@@ -1,6 +1,6 @@
 @using NtStreamer.SDK.Models.Responses
 <span class="viewers" title="Смотрят сейчас" aria-label="Смотрят сейчас">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+    <FluentIcon Value="@(new Icons.Regular.Size16.Eye())" />
     @(Metrics is null ? "—" : Metrics.SubscribersByProtocol.Values.Sum().ToString())
 </span>
 @code {

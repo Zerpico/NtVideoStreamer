@@ -3,7 +3,13 @@
 @using NtStreamer.Client.Shared.Formatting
 
 <section>
-    <h3>Источник <span class="source-type">@ChannelText.SourceType(Source)</span></h3>
+    <h3>Источник <span class="source-type">
+        @if (Source is DeviceSourceConfig)
+        {
+            <FluentIcon Value="@(new Icons.Regular.Size20.VideoUsb())" />
+        }
+        @ChannelText.SourceType(Source)
+    </span></h3>
     @if (Source is FileSourceConfig fileSource)
     {
         @if (File is { } file)

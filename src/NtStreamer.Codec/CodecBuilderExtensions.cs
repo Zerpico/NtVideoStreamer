@@ -9,6 +9,7 @@ using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Codec.Muxer.Webm;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Abstractions.Delivery;
+using NtStreamer.Core.Abstractions.Devices;
 
 namespace NtStreamer.Codec;
 
@@ -28,6 +29,7 @@ public static class CodecBuilderExtensions
         builder.Services.AddSingleton<IEncoderBuilder, EncoderBuilder>();
         builder.Services.AddSingleton<IFileDemuxerFactory, FileDemuxerFactory>();
         builder.Services.AddSingleton<IMediaFileBuilder, DemuxerMediaInfoBuilder>();
+        builder.Services.TryAddSingleton<IJpegFrameEncoder, JpegFrameEncoder>();
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IHostedService, HardwareDeviceCleanupService>());
         return builder;

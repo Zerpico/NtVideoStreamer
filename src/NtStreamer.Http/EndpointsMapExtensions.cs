@@ -13,6 +13,7 @@ internal static class EndpointsMapExtensions
         builder.MapMetrics(versionSet);
         builder.MapSystemMetrics(versionSet);
         builder.MapStorage(versionSet);
+        builder.MapDevices(versionSet);
         builder.MapMse();
     }
 }

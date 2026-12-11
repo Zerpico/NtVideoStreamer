@@ -15,6 +15,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(SourceConfig))]
 [JsonSerializable(typeof(FileSourceConfig))]
 [JsonSerializable(typeof(GeneratorSourceConfig))]
+[JsonSerializable(typeof(DeviceSourceConfig))]
 [JsonSerializable(typeof(ChannelInfoResponse))]
 [JsonSerializable(typeof(List<ChannelInfoResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<ChannelInfoResponse>))]
@@ -79,6 +80,17 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(AudioStreamInfoResponse))]
 [JsonSerializable(typeof(GenericStreamInfoResponse))]
 [JsonSerializable(typeof(ProblemResponse))]
+[JsonSerializable(typeof(CaptureDeviceType))]
+[JsonSerializable(typeof(CaptureBackend))]
+[JsonSerializable(typeof(VideoFormatKind))]
+[JsonSerializable(typeof(PixelFormat))]
+[JsonSerializable(typeof(CaptureDeviceResponse))]
+[JsonSerializable(typeof(List<CaptureDeviceResponse>))]
+[JsonSerializable(typeof(IReadOnlyList<CaptureDeviceResponse>))]
+[JsonSerializable(typeof(CaptureDeviceDetailsResponse))]
+[JsonSerializable(typeof(DeviceCapabilityResponse))]
+[JsonSerializable(typeof(VideoCapabilityResponse))]
+[JsonSerializable(typeof(AudioCapabilityResponse))]
 public partial class NtStreamerJsonContext : JsonSerializerContext
 {
 }

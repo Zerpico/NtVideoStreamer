@@ -30,8 +30,9 @@ public sealed class VideoGeneratorProducer : IMediaProducer
     private readonly IEncoderBuilder _encoderBuilder;
     private readonly IMetricsSink? _metricsSink;
 
+    private readonly MediaTrack[] _tracks;
+
     public string Path { get; init; }
-    public IReadOnlyList<MediaTrack> Tracks { get; }
 
     private const int VideoTrackIndex = 0;
 
@@ -91,7 +92,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         _logger = logger ?? NullLogger<VideoGeneratorProducer>.Instance;
 
         MediaTrack videoTrack = CreateTrack(_codecType);
-        Tracks = new MediaTrack[] { videoTrack };
+        _tracks = new MediaTrack[] { videoTrack };
     }
 
     private MediaTrack CreateTrack(CodecType codecType)
@@ -101,6 +102,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
 
     Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
+        channel.InitializeTracks(_tracks);
         _channel = channel;
         _generator = new VideoRealTimeGenerator(
             _encoderBuilder.CreateVideoEncoder(_codecType, _config.Width, _config.Height, _config.Fps,
@@ -133,49 +135,52 @@ public sealed class VideoGeneratorProducer : IMediaProducer
         {
             while (!ct.IsCancellationRequested)
             {
-                PooledMediaPacket? pkt;
+                IReadOnlyList<PooledMediaPacket> packets;
                 var encodeStart = Stopwatch.GetTimestamp();
                 try
                 {
-                    pkt = generator.GetNextPacket();
+                    packets = generator.GetNextPackets();
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Video generator '{Path}' failed", Path);
-                    break;
+                    throw;
                 }
 
-                if (pkt == null)
+                foreach (var pkt in packets)
                 {
-                    continue;
-                }
+                    pkt.StreamIndex = VideoTrackIndex;
 
-                pkt.StreamIndex = VideoTrackIndex;
+                    // Генератор = энкодер: GetNextPackets рисует и кодирует кадр. Эмитим EncodeMetric
+                    // (байты результата + длительность). Source-стадии нет - генератор не читает извне.
+                    _metricsSink?.Record(new EncodeMetric
+                    {
+                        Channel = Path,
+                        TrackIndex = VideoTrackIndex,
+                        TimestampTicks = Stopwatch.GetTimestamp(),
+                        Bytes = pkt.DataLength,
+                        DurationTicks = Stopwatch.GetTimestamp() - encodeStart
+                    });
 
-                // Генератор = энкодер: GetNextPacket рисует и кодирует кадр. Эмитим EncodeMetric
-                // (байты результата + длительность). Source-стадии нет - генератор не читает извне.
-                _metricsSink?.Record(new EncodeMetric
-                {
-                    Channel = Path,
-                    TrackIndex = VideoTrackIndex,
-                    TimestampTicks = Stopwatch.GetTimestamp(),
-                    Bytes = pkt.DataLength,
-                    DurationTicks = Stopwatch.GetTimestamp() - encodeStart
-                });
+                    if (timeline.Push(pkt))
+                    {
+                        while (timeline.TryRead(out var normalized))
+                            channel.Publish(normalized!);
+                    }
 
-                if (timeline.Push(pkt))
-                {
-                    while (timeline.TryRead(out var normalized))
-                        channel.Publish(normalized!);
-                }
-
-                if (++published % 100 == 0)
-                {
-                    _logger.LogDebug("Generator '{Path}' published {Count} packets", Path, published);
+                    if (++published % 100 == 0)
+                    {
+                        _logger.LogDebug("Generator '{Path}' published {Count} packets", Path, published);
+                    }
                 }
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Generator '{Path}' stopped", Path);
+            channel.ReportStatus(new(ChannelPhase.Stopped, ChannelProblem.From(ex)));
+        }
         finally
         {
             _logger.LogInformation("Video generator '{Path}' stopped (total {Count} packets)", Path, published);

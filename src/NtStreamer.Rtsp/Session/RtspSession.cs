@@ -10,6 +10,7 @@ using NtStreamer.Rtsp.Transport;
 using System.Buffers;
 using System.Net.Sockets;
 using System.Text;
+using NtStreamer.Core.Models.Delivery;
 
 namespace NtStreamer.Rtsp.Session;
 

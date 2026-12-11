@@ -10,6 +10,7 @@ using NtStreamer.Application.Mse;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Models.Delivery;
 
 namespace NtStreamer.Http.Controllers;
 

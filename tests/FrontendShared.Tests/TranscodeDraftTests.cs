@@ -507,7 +507,7 @@ public class TranscodeDraftTests
     {
         // Список выбора - единственная защита от молчаливого passthrough: сервер примет что угодно.
         // Таблицы переехали в контракт: по ним же сверяет себя v2-валидация на сервере.
-        TranscodeCatalog.VideoCodecs.Should().Equal(CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9);
+        TranscodeCatalog.VideoCodecs.Should().Equal(CodecType.H264, CodecType.HEVC, CodecType.VP8, CodecType.VP9, CodecType.MJPEG);
         TranscodeCatalog.AudioCodecs.Should().Equal(CodecType.AAC, CodecType.MP3, CodecType.MP2, CodecType.OPUS);
 
         TranscodeDraft.VideoCodecChoices.Select(c => c.Value).Should().Equal(TranscodeCatalog.VideoCodecs);

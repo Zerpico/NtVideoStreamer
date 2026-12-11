@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using NtStreamer.Core.Abstractions.Telemetry;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 using NtStreamer.Http.Mappers;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Serialization;

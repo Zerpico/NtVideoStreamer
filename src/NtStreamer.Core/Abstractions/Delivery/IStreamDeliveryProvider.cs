@@ -1,4 +1,5 @@
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Delivery;
 
 namespace NtStreamer.Core.Abstractions.Delivery;
 

@@ -66,28 +66,6 @@ internal sealed unsafe class VideoScale : IDisposable
         if (_graph == null)
             throw new InvalidOperationException("Failed to allocate scale filter graph");
 
-        var args = $"video_size={srcWidth}x{srcHeight}:pix_fmt={(int)srcFormat}:time_base=1/1000000:pixel_aspect=1/1";
-
-        var bufferSrc = ffmpeg.avfilter_get_by_name("buffer");
-        var bufferSink = ffmpeg.avfilter_get_by_name("buffersink");
-
-        fixed (AVFilterContext** srcPtr = &_bufferSrc)
-            ffmpeg.avfilter_graph_create_filter(srcPtr, bufferSrc, "in", args, null, _graph)
-                .ThrowIfError("Failed to create buffer source for scale filter");
-
-        // Bind the hardware frames pool so a hardware scaler can operate on GPU surfaces without a CPU download.
-        if (hwFramesCtx != null)
-        {
-            var par = ffmpeg.av_buffersrc_parameters_alloc();
-            par->hw_frames_ctx = hwFramesCtx.Pointer;
-            ffmpeg.av_buffersrc_parameters_set(_bufferSrc, par);
-            ffmpeg.av_free(par);
-        }
-
-        fixed (AVFilterContext** sinkPtr = &_bufferSink)
-            ffmpeg.avfilter_graph_create_filter(sinkPtr, bufferSink, "out", null, null, _graph)
-                .ThrowIfError("Failed to create buffer sink for scale filter");
-
         var scaleName = srcFormat switch
         {
             AVPixelFormat.AV_PIX_FMT_CUDA => "scale_cuda",
@@ -95,7 +73,38 @@ internal sealed unsafe class VideoScale : IDisposable
             _ => "scale",
         };
 
-        BuildGraph($"{scaleName}={dstWidth}:{dstHeight}");
+        try
+        {
+            var args = $"video_size={srcWidth}x{srcHeight}:pix_fmt={(int)srcFormat}:time_base=1/1000000:pixel_aspect=1/1";
+
+            _bufferSrc = ffmpeg.avfilter_graph_alloc_filter(_graph, ffmpeg.avfilter_get_by_name("buffer"), "in");
+            if (_bufferSrc == null)
+                throw new InvalidOperationException("Failed to allocate buffer source for scale filter");
+
+            // Пул hw-кадров привязывается до инициализации: buffer с hw pix_fmt без него не инициализируется.
+            if (hwFramesCtx != null)
+            {
+                var par = ffmpeg.av_buffersrc_parameters_alloc();
+                par->hw_frames_ctx = hwFramesCtx.Pointer;
+                ffmpeg.av_buffersrc_parameters_set(_bufferSrc, par);
+                ffmpeg.av_free(par);
+            }
+
+            ffmpeg.avfilter_init_str(_bufferSrc, args)
+                .ThrowIfError("Failed to create buffer source for scale filter");
+
+            fixed (AVFilterContext** sinkPtr = &_bufferSink)
+                ffmpeg.avfilter_graph_create_filter(sinkPtr, ffmpeg.avfilter_get_by_name("buffersink"), "out", null, null, _graph)
+                    .ThrowIfError("Failed to create buffer sink for scale filter");
+
+            BuildGraph($"{scaleName}={dstWidth}:{dstHeight}");
+        }
+        catch
+        {
+            // Недостроенный граф не оставляем: следующий Configure с теми же параметрами иначе вернётся сразу.
+            DisposeGraph();
+            throw;
+        }
 
         _logger.LogInformation("Video scaler configured: {W}x{H} -> {TW}x{TH} ({Filter})",
             srcWidth, srcHeight, dstWidth, dstHeight, scaleName);

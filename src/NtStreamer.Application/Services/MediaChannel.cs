@@ -46,6 +46,12 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
     }
 
     public string Path { get; }
+    internal ChannelStatusStore.Run? Run { get; init; }
+    public void ReportStatus(ChannelStatus status)
+    {
+        lock (_lifecycleLock)
+            if (!_disposed) Run?.Report(status);
+    }
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
     public int SubscriberCount => _subscribers.Count;
     internal event Action<MediaChannel>? Ready;
@@ -162,6 +168,8 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
         });
 
         _journal?.Append(packet);
+        if (Run?.Status.Phase is ChannelPhase.Starting or ChannelPhase.Reconnecting)
+            Run.Report(ChannelStatus.Live);
     }
 
     private void WarnUndeclaredTrack(int streamIndex)

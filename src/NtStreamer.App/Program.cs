@@ -15,6 +15,7 @@ using NtStreamer.Infrastructure;
 using Serilog;
 using Serilog.Events;
 using NtStreamer.Codec;
+using NtStreamer.Devices;
 
 namespace NtStreamer.App;
 
@@ -92,6 +93,7 @@ internal static class Program
         builder.UseTelemetry();
         builder.UseCodecServices();
         builder.UseMediaFileStorage();
+        builder.UseCaptureDevices();
         WebApplication app = builder.Build().ConfigureHttp();
 
         app.UseSerilogRequestLogging();

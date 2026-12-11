@@ -136,9 +136,9 @@ internal static unsafe class EncoderFactory
             ? requestedFormat
             : PickSampleFormat(codec);
 
-        codecContext->sample_rate = parameters.AudioParameter.SampleRate;
+        codecContext->sample_rate = parameters.AudioParameter.SampleRate.Hz;
         codecContext->sample_fmt = sampleFormat;
-        codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate };
+        codecContext->time_base = new AVRational { num = 1, den = parameters.AudioParameter.SampleRate.Hz };
         ffmpeg.av_channel_layout_default(&codecContext->ch_layout, Math.Max(1, parameters.AudioParameter.Channels));
         codecContext->bit_rate = parameters.Bitrate ?? 128000;
 
@@ -237,6 +237,10 @@ internal static unsafe class EncoderFactory
                 codecContext->pix_fmt = requested;
             }
         }
+
+        // Программный mjpeg принимает YUV420P только как full-range; YUVJ* - устаревшие форматы.
+        if (codecId == AVCodecID.AV_CODEC_ID_MJPEG)
+            codecContext->color_range = AVColorRange.AVCOL_RANGE_JPEG;
 
         if (hwDeviceCtx != null)
             codecContext->hw_device_ctx = ffmpeg.av_buffer_ref(hwDeviceCtx.Pointer);
@@ -565,7 +569,9 @@ internal static unsafe class EncoderFactory
             },
             AVCodecID.AV_CODEC_ID_MJPEG => new Dictionary<string, string>
             {
-                ["huffman"] = "0"
+                ["huffman"] = "0",
+                // RTP/JPEG (RFC 2435) ждёт две таблицы квантования, даже если они совпадают.
+                ["force_duplicated_matrix"] = "1"
             },
 
             AVCodecID.AV_CODEC_ID_MPEG4 => new Dictionary<string, string>(),

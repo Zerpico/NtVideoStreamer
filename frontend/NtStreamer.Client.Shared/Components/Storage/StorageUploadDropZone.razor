@@ -3,7 +3,7 @@
 
 <div class="upload-drop @(Compact ? "compact" : null)" @ref="_zone">
     <InputFile OnChange="ForwardFilesAsync" class="upload-input" aria-label="Выбрать файлы для загрузки" disabled="@IsUploading" multiple />
-    <svg class="upload-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 18.5H6.8a4.3 4.3 0 1 1 .6-8.56 5.4 5.4 0 0 1 10.3 1.14 3.8 3.8 0 0 1-.4 7.42H16M12 17v-7m0 0-2.5 2.5M12 10l2.5 2.5" /></svg>
+    <FluentIcon Value="@(new Icons.Regular.Size24.CloudArrowUp())" />
     <span class="upload-prompt">
         <strong>@(IsUploading ? "Загрузка файлов…" : "Перетащите файлы сюда")</strong>
         <small>или нажмите, чтобы выбрать несколько файлов</small>
@@ -17,7 +17,7 @@
             <span style="width:@($"{Progress * 100:0}%")"></span>
         </div>
         <span class="upload-progress-text">@Math.Round(Progress * 100)%</span>
-        <button type="button" class="upload-cancel" title="Отменить загрузку" aria-label="Отменить загрузку" @onclick="OnCancel">×</button>
+        <button type="button" class="upload-cancel" title="Отменить загрузку" aria-label="Отменить загрузку" @onclick="OnCancel"><FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" /></button>
     </div>
 }
 

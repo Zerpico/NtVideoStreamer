@@ -63,7 +63,7 @@ public sealed partial class OverviewViewModel(ServerCatalog catalog) : ServerVie
 
     public string? ChannelsValue => Channels is null
         ? null
-        : $"{Channels.Count(c => c.IsActive)} из {Channels.Count}";
+        : $"{Channels.Count(c => c.Status.Phase == ChannelPhase.Live)} из {Channels.Count}";
 
     public string? ChannelsDetail
     {
@@ -75,7 +75,7 @@ public sealed partial class OverviewViewModel(ServerCatalog catalog) : ServerVie
             if (Channels.Count == 0)
                 return "Каналов нет";
 
-            var notStarted = Channels.Count(c => c.Enabled && !c.IsActive);
+            var notStarted = Channels.Count(c => c.Status.Phase is not (ChannelPhase.Disabled or ChannelPhase.Live));
             var disabled = Channels.Count(c => !c.Enabled);
             var parts = new List<string>(2);
             if (notStarted > 0)
@@ -135,8 +135,8 @@ public sealed partial class OverviewViewModel(ServerCatalog catalog) : ServerVie
             var items = new List<AttentionItem>();
             foreach (var channel in Channels ?? [])
             {
-                if (channel.Enabled && !channel.IsActive)
-                    items.Add(new(channel.Path, "включён, но не запущен", server.ChannelHref(channel.Path)));
+                if (channel.Status.Phase is not (ChannelPhase.Disabled or ChannelPhase.Live))
+                    items.Add(new(channel.Path, ChannelText.State(channel), server.ChannelHref(channel.Path)));
             }
 
             foreach (var (path, history) in _reconnects)

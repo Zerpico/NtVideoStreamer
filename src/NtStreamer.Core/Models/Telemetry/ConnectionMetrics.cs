@@ -1,4 +1,5 @@
 using NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Models.Delivery;
 
 namespace NtStreamer.Core.Models.Telemetry;
 

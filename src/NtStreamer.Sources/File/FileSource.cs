@@ -39,8 +39,9 @@ public class FileSource : IMediaProducer
     // Опциональное транскодирование: streamIndex -> транскодер. Пусто в режиме passthrough.
     private readonly Dictionary<int, ITranscoder> _transcoders = new();
 
+    private readonly IReadOnlyList<MediaTrack> _tracks = [];
+
     public string Path { get; init; }
-    public IReadOnlyList<MediaTrack> Tracks { get; } = [];
 
     public FileSource(
         string path,
@@ -64,14 +65,14 @@ public class FileSource : IMediaProducer
             if (sourceTracks.All(s => s.MediaType != MediaType.Video))
                 throw new InvalidOperationException("No video stream found in the file");
 
-            Tracks = BuildTracks(sourceTracks, transcoding, loggerFactory);
+            _tracks = BuildTracks(sourceTracks, transcoding, loggerFactory);
 
             // Индексы объявленных треков - публикуем только их пакеты.
-            _trackIndices = [.. Tracks.Select(t => t.Index)];
+            _trackIndices = [.. _tracks.Select(t => t.Index)];
 
             // Якорь пейсинга: видео-трек, если он есть; иначе первый трек (audio-only).
-            _primaryTrackIndex = Tracks.FirstOrDefault(t => t.MediaType == MediaType.Video)?.Index
-                                 ?? Tracks[0].Index;
+            _primaryTrackIndex = _tracks.FirstOrDefault(t => t.MediaType == MediaType.Video)?.Index
+                                 ?? _tracks[0].Index;
         }
         catch
         {
@@ -142,6 +143,7 @@ public class FileSource : IMediaProducer
 
     async Task IMediaProducer.StartAsync(IPublishingChannel channel, CancellationToken cancellationToken)
     {
+        channel.InitializeTracks(_tracks);
         _channel = channel;
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _runTask = Task.Factory.StartNew(
@@ -158,12 +160,16 @@ public class FileSource : IMediaProducer
             {
                 _logger.LogError(task.Exception!.GetBaseException(),
                     "File source '{Path}' read loop failed; the channel stops receiving packets", Path);
+                if (Volatile.Read(ref _stopRequested) == 0)
+                    channel.ReportStatus(new(ChannelPhase.Stopped, ChannelProblem.From(task.Exception.GetBaseException())));
             }
+            else if (task.IsCompletedSuccessfully && Volatile.Read(ref _stopRequested) == 0)
+                channel.ReportStatus(new(ChannelPhase.Stopped, new("end_of_stream", "воспроизведение файла завершено")));
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
         _logger.LogInformation(
             "File Source started on '{Path}' ({CodecType})",
-            Path, Tracks.First().CodecType);
+            Path, _tracks[0].CodecType);
     }
 
     /// <summary>
@@ -204,7 +210,7 @@ public class FileSource : IMediaProducer
 
     private async Task RunLoop(CancellationToken ct)
     {
-        using var timeline = new MediaTimestampNormalizer(Tracks
+        using var timeline = new MediaTimestampNormalizer(_tracks
             .Where(track => track.MediaType is MediaType.Video or MediaType.Audio)
             .Select(track => track.Index));
         _timeline = timeline;
@@ -278,7 +284,7 @@ public class FileSource : IMediaProducer
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to publish packet from file source");
-                return;
+                throw;
             }
         }
 

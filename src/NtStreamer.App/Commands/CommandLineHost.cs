@@ -135,7 +135,7 @@ internal class CommandLineHost
         WriteRepeat("♦");
         Console.ForegroundColor = ConsoleColor.White;
         Console.ResetColor();
-        WriteRepeat($" © {ProgramInfo.BuildTimestamp.Year} by hudaev@domination.one ");
+        WriteRepeat($" © {ProgramInfo.BuildTimestamp.Year} by zerpico@yandex.ru ");
         WriteRepeat("──", 4);
         Console.WriteLine();
     }

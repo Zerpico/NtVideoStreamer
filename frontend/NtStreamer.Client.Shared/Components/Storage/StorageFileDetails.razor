@@ -28,20 +28,20 @@
             @if (PlaybackUrl is not null && CanPlay)
             {
                 <button type="button" class="play-button" title="Воспроизвести" aria-label="Воспроизвести @File.Filename" @onclick="StartPlayback">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                    <FluentIcon Value="@(new Icons.Filled.Size24.Play())" Color="Color.Custom" CustomColor="currentColor" />
                 </button>
             }
         }
         else
         {
             <div class="thumbnail-missing">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h8A2.5 2.5 0 0 1 16 6.5v2l4-2.5v12L16 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 17.5z" /></svg>
+                <FluentIcon Value="@(new Icons.Regular.Size32.Video())" />
                 <span>@(ThumbnailLoading ? "Загрузка превью…" : "Превью недоступно")</span>
             </div>
             @if (PlaybackUrl is not null && CanPlay)
             {
                 <button type="button" class="play-button" title="Воспроизвести" aria-label="Воспроизвести @File.Filename" @onclick="StartPlayback">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                    <FluentIcon Value="@(new Icons.Filled.Size24.Play())" Color="Color.Custom" CustomColor="currentColor" />
                 </button>
             }
         }

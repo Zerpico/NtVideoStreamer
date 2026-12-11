@@ -10,7 +10,7 @@ namespace NtStreamer.Codec.Encoder;
 
 /// <summary>
 /// Публичная фабрика энкодеров (DI: IEncoderBuilder). Просто собирает общие VideoEncoder /
-/// AudioEncoder (оба IMediaEncoder, контексты открывает EncoderFactory), без per-codec логики.
+/// AudioEncoder (IVideoEncoder / IAudioEncoder, контексты открывает EncoderFactory), без per-codec логики.
 /// </summary>
 internal sealed class EncoderBuilder : IEncoderBuilder
 {
@@ -24,16 +24,12 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         _selector = new HardwareAccelerationSelector(HardwareCapabilityCache.Shared, loggerFactory);
     }
 
-    public IMediaEncoder CreateVideoEncoder(CodecType codecType, int width, int height, int fps, bool globalHeader = false,
+    public IVideoEncoder CreateVideoEncoder(CodecType codecType, int width, int height, double fps, bool globalHeader = false,
         int? bitrate = null, int? maxBitrate = null, int? quality = null)
     {
         var encoder = new VideoEncoder(_loggerFactory);
         try
         {
-            var pixelFormat = codecType == CodecType.MJPEG
-                ? AVPixelFormat.AV_PIX_FMT_YUVJ420P
-                : AVPixelFormat.AV_PIX_FMT_YUV420P;
-
             var codecId = codecType.ToAvCodecId();
 
             // Пробуем аппаратный энкодер, fallback на software, если устройство недоступно/не открылось
@@ -41,7 +37,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
 
             encoder.Initialize(
                 new EncoderParameter(
-                    new FrameParameter(width, height, pixelFormat),
+                    new FrameParameter(width, height, AVPixelFormat.AV_PIX_FMT_YUV420P),
                     codecId,
                     fps,
                     deviceType,
@@ -57,7 +53,7 @@ internal sealed class EncoderBuilder : IEncoderBuilder
         }
     }
 
-    public IMediaEncoder CreateAudioEncoder(CodecType codecType, int sampleRate, int channels, int bitrate)
+    public IAudioEncoder CreateAudioEncoder(CodecType codecType, SampleRate sampleRate, int channels, int? bitrate)
     {
         var encoder = new AudioEncoder(_loggerFactory);
         try

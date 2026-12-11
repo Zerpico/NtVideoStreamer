@@ -1,11 +1,13 @@
 ﻿using System.Text.Json.Serialization;
 using NtStreamer.Core.Models;
+using NtStreamer.Core.Models.Devices;
 
 namespace NtStreamer.Core.Configuration;
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(FileSourceConfig), typeDiscriminator: "file")]
 [JsonDerivedType(typeof(GeneratorSourceConfig), typeDiscriminator: "generator")]
+[JsonDerivedType(typeof(DeviceSourceConfig), typeDiscriminator: "device")]
 public abstract class SourceConfig
 {
     public required string Path { get; set; }
@@ -118,7 +120,7 @@ public class AudioTranscodeConfig
     public CodecType Codec { get; set; } = CodecType.AAC;
 
     /// <summary> Частота дискретизации </summary>
-    public int SampleRate { get; set; } = 48000;
+    public SampleRate SampleRate { get; set; } = SampleRate.Hz48000;
 
     /// <summary> Число каналов </summary>
     public int Channels { get; set; } = 2;
@@ -171,6 +173,88 @@ public class GeneratorSourceConfig : SourceConfig
         Bitrate = Bitrate,
         MaxBitrate = MaxBitrate,
         Quality = Quality
+    };
+}
+
+/// <summary>
+/// Камера и, по желанию, микрофон. Сырые кадры стримятся только с <see cref="TranscodingConfig.Video"/>,
+/// микрофон - только с <see cref="TranscodingConfig.Audio"/>.
+/// </summary>
+public class DeviceSourceConfig : SourceConfig
+{
+    public required string VideoDeviceId { get; set; }
+
+    /// <summary> Режим камеры; null - лучший доступный </summary>
+    public DeviceVideoMode? VideoMode { get; set; }
+
+    /// <summary> Микрофон; null - без звука </summary>
+    public string? AudioDeviceId { get; set; }
+
+    /// <summary> Режим микрофона; null - лучший доступный </summary>
+    public AudioCapability? AudioMode { get; set; }
+
+    public TranscodingConfig? Transcoding { get; set; }
+
+    /// <summary> Ошибка в самом конфиге, без обращения к устройствам; null - конфиг цельный </summary>
+    public string? Validate()
+    {
+        if (string.IsNullOrWhiteSpace(VideoDeviceId))
+            return "не задана камера (VideoDeviceId).";
+
+        if (VideoMode is { PixelFormat: not null, Codec: not null })
+            return "в режиме камеры задаётся либо PixelFormat, либо Codec.";
+
+        if (VideoMode?.PixelFormat is not null && Transcoding?.Video is null)
+            return "сырые кадры камеры стримятся только с перекодированием (Transcoding.Video).";
+
+        if (AudioDeviceId is not null && Transcoding?.Audio is null)
+            return "звук микрофона стримится только с перекодированием (Transcoding.Audio).";
+
+        return null;
+    }
+
+    public override SourceConfig Clone() => new DeviceSourceConfig
+    {
+        Path = Path,
+        Enabled = Enabled,
+        VideoDeviceId = VideoDeviceId,
+        VideoMode = VideoMode?.Clone(),
+        AudioDeviceId = AudioDeviceId,
+        AudioMode = AudioMode,
+        Transcoding = Transcoding?.Clone()
+    };
+}
+
+/// <summary>
+/// Видеорежим камеры в том виде, в каком его отдаёт <c>/devices/{id}</c>: задаётся либо
+/// <see cref="PixelFormat"/> (сырые кадры), либо <see cref="Codec"/> (сжатый поток).
+/// </summary>
+public class DeviceVideoMode
+{
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public FramePixelFormat? PixelFormat { get; set; }
+    public CodecType? Codec { get; set; }
+
+    /// <summary> null - наибольшая частота режима </summary>
+    public double? Fps { get; set; }
+
+    /// <summary> Запрос к устройству; нулевые стороны не ограничивают выбор </summary>
+    public VideoModeRequest ToRequest()
+    {
+        VideoFormat? format = Codec is { } codec ? VideoFormat.Compressed(codec)
+            : PixelFormat is { } pixelFormat ? VideoFormat.Raw(pixelFormat)
+            : null;
+        return new VideoModeRequest(Width > 0 ? Width : null, Height > 0 ? Height : null, format, Fps);
+    }
+
+    public DeviceVideoMode Clone() => new()
+    {
+        Width = Width,
+        Height = Height,
+        PixelFormat = PixelFormat,
+        Codec = Codec,
+        Fps = Fps
     };
 }
 
