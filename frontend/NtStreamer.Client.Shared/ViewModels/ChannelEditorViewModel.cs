@@ -866,6 +866,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 VideoDeviceId = VideoDeviceId!,
                 VideoMode = DeviceVideoModes.Capture(CameraModes, choice),
                 AudioDeviceId = HasMicrophone ? AudioDeviceId : null,
+                AudioMode = HasMicrophone && string.Equals(AudioDeviceId, _editedDevice?.AudioDeviceId, StringComparison.OrdinalIgnoreCase)
+                    ? _editedDevice?.AudioMode : null,
                 Transcoding = DeviceNeedsTranscode || HasMicrophone
                     ? new TranscodingConfig
                     {

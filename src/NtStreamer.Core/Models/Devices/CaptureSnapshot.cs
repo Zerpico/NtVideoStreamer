@@ -6,6 +6,19 @@ public sealed record VideoModeRequest(int? Width = null, int? Height = null, Vid
 {
     public static readonly VideoModeRequest Auto = new();
 
+    private static readonly CodecType[] PassthroughCodecs = [CodecType.H264, CodecType.HEVC, CodecType.MJPEG];
+
+    public VideoModeRequest? SelectPassthrough(IReadOnlyList<VideoCapability> modes)
+    {
+        var best = modes.Where(c => Matches(c) && c.FrameRates.Count > 0
+                                    && c.Format.Codec is { } codec && PassthroughCodecs.Contains(codec))
+            .OrderByDescending(c => (long)c.Width * c.Height)
+            .ThenByDescending(c => Fps ?? c.FrameRates[0].Value)
+            .ThenBy(c => Array.IndexOf(PassthroughCodecs, c.Format.Codec!.Value))
+            .FirstOrDefault();
+        return best is null ? null : new(best.Width, best.Height, best.Format, Fps ?? best.FrameRates[0].Value);
+    }
+
     public bool IsAuto => Width is null && Height is null && Format is null && Fps is null;
 
     /// <summary> Режим устройства подходит: все заданные поля совпадают </summary>

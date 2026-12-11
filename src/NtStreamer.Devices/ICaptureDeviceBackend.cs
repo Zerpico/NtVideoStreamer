@@ -19,28 +19,30 @@ internal interface ICaptureDeviceBackend
     /// <exception cref="CaptureDeviceBusyException">Устройство занято другим приложением или недоступно</exception>
     Task<CaptureDeviceDetails> GetDetailsAsync(CaptureDeviceInfo device, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Открыть видеоустройство и вернуть один кадр.
-    /// </summary>
-    /// <exception cref="CaptureDeviceBusyException"/>
-    /// <exception cref="CaptureModeNotSupportedException"/>
-    Task<CapturedFrame> CaptureFrameAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken);
+}
+
+internal enum VideoCapturePurpose { Stream, Snapshot }
+
+internal interface IVideoCaptureBackend : ICaptureDeviceBackend
+{
 
     /// <summary>
     /// Открыть камеру в режиме, подходящем под <paramref name="mode"/>, см. <see cref="ICaptureDeviceService.OpenVideoAsync"/>.
-    /// Вызывающий гарантирует, что устройство - камера. Сессия вызывает <paramref name="onClose"/> в <c>Dispose</c>.
+    /// Для снимка выбирается JPEG-совместимый режим.
     /// </summary>
     /// <exception cref="CaptureDeviceBusyException"/>
     /// <exception cref="CaptureModeNotSupportedException"/>
-    Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, Action onClose,
+    Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, VideoCapturePurpose purpose,
         CancellationToken cancellationToken);
+}
 
+internal interface IAudioCaptureBackend : ICaptureDeviceBackend
+{
     /// <summary>
     /// Открыть микрофон ровно в режиме <paramref name="mode"/>. Вызывающий гарантирует, что устройство - микрофон.
-    /// Сессия вызывает <paramref name="onClose"/> в <c>Dispose</c>.
     /// </summary>
     /// <exception cref="CaptureDeviceBusyException"/>
     /// <exception cref="CaptureModeNotSupportedException"/>
-    Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, Action onClose,
+    Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode,
         CancellationToken cancellationToken);
 }

@@ -28,9 +28,8 @@ public sealed class DeviceSource : IMediaProducer
 
     private static readonly TimeSpan[] ReconnectDelays =
         [.. new[] { 1, 1, 2, 3, 5, 8, 13 }.Select(s => TimeSpan.FromSeconds(s))];
-
-    // Порядок выбора сжатого режима без перекодирования: H.264 > HEVC > MJPEG.
-    private static readonly CodecType[] PassthroughCodecs = [CodecType.H264, CodecType.HEVC, CodecType.MJPEG];
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StablePeriod = TimeSpan.FromSeconds(10);
 
     private readonly DeviceSourceConfig _config;
     private readonly ICaptureDeviceService _devices;
@@ -144,9 +143,13 @@ public sealed class DeviceSource : IMediaProducer
                     if (_videoMode is null && !TryInitializeTracks(video, audio))
                         return;
 
-                    attempt = 0;
-                    _logger.LogInformation("Device source '{Path}' connected: {Mode}", Path, _videoMode);
-                    await RunSessionAsync(video, audio, ct).ConfigureAwait(false);
+                    _logger.LogInformation("Device source '{Path}' opened: video {VideoMode}, audio {AudioMode}; waiting for samples", Path, _videoMode, _audioMode);
+                    int healthyTracks = 0;
+                    await RunSessionAsync(video, audio, () =>
+                    {
+                        if (Interlocked.Increment(ref healthyTracks) == (audio is null ? 1 : 2))
+                            attempt = 0;
+                    }, ct).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -164,7 +167,11 @@ public sealed class DeviceSource : IMediaProducer
 
             try
             {
-                await Task.Delay(ReconnectDelays[Math.Min(attempt++, ReconnectDelays.Length - 1)], ct)
+                if (ct.IsCancellationRequested) break;
+                var delay = ReconnectDelays[attempt];
+                attempt = Math.Min(attempt + 1, ReconnectDelays.Length - 1);
+                _logger.LogInformation("Device source '{Path}': reopening in {Delay}", Path, delay);
+                await Task.Delay(delay, ct)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -203,23 +210,15 @@ public sealed class DeviceSource : IMediaProducer
     private async Task<VideoModeRequest> ResolveVideoModeAsync(CancellationToken ct)
     {
         var request = _config.VideoMode?.ToRequest() ?? VideoModeRequest.Auto;
-        if (_config.Transcoding?.Video is not null || request.Format is not null)
+        if (_config.Transcoding?.Video is not null)
             return request;
 
         var details = await _devices.GetDetailsAsync(_config.VideoDeviceId, ct).ConfigureAwait(false)
                       ?? throw NotFound(_config.VideoDeviceId);
 
-        var best = details.Video
-            .Where(c => c.Format.Codec is { } codec && PassthroughCodecs.Contains(codec)
-                        && c.FrameRates.Count > 0 && request.Matches(c))
-            .OrderByDescending(c => (long)c.Width * c.Height)
-            .ThenByDescending(c => request.Fps ?? c.FrameRates[0].Value)
-            .ThenBy(c => Array.IndexOf(PassthroughCodecs, c.Format.Codec!.Value))
-            .FirstOrDefault()
+        return request.SelectPassthrough(details.Video)
             ?? throw new CaptureModeNotSupportedException(
                 $"У камеры '{details.Info.Name}' нет сжатого режима {request}; для сырых кадров нужен Transcoding.Video.");
-
-        return new VideoModeRequest(best.Width, best.Height, best.Format, request.Fps ?? best.FrameRates[0].Value);
     }
 
     /// <summary> Режим из конфига, иначе ближайший к целевому формату энкодера </summary>
@@ -297,7 +296,7 @@ public sealed class DeviceSource : IMediaProducer
     /// Гоняет захват и обработку, пока одно из устройств не оборвётся. Затем гасит остальные потоки,
     /// чистит очереди и пробрасывает причину обрыва.
     /// </summary>
-    private async Task RunSessionAsync(IVideoCaptureSession video, IAudioCaptureSession? audio, CancellationToken ct)
+    private async Task RunSessionAsync(IVideoCaptureSession video, IAudioCaptureSession? audio, Action onReceiving, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = cts.Token;
@@ -306,32 +305,22 @@ public sealed class DeviceSource : IMediaProducer
         var videoClock = new TrackClock(_origin, started);
         List<Task> threads =
         [
-            StartThread(() =>
+            StartThread(() => CaptureLoop(video.Read, "video", _config.VideoDeviceId, _videoMode!, token, onReceiving, (frame, start) =>
             {
-                while (true)
-                {
-                    var start = Stopwatch.GetTimestamp();
-                    var frame = video.Read(token);
-                    RecordRead(VideoIndex, frame.Data.Length, start);
-                    RecordDrops(VideoIndex, _videoQueue.Enqueue(frame with { Timestamp = videoClock.Map(frame.Timestamp) }));
-                }
-            }),
+                RecordRead(VideoIndex, frame.Data.Length, start);
+                RecordDrops(VideoIndex, _videoQueue.Enqueue(frame with { Timestamp = videoClock.Map(frame.Timestamp) }));
+            })),
             StartThread(() => Drain(_videoQueue, ProcessVideo, token)),
         ];
 
         if (audio is not null)
         {
             var audioClock = new TrackClock(_origin, started);
-            threads.Add(StartThread(() =>
+            threads.Add(StartThread(() => CaptureLoop(audio.Read, "audio", _config.AudioDeviceId!, audio.Mode, token, onReceiving, (chunk, start) =>
             {
-                while (true)
-                {
-                    var start = Stopwatch.GetTimestamp();
-                    var chunk = audio.Read(token);
-                    RecordRead(AudioIndex, chunk.Data.Length, start);
-                    RecordDrops(AudioIndex, _audioQueue.Enqueue(chunk with { Timestamp = audioClock.Map(chunk.Timestamp) }));
-                }
-            }));
+                RecordRead(AudioIndex, chunk.Data.Length, start);
+                RecordDrops(AudioIndex, _audioQueue.Enqueue(chunk with { Timestamp = audioClock.Map(chunk.Timestamp) }));
+            })));
             threads.Add(StartThread(() => Drain(_audioQueue, ProcessAudio, token)));
         }
 
@@ -360,6 +349,43 @@ public sealed class DeviceSource : IMediaProducer
 
     private static Task StartThread(Action body) =>
         Task.Factory.StartNew(body, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private void CaptureLoop<T>(Func<CancellationToken, T> read, string track, string id, object mode,
+        CancellationToken token, Action onReceiving, Action<T, long> accept)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        long count = 0;
+        long first = 0;
+        bool stable = false;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var start = Stopwatch.GetTimestamp();
+            deadline.CancelAfter(ReadTimeout);
+            T sample;
+            try
+            {
+                sample = read(deadline.Token);
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested)
+            {
+                var reason = deadline.IsCancellationRequested ? $"no data for {ReadTimeout}" : ex.Message;
+                throw new CaptureStreamException($"Stream {Path}: {track} {id}, {mode}; {count} samples received: {reason}", ex);
+            }
+            deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (count++ == 0)
+            {
+                _logger.LogInformation("Stream {Path}: first {Track} sample from {Device}, mode {Mode}", Path, track, id, mode);
+                first = Stopwatch.GetTimestamp();
+            }
+            else if (!stable && Stopwatch.GetElapsedTime(first) >= StablePeriod)
+            {
+                stable = true;
+                onReceiving();
+            }
+            accept(sample, start);
+        }
+    }
 
     private static void Drain<T>(FrameDropQueue<T> queue, Action<T, CancellationToken> process, CancellationToken token)
     {

@@ -29,11 +29,14 @@ public static class DeviceSourceValidator
 
         try
         {
-            if (config.VideoMode?.ToRequest() is { } request
-                && await devices.GetDetailsAsync(config.VideoDeviceId, ct).ConfigureAwait(false) is { } camera
-                && !camera.Video.Any(request.Matches))
+            var request = config.VideoMode?.ToRequest() ?? VideoModeRequest.Auto;
+            if ((config.Transcoding?.Video is null || !request.IsAuto)
+                && await devices.GetDetailsAsync(config.VideoDeviceId, ct).ConfigureAwait(false) is { } camera)
             {
-                return new DeviceSourceProblem(false, $"у камеры '{camera.Info.Name}' нет режима {request}.");
+                if (!camera.Video.Any(request.Matches))
+                    return new DeviceSourceProblem(false, $"у камеры '{camera.Info.Name}' нет режима {request}.");
+                if (config.Transcoding?.Video is null && request.SelectPassthrough(camera.Video) is null)
+                    return new DeviceSourceProblem(false, $"у камеры '{camera.Info.Name}' нет сжатого режима {request}. Включите перекодирование видео или выберите другой режим.");
             }
 
             if (config is { AudioDeviceId: { } micId, AudioMode: { } mode }

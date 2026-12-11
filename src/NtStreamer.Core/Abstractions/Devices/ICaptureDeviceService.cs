@@ -60,7 +60,7 @@ public interface IVideoCaptureSession : IDisposable
     /// <summary>
     /// Следующий кадр. Отмена гасит устройство: после неё сессию остаётся только закрыть.
     /// </summary>
-    /// <exception cref="CaptureDeviceBusyException">Устройство отключено или прервало поток</exception>
+    /// <exception cref="CaptureStreamException">Устройство прервало поток</exception>
     /// <exception cref="OperationCanceledException"/>
     CapturedFrame Read(CancellationToken cancellationToken);
 }
@@ -75,7 +75,7 @@ public interface IAudioCaptureSession : IDisposable
     /// <summary>
     /// Следующий кусок PCM. Отмена гасит устройство: после неё сессию остаётся только закрыть.
     /// </summary>
-    /// <exception cref="CaptureDeviceBusyException">Устройство отключено или прервало поток</exception>
+    /// <exception cref="CaptureStreamException">Устройство прервало поток</exception>
     /// <exception cref="OperationCanceledException"/>
     CapturedAudio Read(CancellationToken cancellationToken);
 }

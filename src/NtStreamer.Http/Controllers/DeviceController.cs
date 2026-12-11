@@ -102,6 +102,11 @@ internal static class DeviceEndpoint
             return Results.Problem(title: "Device is busy", detail: ex.Message,
                 statusCode: StatusCodes.Status409Conflict);
         }
+        catch (CaptureStreamException ex)
+        {
+            loggerFactory.CreateLogger(typeof(DeviceEndpoint)).LogWarning(ex, "Snapshot read failed for {DeviceId} ({Mode})", id, mode);
+            return Results.Problem(title: "Snapshot capture failed", detail: ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
         catch (TimeoutException ex)
         {
             loggerFactory.CreateLogger(typeof(DeviceEndpoint)).LogWarning("Snapshot of capture device {Id} timed out", id);

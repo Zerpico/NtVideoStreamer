@@ -168,7 +168,9 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
             return null;
         }
 
-        return await OpenAsync(device, backend!, onClose => backend!.OpenVideoAsync(device, mode, onClose, cancellationToken), cancellationToken);
+        if (backend is not IVideoCaptureBackend video) return null;
+        return await OpenAsync(device, video, async release => new VideoSessionLease(
+            await video.OpenVideoAsync(device, mode, VideoCapturePurpose.Stream, cancellationToken), release), cancellationToken);
     }
 
     public async Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken)
@@ -179,7 +181,9 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
             return null;
         }
 
-        return await OpenAsync(device, backend!, onClose => backend!.OpenAudioAsync(device, mode, onClose, cancellationToken), cancellationToken);
+        if (backend is not IAudioCaptureBackend audio) return null;
+        return await OpenAsync(device, audio, async release => new AudioSessionLease(
+            await audio.OpenAudioAsync(device, mode, cancellationToken), release), cancellationToken);
     }
 
     private async Task<(CaptureDeviceInfo? Device, ICaptureDeviceBackend? Backend)> FindAsync(
@@ -242,7 +246,7 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
 
     private async Task<DeviceSnapshot> CaptureJpegAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
     {
-        var backend = _backends.First(b => b.Backend == device.Backend);
+        var backend = _backends.OfType<IVideoCaptureBackend>().First(b => b.Backend == device.Backend);
 
         // Замок устройства и есть резерв снимка: сессия ждёт его же, чтобы открыться.
         var gate = _deviceLocks.GetOrAdd(device.Id, _ => new SemaphoreSlim(1, 1));
@@ -255,7 +259,22 @@ internal sealed class CaptureDeviceService : ICaptureDeviceService, IAsyncDispos
                 throw CaptureDeviceBusyException.InUse(device.Name);
             }
 
-            frame = await backend.CaptureFrameAsync(device, mode, cancellationToken);
+            using var session = await backend.OpenVideoAsync(device, mode, VideoCapturePurpose.Snapshot, cancellationToken);
+            frame = await Task.Run(() =>
+            {
+                // Первые кадры после открытия могут быть тёмными, пока настраивается экспозиция.
+                int received = 0;
+                try
+                {
+                    for (; received < 5; received++) session.Read(cancellationToken);
+                    return session.Read(cancellationToken);
+                }
+                catch (CaptureStreamException ex)
+                {
+                    throw new CaptureStreamException($"Snapshot {device.Name}: {session.Width}x{session.Height} {session.Format}, " +
+                        $"{received} frames received: {ex.Message}", ex);
+                }
+            }, cancellationToken);
         }
         finally
         {

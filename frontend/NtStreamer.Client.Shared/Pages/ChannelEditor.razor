@@ -356,15 +356,15 @@
                                 <div class="form-grid transcode-form">
                                     <label class="field">
                                         <span>Микрофон</span>
-                                        <select @bind="ViewModel.AudioDeviceId">
-                                            @if (ViewModel.HasMicrophone && ViewModel.Microphones.All(microphone => microphone.Id != ViewModel.AudioDeviceId))
+                                        <select @onchange="e => ViewModel.AudioDeviceId = e.Value?.ToString()">
+                                            @if (ViewModel.HasMicrophone && !ViewModel.Microphones.Any(microphone => IsSelectedMicrophone(microphone.Id)))
                                             {
-                                                <option value="@ViewModel.AudioDeviceId" disabled>Микрофон не подключён</option>
+                                                <option value="@ViewModel.AudioDeviceId" disabled selected>Микрофон не подключён</option>
                                             }
-                                            <option value="">Без звука</option>
+                                            <option value="" selected="@(!ViewModel.HasMicrophone)">Без звука</option>
                                             @foreach (var microphone in ViewModel.Microphones)
                                             {
-                                                <option value="@microphone.Id">@microphone.Name</option>
+                                                <option @key="microphone.Id" value="@microphone.Id" selected="@IsSelectedMicrophone(microphone.Id)">@microphone.Name</option>
                                             }
                                         </select>
                                     </label>
@@ -416,6 +416,9 @@
 </ServerPage>
 
 @code {
+    private bool IsSelectedMicrophone(string id) =>
+        string.Equals(id, ViewModel.AudioDeviceId, StringComparison.OrdinalIgnoreCase);
+
     private int _loadedFilesForStep = -1;
     [Parameter] public string? Path { get; set; }
 

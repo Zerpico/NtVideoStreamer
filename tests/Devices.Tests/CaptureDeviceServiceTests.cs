@@ -10,7 +10,7 @@ namespace Devices.Tests;
 
 public class CaptureDeviceServiceTests
 {
-    private sealed class FakeBackend(params CaptureDeviceInfo[] devices) : ICaptureDeviceBackend
+    private sealed class FakeBackend(params CaptureDeviceInfo[] devices) : IVideoCaptureBackend
     {
         public int EnumerateCalls;
         public int DetailsCalls;
@@ -38,40 +38,36 @@ public class CaptureDeviceServiceTests
 
         public int CaptureCalls;
 
-        public async Task<CapturedFrame> CaptureFrameAsync(CaptureDeviceInfo device, VideoModeRequest mode, CancellationToken cancellationToken)
-        {
-            Interlocked.Increment(ref CaptureCalls);
-            if (BeforeCapture is { } before)
-                await before(cancellationToken);
-
-            return new CapturedFrame(4, 2, VideoFormat.Compressed(CodecType.MJPEG), 0, [0xFF, 0xD8, 0xFF, 0xD9]);
-        }
-
         public Exception? OpenError;
+        public Exception? CloseError;
         public int ClosedSessions;
 
-        public Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, Action onClose,
-            CancellationToken cancellationToken) =>
-            OpenError is not null ? throw OpenError : Task.FromResult<IVideoCaptureSession>(new FakeSession(this, onClose));
-
-        public Task<IAudioCaptureSession> OpenAudioAsync(CaptureDeviceInfo device, AudioCapability mode, Action onClose,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public async Task<IVideoCaptureSession> OpenVideoAsync(CaptureDeviceInfo device, VideoModeRequest mode, VideoCapturePurpose purpose,
+            CancellationToken cancellationToken)
+        {
+            if (OpenError is not null) throw OpenError;
+            if (purpose == VideoCapturePurpose.Snapshot)
+            {
+                Interlocked.Increment(ref CaptureCalls);
+                if (BeforeCapture is { } before) await before(cancellationToken);
+            }
+            return new FakeSession(this);
+        }
     }
 
-    private sealed class FakeSession(FakeBackend backend, Action onClose) : IVideoCaptureSession
+    private sealed class FakeSession(FakeBackend backend) : IVideoCaptureSession
     {
         public int Width => 4;
         public int Height => 2;
         public VideoFormat Format => VideoFormat.Compressed(CodecType.MJPEG);
         public FrameRate FrameRate => new(30, 1);
 
-        public CapturedFrame Read(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public CapturedFrame Read(CancellationToken cancellationToken) => new(Width, Height, Format, 0, [0xFF, 0xD8, 0xFF, 0xD9]);
 
         public void Dispose()
         {
             backend.ClosedSessions++;
-            onClose();
+            if (backend.CloseError is not null) throw backend.CloseError;
         }
     }
 
@@ -205,6 +201,16 @@ public class CaptureDeviceServiceTests
         old.Dispose();
 
         service.IsBusy(Cam.Id).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FailedNativeClose_ReleasesLease()
+    {
+        var backend = new FakeBackend(Cam) { CloseError = new IOException() };
+        await using var service = Create(backend);
+        var session = await service.OpenVideoAsync(Cam.Id, VideoModeRequest.Auto, TestContext.Current.CancellationToken);
+        Assert.Throws<IOException>(() => session!.Dispose());
+        Assert.False(service.IsBusy(Cam.Id));
     }
 
     [Fact]

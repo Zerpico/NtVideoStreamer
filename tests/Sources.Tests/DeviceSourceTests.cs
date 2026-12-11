@@ -57,6 +57,31 @@ public class DeviceSourceTests
     }
 
     [Fact]
+    public async Task FirstReadFails_ReopensAndPublishes()
+    {
+        var devices = new FakeDevices { FramesPerSession = 0 };
+        var channel = new FakeChannel();
+        await using var source = Create(devices);
+        await ((IMediaProducer)source).StartAsync(channel, TestContext.Current.CancellationToken);
+        await WaitAsync(() => devices.Closed > 0);
+        devices.FramesPerSession = int.MaxValue;
+        await WaitAsync(() => !channel.Timestamps.IsEmpty);
+        Assert.True(devices.Opened.Count >= 2);
+    }
+
+    [Fact]
+    public async Task StopDuringBlockedRead_ClosesWithoutReopening()
+    {
+        var devices = new FakeDevices { BlockRead = true };
+        await using var source = Create(devices);
+        await ((IMediaProducer)source).StartAsync(new FakeChannel(), TestContext.Current.CancellationToken);
+        await devices.Reading.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await ((IMediaProducer)source).StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        Assert.Single(devices.Opened);
+        Assert.Equal(1, devices.Closed);
+    }
+
+    [Fact]
     public async Task AutoMode_WithoutTranscoding_PicksBestCompressed()
     {
         var devices = new FakeDevices
@@ -162,6 +187,26 @@ public class DeviceSourceTests
         problem!.DeviceMissing.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, false, true, false)]
+    public async Task Validator_ChecksPassthroughWithinRequestedModes(bool restrictSize, bool transcode, bool rawOnly, bool valid)
+    {
+        List<VideoCapability> modes = [new(1280, 720, VideoFormat.Raw(FramePixelFormat.YUYV422), [new(30, 1)])];
+        if (!rawOnly)
+            modes.Add(new(1920, 1080, Mjpeg, [new(30, 1)]));
+        var config = Config();
+        config.VideoMode = restrictSize ? new() { Width = 1280, Height = 720 } : null;
+        config.Transcoding = transcode ? new() { Video = new() } : null;
+
+        var problem = await DeviceSourceValidator.ValidateAsync(config, new FakeDevices { Modes = modes }, TestContext.Current.CancellationToken);
+
+        if (valid) problem.Should().BeNull();
+        else problem!.Message.Should().Contain("перекодирование");
+    }
+
     private static DeviceSourceConfig Config() => new() { Path = "cam", VideoDeviceId = CameraId };
 
     private static DeviceSource Create(FakeDevices devices) =>
@@ -200,6 +245,9 @@ public class DeviceSourceTests
     {
         public volatile bool Unplugged;
         public int FramesPerSession = int.MaxValue;
+        public int Closed;
+        public bool BlockRead;
+        public readonly TaskCompletionSource Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IReadOnlyList<VideoCapability> Modes = [new VideoCapability(1280, 720, Mjpeg, [new FrameRate(30, 1)])];
         public readonly ConcurrentQueue<VideoModeRequest> Opened = new();
 
@@ -231,7 +279,7 @@ public class DeviceSourceTests
             var picked = Modes.First(m => m.Format == mode.Format
                                           && (mode.Width is null || m.Width == mode.Width)
                                           && (mode.Height is null || m.Height == mode.Height));
-            return Task.FromResult<IVideoCaptureSession?>(new FakeSession(picked, FramesPerSession));
+            return Task.FromResult<IVideoCaptureSession?>(new FakeSession(this, picked, FramesPerSession));
         }
 
         public Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken) =>
@@ -239,7 +287,7 @@ public class DeviceSourceTests
     }
 
     /// <summary> Метки драйвера каждой сессии начинаются с нуля, как у настоящей камеры после переподключения </summary>
-    private sealed class FakeSession(VideoCapability mode, int frames) : IVideoCaptureSession
+    private sealed class FakeSession(FakeDevices owner, VideoCapability mode, int frames) : IVideoCaptureSession
     {
         private int _read;
 
@@ -250,8 +298,10 @@ public class DeviceSourceTests
 
         public CapturedFrame Read(CancellationToken cancellationToken)
         {
+            owner.Reading.TrySetResult();
+            if (owner.BlockRead) cancellationToken.WaitHandle.WaitOne();
             if (_read == frames)
-                throw new CaptureDeviceBusyException("Поток прерван.");
+                throw new CaptureStreamException("Поток прерван.");
 
             cancellationToken.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(10));
             cancellationToken.ThrowIfCancellationRequested();
@@ -261,6 +311,7 @@ public class DeviceSourceTests
 
         public void Dispose()
         {
+            Interlocked.Increment(ref owner.Closed);
         }
     }
 

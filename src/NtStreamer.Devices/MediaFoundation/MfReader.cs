@@ -82,11 +82,7 @@ internal sealed class MfReader : IDisposable
         {
             if (opened is null)
             {
-                reader?.Dispose();
-                Shutdown(source, activate);
-                collection?.Dispose();
-                callback.Dispose();
-                MediaFactory.MFShutdown();
+                Close(reader, source, activate, collection, callback);
             }
         }
     }
@@ -122,7 +118,8 @@ internal sealed class MfReader : IDisposable
                 if ((result.Flags & (SourceReaderFlag.Error | SourceReaderFlag.EndOfStream)) != 0)
                 {
                     result.Sample?.Dispose();
-                    throw new CaptureDeviceBusyException($"Устройство '{_device.Name}' прервало поток.");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new CaptureStreamException($"MF ReadSample '{_device.Name}': {result.Flags}.");
                 }
 
                 if (result.Sample is not null)
@@ -134,7 +131,8 @@ internal sealed class MfReader : IDisposable
         }
         catch (SharpGenException ex)
         {
-            throw new CaptureDeviceBusyException($"Устройство '{_device.Name}' прервало поток.", ex);
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new CaptureStreamException($"MF ReadSample '{_device.Name}': HRESULT 0x{ex.HResult:X8}.", ex);
         }
     }
 
@@ -241,24 +239,29 @@ internal sealed class MfReader : IDisposable
 
         // Source reader при освобождении сам гасит источник и отпускает колбэк;
         // повторное завершение источника вернёт MF_E_SHUTDOWN.
-        Reader.Dispose();
-        Shutdown(_source, _activate);
-        _collection.Dispose();
-        _callback.Dispose();
-        MediaFactory.MFShutdown();
+        Close(Reader, _source, _activate, _collection, _callback);
     }
 
-    private static void Shutdown(IMFMediaSource? source, IMFActivate? activate)
+    private static void Close(IMFSourceReader? reader, IMFMediaSource? source, IMFActivate? activate,
+        IMFActivateCollection? collection, ReadCallback callback)
     {
+        List<Exception>? failures = null;
+        if (reader is not null) Clean(reader.Dispose);
         if (source is not null)
         {
-            Release(source.Shutdown);
-            source.Dispose();
+            Clean(() => Release(source.Shutdown));
+            Clean(source.Dispose);
         }
+        if (activate is not null) Clean(() => Release(() => activate.ShutdownObject().CheckError()));
+        if (collection is not null) Clean(collection.Dispose);
+        Clean(callback.Dispose);
+        Clean(() => MediaFactory.MFShutdown().CheckError());
+        if (failures is not null) throw new AggregateException("MF reader cleanup failed", failures);
 
-        if (activate is not null)
+        void Clean(Action release)
         {
-            Release(() => activate.ShutdownObject().CheckError());
+            try { release(); }
+            catch (Exception ex) { (failures ??= []).Add(ex); }
         }
     }
 
