@@ -9,6 +9,7 @@
         <h2>@Channel.Path</h2><span class="state">@ChannelText.State(Channel)</span>
         <ChannelViewers Metrics="ViewModel.Metrics" />
         <div class="channel-actions">
+            <FluentSwitch @key="_switchVersion" Value="@Channel.Enabled" ValueChanged="SetEnabledAsync" Disabled="@_switchPending">Канал включён</FluentSwitch>
             <button type="button" class="detail-action" @onclick="EditChannel">Редактировать</button>
             <button type="button" class="detail-action danger"
                     @onclick="() => _showDeleteConfirmation = true">Удалить</button>
@@ -18,8 +19,22 @@
     {
         <FluentMessageBar Intent="MessageBarIntent.Error">@ViewModel.Error</FluentMessageBar>
     }
+    @if (_switchError is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error">@_switchError</FluentMessageBar>
+    }
     <div class="stream-grid">
-        <ChannelPlayer Channel="Channel" ViewModel="ViewModel" Server="Server" />
+        @if (PlaybackPlaceholder is { } message)
+        {
+            <div class="playback-placeholder" role="status">
+                <FluentIcon Value="@(new Icons.Regular.Size32.Video())" Color="Color.Custom" CustomColor="currentColor" />
+                <span>@message</span>
+            </div>
+        }
+        else
+        {
+            <ChannelPlayer Channel="Channel" ViewModel="ViewModel" Server="Server" />
+        }
         <ChannelOutput Channel="Channel" Metrics="ViewModel.Metrics" Links="ViewModel.Links" />
     </div>
     <ChannelSettings Source="Channel.Source" File="ViewModel.File" Loading="ViewModel.IsLoading" />
@@ -53,6 +68,37 @@
     [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     private bool _showDeleteConfirmation;
+    private bool _switchPending;
+    private int _switchVersion;
+    private string? _switchError;
+
+    private string? PlaybackPlaceholder => Channel.Status.Phase switch
+    {
+        ChannelPhase.Disabled => "Канал отключён",
+        ChannelPhase.Starting => "Канал запускается…",
+        ChannelPhase.Reconnecting => "Канал переподключается…",
+        ChannelPhase.Stopped => "Канал остановлен",
+        _ when ViewModel.PlaybackOptions?.Options.Count == 0 => "Воспроизведение недоступно",
+        _ => null
+    };
+
+    private async Task SetEnabledAsync(bool enabled)
+    {
+        if (_switchPending) return;
+        _switchPending = true;
+        _switchError = null;
+        try
+        {
+            var ok = enabled ? await Server.Client.EnableChannelAsync(Channel.Path) : await Server.Client.DisableChannelAsync(Channel.Path);
+            if (!ok) _switchError = "Не удалось изменить состояние канала.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { _switchError = ex.Message; }
+        finally
+        {
+            _switchPending = false;
+            ++_switchVersion;
+        }
+    }
 
     [Parameter, EditorRequired] public ServerSession Server { get; set; } = default!;
     [Parameter, EditorRequired] public ChannelInfoResponse Channel { get; set; } = default!;
@@ -62,6 +108,7 @@
         ViewModel.ServerId = Catalog.IsMultiServer ? Server.Id : null;
         ViewModel.ChannelPath = Channel.Path;
         ViewModel.Enabled = Channel.Enabled;
+        ViewModel.IsLive = Channel.Status.Phase == ChannelPhase.Live;
         ViewModel.Source = Channel.Source;
     }
 

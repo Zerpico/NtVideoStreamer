@@ -9,7 +9,7 @@
     @if (ViewModel.PlayerVideoState is "none" or "unsupported")
     {
         <div class="video-message" aria-live="polite">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h8A2.5 2.5 0 0 1 16 6.5v2l4-2.5v12L16 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 17.5z" /></svg>
+            <FluentIcon Value="@(new Icons.Regular.Size32.Video())" Color="Color.Custom" CustomColor="currentColor" />
             <span>@(ViewModel.PlayerVideoState == "none" ? "Видео отсутствует" : "Видео не поддерживается платформой")</span>
         </div>
     }
@@ -37,11 +37,11 @@
                 <button class="control-button" type="button" title="@(ViewModel.PlayerMuted ? "Включить звук" : "Выключить звук")" aria-label="@(ViewModel.PlayerMuted ? "Включить звук" : "Выключить звук")" @onclick="ToggleMuteAsync">
                     @if (ViewModel.PlayerMuted || ViewModel.PlayerVolume == 0)
                     {
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13 1 5 5m0-5-5 5" /></svg>
+                        <FluentIcon Value="@(new Icons.Regular.Size20.SpeakerMute())" Color="Color.Custom" CustomColor="currentColor" />
                     }
                     else
                     {
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13 3a4 4 0 0 0-2-3.46M16 5a8 8 0 0 1 0 14" /></svg>
+                        <FluentIcon Value="@(new Icons.Regular.Size20.Speaker2())" Color="Color.Custom" CustomColor="currentColor" />
                     }
                 </button>
                 <input class="volume" type="range" min="0" max="1" step="0.01" value="@VolumeText" aria-label="Громкость" title="Громкость" @oninput="SetVolumeAsync" />
@@ -50,16 +50,16 @@
 
         <div class="control-group control-actions">
             <button class="control-button" type="button" title="Переподключить" aria-label="Переподключить" @onclick="ReconnectAsync">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m10-1a7 7 0 0 0-12-4L4 9m16 6-3 2a7 7 0 0 1-12-4" /></svg>
+                <FluentIcon Value="@(new Icons.Regular.Size20.ArrowClockwise())" Color="Color.Custom" CustomColor="currentColor" />
             </button>
             <button class="control-button" type="button" title="@(ViewModel.PlayerFullscreen ? "Выйти из полного экрана (F)" : "Полный экран (F)")" aria-label="@(ViewModel.PlayerFullscreen ? "Выйти из полного экрана" : "Полный экран")" aria-keyshortcuts="f" @onclick="ToggleFullscreenAsync">
                 @if (ViewModel.PlayerFullscreen)
                 {
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" /></svg>
+                    <FluentIcon Value="@(new Icons.Regular.Size20.FullScreenMinimize())" Color="Color.Custom" CustomColor="currentColor" />
                 }
                 else
                 {
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></svg>
+                    <FluentIcon Value="@(new Icons.Regular.Size20.FullScreenMaximize())" Color="Color.Custom" CustomColor="currentColor" />
                 }
             </button>
         </div>

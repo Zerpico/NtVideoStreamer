@@ -20,10 +20,13 @@
                                  @bind-Search="ViewModel.Search" SelectedPath="@Path" />
                 </aside>
                 <section class="channels-details">
-                    <a class="back-link" href="@server.Href(ServerRoutes.Channels)">← Каналы</a>
+                    <div class="compact-back">
+                        <FluentButton OnClick="@(() => Navigation.NavigateTo(server.Href(ServerRoutes.Channels)))" IconStart="@(new Icons.Regular.Size16.ArrowLeft())"
+                                      Title="К списку каналов">Назад</FluentButton>
+                    </div>
                     @if (ViewModel.Selected is { } channel)
                     {
-                        <ChannelDetails Server="server" Channel="channel" />
+                        <ChannelDetails @key="(server, channel.Path)" Server="server" Channel="channel" />
                     }
                     else
                     {

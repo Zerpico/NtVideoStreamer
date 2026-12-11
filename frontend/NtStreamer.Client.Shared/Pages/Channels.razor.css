@@ -3,7 +3,7 @@
 .channels-details { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding-left: 16px; border-left: 1px solid var(--colorNeutralStroke2); }
 .channels-details h2, .channels-details h3 { margin: 0; }
 .empty-state { padding: 64px 16px; text-align: center; color: var(--colorNeutralForeground3); }
-.back-link { display: none; }
+.compact-back { display: none; }
 @media (max-width: 767px) {
     .channels-layout { grid-template-columns: minmax(0, 1fr); }
     .channels-sidebar { position: static; max-height: none; }
@@ -11,5 +11,5 @@
     .channels-details { display: none; }
     .has-selection .channels-sidebar { display: none; }
     .has-selection .channels-details { display: flex; }
-    .back-link { display: inline; }
+    .compact-back { display: flex; align-self: flex-start; }
 }

@@ -14,24 +14,29 @@
         @if (ViewModel.Server is { } server)
         {
             <div class="channel-editor">
-                <div class="wizard-toolbar">
-                    <a class="editor-back" href="@CancelHref(server)" title="@CancelTitle" aria-label="@CancelTitle">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
-                    </a>
-                    <nav class="wizard-steps" aria-label="Шаги мастера">
-                        @for (var index = 0; index < ViewModel.Steps.Count; index++)
-                        {
-                            var stepIndex = index;
-                            <div class="wizard-step @(stepIndex == ViewModel.CurrentStep ? "current" : stepIndex < ViewModel.CurrentStep ? "complete" : null)" aria-current="@(stepIndex == ViewModel.CurrentStep ? "step" : null)">
-                                <span class="step-number">@(stepIndex + 1)</span>
-                                <span>@ViewModel.Steps[stepIndex]</span>
-                            </div>
-                        }
-                    </nav>
-                    <span class="toolbar-spacer" aria-hidden="true"></span>
-                </div>
 
-                <section class="editor-panel">
+                <FluentWizard @key="(ViewModel.IsEditing, ViewModel.SourceKind)" Value="@ViewModel.CurrentStep"
+                              StepperPosition="StepperPosition.Top" Width="100%" Height="auto">
+                    <Steps>
+                        @foreach (var label in ViewModel.Steps)
+                        {
+                            <FluentWizardStep Label="@label">
+                                @if (label == ViewModel.CurrentStepTitle)
+                                {
+                                    @EditorFields(server)
+                                }
+                            </FluentWizardStep>
+                        }
+                    </Steps>
+                    <ButtonTemplate>@WizardActions(server)</ButtonTemplate>
+                </FluentWizard>
+            </div>
+        }
+    </ChildContent>
+</ServerPage>
+
+@code {
+    private RenderFragment EditorFields(ServerSession server) => @<section class="editor-panel">
                     <div class="common-fields">
                         <label class="field path-field">
                             <span>Имя канала</span>
@@ -61,19 +66,19 @@
                             <p class="section-help">Источник нельзя будет поменять после создания канала.</p>
                             <div class="source-choices">
                                 <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.Generator)">
-                                    <span class="choice-icon">▦</span>
+                                    <span class="choice-icon"><FluentIcon Value="@(new Icons.Regular.Size20.Grid())" /></span>
                                     <span><strong>@ChannelText.SourceType(ChannelSourceKind.Generator)</strong><small>Тестовое видео с настраиваемым паттерном</small></span>
-                                    <span class="choice-arrow">›</span>
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.ChevronRight())" />
                                 </button>
                                 <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.File)">
-                                    <span class="choice-icon">▤</span>
+                                    <span class="choice-icon"><FluentIcon Value="@(new Icons.Regular.Size20.Document())" /></span>
                                     <span><strong>@ChannelText.SourceType(ChannelSourceKind.File)</strong><small>Файл из хранилища или загрузка нового</small></span>
-                                    <span class="choice-arrow">›</span>
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.ChevronRight())" />
                                 </button>
                                 <button type="button" class="source-choice" @onclick="() => ViewModel.SelectSource(ChannelSourceKind.Device)">
-                                    <span class="choice-icon">◉</span>
+                                    <span class="choice-icon"><FluentIcon Value="@(new Icons.Regular.Size20.VideoUsb())" /></span>
                                     <span><strong>@ChannelText.SourceType(ChannelSourceKind.Device)</strong><small>Камера, карта захвата и микрофон сервера</small></span>
-                                    <span class="choice-arrow">›</span>
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.ChevronRight())" />
                                 </button>
                             </div>
                         </div>
@@ -188,7 +193,7 @@
                                     @foreach (var file in ViewModel.StorageFiles)
                                     {
                                         <button type="button" class="storage-file @(ViewModel.File?.Id == file.Id ? "selected" : null)" @key="file.Id" @onclick="() => ViewModel.SelectFile(file)">
-                                            <span class="storage-file-icon">@(file.MediaInfo?.Streams.Any(s => s is VideoStreamInfoResponse) == true ? "▶" : "♫")</span>
+                                            <span class="storage-file-icon"><FluentIcon Value="@(file.MediaInfo?.Streams.Any(s => s is VideoStreamInfoResponse) == true ? new Icons.Regular.Size20.Video() : (Icon)new Icons.Regular.Size20.MusicNote1())" /></span>
                                             <span class="storage-file-name"><strong>@file.Filename</strong><small>@ChannelText.FileSummary(file, includeAudioTrackCount: true)</small></span>
                                             <span class="storage-file-date">@file.UploadDate.ToLocalTime().ToString("g")</span>
                                             @if (ViewModel.File?.Id == file.Id)
@@ -385,37 +390,28 @@
                         <div class="inline-error" role="alert">@ViewModel.ValidationError</div>
                     }
 
-                    <footer class="wizard-actions">
+                </section>;
+
+    private RenderFragment WizardActions(ServerSession server) => @<div class="wizard-actions">
                         @if (ViewModel.CurrentStep > 0)
                         {
                             <button type="button" class="secondary-button" disabled="@(ViewModel.IsLoading || ViewModel.IsUploading)" @onclick="ViewModel.PreviousStep">Назад</button>
                         }
                         else
                         {
-                            <span></span>
+                            <FluentButton OnClick="@(() => Navigation.NavigateTo(CancelHref(server)))">Отмена</FluentButton>
                         }
-                        @if (ViewModel.ShowSourceChoice)
-                        {
-                            <span class="footer-hint">Сначала выберите тип источника</span>
-                        }
-                        else if (ViewModel.IsLastStep)
+                        @if (!ViewModel.ShowSourceChoice && ViewModel.IsLastStep)
                         {
                             <button type="button" class="primary-button" disabled="@(ViewModel.IsSaving || ViewModel.IsLoading || ViewModel.IsUploading || ViewModel.SourceKind is null)" @onclick="SaveAsync">
                                 @(ViewModel.IsSaving ? "Сохранение…" : ViewModel.IsEditing ? "Сохранить изменения" : "Создать канал")
                             </button>
                         }
-                        else
+                        else if (!ViewModel.ShowSourceChoice)
                         {
                             <button type="button" class="primary-button" disabled="@(ViewModel.IsLoading || ViewModel.IsUploading)" @onclick="NextStep">Далее</button>
                         }
-                    </footer>
-                </section>
-            </div>
-        }
-    </ChildContent>
-</ServerPage>
-
-@code {
+                    </div>;
     private bool IsSelectedMicrophone(string id) =>
         string.Equals(id, ViewModel.AudioDeviceId, StringComparison.OrdinalIgnoreCase);
 
@@ -428,7 +424,6 @@
         (EncoderRateMode.Quality, "Качество (VBR)"),
         (EncoderRateMode.ConstantBitrate, "Фиксированный битрейт (CBR)")
     ];
-    private string CancelTitle => ViewModel.IsEditing ? "Вернуться к каналу" : "К списку каналов";
 
     protected override void ApplyParameters()
     {

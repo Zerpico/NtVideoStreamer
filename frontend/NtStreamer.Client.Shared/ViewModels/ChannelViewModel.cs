@@ -11,6 +11,7 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
 {
     [ObservableProperty] public partial string ChannelPath { get; set; } = "";
     [ObservableProperty] public partial bool Enabled { get; set; }
+    [ObservableProperty] public partial bool IsLive { get; set; }
     [ObservableProperty] public partial ChannelMetricsResponse? Metrics { get; private set; }
 
     [ObservableProperty] public partial SourceConfig? Source { get; set; }
@@ -31,6 +32,7 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
 
     partial void OnChannelPathChanged(string value) => ArgumentChanged();
     partial void OnEnabledChanged(bool value) => ArgumentChanged();
+    partial void OnIsLiveChanged(bool value) => ArgumentChanged();
     partial void OnSourceChanged(SourceConfig? value) => ArgumentChanged();
 
     public void UpdatePlayerState(
@@ -93,7 +95,7 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
         var path = ChannelPath;
         if (!string.IsNullOrWhiteSpace(path))
         {
-            Load(token => server.Client.GetPlaybackOptionsAsync(path, token), options => PlaybackOptions = options);
+            Load(token => server.Client.GetPlaybackOptionsAsync(path, token), options => PlaybackOptions = options ?? new PlaybackOptionsResponse());
             Load(server.Client.GetServerEndpointsAsync, endpoints => Endpoints = endpoints);
         }
         if (!Enabled || string.IsNullOrWhiteSpace(ChannelPath))

@@ -164,7 +164,8 @@ public static class ChannelText
 
     public static string StateClass(ChannelInfoResponse channel) => channel.Status.Phase switch
     {
-        ChannelPhase.Live => "live", ChannelPhase.Disabled => "disabled", ChannelPhase.Stopped => "stopped", _ => "waiting"
+        ChannelPhase.Live => "live", ChannelPhase.Starting => "starting", ChannelPhase.Reconnecting => "reconnecting",
+        ChannelPhase.Stopped => "stopped", ChannelPhase.Disabled => "disabled", _ => "unknown"
     };
 
     public static string Track(TrackInfoResponse track) => track switch

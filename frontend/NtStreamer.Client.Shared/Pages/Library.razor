@@ -41,7 +41,7 @@
                             <article @key="fileItem.Id" class="library-entry @(isSelected ? "expanded" : null)">
                                 <div class="library-file-row @(isSelected ? "selected" : null)">
                                     <button type="button" class="library-file" aria-expanded="@isSelected" @onclick="() => ToggleFile(fileItem)">
-                                        <span class="library-file-icon">@(HasVideo(fileItem) ? "▶" : HasAudio(fileItem) ? "♫" : "▤")</span>
+                                        <span class="library-file-icon"><FluentIcon Value="@(HasVideo(fileItem) ? (Icon)new Icons.Regular.Size20.Video() : HasAudio(fileItem) ? new Icons.Regular.Size20.MusicNote1() : new Icons.Regular.Size20.Document())" /></span>
                                         <span class="library-file-text">
                                             <strong>@fileItem.Filename</strong>
                                              <small>@ChannelText.FileSummary(fileItem)</small>
@@ -49,16 +49,16 @@
                                     </button>
                                     <button type="button" class="library-delete-file" title="Удалить файл" aria-label="Удалить @fileItem.Filename"
                                             @onclick="() => OpenDeleteConfirmation(fileItem)">
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
+                                        <FluentIcon Value="@(new Icons.Regular.Size16.Delete())" />
                                     </button>
                                     <button type="button" class="expand-indicator" title="@(isSelected ? "Свернуть" : "Подробнее")" aria-label="@(isSelected ? "Свернуть" : "Подробнее")" aria-expanded="@isSelected" @onclick="() => ToggleFile(fileItem)">
                                         @if (isSelected)
                                         {
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                                            <FluentIcon Value="@(new Icons.Regular.Size16.ChevronDown())" />
                                         }
                                         else
                                         {
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                                            <FluentIcon Value="@(new Icons.Regular.Size16.ChevronRight())" />
                                         }
                                     </button>
                                 </div>
