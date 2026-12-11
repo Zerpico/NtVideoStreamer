@@ -37,6 +37,9 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
     private int _frameSize;
     private AVSampleFormat _sampleFormat = AVSampleFormat.AV_SAMPLE_FMT_FLTP;
 
+    // Anchor encoded sample positions to hardware capture times. Packets may arrive
+    // later than the input block (FIFO, resampling, AAC encoder delay).
+    private readonly Queue<(long Sample, long Ticks)> _captureAnchors = new();
     private long _nextPtsInSamples;
     private long _startPtsInTicks;
     private bool _startPtsInitialized;
@@ -88,6 +91,7 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
         _nextPtsInSamples = 0;
         _startPtsInTicks = 0;
         _startPtsInitialized = false;
+        _captureAnchors.Clear();
     }
 
     /// <summary>
@@ -112,6 +116,11 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
         if (frame == null)
             return [];
 
+        if (audio.IsMonotonicTimestamp)
+        {
+            var sample = _nextPtsInSamples + ffmpeg.av_audio_fifo_size(_fifo);
+            _captureAnchors.Enqueue((sample, audio.Timestamp.Ticks));
+        }
         return Encode(frame, audio.Timestamp.Ticks, streamIndex: 0, CancellationToken.None);
     }
 
@@ -125,6 +134,7 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
             ffmpeg.av_audio_fifo_reset(_fifo);
 
         _startPtsInitialized = false;
+        _captureAnchors.Clear();
     }
 
     /// <summary>
@@ -353,7 +363,15 @@ internal sealed unsafe class AudioEncoder : IAudioEncoder
         }
     }
 
-    private long SamplesToTicks(long samples) => Math.Max(0, _startPtsInTicks + SamplesToDurationTicks(samples));
+    private long SamplesToTicks(long samples)
+    {
+        while (_captureAnchors.TryPeek(out var anchor) && anchor.Sample <= samples)
+        {
+            _startPtsInTicks = anchor.Ticks - SamplesToDurationTicks(anchor.Sample);
+            _captureAnchors.Dequeue();
+        }
+        return Math.Max(0, _startPtsInTicks + SamplesToDurationTicks(samples));
+    }
 
     private long SamplesToDurationTicks(long samples) =>
         _sampleRate <= 0 ? 0 : samples * TimeSpan.TicksPerSecond / _sampleRate;

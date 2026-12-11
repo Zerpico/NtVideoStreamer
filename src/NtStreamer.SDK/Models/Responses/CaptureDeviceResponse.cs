@@ -14,6 +14,7 @@ public enum CaptureBackend
 {
     MediaFoundation,
     V4l2,
+    Alsa,
 }
 
 /// <summary>

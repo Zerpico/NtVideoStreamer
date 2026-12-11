@@ -128,6 +128,7 @@ internal static class DeviceDtoMapper
     {
         CoreBackend.MediaFoundation => SdkBackend.MediaFoundation,
         CoreBackend.V4l2 => SdkBackend.V4l2,
+        CoreBackend.Alsa => SdkBackend.Alsa,
         _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, null),
     };
 }

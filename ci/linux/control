@@ -3,7 +3,7 @@ Version: @VERSION@
 Section: net
 Priority: optional
 Architecture: amd64
-Depends: adduser, init-system-helpers
+Depends: adduser, init-system-helpers, libasound2t64 | libasound2
 Maintainer: NtStreamer maintainers
 Description: NtStreamer self-contained streaming server
  A media streaming server with an embedded standalone WebAssembly client.

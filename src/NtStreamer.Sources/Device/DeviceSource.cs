@@ -335,7 +335,7 @@ public sealed class DeviceSource : IMediaProducer
             StartThread(() => CaptureLoop(video.Read, "video", _config.VideoDeviceId, _videoMode!, token, onReceiving, (frame, start) =>
             {
                 RecordRead(VideoIndex, frame.Data.Length, start);
-                RecordDrops(VideoIndex, _videoQueue.Enqueue(frame with { Timestamp = videoClock.Map(frame.Timestamp) }));
+                RecordDrops(VideoIndex, _videoQueue.Enqueue(frame with { Timestamp = videoClock.Map(frame.Timestamp, frame.IsMonotonicTimestamp) }));
             })),
             StartThread(() => Drain(_videoQueue, ProcessVideo, token)),
         ];
@@ -346,7 +346,7 @@ public sealed class DeviceSource : IMediaProducer
             threads.Add(StartThread(() => CaptureLoop(audio.Read, "audio", _config.AudioDeviceId!, audio.Mode, token, onReceiving, (chunk, start) =>
             {
                 RecordRead(AudioIndex, chunk.Data.Length, start);
-                RecordDrops(AudioIndex, _audioQueue.Enqueue(chunk with { Timestamp = audioClock.Map(chunk.Timestamp) }));
+                RecordDrops(AudioIndex, _audioQueue.Enqueue(chunk with { Timestamp = audioClock.Map(chunk.Timestamp, chunk.IsMonotonicTimestamp) }));
             })));
             threads.Add(StartThread(() => Drain(_audioQueue, ProcessAudio, token)));
         }
@@ -501,8 +501,13 @@ public sealed class DeviceSource : IMediaProducer
     {
         private TimeSpan? _offset;
 
-        public TimeSpan Map(TimeSpan driverTimestamp)
+        public TimeSpan Map(TimeSpan driverTimestamp, bool isMonotonic)
         {
+            // Linux Stopwatch and the negotiated ALSA/V4L2 timestamps use CLOCK_MONOTONIC.
+            // Subtract one session epoch for both tracks, preserving their capture-time offset.
+            if (isMonotonic)
+                return origin + driverTimestamp - Stopwatch.GetElapsedTime(0, sessionStarted);
+
             _offset ??= origin + Stopwatch.GetElapsedTime(sessionStarted) - driverTimestamp;
             return driverTimestamp + _offset.Value;
         }

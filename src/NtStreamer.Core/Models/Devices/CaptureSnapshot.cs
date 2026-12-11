@@ -38,9 +38,16 @@ public sealed record VideoModeRequest(int? Width = null, int? Height = null, Vid
 /// <param name="IsKey">Ключевой кадр; у сырых кадров и MJPEG - всегда</param>
 public sealed record CapturedFrame(
     int Width, int Height, VideoFormat Format, int Stride, byte[] Data,
-    TimeSpan Timestamp = default, bool IsKey = true);
+    TimeSpan Timestamp = default, bool IsKey = true)
+{
+    // True only when Timestamp is on the Linux CLOCK_MONOTONIC timeline.
+    public bool IsMonotonicTimestamp { get; init; }
+}
 
 /// <summary> Кусок interleaved PCM от драйвера как есть </summary>
-public sealed record CapturedAudio(AudioCapability Format, byte[] Data, TimeSpan Timestamp);
+public sealed record CapturedAudio(AudioCapability Format, byte[] Data, TimeSpan Timestamp)
+{
+    public bool IsMonotonicTimestamp { get; init; }
+}
 
 public sealed record DeviceSnapshot(byte[] Jpeg, int Width, int Height, TimeSpan Age);
