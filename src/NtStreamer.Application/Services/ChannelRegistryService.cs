@@ -16,6 +16,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
     private readonly IOptions<CommonConfig> _options;
     private readonly IMetricsSink _metricsSink;
     private readonly IChannelChangeBus _changes;
+    private readonly ChannelStatusStore _statuses;
     private readonly ILogger<ChannelRegistryService> _logger;
 
     public event Action<string>? ChannelRemoved;
@@ -27,9 +28,10 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
         IOptions<CommonConfig> options,
         IMetricsSink metricsSink,
         IChannelChangeBus changes,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory, ChannelStatusStore statuses)
     {
         _options = options;
+        _statuses = statuses;
         _metricsSink = metricsSink;
         _changes = changes;
         _loggerFactory = loggerFactory;
@@ -100,7 +102,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
 
         ChannelRemoved?.Invoke(path);
         channel.Dispose();
-        _changes.Publish(new ChannelChange(path, ChannelChangeKind.Removed));
+        _changes.Publish(new ChannelChange(path, ChannelChangeKind.Updated));
         _logger.LogInformation("Channel '{Path}' removed", path);
         return true;
     }
@@ -120,7 +122,7 @@ internal sealed class ChannelRegistryService : IChannelRegistry, IChannelRegistr
     {
         var logger = _loggerFactory.CreateLogger($"NtStreamer.Application.MediaChannel({path})");
         _logger.LogInformation("Channel '{Path}' created", path);
-        var channel = new MediaChannel(path, _options.Value, _metricsSink, logger);
+        var channel = new MediaChannel(path, _options.Value, _metricsSink, logger) { Run = _statuses.Find(path) };
         channel.Ready += c =>
         {
             ChannelReady?.Invoke(c);

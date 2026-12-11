@@ -87,9 +87,9 @@ internal sealed class MfReader : IDisposable
         }
     }
 
-    /// <exception cref="CaptureDeviceBusyException">Устройства уже нет в системе</exception>
+    /// <exception cref="CaptureDeviceNotFoundException">Устройства уже нет в системе</exception>
     public static MfReader Open(CaptureDeviceInfo device) =>
-        TryOpen(device) ?? throw new CaptureDeviceBusyException($"Устройство '{device.Name}' отключено.");
+        TryOpen(device) ?? throw new CaptureDeviceNotFoundException($"Устройство '{device.Name}' отключено.");
 
     public static Guid SystemPathKey(CaptureDeviceType type) => type == CaptureDeviceType.Video
         ? CaptureDeviceAttributeKeys.SourceTypeVidcapSymbolicLink

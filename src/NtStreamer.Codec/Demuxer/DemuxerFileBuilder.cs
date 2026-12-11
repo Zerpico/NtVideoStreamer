@@ -25,8 +25,10 @@ public unsafe class FileDemuxerFactory : IFileDemuxerFactory
             foreach (var optKv in MuxerConsts.VideoFormatOpt)
                 ffmpeg.av_dict_set(&avopt, optKv.Key, optKv.Value, 0);
 
-            ffmpeg.avformat_open_input(&fmtCtx, filepath, null, avopt == null ? null : &avopt)
-                .ThrowIfError("An error occurred while opening the file");
+            var result = ffmpeg.avformat_open_input(&fmtCtx, filepath, null, avopt == null ? null : &avopt);
+            if (result == ffmpeg.AVERROR(2)) throw new FileNotFoundException("File not found", filepath); // ENOENT
+            if (result == ffmpeg.AVERROR(13)) throw new UnauthorizedAccessException("File access denied"); // EACCES
+            result.ThrowIfError("An error occurred while opening the file");
 
             ffmpeg.avformat_find_stream_info(fmtCtx, null)
                 .ThrowIfError("Cannot find stream info");

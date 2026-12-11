@@ -120,13 +120,16 @@ internal sealed class MediaFoundationDeviceBackend : IVideoCaptureBackend, IAudi
             catch (SharpGenException ex) when (IsBusy(ex.HResult))
             {
                 throw new CaptureDeviceBusyException(
-                    $"Устройство '{device.Name}' занято другим приложением или доступ к нему запрещён.", ex);
+                    $"Устройство '{device.Name}' занято другим приложением.", ex);
+            }
+            catch (SharpGenException ex) when (ex.HResult == EAccessDenied)
+            {
+                throw new UnauthorizedAccessException($"Доступ к устройству '{device.Name}' запрещён.", ex);
             }
         }, cancellationToken);
     }
 
     private static bool IsBusy(int hresult) =>
-        hresult is EAccessDenied or ESharingViolation or EBusy
-        || hresult == ResultCode.HwMftFailedStartStreaming.Code
+        hresult is ESharingViolation or EBusy
         || hresult == ResultCode.VideoRecordingDevicePreempted.Code;
 }

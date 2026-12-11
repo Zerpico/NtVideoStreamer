@@ -29,7 +29,7 @@ public class DeviceSourceTests
         await using var source = Create(devices);
 
         await ((IMediaProducer)source).StartAsync(channel, TestContext.Current.CancellationToken);
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        await WaitAsync(() => devices.Opened.Count >= 4);
         channel.Tracks.Should().BeNull("до подключения треков нет");
 
         devices.Unplugged = false;
@@ -54,6 +54,26 @@ public class DeviceSourceTests
         devices.Opened.Skip(1).Should().AllBeEquivalentTo(new VideoModeRequest(1280, 720, Mjpeg, 30));
         var timestamps = channel.Timestamps.ToArray();
         timestamps.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public async Task BusyMicrophone_StopsAfterThreeAttempts_ReleasesCameraEachTime()
+    {
+        var devices = new FakeDevices { BusyMic = true };
+        var channel = new FakeChannel();
+        var config = Config();
+        config.AudioDeviceId = MicId;
+        config.AudioMode = MicMode;
+        config.Transcoding = AudioTranscoding;
+        await using var source = new DeviceSource(config, devices, new NoEncoders(), NullLoggerFactory.Instance);
+        await ((IMediaProducer)source).StartAsync(channel, TestContext.Current.CancellationToken);
+        var stopped = await channel.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        Assert.Equal("busy", stopped.Problem?.Code);
+        Assert.Null(stopped.NextAttemptAt);
+        Assert.Equal(2, channel.Statuses.Count(s => s.Phase == ChannelPhase.Reconnecting && s.NextAttemptAt.HasValue));
+        Assert.Equal(3, devices.Opened.Count);
+        Assert.Equal(3, devices.Closed);
+        Assert.Null(channel.Tracks);
     }
 
     [Fact]
@@ -226,6 +246,13 @@ public class DeviceSourceTests
     {
         public IReadOnlyList<MediaTrack>? Tracks;
         public int InitializeCalls;
+        public readonly ConcurrentQueue<ChannelStatus> Statuses = new();
+        public readonly TaskCompletionSource<ChannelStatus> Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void ReportStatus(ChannelStatus status)
+        {
+            Statuses.Enqueue(status);
+            if (status.Phase == ChannelPhase.Stopped) Stopped.TrySetResult(status);
+        }
         public readonly ConcurrentQueue<TimeSpan> Timestamps = new();
 
         public void InitializeTracks(IReadOnlyList<MediaTrack> tracks)
@@ -247,6 +274,7 @@ public class DeviceSourceTests
         public int FramesPerSession = int.MaxValue;
         public int Closed;
         public bool BlockRead;
+        public bool BusyMic;
         public readonly TaskCompletionSource Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IReadOnlyList<VideoCapability> Modes = [new VideoCapability(1280, 720, Mjpeg, [new FrameRate(30, 1)])];
         public readonly ConcurrentQueue<VideoModeRequest> Opened = new();
@@ -274,7 +302,7 @@ public class DeviceSourceTests
         {
             Opened.Enqueue(mode);
             if (Unplugged)
-                throw new CaptureDeviceBusyException("Устройство отключено.");
+                throw new CaptureDeviceNotFoundException("Устройство отключено.");
 
             var picked = Modes.First(m => m.Format == mode.Format
                                           && (mode.Width is null || m.Width == mode.Width)
@@ -283,7 +311,7 @@ public class DeviceSourceTests
         }
 
         public Task<IAudioCaptureSession?> OpenAudioAsync(string id, AudioCapability mode, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+            BusyMic ? throw CaptureDeviceBusyException.InUse(id) : throw new NotSupportedException();
     }
 
     /// <summary> Метки драйвера каждой сессии начинаются с нуля, как у настоящей камеры после переподключения </summary>

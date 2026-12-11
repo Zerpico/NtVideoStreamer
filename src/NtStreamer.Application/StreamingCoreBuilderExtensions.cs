@@ -18,6 +18,7 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<IChannelChangeBus, ChannelChangeBus>();
 
         builder.Services.TryAddSingleton<ChannelRegistryService>();
+        builder.Services.TryAddSingleton<ChannelStatusStore>();
         builder.Services.TryAddSingleton<IChannelRegistry>(sp => sp.GetRequiredService<ChannelRegistryService>());
         builder.Services.TryAddSingleton<IChannelRegistryInternal>(sp => sp.GetRequiredService<ChannelRegistryService>());
 

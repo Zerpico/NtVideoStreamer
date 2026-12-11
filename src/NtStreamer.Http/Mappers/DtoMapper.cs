@@ -92,27 +92,17 @@ internal static class DtoMapper
     /// <param name="legacySizes">Ответ уходит v1-клиенту: тот не прочитает дроби, и стороны сводятся
     /// к целым пикселям либо к «не задано».</param>
     public static ChannelInfoResponse ToChannelInfo(
-        SourceConfig source, IMediaChannel? channel, bool legacySizes)
+        NtStreamer.Application.Abstractions.ChannelState state, bool legacySizes)
     {
-        // Канал без треков - источник ещё подключается: включён, но не активен.
-        if (channel == null || channel.Tracks.Count == 0)
-        {
-            return new ChannelInfoResponse
-            {
-                Path = source.Path,
-                Enabled = source.Enabled,
-                IsActive = false,
-                Source = ToSourceConfigInfo(source, legacySizes)
-            };
-        }
-
+        var (source, channel, status) = state;
         return new ChannelInfoResponse
         {
-            Path = channel.Path,
+            Path = source.Path,
             Enabled = source.Enabled,
-            IsActive = true,
+            Status = new((SDK.Models.Responses.ChannelPhase)status.Phase,
+                status.Problem is { } p ? new(p.Code, p.Message) : null, status.NextAttemptAt),
             Source = ToSourceConfigInfo(source, legacySizes),
-            Tracks = channel.Tracks.Select(ToTrackInfo).ToList()
+            Tracks = channel?.Tracks.Select(ToTrackInfo).ToList()
         };
     }
 

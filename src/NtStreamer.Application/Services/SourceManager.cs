@@ -4,12 +4,14 @@ using Microsoft.Extensions.Options;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Core.Models;
 
 namespace NtStreamer.Application.Services;
 
 internal sealed class SourceManager : IHostedService, ISourceManager
 {
     private readonly ISourceFactory _factory;
+    private readonly ChannelStatusStore _statuses;
     private readonly IProducerRegistry _registry;
     private readonly IOptions<ServerConfig> _serverConfig;
     private readonly ILogger<SourceManager> _logger;
@@ -22,9 +24,10 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         ISourceFactory factory,
         IProducerRegistry registry,
         IOptions<ServerConfig> serverConfig,
-        ILogger<SourceManager> logger)
+        ILogger<SourceManager> logger, ChannelStatusStore statuses)
     {
         _factory = factory;
+        _statuses = statuses;
         _registry = registry;
         _serverConfig = serverConfig;
         _logger = logger;
@@ -82,9 +85,11 @@ internal sealed class SourceManager : IHostedService, ISourceManager
 
     public async Task<IMediaProducer?> AttachAsync(SourceConfig config, CancellationToken ct)
     {
-        var producer = await _factory.CreateAsync(config, ct).ConfigureAwait(false);
+        var run = _statuses.Begin(config.Path);
+        IMediaProducer? producer = null;
         try
         {
+            producer = await _factory.CreateAsync(config, ct).ConfigureAwait(false);
             await _registry.AttachProducerAsync(producer, ct).ConfigureAwait(false);
             lock (_producersGate)
                 _activeProducers[producer.Path] = producer;
@@ -95,14 +100,20 @@ internal sealed class SourceManager : IHostedService, ISourceManager
         {
             _logger.LogError(ex, "Failed to attach source '{Path}'", config.Path);
             try
-            { await producer.DisposeAsync().ConfigureAwait(false); }
+            {
+                if (producer != null)
+                    await producer.DisposeAsync().ConfigureAwait(false);
+            }
             catch { }
+            ct.ThrowIfCancellationRequested();
+            run.Report(new ChannelStatus(ChannelPhase.Stopped, ChannelProblem.From(ex)));
             return null;
         }
     }
 
     public async Task<bool> DetachAsync(string path, CancellationToken ct)
     {
+        _statuses.Forget(path);
         IMediaProducer? producer;
         lock (_producersGate)
             _activeProducers.TryGetValue(path, out producer);

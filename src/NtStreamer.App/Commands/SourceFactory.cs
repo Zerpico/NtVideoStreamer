@@ -46,7 +46,8 @@ public sealed class SourceFactory : ISourceFactory
             await using (var scope = _services.CreateAsyncScope())
             {
                 var storage = scope.ServiceProvider.GetRequiredService<IFileStorageRepository>();
-                stream = await storage.DownloadAsync(storageId, cancellationToken);
+                try { stream = await storage.DownloadAsync(storageId, cancellationToken); }
+                catch (KeyNotFoundException ex) { throw new FileNotFoundException("Файл источника не найден.", ex); }
             }
 
             try
@@ -90,23 +91,12 @@ public sealed class SourceFactory : ISourceFactory
     }
 
     /// <summary>
-    /// Ошибка самого конфига или открытое другим источником устройство не дают создать источник.
+    /// Ошибка самого конфига не даёт создать источник.
     /// Неподходящее устройство только пишется в лог: источник всё равно запускается и ждёт устройство, переподключаясь.
     /// </summary>
-    /// <exception cref="CaptureDeviceBusyException"/>
     private async Task<IMediaProducer> CreateDeviceSourceAsync(DeviceSourceConfig config, CancellationToken cancellationToken)
     {
         var devices = _services.GetRequiredService<ICaptureDeviceService>();
-        foreach (var id in new[] { config.VideoDeviceId, config.AudioDeviceId })
-        {
-            if (id is not null && devices.IsBusy(id))
-            {
-                var name = (await devices.GetDevicesAsync(cancellationToken))
-                    .FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
-                throw CaptureDeviceBusyException.InUse(name);
-            }
-        }
-
         var loggerFactory = _services.GetRequiredService<ILoggerFactory>();
         try
         {

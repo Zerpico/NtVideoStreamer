@@ -144,7 +144,7 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Video generator '{Path}' failed", Path);
-                    break;
+                    throw;
                 }
 
                 foreach (var pkt in packets)
@@ -175,7 +175,12 @@ public sealed class VideoGeneratorProducer : IMediaProducer
                 }
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Generator '{Path}' stopped", Path);
+            channel.ReportStatus(new(ChannelPhase.Stopped, ChannelProblem.From(ex)));
+        }
         finally
         {
             _logger.LogInformation("Video generator '{Path}' stopped (total {Count} packets)", Path, published);

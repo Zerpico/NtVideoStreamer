@@ -160,7 +160,11 @@ public class FileSource : IMediaProducer
             {
                 _logger.LogError(task.Exception!.GetBaseException(),
                     "File source '{Path}' read loop failed; the channel stops receiving packets", Path);
+                if (Volatile.Read(ref _stopRequested) == 0)
+                    channel.ReportStatus(new(ChannelPhase.Stopped, ChannelProblem.From(task.Exception.GetBaseException())));
             }
+            else if (task.IsCompletedSuccessfully && Volatile.Read(ref _stopRequested) == 0)
+                channel.ReportStatus(new(ChannelPhase.Stopped, new("end_of_stream", "воспроизведение файла завершено")));
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
         _logger.LogInformation(
@@ -280,7 +284,7 @@ public class FileSource : IMediaProducer
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to publish packet from file source");
-                return;
+                throw;
             }
         }
 

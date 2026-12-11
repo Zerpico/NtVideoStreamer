@@ -27,7 +27,7 @@ public sealed class DeviceSource : IMediaProducer
     private const int QueueMin = 1;
 
     private static readonly TimeSpan[] ReconnectDelays =
-        [.. new[] { 1, 1, 2, 3, 5, 8, 13 }.Select(s => TimeSpan.FromSeconds(s))];
+        [.. new[] { 1, 2, 3, 5, 8, 17, 25, 37 }.Select(s => TimeSpan.FromSeconds(s))];
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan StablePeriod = TimeSpan.FromSeconds(10);
 
@@ -132,11 +132,15 @@ public sealed class DeviceSource : IMediaProducer
     private async Task RunAsync(CancellationToken ct)
     {
         var attempt = 0;
+        int busyAttempts = 0;
         while (!ct.IsCancellationRequested)
         {
+            TimeSpan? busyDelay = null;
+            ChannelProblem? problem = null;
             try
             {
                 var (video, audio) = await OpenAsync(ct).ConfigureAwait(false);
+                busyAttempts = 0;
                 using (video)
                 using (audio)
                 {
@@ -158,18 +162,40 @@ public sealed class DeviceSource : IMediaProducer
             }
             catch (CaptureDeviceBusyException ex)
             {
+                problem = ChannelProblem.From(ex);
                 _logger.LogWarning("Device source '{Path}': {Reason}", Path, ex.Message);
+                if (++busyAttempts >= 3)
+                {
+                    if (!ct.IsCancellationRequested) _channel!.ReportStatus(new(ChannelPhase.Stopped, problem));
+                    return;
+                }
+                busyDelay = TimeSpan.FromSeconds(busyAttempts == 1 ? 2 : 5);
+            }
+            catch (CaptureDeviceNotFoundException ex)
+            {
+                problem = ChannelProblem.From(ex);
+                busyAttempts = 0;
+                _logger.LogWarning("Device source '{Path}': {Reason}", Path, ex.Message);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or CaptureModeNotSupportedException)
+            {
+                _logger.LogWarning(ex, "Device source '{Path}' cannot start", Path);
+                if (!ct.IsCancellationRequested) _channel!.ReportStatus(new(ChannelPhase.Stopped, ChannelProblem.From(ex)));
+                return;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Device source '{Path}' failed", Path);
+                problem = ChannelProblem.From(ex);
+                busyAttempts = 0;
             }
 
             try
             {
                 if (ct.IsCancellationRequested) break;
-                var delay = ReconnectDelays[attempt];
-                attempt = Math.Min(attempt + 1, ReconnectDelays.Length - 1);
+                var delay = busyDelay ?? ReconnectDelays[attempt];
+                _channel!.ReportStatus(new(ChannelPhase.Reconnecting, problem, DateTimeOffset.UtcNow + delay));
+                if (busyDelay is null) attempt = Math.Min(attempt + 1, ReconnectDelays.Length - 1);
                 _logger.LogInformation("Device source '{Path}': reopening in {Delay}", Path, delay);
                 await Task.Delay(delay, ct)
                     .ConfigureAwait(false);
@@ -236,7 +262,7 @@ public sealed class DeviceSource : IMediaProducer
                ?? throw new CaptureModeNotSupportedException($"У микрофона '{details.Info.Name}' нет поддерживаемых режимов.");
     }
 
-    private static CaptureDeviceBusyException NotFound(string id) => new($"Устройство '{id}' не найдено.");
+    private static CaptureDeviceNotFoundException NotFound(string id) => new($"Устройство '{id}' не найдено.");
 
     /// <summary>
     /// Фиксирует режимы, строит транскодер/энкодеры и объявляет треки. Ошибка здесь - ошибка
@@ -264,6 +290,7 @@ public sealed class DeviceSource : IMediaProducer
         catch (Exception ex)
         {
             _logger.LogError(ex, "Device source '{Path}' stopped: cannot build the pipeline", Path);
+            _channel!.ReportStatus(new(ChannelPhase.Stopped, new("pipeline_failed", "не удалось подготовить медиапоток; проверьте настройки канала")));
             return false;
         }
     }

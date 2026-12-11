@@ -84,6 +84,10 @@ internal static class DeviceEndpoint
             http.Response.Headers.Age = ((int)snapshot.Age.TotalSeconds).ToString(CultureInfo.InvariantCulture);
             return Results.File(snapshot.Jpeg, "image/jpeg");
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Results.Problem(title: "Device access denied", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
+        }
         catch (CaptureModeNotSupportedException ex)
         {
             return Results.Problem(title: "Mode not supported", detail: ex.Message,
@@ -106,6 +110,10 @@ internal static class DeviceEndpoint
         {
             loggerFactory.CreateLogger(typeof(DeviceEndpoint)).LogWarning(ex, "Snapshot read failed for {DeviceId} ({Mode})", id, mode);
             return Results.Problem(title: "Snapshot capture failed", detail: ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (CaptureDeviceNotFoundException ex)
+        {
+            return Results.Problem(title: "Device not found", detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
         }
         catch (TimeoutException ex)
         {
@@ -137,6 +145,14 @@ internal static class DeviceEndpoint
                 ? Results.Problem(title: "Device not found", detail: $"Устройство '{id}' не найдено.",
                     statusCode: StatusCodes.Status404NotFound)
                 : Results.Ok(DeviceDtoMapper.ToDeviceDetails(details, devices.IsBusy(details.Info.Id)));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Results.Problem(title: "Device access denied", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
+        }
+        catch (CaptureDeviceNotFoundException ex)
+        {
+            return Results.Problem(title: "Device not found", detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
         }
         catch (CaptureDeviceBusyException ex)
         {

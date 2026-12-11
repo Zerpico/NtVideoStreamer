@@ -9,13 +9,13 @@ public sealed record DeviceSourceProblem(bool DeviceMissing, string Message);
 
 /// <summary>
 /// Проверка источника-устройства по живым устройствам: есть ли они, того ли типа и есть ли у них
-/// заданные режимы. Открытое другим источником устройство - отказ при создании источника, не здесь.
+/// заданные режимы. При проверке перед записью конфига подтверждённая занятость возвращается вызывающему.
 /// </summary>
 public static class DeviceSourceValidator
 {
     /// <returns>null - источник подходит или режимы сейчас не прочитать (устройство занято)</returns>
     public static async Task<DeviceSourceProblem?> ValidateAsync(
-        DeviceSourceConfig config, ICaptureDeviceService devices, CancellationToken ct)
+        DeviceSourceConfig config, ICaptureDeviceService devices, CancellationToken ct, bool rejectBusy = false)
     {
         if (config.Validate() is { } error)
             return new DeviceSourceProblem(false, error);
@@ -27,6 +27,7 @@ public static class DeviceSourceValidator
         if (config.AudioDeviceId is { } audioId && CheckType(list, audioId, CaptureDeviceType.Audio) is { } audioProblem)
             return audioProblem;
 
+        var checkingId = config.VideoDeviceId;
         try
         {
             var request = config.VideoMode?.ToRequest() ?? VideoModeRequest.Auto;
@@ -39,6 +40,7 @@ public static class DeviceSourceValidator
                     return new DeviceSourceProblem(false, $"у камеры '{camera.Info.Name}' нет сжатого режима {request}. Включите перекодирование видео или выберите другой режим.");
             }
 
+            checkingId = config.AudioDeviceId;
             if (config is { AudioDeviceId: { } micId, AudioMode: { } mode }
                 && await devices.GetDetailsAsync(micId, ct).ConfigureAwait(false) is { } mic
                 && !mic.Audio.Contains(mode))
@@ -47,9 +49,9 @@ public static class DeviceSourceValidator
                     $"у микрофона '{mic.Info.Name}' нет режима {mode.SampleRate.Hz} Гц, {mode.Channels} кан., {mode.Codec}.");
             }
         }
-        catch (CaptureDeviceBusyException)
+        catch (CaptureDeviceBusyException) when (!rejectBusy || (checkingId != null && devices.IsBusy(checkingId)))
         {
-            // Режимы читаются открытием устройства; занятое проверит сам источник при запуске.
+            // Локальную сессию проверяет ChannelService перед записью с учётом редактируемого канала.
         }
 
         return null;

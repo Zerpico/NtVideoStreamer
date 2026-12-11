@@ -68,7 +68,7 @@ internal static class ChannelEndpoint
         IChannelService service, CancellationToken ct, bool legacySizes)
     {
         IReadOnlyList<ChannelState> states = await service.GetAllChannelsAsync(ct);
-        var result = states.Select(s => DtoMapper.ToChannelInfo(s.Source, s.ActiveChannel, legacySizes)).ToList();
+        var result = states.Select(s => DtoMapper.ToChannelInfo(s, legacySizes)).ToList();
         return Results.Ok(result);
     }
 
@@ -93,7 +93,7 @@ internal static class ChannelEndpoint
             return Results.NotFound();
         }
 
-        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, legacySizes));
+        return Results.Ok(DtoMapper.ToChannelInfo(state, legacySizes));
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ internal static class ChannelEndpoint
         }
 
         IMediaChannel? channel = channels.TryGetChannel(decodedPath);
-        if (channel == null || channel.Tracks.Count == 0)
+        if (channel == null || channel.Tracks.Count == 0 || state.Status.Phase is Core.Models.ChannelPhase.Stopped or Core.Models.ChannelPhase.Disabled)
         {
             return Results.Ok(new PlaybackOptionsResponse());
         }
@@ -208,7 +208,7 @@ internal static class ChannelEndpoint
         }
 
         return Results.Created($"/api/v{apiVersion}/channels/{state.Source.Path}",
-            DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, apiVersion < 2));
+            DtoMapper.ToChannelInfo(state, apiVersion < 2));
     }
 
     private static Task<IResult> UpdateSource(
@@ -248,7 +248,7 @@ internal static class ChannelEndpoint
             return Results.NotFound();
         }
 
-        return Results.Ok(DtoMapper.ToChannelInfo(state.Source, state.ActiveChannel, apiVersion < 2));
+        return Results.Ok(DtoMapper.ToChannelInfo(state, apiVersion < 2));
     }
 
     /// <summary>
@@ -274,9 +274,12 @@ internal static class ChannelEndpoint
                 StatusCodes.Status400BadRequest));
         }
 
-        if (config is Core.Configuration.DeviceSourceConfig device
-            && await DeviceSourceValidator.ValidateAsync(device, devices, ct) is { } problem)
+        if (config is Core.Configuration.DeviceSourceConfig device)
         {
+            DeviceSourceProblem? problem;
+            try { problem = await DeviceSourceValidator.ValidateAsync(device, devices, ct, rejectBusy: device.Enabled); }
+            catch (CaptureDeviceBusyException ex) { return (null, DeviceBusy(request.Path, ex)); }
+            if (problem is null) return (config, null);
             return problem.DeviceMissing
                 ? (null, Problem("Device not found", $"Channel '{request.Path}': {problem.Message}",
                     StatusCodes.Status404NotFound))

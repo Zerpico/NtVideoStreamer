@@ -145,11 +145,27 @@ public static class ChannelText
             lines.Add(new("Фильтры", $"{filters.Count} (параметры недоступны в API)"));
         return lines;
     }
-    public static string State(ChannelInfoResponse channel) => !channel.Enabled ? "Отключён"
-        : channel.IsActive ? "В эфире" : "Не запущен";
+    public static string State(ChannelInfoResponse channel)
+    {
+        var status = channel.Status;
+        var label = status.Phase switch
+        {
+            ChannelPhase.Disabled => "Отключён",
+            ChannelPhase.Starting => "Запускается",
+            ChannelPhase.Live => "В эфире",
+            ChannelPhase.Reconnecting => "Переподключение",
+            ChannelPhase.Stopped => "Остановлен",
+            _ => "Неизвестное состояние"
+        };
+        if (status.Problem is { } problem) label += $": {problem.Message}";
+        if (status.NextAttemptAt is { } at) label += $" · повтор в {at.ToLocalTime():HH:mm:ss}";
+        return label;
+    }
 
-    public static string StateClass(ChannelInfoResponse channel) => !channel.Enabled ? "disabled"
-        : channel.IsActive ? "live" : "waiting";
+    public static string StateClass(ChannelInfoResponse channel) => channel.Status.Phase switch
+    {
+        ChannelPhase.Live => "live", ChannelPhase.Disabled => "disabled", ChannelPhase.Stopped => "stopped", _ => "waiting"
+    };
 
     public static string Track(TrackInfoResponse track) => track switch
     {
