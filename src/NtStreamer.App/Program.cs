@@ -10,6 +10,7 @@ using NtStreamer.Application;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
+using NtStreamer.Rtmp;
 using NtStreamer.Telemetry;
 using NtStreamer.Infrastructure;
 using Serilog;
@@ -44,8 +45,10 @@ internal static class Program
         builder.AddCustomConfiguration<ServerConfig>();
 
         builder.Services.Configure<CommonConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Common)));
+        builder.Services.PostConfigure<CommonConfig>(options => options.NormalizeLegacyValues());
         builder.Services.Configure<HttpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Http)));
         builder.Services.Configure<RtspConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtsp)));
+        builder.Services.Configure<RtmpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtmp)));
         builder.Services.Configure<MuxerConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Muxer)));
         builder.Services.Configure<RealtimeConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Realtime)));
         builder.Services.Configure<StorageConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Storage)));
@@ -56,6 +59,7 @@ internal static class Program
 
             var httpLogLevel = (LogEventLevel)config.Http.LogLevel;
             var rtspLogLevel = (LogEventLevel)config.Rtsp.LogLevel;
+            var rtmpLogLevel = (LogEventLevel)config.Rtmp.LogLevel;
             var commonLogLevel = (LogEventLevel)config.Common.LogLevel;
 
             const string shortContext =
@@ -77,6 +81,7 @@ internal static class Program
                 .MinimumLevel.Override("NtStreamer.Http", httpLogLevel)
                 .MinimumLevel.Override("Serilog.AspNetCore.RequestLoggingMiddleware", httpLogLevel)
                 .MinimumLevel.Override("NtStreamer.Rtsp", rtspLogLevel)
+                .MinimumLevel.Override("NtStreamer.Rtmp", rtmpLogLevel)
                 .Enrich.FromLogContext()
                 .Enrich.WithMachineName()
                 .WriteTo.Console(new Serilog.Templates.ExpressionTemplate(
@@ -90,6 +95,7 @@ internal static class Program
         builder.Services.AddSingleton<ISourceFactory, SourceFactory>();
         builder.UseHttpServer();
         builder.UseRtspServer();
+        builder.UseRtmpServer();
         builder.UseTelemetry();
         builder.UseCodecServices();
         builder.UseMediaFileStorage();

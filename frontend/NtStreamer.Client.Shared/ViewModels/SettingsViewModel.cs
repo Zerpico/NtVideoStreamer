@@ -31,6 +31,10 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
     public partial int RtspPort { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnsavedChanges), nameof(RequiresRestart), nameof(PortsValid), nameof(CanSaveSettings))]
+    public partial int RtmpPort { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
     public partial bool IsSavingSettings { get; private set; }
 
@@ -40,11 +44,12 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
 
     private bool PortsChanged => Endpoints is not null
         && (HttpPort != ProtocolPort(Endpoints, StreamTransport.Http)
-            || RtspPort != ProtocolPort(Endpoints, StreamTransport.Rtsp));
+            || RtspPort != ProtocolPort(Endpoints, StreamTransport.Rtsp)
+            || RtmpPort != ProtocolPort(Endpoints, StreamTransport.Rtmp));
 
     public bool HasUnsavedChanges => PortsChanged;
     public bool RequiresRestart => PortsChanged;
-    public bool PortsValid => IsValidPort(HttpPort) && IsValidPort(RtspPort);
+    public bool PortsValid => IsValidPort(HttpPort) && IsValidPort(RtspPort) && IsValidPort(RtmpPort);
     public bool CanSaveSettings => Endpoints is not null && HasUnsavedChanges && !IsSavingSettings && PortsValid;
 
     /// <summary>WebSocket is served by the HTTP listener and has no independent port.</summary>
@@ -81,7 +86,8 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
                 Protocols =
                 [
                     new ServerProtocolRequest { Name = StreamTransport.Http, Port = (ushort)HttpPort },
-                    new ServerProtocolRequest { Name = StreamTransport.Rtsp, Port = (ushort)RtspPort }
+                    new ServerProtocolRequest { Name = StreamTransport.Rtsp, Port = (ushort)RtspPort },
+                    new ServerProtocolRequest { Name = StreamTransport.Rtmp, Port = (ushort)RtmpPort }
                 ]
             }, _activationToken);
 
@@ -138,6 +144,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
         Endpoints = null;
         HttpPort = 0;
         RtspPort = 0;
+        RtmpPort = 0;
         SaveError = null;
         SaveStatus = null;
         IsSavingSettings = false;
@@ -150,6 +157,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
         Endpoints = endpoints;
         HttpPort = ProtocolPort(endpoints, StreamTransport.Http);
         RtspPort = ProtocolPort(endpoints, StreamTransport.Rtsp);
+        RtmpPort = ProtocolPort(endpoints, StreamTransport.Rtmp);
     }
 
     private static int ProtocolPort(ServerEndpointsResponse endpoints, StreamTransport protocol) =>

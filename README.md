@@ -8,6 +8,7 @@
 
 ### Сейчас
 - ✅ **RTSP-сервер** - приём и раздача потоков через RTP (UDP/TCP)
+- ✅ **RTMP-сервер** - раздача каналов в VLC/ffmpeg (только просмотр; H.264/AAC/MP3/G.711 и Enhanced RTMP: H.265/VP9/Opus)
 - ✅ **WebSocket MSE** - live-стриминг через fMP4 для веб-клиентов
 - ✅ **HTTP API** + Swagger - управление каналами, источниками, метриками
 - ✅ **Источники:**
@@ -30,7 +31,6 @@
 - **Протоколы**
   - MPEG-DASH
   - HLS
-  - RTMP
 - **Источники**  
   - Веб-камера
   - Desktop capture
@@ -61,7 +61,7 @@ graph TB
     subgraph Protocols["🌐 Протоколы"]
         direction LR
         RTSP["✅ RTSP "]
-        RTMP["⏳ RTMP \n (planned)"]
+        RTMP["✅ RTMP "]
         MPEG-DASH["⏳ MPEG-DASH \n (planned)"]
         MSE["✅ MSE \n (fMp4) "]
         HLS["⏳ HLS \n (planned)"]
@@ -108,6 +108,7 @@ graph LR
         AppSvc["Application"]
         Codec["Codec (FFmpeg)"]
         Rtsp["Rtsp"]
+        Rtmp["Rtmp"]
         Rtp["Rtp"]
         Http["Http"]
         Sources["Sources"]
@@ -121,7 +122,7 @@ graph LR
         Maui["Frontend.App"]
     end
 
-    App --> Core & Cfg & AppSvc & Rtsp & Http
+    App --> Core & Cfg & AppSvc & Rtsp & Rtmp & Http
     AppSvc --> Sources & Codec & Telemetry
     Rtsp --> Rtp
     Web --> Shared & Sdk
@@ -137,7 +138,7 @@ graph LR
 - **Windows** - запустить `NtStreamer-<version>-win-x64.msi`; сервер ставится как служба `NtStreamer`.
 - **Linux (Debian/Ubuntu)** - `sudo apt install ./NtStreamer_<version>_amd64.deb`; сервер ставится как служба systemd `ntstreamer`.
 
-Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`. Существующий конфиг при обновлении не перезаписывается.
+Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`, RTMP: порт `1935`. Существующий конфиг при обновлении не перезаписывается.
 
 | ОС | Конфиг |
 |----|--------|
@@ -153,7 +154,7 @@ graph LR
 dotnet build NtStreamer.sln
 dotnet test NtStreamer.sln
 
-# Сервер (HTTP 8080, RTSP 8554)
+# Сервер (HTTP 8080, RTSP 8554, RTMP 1935)
 dotnet run --project src/NtStreamer.App -- run
 dotnet run --project src/NtStreamer.App -- run -c path/to/server_config.json
 

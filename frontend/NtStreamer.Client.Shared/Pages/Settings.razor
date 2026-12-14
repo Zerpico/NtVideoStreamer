@@ -57,6 +57,11 @@
                                             <input class="settings-input" type="number" min="1" max="65535" step="1" @bind="ViewModel.RtspPort"
                                                    @bind:event="oninput" disabled="@ViewModel.IsSavingSettings" aria-label="RTSP-порт" />
                                         }
+                                        else if (protocol.Name == StreamTransport.Rtmp)
+                                        {
+                                            <input class="settings-input" type="number" min="1" max="65535" step="1" @bind="ViewModel.RtmpPort"
+                                                   @bind:event="oninput" disabled="@ViewModel.IsSavingSettings" aria-label="RTMP-порт" />
+                                        }
                                         else
                                         {
                                             <div class="settings-input settings-inline-value" aria-label="WebSocket-порт">
@@ -126,6 +131,7 @@
         StreamTransport.Http => ViewModel.HttpPort,
         StreamTransport.Ws => ViewModel.WebSocketPort,
         StreamTransport.Rtsp => ViewModel.RtspPort,
+        StreamTransport.Rtmp => ViewModel.RtmpPort,
         _ => protocol.Port
     };
 

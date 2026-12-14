@@ -32,7 +32,7 @@ public class AppConfigurationProvider<TConfigModel> : IAppConfigurationControlPr
     {
         if (_current is ServerConfig serverConfig)
         {
-            serverConfig.NormalizePaths();
+            serverConfig.Normalize();
         }
     }
 

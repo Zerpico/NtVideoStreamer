@@ -41,6 +41,7 @@
         <ProjectReference Include="..\NtStreamer.Devices\Devices.csproj" />
         <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
         <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
+        <ProjectReference Include="..\NtStreamer.Rtmp\Rtmp.csproj" />
         <ProjectReference Include="..\NtStreamer.Sources\Sources.csproj" />
     </ItemGroup>
     <ItemGroup>

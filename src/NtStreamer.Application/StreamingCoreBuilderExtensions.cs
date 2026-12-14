@@ -28,6 +28,7 @@ public static class StreamingCoreBuilderExtensions
 
         builder.Services.TryAddSingleton<MseMuxerRegistry>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtspDeliveryProvider>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtmpDeliveryProvider>());
         builder.Services.TryAddSingleton<IStreamDeliveryCatalog, StreamDeliveryCatalog>();
 
         builder.Services.TryAddSingleton<ISourceManager, SourceManager>();

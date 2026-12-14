@@ -19,6 +19,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
 
     public HttpConfig Http { get; set; } = new();
     public RtspConfig Rtsp { get; set; } = new();
+    public RtmpConfig Rtmp { get; set; } = new();
     public CommonConfig Common { get; set; } = new();
     public StorageConfig Storage { get; set; } = new();
     public MuxerConfig Muxer { get; set; } = new();
@@ -38,6 +39,7 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
     {
         Http = new(8080),
         Rtsp = new(8554),
+        Rtmp = new(1935),
         Common = new(),
         Storage = new(),
         Muxer = new(),
@@ -57,6 +59,23 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
                 changed = true;
             }
         }
+        return changed;
+    }
+
+    /// <summary>
+    /// Приводит конфиг к рабочему виду после загрузки: пути и значения, которые старые версии
+    /// писали нулями. Нули в <see cref="CommonConfig"/> недопустимы для <c>MediaChannel</c>.
+    /// </summary>
+    public bool Normalize()
+    {
+        var changed = NormalizePaths();
+        if (Common is null)
+        {
+            Common = new CommonConfig();
+            return true;
+        }
+
+        changed |= Common.NormalizeLegacyValues();
         return changed;
     }
 }
@@ -85,6 +104,18 @@ public record RtspConfig
     }
 }
 
+public record RtmpConfig
+{
+    public int Port { get; set; } = 1935;
+    public LogLevelConfig LogLevel { get; set; } = LogLevelConfig.Info;
+    public RtmpConfig() { }
+    public RtmpConfig(int port, LogLevelConfig logLevel = LogLevelConfig.Info)
+    {
+        Port = port;
+        LogLevel = logLevel;
+    }
+}
+
 public record CommonConfig
 {
     public LogLevelConfig LogLevel { get; set; } = LogLevelConfig.Info;
@@ -102,6 +133,26 @@ public record CommonConfig
         LogLevel = logLevel;
         CacheGops = cacheGops;
         CacheMaxDurationMs = cacheMaxDurationMs;
+    }
+
+    /// <summary>
+    /// Конфиги старых версий писали в секцию нули, а <c>MediaChannel</c> требует положительные
+    /// значения. Нули заменяются текущими значениями по умолчанию.
+    /// </summary>
+    public bool NormalizeLegacyValues()
+    {
+        var defaults = new CommonConfig();
+        var changed = false;
+
+        if (JournalMaxPackets <= 0) { JournalMaxPackets = defaults.JournalMaxPackets; changed = true; }
+        if (JournalMaxBytes <= 0) { JournalMaxBytes = defaults.JournalMaxBytes; changed = true; }
+        if (CacheGops <= 0) { CacheGops = defaults.CacheGops; changed = true; }
+        if (CacheMaxDurationMs <= 0) { CacheMaxDurationMs = defaults.CacheMaxDurationMs; changed = true; }
+        if (DispatcherGroups <= 0) { DispatcherGroups = defaults.DispatcherGroups; changed = true; }
+        if (SubscriberMaxPackets <= 0) { SubscriberMaxPackets = defaults.SubscriberMaxPackets; changed = true; }
+        if (SubscriberMaxBytes <= 0) { SubscriberMaxBytes = defaults.SubscriberMaxBytes; changed = true; }
+
+        return changed;
     }
 }
 

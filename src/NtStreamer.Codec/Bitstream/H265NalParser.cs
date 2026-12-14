@@ -19,7 +19,8 @@ public static class H265NalParser
     public static bool H265DecodeSps(
         ReadOnlySpan<byte> buffer,
         out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc,
-        out int width, out int height, out double fps, out uint compatibilityFlags)
+        out int width, out int height, out double fps, out uint compatibilityFlags,
+        out int chromaFormatIdc, out int bitDepthLuma, out int bitDepthChroma)
     {
         profileSpace = 0;
         tierFlag = 0;
@@ -29,6 +30,9 @@ public static class H265NalParser
         height = 0;
         fps = 0;
         compatibilityFlags = 0;
+        chromaFormatIdc = 1;
+        bitDepthLuma = 8;
+        bitDepthChroma = 8;
 
         if (buffer.Length < 3)
             return false;
@@ -61,8 +65,9 @@ public static class H265NalParser
 
             NalBitReader.Ue(buf, len, ref pos);                         // sps_seq_parameter_set_id ue(v)
 
-            uint chromaFormatIdc = NalBitReader.Ue(buf, len, ref pos);  // chroma_format_idc ue(v)
-            if (chromaFormatIdc == 3)
+            uint parsedChromaFormatIdc = NalBitReader.Ue(buf, len, ref pos); // chroma_format_idc ue(v)
+            chromaFormatIdc = (int)parsedChromaFormatIdc;
+            if (parsedChromaFormatIdc == 3)
                 NalBitReader.U(1, buf, len, ref pos);                   // separate_colour_plane_flag u(1)
 
             uint picWidth = NalBitReader.Ue(buf, len, ref pos);         // pic_width_in_luma_samples ue(v)
@@ -82,8 +87,8 @@ public static class H265NalParser
 
                 // SubWidthC / SubHeightC согласно chroma_format_idc (Table 6-1).
                 // 0=monochrome(1,1), 1=4:2:0(2,2), 2=4:2:2(2,1), 3=4:4:4(1,1 либо separate).
-                int subWidthC = (chromaFormatIdc == 1 || chromaFormatIdc == 2) ? 2 : 1;
-                int subHeightC = (chromaFormatIdc == 1) ? 2 : 1;
+                int subWidthC = (parsedChromaFormatIdc == 1 || parsedChromaFormatIdc == 2) ? 2 : 1;
+                int subHeightC = (parsedChromaFormatIdc == 1) ? 2 : 1;
 
                 width -= (int)(confWinLeft + confWinRight) * subWidthC;
                 height -= (int)(confWinTop + confWinBottom) * subHeightC;
@@ -93,6 +98,8 @@ public static class H265NalParser
             // width/height уже установлены, а fps останется 0.
             uint bitDepthLumaMinus8 = NalBitReader.Ue(buf, len, ref pos);   // bit_depth_luma_minus8
             uint bitDepthChromaMinus8 = NalBitReader.Ue(buf, len, ref pos); // bit_depth_chroma_minus8
+            bitDepthLuma = (int)bitDepthLumaMinus8 + 8;
+            bitDepthChroma = (int)bitDepthChromaMinus8 + 8;
             uint log2MaxPocLsbMinus4 = NalBitReader.Ue(buf, len, ref pos);  // log2_max_pic_order_cnt_lsb_minus4
             _log2MaxPocLsb = (int)(log2MaxPocLsbMinus4 + 4);
 

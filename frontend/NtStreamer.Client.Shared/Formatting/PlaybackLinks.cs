@@ -31,7 +31,7 @@ public static class PlaybackLinks
                 Query = "",
                 Fragment = ""
             };
-            if (option.Transport == StreamTransport.Rtsp)
+            if (option.Transport is StreamTransport.Rtsp or StreamTransport.Rtmp)
                 builder.Port = protocol.Port;
             links.Add(new PlaybackLinkInfo(option.Transport.ToString().ToUpperInvariant(), builder.Uri.AbsoluteUri));
         }

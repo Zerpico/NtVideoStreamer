@@ -39,7 +39,7 @@ internal static class ServerEndpoint
         HttpContext httpContext,
         ServerEndpointsRequest request, CancellationToken ct)
     {
-        StreamTransport[] AllowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp];
+        StreamTransport[] AllowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp, StreamTransport.Rtmp];
 
         if (request.Protocols is null || request.Protocols.Count == 0)
         {
@@ -48,7 +48,7 @@ internal static class ServerEndpoint
 
         if (!request.Protocols.All(p => AllowedProtocols.Contains(p.Name)))
         {
-            return Results.BadRequest("Only HTTP and RTSP protocols are supported.");
+            return Results.BadRequest("Only HTTP, RTSP and RTMP protocols are supported.");
         }
 
         // Порт 0 отдал бы эфемерный порт и сломал сохранённый конфиг; ushort уже не даёт >65535.
@@ -67,6 +67,11 @@ internal static class ServerEndpoint
         {
             Port = request.Protocols.FirstOrDefault(p => p.Name == StreamTransport.Rtsp)?.Port ?? current.Rtsp.Port,
             LogLevel = current.Rtsp.LogLevel
+        };
+        current.Rtmp = new RtmpConfig
+        {
+            Port = request.Protocols.FirstOrDefault(p => p.Name == StreamTransport.Rtmp)?.Port ?? current.Rtmp.Port,
+            LogLevel = current.Rtmp.LogLevel
         };
 
         await configProvider.SaveAsync(current, ct);
@@ -101,6 +106,7 @@ internal static class ServerEndpoint
                 // но запись даём для единообразия с transport="ws" в /playback.
                 new ServerProtocolResponse { Name = StreamTransport.Ws, Scheme = "ws", Port = server.Http.Port },
                 new ServerProtocolResponse { Name = StreamTransport.Rtsp, Scheme = "rtsp", Port = server.Rtsp.Port },
+                new ServerProtocolResponse { Name = StreamTransport.Rtmp, Scheme = "rtmp", Port = server.Rtmp.Port },
             ]
         };
         return response;

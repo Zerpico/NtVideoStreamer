@@ -1,3 +1,4 @@
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
 
@@ -22,6 +23,17 @@ public interface IStreamDeliveryProvider
 
     /// <summary>Умеет ли этот способ доставить данный трек (по кодеку).</summary>
     bool CanDeliver(MediaTrack track);
+
+    /// <summary>
+    /// Какие треки этот способ реально отдаст для канала. По умолчанию - все медиа-треки,
+    /// которые проходят <see cref="CanDeliver"/>. Провайдеры с ограничением (RTMP: один
+    /// видео- и один аудиотрек) переопределяют метод, чтобы каталог не рекламировал лишнее.
+    /// </summary>
+    IReadOnlyList<MediaTrack> SelectTracks(IMediaChannel channel) =>
+        channel.Tracks
+            .Where(track => track.MediaType is MediaType.Video or MediaType.Audio)
+            .Where(CanDeliver)
+            .ToList();
 
     /// <summary>
     /// Относительный путь эндпоинта канала (начинается с "/"), напр. /mse/webm/ch0 или /ch0.

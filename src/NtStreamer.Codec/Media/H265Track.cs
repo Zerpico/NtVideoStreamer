@@ -48,6 +48,10 @@ public sealed class H265Track : VideoTrack
     /// <summary> general_profile_compatibility_flags (32 бита) - для codec-строки RFC 6381 </summary>
     public uint? CompatibilityFlags { get; private set; }
 
+    public int? ChromaFormatIdc { get; private set; }
+    public int? BitDepthLuma { get; private set; }
+    public int? BitDepthChroma { get; private set; }
+
     public override bool IsConfigReady => Vps != null && Sps != null && Pps != null;
 
     public void SetParameterSets(byte[]? vps, byte[]? sps, byte[]? pps)
@@ -56,7 +60,11 @@ public sealed class H265Track : VideoTrack
         if (vps != null && !SpanEquals(_vps, vps))
         { Volatile.Write(ref _vps, (byte[])vps.Clone()); changed = true; }
         if (sps != null && !SpanEquals(_sps, sps))
-        { Volatile.Write(ref _sps, (byte[])sps.Clone()); changed = true; }
+        {
+            Volatile.Write(ref _sps, (byte[])sps.Clone());
+            UpdateResolutionFromSps(sps);
+            changed = true;
+        }
         if (pps != null && !SpanEquals(_pps, pps))
         { Volatile.Write(ref _pps, (byte[])pps.Clone()); changed = true; }
         if (changed)
@@ -112,7 +120,8 @@ public sealed class H265Track : VideoTrack
     {
         if (!H265NalParser.H265DecodeSps(sps,
                 out int profileSpace, out int tierFlag, out int profileIdc, out int levelIdc,
-                out int width, out int height, out double fps, out uint compatibilityFlags))
+                out int width, out int height, out double fps, out uint compatibilityFlags,
+                out int chromaFormatIdc, out int bitDepthLuma, out int bitDepthChroma))
             return;
 
         if (width > 0)
@@ -127,6 +136,9 @@ public sealed class H265Track : VideoTrack
         TierFlag = tierFlag;
         LevelId = levelIdc;
         CompatibilityFlags = compatibilityFlags;
+        ChromaFormatIdc = chromaFormatIdc;
+        BitDepthLuma = bitDepthLuma;
+        BitDepthChroma = bitDepthChroma;
     }
 
     public override string BuildSdpMediaSection(int rtpPayloadType)

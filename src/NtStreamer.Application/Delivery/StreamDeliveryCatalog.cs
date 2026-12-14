@@ -25,10 +25,7 @@ internal sealed class StreamDeliveryCatalog : IStreamDeliveryCatalog
         foreach (var provider in _providers)
         {
             // Треки, которые этот способ реально доставит для данного канала.
-            var deliverable = channel.Tracks
-                .Where(t => t.MediaType is MediaType.Video or MediaType.Audio)
-                .Where(provider.CanDeliver)
-                .ToList();
+            var deliverable = provider.SelectTracks(channel).ToList();
 
             if (deliverable.Count == 0)
                 continue; // способ не покрывает ни один трек канала - не предлагаем его

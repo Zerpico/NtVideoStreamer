@@ -10,8 +10,13 @@ public sealed class Vp9Track : VideoTrack
     public override string SdpCodecName => "VP9";
     public override bool IsConfigReady => Width > 0 && Height > 0 && FrameRate > 0;
 
+    private bool _keyFrameConfigParsed;
+
     // VP9 profile (0..3), берётся из keyframe. Идёт в fmtp profile-id.
     public int Profile { get; private set; }
+    public int BitDepth { get; private set; } = 8;
+    public int ChromaSubsampling { get; private set; }
+    public bool FullRange { get; private set; }
 
     public Vp9Track()
     {
@@ -21,26 +26,28 @@ public sealed class Vp9Track : VideoTrack
 
     public override bool TryUpdateFromAccessUnit(ReadOnlyMemory<byte> accessUnit, bool isKeyFrame = false)
     {
-        if (IsConfigReady)
+        if (_keyFrameConfigParsed || !isKeyFrame)
             return false;
-
-        var span = accessUnit.Span;
 
         // Полагаемся на frame_sync_code внутри uncompressed header, а не на внешний флаг:
         // разбор идёт битово, т.к. смещения полей размера зависят от profile/color_space.
-        if (!Vp9FrameParser.TryParseKeyFrameDimensions(span, out int width, out int height, out int profile))
+        if (!Vp9FrameParser.TryParseKeyFrame(accessUnit.Span, out int width, out int height, out int profile,
+                out int bitDepth, out int chromaSubsampling, out bool fullRange))
             return false;
 
+        _keyFrameConfigParsed = true;
+        Profile = profile;
+        BitDepth = bitDepth;
+        ChromaSubsampling = chromaSubsampling;
+        FullRange = fullRange;
         if (width > 0 && height > 0)
         {
             Width = width;
             Height = height;
-            Profile = profile;
-            RaiseChanged();
-            return true;
         }
 
-        return false;
+        RaiseChanged();
+        return true;
     }
 
     public override string BuildSdpMediaSection(int rtpPayloadType)

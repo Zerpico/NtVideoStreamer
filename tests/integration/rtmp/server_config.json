@@ -1,0 +1,84 @@
+{
+  "Http": {
+    "Port": 18080,
+    "LogLevel": "warn"
+  },
+  "Rtsp": {
+    "Port": 18554,
+    "LogLevel": "info"
+  },
+  "Rtmp": {
+    "Port": 19350,
+    "LogLevel": "debug"
+  },
+  "Common": {
+    "LogLevel": "info"
+  },
+  "Storage": {
+    "RootPath": "storage"
+  },
+  "Sources": [
+    {
+      "type": "generator",
+      "Path": "test",
+      "Enabled": true,
+      "Width": 640,
+      "Height": 480,
+      "Fps": 25
+    },
+    {
+      "type": "file",
+      "Path": "movie",
+      "Enabled": true,
+      "FilePath": "media/test.mp4"
+    },
+    {
+      "type": "file",
+      "Path": "h265aac",
+      "Enabled": true,
+      "FilePath": "media/h265_aac.mkv"
+    },
+    {
+      "type": "file",
+      "Path": "h265opus",
+      "Enabled": true,
+      "FilePath": "media/h265_opus.mkv"
+    },
+    {
+      "type": "file",
+      "Path": "h264opus",
+      "Enabled": true,
+      "FilePath": "media/h264_opus.mkv"
+    },
+    {
+      "type": "file",
+      "Path": "h264mp3",
+      "Enabled": true,
+      "FilePath": "media/h264_mp3.mkv"
+    },
+    {
+      "type": "file",
+      "Path": "h264alaw",
+      "Enabled": true,
+      "FilePath": "media/h264_alaw.mov"
+    },
+    {
+      "type": "file",
+      "Path": "vp9opus",
+      "Enabled": true,
+      "FilePath": "media/vp9_opus.webm"
+    },
+    {
+      "type": "file",
+      "Path": "vp9",
+      "Enabled": true,
+      "FilePath": "media/vp9.webm"
+    },
+    {
+      "type": "file",
+      "Path": "vp9aac",
+      "Enabled": true,
+      "FilePath": "media/vp9_aac.mkv"
+    }
+  ]
+}

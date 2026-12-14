@@ -69,4 +69,37 @@ public class StreamDeliveryCatalogTests
         classification.HasDeliverable.Should().BeFalse();
         classification.UnsupportedCodecs.Should().Contain(CodecType.PCM_ALAW);
     }
+
+    [Fact]
+    public void RtmpProvider_AdvertisesOnlyFirstVideoAndAudio()
+    {
+        var channel = new FakeMediaChannel("cam",
+            new FakeH264VideoTrack(null, null) { Index = 0, TrackId = "v0" },
+            new FakeH264VideoTrack(null, null) { Index = 1, TrackId = "v1" },
+            new OpusTrack { Index = 2, TrackId = "a2" },
+            new AACTrack { Index = 3, TrackId = "a3" },
+            new AACTrack { Index = 4, TrackId = "a4" });
+
+        var option = new StreamDeliveryCatalog(new[] { new RtmpDeliveryProvider() })
+            .GetOptionsFor(channel)
+            .Single();
+
+        option.Transport.Should().Be(StreamTransport.Rtmp);
+        option.Path.Should().Be("/live/cam");
+        option.Tracks.Select(t => t.Index).Should().Equal(0, 2);
+    }
+
+    [Fact]
+    public void RtmpProvider_SelectsEnhancedCodecs()
+    {
+        var channel = new FakeMediaChannel("cam",
+            new H265Track { Index = 0, TrackId = "v0" },
+            new OpusTrack { Index = 1, TrackId = "a1" });
+
+        var option = new StreamDeliveryCatalog(new[] { new RtmpDeliveryProvider() })
+            .GetOptionsFor(channel)
+            .Single();
+
+        option.Tracks.Select(t => t.Index).Should().Equal(0, 1);
+    }
 }
