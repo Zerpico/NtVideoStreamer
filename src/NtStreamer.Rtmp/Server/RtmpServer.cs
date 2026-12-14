@@ -45,13 +45,22 @@ public sealed class RtmpServer : TcpServer
     private readonly ILogger _logger;
 
     public RtmpServer(IPAddress address, int port, IChannelRegistry channelRegistry, IMetricsSink metricsSink,
-        ILoggerFactory loggerFactory) : base(address, port)
+        ILoggerFactory loggerFactory) : base(ResolveAddress(address), port)
     {
+        if (IsAnyAddress(address))
+            OptionDualMode = true;
+
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<RtmpServer>();
         _channelRegistry = channelRegistry;
         _metricsSink = metricsSink;
     }
+
+    private static bool IsAnyAddress(IPAddress address) =>
+        address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any);
+
+    private static IPAddress ResolveAddress(IPAddress address) =>
+        IsAnyAddress(address) ? IPAddress.IPv6Any : address;
 
     protected override TcpSession CreateSession() =>
         new Session.RtmpSession(this, _channelRegistry, _metricsSink, _loggerFactory.CreateLogger<Session.RtmpSession>());
@@ -63,6 +72,9 @@ public sealed class RtmpServer : TcpServer
 
     protected override void OnStarted()
     {
-        _logger.LogInformation("RTMP listening on {Protocol}://{Address}:{Port}", "rtmp", Address, Port);
+        var host = IPAddress.TryParse(Address, out var ip) && ip.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{Address}]"
+            : Address;
+        _logger.LogInformation("RTMP listening on {Protocol}://{Host}:{Port}", "rtmp", host, Port);
     }
 }
