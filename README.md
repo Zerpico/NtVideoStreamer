@@ -7,12 +7,14 @@
 ## Возможности
 
 ### Сейчас
-- ✅ **RTSP-сервер** - приём и раздача потоков через RTP (UDP/TCP)
-- ✅ **RTMP-сервер** - раздача каналов в VLC/ffmpeg (только просмотр; H.264/AAC/MP3/G.711 и Enhanced RTMP: H.265/VP9/Opus)
-- ✅ **WebSocket MSE** - live-стриминг через fMP4 для веб-клиентов
-- ✅ **HTTP API** + Swagger - управление каналами, источниками, метриками
+- ✅ **RTSP-сервер** - раздача каналов через RTP/AVP over TCP interleaved (только просмотр; IPv4+IPv6)
+- ✅ **RTMP-сервер** - раздача каналов (только просмотр; H.264/AAC/MP3/G.711 в классическом FLV и H.265/VP9/Opus через Enhanced RTMP; IPv4+IPv6; Enhanced-кодеки читают ffmpeg/mpv/E-RTMP, VLC 3.x — только классический FLV)
+- ✅ **WebSocket MSE** - live-стриминг через fMP4/WebM для веб-клиентов
+- ✅ **HTTP API** + Swagger - управление каналами, источниками, устройствами, хранилищем и метриками
+- ✅ **Realtime SignalR** - события каналов и метрики системы/каналов по подписке
 - ✅ **Источники:**
   - Видеофайлы (`mp4`, `mkv`, `avi` и др.)
+  - Устройства захвата: камеры и микрофоны (Media Foundation на Windows, V4L2 + ALSA на Linux)
   - Генератор тестового сигнала (цветные полосы, движущийся квадрат)
 - ✅ **Кодеки:**
   - Видео: H.264, H.265, VP8, VP9, MPEG-2, MPEG-4, MJPEG (частично)
@@ -31,102 +33,74 @@
 - **Протоколы**
   - MPEG-DASH
   - HLS
-- **Источники**  
+- **Источники**
   - Веб-камера
   - Desktop capture
   - RTSP-источник
-  - RTMP-источник	 
+  - RTMP-источник
 
 ---
 
 ## Архитектура
 
-Три слоя: **Источники** -> **Ядро** -> **Протоколы**
+Поток данных: **источники → каналы → доставка**
 
 ```mermaid
-graph TB
-    subgraph Sources["📹 Источники"]
+flowchart TB
+    subgraph Sources["Источники (Sources)"]
         direction LR
-        File["✅ Видеофайл"]
-        Gen["✅ Генератор"]
-        RtspCam["⏳ RTSP источник \n (planned)"]
-        RtmpSrc["⏳ RTMP источник \n (planned)"]
+        File["Видеофайл"]
+        Device["Устройства захвата \n(MF/V4L2 + ALSA"]
+        Gen["Генератор"]
+        RtspCam["⏳ RTSP-источник"]
+        RtmpSrc["⏳ RTMP-источник"]
     end
 
-    subgraph Core["⚙️ Streaming Core"]
-        SM["Source Manager"]
-        MC["Media Subscribers"]
+    subgraph Core["Streaming Core (Application)"]
+        direction LR
+        SM["SourceManager"]
+        MC["MediaChannel"]
+        Subs["Подписчики\nMSE / RTSP / RTMP"]
+        SM --> MC --> Subs
     end
 
-    subgraph Protocols["🌐 Протоколы"]
+    subgraph Delivery["Доставка (сервер)"]
         direction LR
-        RTSP["✅ RTSP "]
-        RTMP["✅ RTMP "]
-        MPEG-DASH["⏳ MPEG-DASH \n (planned)"]
-        MSE["✅ MSE \n (fMp4) "]
-        HLS["⏳ HLS \n (planned)"]
+        MSE["WebSocket MSE\nfMP4 / WebM"]
+        RTSP["RTSP / RTP"]
+        RTMP["RTMP\nclassic FLV / Enhanced RTMP"]
+        Planned["⏳ WebRTC / HLS / DASH"]
     end
 
     File --> SM
+    Device --> SM
     Gen --> SM
     RtspCam --> SM
     RtmpSrc --> SM
-    SM --> MC
-
-    MC --> RTSP
-    MC --> RTMP
-    MC --> MPEG-DASH
-    MC --> HLS
-    MC --> MSE
+    Subs --> MSE
+    Subs --> RTSP
+    Subs --> RTMP
+    Subs -.-> Planned
 ```
 
-### Pipeline трансляции
+### Поток пакета от источника до клиента
 
 ```mermaid
 sequenceDiagram
-    participant Source as Источник
-    participant Channel as Медиа-канал
-    participant Track as Трек
-    participant Adapter as Адаптер
+    participant Source as Источник (File / Device / Generator)
+    participant Channel as MediaChannel
+    participant Sub as Подписчик (MSE / RTSP / RTMP)
+    participant Pack as Упаковка (fMP4/WebM, RTP, RTMP)
     participant Client as Клиент
+    participant Metrics as IMetricsSink
 
-    Source->>Channel: Кадры / пакеты
-    Channel->>Track: Демультиплексация
-    Track->>Adapter: RTSP-сессия
-    Adapter->>Client: RTP-пакеты
-    Track->>Track: Битрейт (EWMA)
-```
-
-### Структура проектов
-
-```mermaid
-graph LR
-    subgraph src["src/"]
-        App["App (CLI)"]
-        Core["Core"]
-        Cfg["Core.Configuration"]
-        AppSvc["Application"]
-        Codec["Codec (FFmpeg)"]
-        Rtsp["Rtsp"]
-        Rtmp["Rtmp"]
-        Rtp["Rtp"]
-        Http["Http"]
-        Sources["Sources"]
-        Sdk["SDK"]
-        Telemetry["Telemetry"]
-    end
-
-    subgraph frontend["frontend/"]
-        Web["Frontend.Web"]
-        Shared["Frontend.Shared"]
-        Maui["Frontend.App"]
-    end
-
-    App --> Core & Cfg & AppSvc & Rtsp & Rtmp & Http
-    AppSvc --> Sources & Codec & Telemetry
-    Rtsp --> Rtp
-    Web --> Shared & Sdk
-    Maui --> Shared
+    Source->>Channel: Publish(PooledMediaPacket)
+    Channel->>Channel: Журнал + replay с keyframe для новых
+    Channel->>Sub: Bounded-очередь подписчика
+    Sub->>Pack: Упаковка пакета трека
+    Pack->>Client: WebSocket / RTP interleaved / RTMP-чанки
+    Source-->>Metrics: события битрейта и стадий
+    Channel-->>Metrics: события подписчиков и пакетов
 ```
 
 ---
@@ -138,7 +112,7 @@ graph LR
 - **Windows** - запустить `NtStreamer-<version>-win-x64.msi`; сервер ставится как служба `NtStreamer`.
 - **Linux (Debian/Ubuntu)** - `sudo apt install ./NtStreamer_<version>_amd64.deb`; сервер ставится как служба systemd `ntstreamer`.
 
-Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`, RTMP: порт `1935`. Существующий конфиг при обновлении не перезаписывается.
+Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`, RTMP: порт `1935`. RTSP и RTMP слушают dual-mode IPv4+IPv6, поэтому `localhost` и доменные имена работают так же, как `127.0.0.1`. Существующий конфиг при обновлении не перезаписывается.
 
 | ОС | Конфиг |
 |----|--------|
@@ -159,13 +133,13 @@ dotnet run --project src/NtStreamer.App -- run
 dotnet run --project src/NtStreamer.App -- run -c path/to/server_config.json
 
 # Веб-клиент (http://localhost:7255, подключается к серверу на localhost:8080)
-dotnet run --project frontend/NtStreamer.Client.Web
+dotnet run --project frontend/NtStreamer.Client.Web/Client.Web.csproj
 ```
 
 Без `-c` сервер берёт конфиг из `LocalApplicationData/NtStreamer/server_config.json`
 (`%LOCALAPPDATA%\NtStreamer` на Windows, `~/.local/share/NtStreamer` на Linux).
 
-Полная сборка с установщиками 
+Полная сборка с установщиками
 ```
 # Windows: публикация + MSI
 build.bat
@@ -189,7 +163,7 @@ build.bat
 
 Подробнее - в [`docs/`](docs/):
 - [Описание проекта](docs/1.%20Описание.md)
+- [Протоколы и форматы](docs/2.%20Протоколы%20и%20форматы%20видеотрансляций.md)
 - [Архитектура и дизайн](docs/3.%20Архитектура%20и%20Дизайн.md)
 - [Streaming Core](docs/4.%20Streaming%20Core.md)
 - [Телеметрия](docs/5.%20Телеметрия%20метрик.md)
-- [Протоколы и форматы](docs/2.%20Протоколы%20и%20форматы%20видеотрансляций.md)
