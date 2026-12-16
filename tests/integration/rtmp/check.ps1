@@ -237,6 +237,14 @@ try {
         Assert-Streams $file @('h264', 'aac')
     }
 
+    Check 'RTMP /live/movie через localhost' {
+        $json = & ffprobe -v error -show_entries stream=codec_name -of json "rtmp://localhost:$RtmpPort/live/movie" | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0) { throw 'ffprobe failed' }
+        $names = $json.streams.codec_name
+        if ($names -notcontains 'h264') { throw 'h264 not found' }
+        if ($names -notcontains 'aac') { throw 'aac not found' }
+    }
+
     Check 'publish отклоняется' {
         $publishErr = Join-Path $outDir 'publish.err'
         $argLine = "-v error -re -f lavfi -i testsrc2=size=320x240:rate=25 -t 1 -c:v libx264 -f flv rtmp://127.0.0.1:$RtmpPort/live/test"
@@ -250,6 +258,14 @@ try {
 
     Check 'RTSP /movie: h264 + aac (регрессия)' {
         $json = & ffprobe -v error -rtsp_transport tcp -show_entries stream=codec_name -of json "rtsp://127.0.0.1:$RtspPort/movie" | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0) { throw 'ffprobe failed' }
+        $names = $json.streams.codec_name
+        if ($names -notcontains 'h264') { throw 'h264 not found' }
+        if ($names -notcontains 'aac') { throw 'aac not found' }
+    }
+
+    Check 'RTSP /movie через localhost' {
+        $json = & ffprobe -v error -rtsp_transport tcp -show_entries stream=codec_name -of json "rtsp://localhost:$RtspPort/movie" | ConvertFrom-Json
         if ($LASTEXITCODE -ne 0) { throw 'ffprobe failed' }
         $names = $json.streams.codec_name
         if ($names -notcontains 'h264') { throw 'h264 not found' }

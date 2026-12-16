@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
+using NtStreamer.Delivery.Common.Buffers;
 
-namespace NtStreamer.Application.Mse;
+namespace NtStreamer.Delivery.Mse;
 
 /// <summary>
 /// Ref-counted реестр MSE-муксеров по тройке (путь канала, контейнер, набор треков): муксинг
@@ -22,8 +24,13 @@ public sealed class MseMuxerRegistry
     private readonly Dictionary<string, Entry> _muxers = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private readonly ILoggerFactory _loggerFactory;
+    private readonly SegmentMemoryBudget _budget;
 
-    public MseMuxerRegistry(ILoggerFactory loggerFactory) => _loggerFactory = loggerFactory;
+    public MseMuxerRegistry(ILoggerFactory loggerFactory, SegmentMemoryBudget? budget = null)
+    {
+        _loggerFactory = loggerFactory;
+        _budget = budget ?? new SegmentMemoryBudget(new MuxerConfig().MaxTotalSegmentBytes);
+    }
 
     private static string KeyOf(string path, StreamContainer? container, string selectionKey) =>
         $"{container}|{selectionKey}|{path}";
@@ -45,8 +52,9 @@ public sealed class MseMuxerRegistry
             }
 
             var logger = _loggerFactory.CreateLogger(
-                $"NtStreamer.Application.Mse.MseMuxerSubscriber({factory.Container}:{channel.Path}:{selectionKey})");
-            var muxer = new MseMuxerSubscriber(channel, factory, trackIndices, logger: logger);
+                $"NtStreamer.Delivery.Mse.MseMuxerSubscriber({factory.Container}:{channel.Path}:{selectionKey})");
+            var muxer = new MseMuxerSubscriber(
+                channel, factory, trackIndices, logger: logger, budget: _budget);
             _muxers[key] = new Entry { Muxer = muxer, RefCount = 1 };
 
             muxer.Closed += () => RemoveEntry(key, muxer);

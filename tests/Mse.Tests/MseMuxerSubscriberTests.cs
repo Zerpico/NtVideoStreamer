@@ -1,27 +1,32 @@
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using Mse.Tests.TestDoubles;
-using NtStreamer.Application.Mse;
 using NtStreamer.Codec.Muxer.Fmp4;
+using NtStreamer.Core.Buffers;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
+using NtStreamer.Delivery.Common.Buffers;
+using NtStreamer.Delivery.Mse;
 
 namespace Mse.Tests;
 
 public class MseMuxerSubscriberTests
 {
     [Fact]
-    public async Task FullSocketQueueStopsClientInsteadOfDroppingOldestFragment()
+    public async Task FullSocketQueueStopsClientAndReleasesQueuedLeases()
     {
         using var socket = new FakeWebSocket { BlockSends = true };
-        var client = new MseWebSocketClient(socket, "slow", queueCapacity: 1);
+        var client = new MseWebSocketClient(socket, "slow", maxQueueBytes: 2);
         var token = client.StopToken;
+        var first = MediaBufferLease.FromBytes(new byte[2]);
+        var second = MediaBufferLease.FromBytes(new byte[2]);
+        var third = MediaBufferLease.FromBytes(new byte[2]);
         try
         {
-            client.Enqueue(new byte[] { 1 });
+            client.Enqueue(first);
             await socket.SendStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            client.Enqueue(new byte[] { 2 });
-            client.Enqueue(new byte[] { 3 });
+            client.Enqueue(second);
+            client.Enqueue(third);
             Assert.True(token.IsCancellationRequested);
             Assert.Equal(1, client.DroppedPackets);
         }
@@ -29,6 +34,40 @@ public class MseMuxerSubscriberTests
         {
             await client.StopAsync(TimeSpan.FromSeconds(5));
         }
+
+        first.TryAddRef().Should().BeFalse();
+        second.TryAddRef().Should().BeFalse();
+        third.TryAddRef().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SubscriberReservesSharedBudgetAndReleasesItOnDispose()
+    {
+        var track = new FakeH264VideoTrack(Sps, Pps) { Index = 0, TrackId = "v0" };
+        var channel = new FakeMediaChannel("budget-channel", track);
+        var factory = new Fmp4MuxerFactory(Options.Create(new MuxerConfig { Fmp4FragmentMs = 0 }));
+        var budget = new SegmentMemoryBudget(1024 * 1024);
+        var subscriber = new MseMuxerSubscriber(
+            channel, factory, new[] { track.Index }, logger: null, budget: budget);
+        using var socket = new FakeWebSocket();
+        var client = new MseWebSocketClient(socket, "127.0.0.1:1");
+        subscriber.AddClient(client);
+
+        using var reader = new TestPacketReader();
+        reader.Add(CreatePacket(IdrSlice, 0, 0));
+        reader.Add(CreatePacket(IdrSliceFrame1, 40, 40));
+        reader.Add(CreatePacket(IdrSliceFrame0Again, 80, 80));
+        subscriber.StartReading(reader);
+
+        await ReadNextAsync(socket);
+        await ReadNextAsync(socket);
+        budget.ReservedBytes.Should().BeGreaterThan(0);
+
+        subscriber.Dispose();
+        await client.StopAsync(TimeSpan.FromSeconds(5));
+
+        budget.ReservedBytes.Should().Be(0);
+        subscriber.Dispose();
     }
 
     [Fact]

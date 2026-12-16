@@ -3,7 +3,7 @@ using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using Mse.Tests.TestDoubles;
-using NtStreamer.Application.Mse;
+using NtStreamer.Delivery.Mse;
 using NtStreamer.Codec.Media;
 using NtStreamer.Codec.Muxer.Fmp4;
 using NtStreamer.Core.Configuration;

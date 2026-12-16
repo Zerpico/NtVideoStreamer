@@ -20,6 +20,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NtStreamer.Http\Http.csproj" />
+    <ProjectReference Include="..\..\src\NtStreamer.Delivery\Delivery.csproj" />
+    <ProjectReference Include="..\..\src\NtStreamer.Core\Core.csproj" />
+    <ProjectReference Include="..\..\src\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
+    <ProjectReference Include="..\..\src\NtStreamer.Codec\Codec.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Codec.Tests\Data\vp9.pkts" Link="Data\vp9.pkts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

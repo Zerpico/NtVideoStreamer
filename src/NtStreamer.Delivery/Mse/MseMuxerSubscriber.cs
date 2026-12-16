@@ -1,25 +1,30 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using NtStreamer.Application;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Buffers;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
+using NtStreamer.Delivery.Common.Buffers;
 
-namespace NtStreamer.Application.Mse;
+namespace NtStreamer.Delivery.Mse;
 
 /// <summary>
 /// Единый подписчик-муксер для MSE: муксит выбранный набор треков канала выбранным муксером
-/// (fMP4 или WebM) и раздаёт готовые байты подключённым MseWebSocketClient. Контейнер и набор
+/// (fMP4 или WebM) и раздаёт готовые сегменты подключённым MseWebSocketClient. Контейнер и набор
 /// кодеков задаёт сам муксер - подписчик codec-agnostic. Один экземпляр на (канал, контейнер,
 /// набор треков); ref-count в MseMuxerRegistry.
 /// </summary>
 public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 {
     private readonly IMseMuxer _muxer;
+    private readonly SegmentMemoryBudget? _budget;
     private readonly object _muxerLock = new();
 
     private readonly object _clientsLock = new();
     private readonly List<MseWebSocketClient> _clients = new();
-    private byte[]? _cachedInitSegment;
+    private MediaBufferLease? _cachedInitSegment;
+    private bool _initSegmentSeen;
     private bool _closed;
     private long _processErrors;
     private readonly TaskCompletionSource<string?> _codecStringReady =
@@ -43,7 +48,8 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         IMediaChannel channel,
         IMseMuxerFactory factory,
         IReadOnlyList<int> trackIndices,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        SegmentMemoryBudget? budget = null)
         : base(channel,
                subscriberId: $"mse-{factory.Container}:{channel.Path}:{TrackSelection.FromIndices(trackIndices).Key}",
                trackIndices: trackIndices,
@@ -52,6 +58,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         Container = factory.Container
             ?? throw new InvalidOperationException($"MSE factory '{factory.Id}' does not declare a container.");
         SelectionKey = TrackSelection.FromIndices(trackIndices).Key;
+        _budget = budget;
         _muxer = factory.Create(OnSegmentReady);
 
         foreach (var index in SubscribedTrackIndices)
@@ -139,19 +146,47 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
         return ValueTask.CompletedTask;
     }
 
-    private void OnSegmentReady(byte[] data)
+    private void OnSegmentReady(MediaBufferLease lease)
     {
         lock (_clientsLock)
         {
             if (_closed)
+            {
+                lease.Release();
                 return;
+            }
 
             // Первый вышедший блок - init-сегмент (moov / EBML+Tracks): кэшируем для новых клиентов.
-            _cachedInitSegment ??= data;
+            var isInit = !_initSegmentSeen;
+            _initSegmentSeen = true;
+            var length = lease.Data.Length;
+            if (_budget is not null && !_budget.TryReserve(length))
+            {
+                Logger.LogWarning(
+                    "MSE segment rejected: memory budget exhausted on '{Path}' selection={Selection} bytes={Bytes}",
+                    Channel.Path, SelectionKey, length);
+                lease.Release();
+                return;
+            }
+
+            var tracked = _budget is null
+                ? lease
+                : MediaBufferLease.Create(lease.Data, lease, () => _budget.Release(length));
+
+            if (isInit)
+            {
+                _cachedInitSegment?.Release();
+                _cachedInitSegment = tracked;
+            }
+
             foreach (var client in _clients)
             {
-                client.Enqueue(data);
+                if (tracked.TryAddRef())
+                    client.Enqueue(tracked);
             }
+
+            if (!isInit)
+                tracked.Release();
         }
     }
 
@@ -165,7 +200,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
                 return false;
 
             _clients.Add(client);
-            if (_cachedInitSegment is { } initSegment)
+            if (_cachedInitSegment is { } initSegment && initSegment.TryAddRef())
                 client.Enqueue(initSegment);
 
             return true;
@@ -189,15 +224,19 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     protected override void OnClosed()
     {
         MseWebSocketClient[] snapshot;
+        MediaBufferLease? cachedInit;
         lock (_clientsLock)
         {
             _closed = true;
             snapshot = _clients.ToArray();
             _clients.Clear();
+            cachedInit = _cachedInitSegment;
+            _cachedInitSegment = null;
         }
 
         foreach (var client in snapshot)
             client.CloseDueToChannelClosed();
+        cachedInit?.Release();
 
         // Незавершённое ожидание codec-строки не должно висеть до таймаута.
         _codecStringReady.TrySetResult(null);

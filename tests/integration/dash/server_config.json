@@ -1,0 +1,43 @@
+{
+  "Http": {
+    "Port": 18083,
+    "LogLevel": "warn"
+  },
+  "Rtsp": {
+    "Port": 18553,
+    "LogLevel": "warn"
+  },
+  "Rtmp": {
+    "Port": 19353,
+    "LogLevel": "warn"
+  },
+  "Common": {
+    "LogLevel": "info"
+  },
+  "Muxer": {
+    "Fmp4FragmentMs": 500,
+    "WebmClusterMs": 1000,
+    "SegmentDurationMs": 2000,
+    "WindowSegments": 6,
+    "IdleTimeoutSeconds": 60,
+    "MaxTotalSegmentBytes": 67108864,
+    "MaxActiveStreams": 8
+  },
+  "Storage": {
+    "RootPath": "storage"
+  },
+  "Sources": [
+    {
+      "type": "file",
+      "Path": "movie",
+      "Enabled": true,
+      "FilePath": "media/test.mp4"
+    },
+    {
+      "type": "file",
+      "Path": "h265aac",
+      "Enabled": true,
+      "FilePath": "media/h265_aac.mkv"
+    }
+  ]
+}

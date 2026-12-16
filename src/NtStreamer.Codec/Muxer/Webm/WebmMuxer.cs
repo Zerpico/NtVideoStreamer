@@ -1,5 +1,6 @@
 using NtStreamer.Codec.Muxer.Webm.Ebml;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Buffers;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
 
@@ -29,9 +30,11 @@ public sealed class WebmMuxer : IMseMuxer
     // Matroska-треки нумеруются с 1 (0 недопустим).
     private int _nextTrackNumber = 1;
 
-    public WebmMuxer(long targetClusterDurationMs, Action<byte[]> onSegmentReady)
+    public WebmMuxer(long targetClusterDurationMs, Action<MediaBufferLease> onSegmentReady)
     {
-        _builder = new WebMStreamBuilder(onSegmentReady, targetClusterDurationMs);
+        _builder = new WebMStreamBuilder(
+            data => onSegmentReady(MediaBufferLease.FromBytes(data)),
+            targetClusterDurationMs);
     }
 
     public void InitializeTrack(MediaTrack track)

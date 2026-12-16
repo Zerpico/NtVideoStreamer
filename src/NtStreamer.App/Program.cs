@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,6 +16,7 @@ using NtStreamer.Infrastructure;
 using Serilog;
 using Serilog.Events;
 using NtStreamer.Codec;
+using NtStreamer.Delivery;
 using NtStreamer.Devices;
 
 namespace NtStreamer.App;
@@ -50,6 +51,7 @@ internal static class Program
         builder.Services.Configure<RtspConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtsp)));
         builder.Services.Configure<RtmpConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Rtmp)));
         builder.Services.Configure<MuxerConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Muxer)));
+        builder.Services.PostConfigure<MuxerConfig>(options => options.NormalizeLegacyValues());
         builder.Services.Configure<RealtimeConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Realtime)));
         builder.Services.Configure<StorageConfig>(builder.Configuration.GetSection(nameof(ServerConfig.Storage)));
 
@@ -98,6 +100,7 @@ internal static class Program
         builder.UseRtmpServer();
         builder.UseTelemetry();
         builder.UseCodecServices();
+        builder.AddDelivery();
         builder.UseMediaFileStorage();
         builder.UseCaptureDevices();
         WebApplication app = builder.Build().ConfigureHttp();

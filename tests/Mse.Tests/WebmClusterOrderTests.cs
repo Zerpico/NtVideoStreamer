@@ -25,7 +25,7 @@ public class WebmClusterOrderTests
     public void Blocks_AreEmittedInNonDecreasingTimestampOrder()
     {
         var segments = new List<byte[]>();
-        var muxer = new WebmMuxer(1000, segments.Add);
+        var muxer = new WebmMuxer(1000, lease => segments.AddBytes(lease));
         var vp9 = new Vp9Track { Index = 0, TrackId = "v0" };
         vp9.SetDimensions(1920, 1080, 30);
         muxer.InitializeTrack(vp9);

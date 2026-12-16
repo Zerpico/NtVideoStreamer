@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Abstractions.Codecs;
-using NtStreamer.Core.Abstractions.Delivery;
+using NtStreamer.Core.Buffers;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
@@ -31,6 +31,6 @@ public sealed class WebmMuxerFactory : IMseMuxerFactory
     public string BuildPath(string channelPath) =>
         $"/mse/{Container}/{Uri.EscapeDataString(channelPath.Trim('/'))}";
 
-    public IMseMuxer Create(Action<byte[]> onSegmentReady) =>
+    public IMseMuxer Create(Action<MediaBufferLease> onSegmentReady) =>
         new WebmMuxer(_targetClusterDurationMs, onSegmentReady);
 }

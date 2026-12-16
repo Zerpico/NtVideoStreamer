@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Mp4BoxKit" Version="1.0.6" />
+    <PackageReference Include="Mp4BoxKit" Version="1.1.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
     <PackageReference Include="FFmpeg.AutoGen" Version="8.1.0" >
       <PrivateAssets>all</PrivateAssets>
@@ -20,6 +20,10 @@
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Core\Core.csproj" />
     <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dash.Tests" />
   </ItemGroup>
 
 </Project>

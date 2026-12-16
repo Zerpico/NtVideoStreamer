@@ -72,10 +72,23 @@ public class ServerConfig : ICreatableConfig<ServerConfig>
         if (Common is null)
         {
             Common = new CommonConfig();
-            return true;
+            changed = true;
+        }
+        else
+        {
+            changed |= Common.NormalizeLegacyValues();
         }
 
-        changed |= Common.NormalizeLegacyValues();
+        if (Muxer is null)
+        {
+            Muxer = new MuxerConfig();
+            changed = true;
+        }
+        else
+        {
+            changed |= Muxer.NormalizeLegacyValues();
+        }
+
         return changed;
     }
 }
@@ -183,15 +196,31 @@ public record StorageConfig
 }
 
 /// <summary>
-/// Тайминги MSE-муксеров: меньше - быстрее старт и плавнее поток, но больше сообщений по WebSocket.
+/// Настройки упаковки потоков: тайминги MSE-муксеров и общие параметры
+/// сегментной live-доставки (DASH сейчас, HLS позже).
 /// </summary>
 public record MuxerConfig
 {
-    /// <summary> Длина fMP4-фрагмента (moof+mdat), мс </summary>
+    /// <summary> Длина fMP4-фрагмента MSE (moof+mdat), мс </summary>
     public ulong Fmp4FragmentMs { get; set; } = 500;
 
-    /// <summary> Целевая длина WebM Cluster'а, мс. Cluster режется по видео-keyframe </summary>
+    /// <summary> Целевая длина WebM Cluster'а MSE, мс. Cluster режется по видео-keyframe </summary>
     public long WebmClusterMs { get; set; } = 1000;
+
+    /// <summary> Длина fMP4-сегмента для DASH/HLS, мс </summary>
+    public int SegmentDurationMs { get; set; } = 2000;
+
+    /// <summary> Количество сегментов в скользящем окне DASH/HLS </summary>
+    public int WindowSegments { get; set; } = 8;
+
+    /// <summary> Таймаут остановки неиспользуемого DASH/HLS-упаковщика, с </summary>
+    public int IdleTimeoutSeconds { get; set; } = 60;
+
+    /// <summary> Общий лимит памяти на буферы активных DASH/HLS-потоков, байт </summary>
+    public long MaxTotalSegmentBytes { get; set; } = 256L * 1024 * 1024;
+
+    /// <summary> Максимум одновременно активных DASH/HLS-упаковщиков </summary>
+    public int MaxActiveStreams { get; set; } = 64;
 
     public MuxerConfig() { }
 
@@ -199,5 +228,54 @@ public record MuxerConfig
     {
         Fmp4FragmentMs = fmp4FragmentMs;
         WebmClusterMs = webmClusterMs;
+    }
+
+    /// <summary>
+    /// Приводит значения к безопасным: неверные настройки не должны ломать
+    /// MSE-упаковку или сегментную доставку.
+    /// </summary>
+    public bool NormalizeLegacyValues()
+    {
+        var defaults = new MuxerConfig();
+        var changed = false;
+
+        if (Fmp4FragmentMs == 0 || Fmp4FragmentMs > 10_000)
+        {
+            Fmp4FragmentMs = defaults.Fmp4FragmentMs;
+            changed = true;
+        }
+        if (WebmClusterMs <= 0 || WebmClusterMs > 30_000)
+        {
+            WebmClusterMs = defaults.WebmClusterMs;
+            changed = true;
+        }
+        if (SegmentDurationMs is < 1000 or > 6000)
+        {
+            SegmentDurationMs = defaults.SegmentDurationMs;
+            changed = true;
+        }
+        if (WindowSegments is < 3 or > 20)
+        {
+            WindowSegments = defaults.WindowSegments;
+            changed = true;
+        }
+        if (IdleTimeoutSeconds is < 15 or > 3600)
+        {
+            IdleTimeoutSeconds = defaults.IdleTimeoutSeconds;
+            changed = true;
+        }
+        const long minSegmentBudget = 16L * 1024 * 1024;
+        if (MaxTotalSegmentBytes < minSegmentBudget)
+        {
+            MaxTotalSegmentBytes = defaults.MaxTotalSegmentBytes;
+            changed = true;
+        }
+        if (MaxActiveStreams is < 1 or > 10_000)
+        {
+            MaxActiveStreams = defaults.MaxActiveStreams;
+            changed = true;
+        }
+
+        return changed;
     }
 }

@@ -48,9 +48,10 @@ pwsh tests/integration/rtmp/check.ps1
 2. Для каждого канала `ffprobe` по RTMP видит ожидаемые кодеки.
 3. Для каждого канала запись 2 секунд через `-c copy` даёт файл с теми же кодеками.
 4. Короткий адрес `rtmp://127.0.0.1:19350/movie` работает.
-5. `publish` отклоняется (`does not accept publishing`).
-6. `ffprobe rtsp://127.0.0.1:18554/movie` видит H.264 и AAC (регрессия RTSP).
-7. В логе сервера нет строк уровня `ERR` и исключений.
+5. RTMP и RTSP доступны по `localhost` (IPv4 и IPv6).
+6. `publish` отклоняется (`does not accept publishing`).
+7. `ffprobe rtsp://127.0.0.1:18554/movie` видит H.264 и AAC (регрессия RTSP).
+8. В логе сервера нет строк уровня `ERR` и исключений.
 
 ## Совместимость клиентов
 

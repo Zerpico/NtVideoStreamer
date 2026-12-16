@@ -20,7 +20,7 @@ public class WebmAudioInitSegmentTests
         var opus = new OpusTrack { Index = 1, TrackId = "a1" };
 
         var segments = new List<byte[]>();
-        using var muxer = new WebmMuxer(targetClusterDurationMs: 1000, segments.Add);
+        using var muxer = new WebmMuxer(targetClusterDurationMs: 1000, lease => segments.AddBytes(lease));
         muxer.InitializeTrack(vp9);
         muxer.InitializeTrack(opus);
 
