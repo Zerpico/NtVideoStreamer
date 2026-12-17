@@ -17,7 +17,7 @@ public class MjpegMuxerTests
     public void MjpegTrack_CreatesValidMp4()
     {
         var fragments = new List<byte[]>();
-        var engine = new Fmp4Muxer(300, data => fragments.Add(data));
+        var engine = new Fmp4Muxer(300, data => fragments.AddBytes(data));
 
         var track = new TestVideoTrack
         {
@@ -78,7 +78,7 @@ public class MjpegMuxerTests
         try
         {
             var fragments = new List<byte[]>();
-            using var engine = new Fmp4Muxer(300, data => fragments.Add(data));
+            using var engine = new Fmp4Muxer(300, data => fragments.AddBytes(data));
 
             var track = new TestVideoTrack
             {

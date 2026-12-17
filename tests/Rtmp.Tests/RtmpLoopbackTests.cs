@@ -49,6 +49,30 @@ public class RtmpLoopbackTests
             && m.Payload[2] == 0 && m.Payload[3] == 0 && m.Payload[4] == 0 && m.Payload[5] == 7);
     }
 
+    [Fact]
+    public async Task ServerWithAnyAddress_AcceptsIpv4AndIpv6()
+    {
+        if (!Socket.OSSupportsIPv6)
+            return;
+
+        var registry = new FakeChannelRegistry();
+        var port = FreeTcpPort();
+        using var server = new RtmpServer(IPAddress.Any, port, registry, new NullMetricsSink(),
+            NullLoggerFactory.Instance);
+        server.Start().Should().BeTrue();
+
+        await ConnectAsync(IPAddress.Loopback, port);
+        await ConnectAsync(IPAddress.IPv6Loopback, port);
+    }
+
+    private static async Task ConnectAsync(IPAddress address, int port)
+    {
+        using var client = new TcpClient(address.AddressFamily);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await client.ConnectAsync(address, port, cts.Token);
+        client.Connected.Should().BeTrue();
+    }
+
     private static async Task HandshakeAsync(NetworkStream stream)
     {
         var c0c1 = new byte[1 + 1536];

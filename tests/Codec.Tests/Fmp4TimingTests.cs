@@ -43,7 +43,7 @@ public class Fmp4TimingTests
         };
 
         var segments = new List<byte[]>();
-        using (var muxer = new Fmp4Muxer(300, segments.Add))
+        using (var muxer = new Fmp4Muxer(300, lease => segments.AddBytes(lease)))
         {
             var track = new H264Track { Index = 0, TrackId = "v0", TimebaseNum = 1, TimebaseDen = 90000 };
             track.TryUpdateFromAccessUnit(AnnexB(Sps).Concat(AnnexB(Pps)).ToArray(), isKeyFrame: true);

@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Application.Delivery;
-using NtStreamer.Application.Mse;
 using NtStreamer.Application.Realtime;
 using NtStreamer.Application.Services;
 using NtStreamer.Core.Abstractions;
@@ -26,7 +25,6 @@ public static class StreamingCoreBuilderExtensions
         builder.Services.TryAddSingleton<IProducerRegistry>(sp => sp.GetRequiredService<ProducerRegistryService>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ProducerRegistryService>());
 
-        builder.Services.TryAddSingleton<MseMuxerRegistry>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtspDeliveryProvider>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStreamDeliveryProvider, RtmpDeliveryProvider>());
         builder.Services.TryAddSingleton<IStreamDeliveryCatalog, StreamDeliveryCatalog>();

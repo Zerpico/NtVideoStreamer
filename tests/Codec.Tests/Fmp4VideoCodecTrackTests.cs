@@ -29,7 +29,7 @@ public class Fmp4VideoCodecTrackTests
     private static byte[] MuxTrack(CodecType codec, byte[][] packets)
     {
         var fragments = new List<byte[]>();
-        using (var engine = new Fmp4Muxer(300, fragments.Add))
+        using (var engine = new Fmp4Muxer(300, lease => fragments.AddBytes(lease)))
         {
             var sourceTrack = new TestVideoTrack
             {

@@ -32,7 +32,7 @@ public class Tx3gMuxerTests
     private static List<byte[]> Mux(int frameCount, IReadOnlyList<Cue> cues, bool withSubtitleTrack = true)
     {
         var segments = new List<byte[]>();
-        using var engine = new Fmp4Muxer(FragmentMs, data => segments.Add(data));
+        using var engine = new Fmp4Muxer(FragmentMs, data => segments.AddBytes(data));
 
         engine.InitializeTrack(new FakeVideoTrack(Width, Height, Fps)
         {
@@ -199,7 +199,7 @@ public class Tx3gMuxerTests
 
         var outputPath = @"E:\testVideo\output_subtitle_test.mp4";
         var segments = new List<byte[]>();
-        using var engine = new Fmp4Muxer(FragmentMs, data => segments.Add(data));
+        using var engine = new Fmp4Muxer(FragmentMs, data => segments.AddBytes(data));
 
         // Ширину и высоту не задаём - MjpegTrack возьмёт их из первого настоящего JPEG.
         engine.InitializeTrack(new FakeVideoTrack(0, 0, Fps)

@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Delivery;
-using NtStreamer.Application.Mse;
+using NtStreamer.Delivery.Mse;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Abstractions.Telemetry;

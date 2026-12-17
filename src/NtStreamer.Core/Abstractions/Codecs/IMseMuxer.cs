@@ -1,4 +1,5 @@
 using NtStreamer.Core.Abstractions.Delivery;
+using NtStreamer.Core.Buffers;
 using NtStreamer.Core.Models;
 
 namespace NtStreamer.Core.Abstractions.Codecs;
@@ -26,5 +27,5 @@ public interface IMseMuxer : IDisposable
 /// </summary>
 public interface IMseMuxerFactory : IStreamDeliveryProvider
 {
-    IMseMuxer Create(Action<byte[]> onSegmentReady);
+    IMseMuxer Create(Action<MediaBufferLease> onSegmentReady);
 }

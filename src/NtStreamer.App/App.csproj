@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -9,7 +9,7 @@
         <RootNamespace>NtStreamer.App</RootNamespace>
         <ServerGarbageCollection>true</ServerGarbageCollection>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <Version>0.9.16</Version>
+        <Version>0.9.20</Version>
         <AssemblyVersion>$(Version)</AssemblyVersion>
         <FileVersion>$(Version).0</FileVersion>
         <SelfContained>true</SelfContained>
@@ -24,9 +24,7 @@
     </PropertyGroup>
 
     <ItemGroup Condition="'$(SignalRCustomAwaitableSupport)' != ''">
-        <RuntimeHostConfigurationOption Include="Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported"
-                                        Value="$(SignalRCustomAwaitableSupport)"
-                                        Trim="true" />
+        <RuntimeHostConfigurationOption Include="Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported" Value="$(SignalRCustomAwaitableSupport)" Trim="true" />
     </ItemGroup>
 
     <PropertyGroup>
@@ -40,6 +38,7 @@
         <ProjectReference Include="..\NtStreamer.Core.Configuration\Core.Configuration.csproj" />
         <ProjectReference Include="..\NtStreamer.Devices\Devices.csproj" />
         <ProjectReference Include="..\NtStreamer.Http\Http.csproj" />
+        <ProjectReference Include="..\NtStreamer.Delivery\Delivery.csproj" />
         <ProjectReference Include="..\NtStreamer.Rtsp\Rtsp.csproj" />
         <ProjectReference Include="..\NtStreamer.Rtmp\Rtmp.csproj" />
         <ProjectReference Include="..\NtStreamer.Sources\Sources.csproj" />
@@ -56,8 +55,7 @@
         <PackageReference Include="FFmpeg.AutoGen" Version="8.1.0" />
     </ItemGroup>
 
-    <Target Name="AddGitMetadaAssemblyAttributes"
-            BeforeTargets="GetAssemblyAttributes">
+    <Target Name="AddGitMetadaAssemblyAttributes" BeforeTargets="GetAssemblyAttributes">
 
     <!--Executes the Git Commands to get the Hash and Branch-->
     <Exec Command="git rev-parse HEAD" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition=" '$(CommitHash)' == '' ">

@@ -10,7 +10,7 @@ public class Fmp4CodecReadinessTests
     public void FlushWithIncompleteStartupReportsFailureAndReleasesStartup()
     {
         var segments = new List<byte[]>();
-        using var muxer = new Fmp4Muxer(500, segments.Add);
+        using var muxer = new Fmp4Muxer(500, lease => segments.AddBytes(lease));
         muxer.InitializeTrack(new OpusTrack { Index = 0, TrackId = "a0" });
         muxer.InitializeTrack(new OpusTrack { Index = 1, TrackId = "a1" });
         using var packet = PooledMediaPacket.Create(new byte[] { 0xF8, 0xFF, 0xFE },
@@ -26,7 +26,7 @@ public class Fmp4CodecReadinessTests
     public void DisposeWithIncompleteStartupDoesNotReportInputFailure()
     {
         var segments = new List<byte[]>();
-        var muxer = new Fmp4Muxer(500, segments.Add);
+        var muxer = new Fmp4Muxer(500, lease => segments.AddBytes(lease));
         muxer.InitializeTrack(new OpusTrack { Index = 0, TrackId = "a0" });
         muxer.InitializeTrack(new OpusTrack { Index = 1, TrackId = "a1" });
         using var packet = PooledMediaPacket.Create(new byte[] { 0xF8, 0xFF, 0xFE },
@@ -51,7 +51,7 @@ public class Fmp4CodecReadinessTests
     public void EarlierSecondTrackDoesNotProduceNegativeDecodeTime()
     {
         var segments = new List<byte[]>();
-        using var muxer = new Fmp4Muxer(500, segments.Add);
+        using var muxer = new Fmp4Muxer(500, lease => segments.AddBytes(lease));
         muxer.InitializeTrack(new OpusTrack { Index = 0, TrackId = "a0" });
         muxer.InitializeTrack(new OpusTrack { Index = 1, TrackId = "a1" });
         using var first = PooledMediaPacket.Create(new byte[] { 0xF8, 0xFF, 0xFE },
@@ -69,7 +69,7 @@ public class Fmp4CodecReadinessTests
     public void ConfiguredVideoProvidesCodecBeforeFirstPacketWithoutEmittingInit()
     {
         var segments = new List<byte[]>();
-        using var muxer = new Fmp4Muxer(500, segments.Add);
+        using var muxer = new Fmp4Muxer(500, lease => segments.AddBytes(lease));
         var track = new H264Track { Index = 0, TrackId = "v0" };
         track.SetParameterSets(new byte[] { 0x67, 0x42, 0x00, 0x0A, 0xF8, 0x41, 0xA2 },
             new byte[] { 0x68, 0xCE, 0x38, 0x80 });
