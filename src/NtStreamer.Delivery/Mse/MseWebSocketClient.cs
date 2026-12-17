@@ -59,7 +59,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
 
         _queue = Channel.CreateUnbounded<MediaBufferLease>(new UnboundedChannelOptions
         {
-            SingleReader = true,
+            SingleReader = false,
             SingleWriter = false,
             AllowSynchronousContinuations = false,
         });
@@ -153,10 +153,7 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
         finally
         {
             Stop();
-            while (_queue.Reader.TryRead(out var lease))
-                lease.Release();
-            lock (_queueGate)
-                _queuedBytes = 0;
+            DrainQueued();
         }
     }
 
@@ -170,8 +167,20 @@ public sealed class MseWebSocketClient : ISubscriberIdentity
 
         _queue.Writer.TryComplete();
         try
-        { _cts.Cancel(); }
+        {
+             _cts.Cancel();
+        }
         catch (ObjectDisposedException) { }
+
+        DrainQueued();
+    }
+
+    private void DrainQueued()
+    {
+        while (_queue.Reader.TryRead(out var lease))
+            lease.Release();
+        lock (_queueGate)
+            _queuedBytes = 0;
     }
 
     /// <summary> Останавливает клиента и ждёт завершения writer'а, чтобы не закрывать сокет под активным SendAsync </summary>

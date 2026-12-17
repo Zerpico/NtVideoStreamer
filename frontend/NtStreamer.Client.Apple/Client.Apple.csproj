@@ -22,9 +22,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
   </ItemGroup>
-  
+
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Client.Shared\Client.Shared.csproj" />
   </ItemGroup>

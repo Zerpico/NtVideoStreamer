@@ -56,6 +56,8 @@ public sealed class DashStreamRegistry : IDisposable
         var canCreate = false;
         lock (_gate)
         {
+            if (_disposed)
+                return null;
             if (_entries.TryGetValue(channel.Path, out var existing))
             {
                 if (ReferenceEquals(existing.Channel, channel) && !existing.Packager.IsClosed)
@@ -63,7 +65,6 @@ public sealed class DashStreamRegistry : IDisposable
                     existing.Packager.Touch();
                     return existing.Packager;
                 }
-
                 _entries.Remove(channel.Path);
                 if (!existing.Packager.IsClosed)
                     stale = existing.Packager;
@@ -87,12 +88,20 @@ public sealed class DashStreamRegistry : IDisposable
         DashStreamPackager? existingPackager = null;
         lock (_gate)
         {
-            if (_entries.TryGetValue(channel.Path, out var existing) &&
+            if (_disposed)
+            {
+                raced = packager;
+            }
+            else if (_entries.TryGetValue(channel.Path, out var existing) &&
                 !existing.Packager.IsClosed &&
                 ReferenceEquals(existing.Channel, channel))
             {
                 existing.Packager.Touch();
                 existingPackager = existing.Packager;
+                raced = packager;
+            }
+            else if (_entries.Count >= _config.MaxActiveStreams)
+            {
                 raced = packager;
             }
             else

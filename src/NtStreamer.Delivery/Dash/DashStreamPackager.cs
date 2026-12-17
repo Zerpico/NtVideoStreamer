@@ -136,6 +136,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
         if (!_tracksByIndex.TryGetValue(packet.StreamIndex, out var track))
             return ValueTask.CompletedTask;
 
+        var close = false;
         lock (_gate)
         {
             if (IsClosed)
@@ -169,17 +170,21 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
                 _startupBytes + packet.DataLength > MaxStartupBytes)
             {
                 Logger.LogWarning(
-                    "DASH startup buffer limit exceeded on '{Path}' (packets={Count}, bytes={Bytes})",
+                    "DASH startup buffer limit exceeded on '{Path}' (packets={Count}, bytes={Bytes}); closing stream",
                     Channel.Path, _startup.Count, _startupBytes);
-                return ValueTask.CompletedTask;
+                close = true;
             }
-
-            packet.AddReference();
-            _startup.Enqueue(new StartupPacket(track.Index, packet));
-            _startupBytes += packet.DataLength;
-            TryStartPresentation();
+            else
+            {
+                packet.AddReference();
+                _startup.Enqueue(new StartupPacket(track.Index, packet));
+                _startupBytes += packet.DataLength;
+                TryStartPresentation();
+            }
         }
 
+        if (close)
+            Dispose();
         return ValueTask.CompletedTask;
     }
 

@@ -33,9 +33,22 @@ public static class PlaybackLinks
             };
             if (option.Transport is StreamTransport.Rtsp or StreamTransport.Rtmp)
                 builder.Port = protocol.Port;
-            links.Add(new PlaybackLinkInfo(option.Transport.ToString().ToUpperInvariant(), builder.Uri.AbsoluteUri));
+            links.Add(new PlaybackLinkInfo(GetLabel(option), builder.Uri.AbsoluteUri));
         }
         return links;
+    }
+
+    private static string GetLabel(PlaybackOptionResponse option)
+    {
+        if (option.Transport != StreamTransport.Http)
+            return option.Transport.ToString().ToUpperInvariant();
+
+        var id = option.Id;
+        var separator = id.IndexOf('-');
+        var protocol = separator > 0 ? id[..separator] : id;
+        return string.IsNullOrWhiteSpace(protocol)
+            ? StreamTransport.Http.ToString().ToUpperInvariant()
+            : protocol.ToUpperInvariant();
     }
 
     private static string JoinPath(string left, string right) =>

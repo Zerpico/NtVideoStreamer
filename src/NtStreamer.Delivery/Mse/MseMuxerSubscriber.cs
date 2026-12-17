@@ -25,6 +25,7 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
     private readonly List<MseWebSocketClient> _clients = new();
     private MediaBufferLease? _cachedInitSegment;
     private bool _initSegmentSeen;
+    private bool _budgetRejected;
     private bool _closed;
     private long _processErrors;
     private readonly TaskCompletionSource<string?> _codecStringReady =
@@ -148,46 +149,53 @@ public sealed class MseMuxerSubscriber : MediaSubscriberBase, ISubscriberGroup
 
     private void OnSegmentReady(MediaBufferLease lease)
     {
+        var close = false;
         lock (_clientsLock)
         {
-            if (_closed)
+            if (_closed || _budgetRejected)
             {
                 lease.Release();
                 return;
             }
 
-            // Первый вышедший блок - init-сегмент (moov / EBML+Tracks): кэшируем для новых клиентов.
-            var isInit = !_initSegmentSeen;
-            _initSegmentSeen = true;
             var length = lease.Data.Length;
             if (_budget is not null && !_budget.TryReserve(length))
             {
+                _budgetRejected = true;
                 Logger.LogWarning(
-                    "MSE segment rejected: memory budget exhausted on '{Path}' selection={Selection} bytes={Bytes}",
+                    "MSE stream closed: memory budget exhausted on '{Path}' selection={Selection} bytes={Bytes}",
                     Channel.Path, SelectionKey, length);
                 lease.Release();
-                return;
+                close = true;
             }
-
-            var tracked = _budget is null
-                ? lease
-                : MediaBufferLease.Create(lease.Data, lease, () => _budget.Release(length));
-
-            if (isInit)
+            else
             {
-                _cachedInitSegment?.Release();
-                _cachedInitSegment = tracked;
-            }
+                // Первый вышедший блок - init-сегмент (moov / EBML+Tracks): кэшируем для новых клиентов.
+                var isInit = !_initSegmentSeen;
+                _initSegmentSeen = true;
+                var tracked = _budget is null
+                    ? lease
+                    : MediaBufferLease.Create(lease.Data, lease, () => _budget.Release(length));
 
-            foreach (var client in _clients)
-            {
-                if (tracked.TryAddRef())
-                    client.Enqueue(tracked);
-            }
+                if (isInit)
+                {
+                    _cachedInitSegment?.Release();
+                    _cachedInitSegment = tracked;
+                }
 
-            if (!isInit)
-                tracked.Release();
+                foreach (var client in _clients)
+                {
+                    if (tracked.TryAddRef())
+                        client.Enqueue(tracked);
+                }
+
+                if (!isInit)
+                    tracked.Release();
+            }
         }
+
+        if (close)
+            Dispose();
     }
 
     /// <summary>Подключает клиента. false - муксер уже закрыт, клиент никуда не добавлен.</summary>
