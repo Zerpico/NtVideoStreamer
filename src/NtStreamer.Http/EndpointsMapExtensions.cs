@@ -16,6 +16,7 @@ internal static class EndpointsMapExtensions
         builder.MapDevices(versionSet);
         builder.MapMse();
         builder.MapDash();
+        builder.MapHls();
     }
 }
 

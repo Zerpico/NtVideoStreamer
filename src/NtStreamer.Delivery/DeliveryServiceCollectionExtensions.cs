@@ -6,6 +6,7 @@ using NtStreamer.Core.Abstractions.Delivery;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Delivery.Common.Buffers;
 using NtStreamer.Delivery.Dash;
+using NtStreamer.Delivery.Hls;
 using NtStreamer.Delivery.Mse;
 
 namespace NtStreamer.Delivery;
@@ -27,6 +28,12 @@ public static class DeliveryServiceCollectionExtensions
         builder.Services.TryAddSingleton<DashStreamRegistry>();
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IHostedService, DashCleanupService>());
+
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IStreamDeliveryProvider, HlsDeliveryProvider>());
+        builder.Services.TryAddSingleton<HlsStreamRegistry>();
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IHostedService, HlsCleanupService>());
         return builder;
     }
 }
