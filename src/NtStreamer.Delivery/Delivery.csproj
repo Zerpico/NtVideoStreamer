@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Dash.Tests" />
+    <InternalsVisibleTo Include="Hls.Tests" />
     <InternalsVisibleTo Include="Http.Tests" />
     <InternalsVisibleTo Include="Mse.Tests" />
   </ItemGroup>
