@@ -145,7 +145,7 @@ public static class DashManifestBuilder
     }
 
     private static string FormatUtc(DateTimeOffset value) =>
-        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     private static string FormatDuration(TimeSpan value) =>
         "PT" + value.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "S";

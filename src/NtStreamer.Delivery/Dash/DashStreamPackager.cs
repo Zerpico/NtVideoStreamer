@@ -44,10 +44,12 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
     private string _presentationId = NewPresentationId();
     private DateTimeOffset? _availabilityStartTime;
     private TimeSpan? _epoch;
+    private TimeSpan _latestMediaDts;
     private long _startupBytes;
     private long _lastAccessUtcTicks = DateTimeOffset.UtcNow.UtcDateTime.Ticks;
     private bool _timelineStarted;
     private bool _restarting;
+    private bool _suppressSnapshotUpdate;
     private int _closed;
 
     public event Action? Closed;
@@ -161,6 +163,12 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
 
             if (_timelineStarted)
             {
+                if (_epoch is { } epoch)
+                {
+                    var relative = Dts(packet) - epoch;
+                    if (relative > _latestMediaDts)
+                        _latestMediaDts = relative;
+                }
                 if (_writers.TryGetValue(track.Index, out var writer))
                     writer.WritePacket(packet);
                 return ValueTask.CompletedTask;
@@ -225,6 +233,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
 
         try
         {
+            var hasVideo = _selectedTracks.Any(track => track.MediaType == CoreMediaType.Video);
             foreach (var track in _selectedTracks)
             {
                 var repId = RepId(track);
@@ -233,7 +242,11 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
                 _windows[repId] = new Queue<DashSegment>();
                 _bandwidth[repId] = 1;
                 _writers[track.Index] = new SegmentedFmp4TrackWriter(
-                    track, _segmentDuration, epoch, segment => OnSegment(repId, segment));
+                    track,
+                    _segmentDuration,
+                    epoch,
+                    segment => OnSegment(repId, segment),
+                    manualFragmentBoundary: hasVideo && track.MediaType == CoreMediaType.Audio);
             }
         }
         catch
@@ -247,20 +260,25 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
         }
 
         _epoch = epoch;
+        _latestMediaDts = TimeSpan.Zero;
+        _availabilityStartTime = null;
         _timelineStarted = true;
-        _availabilityStartTime = DateTimeOffset.UtcNow;
 
         while (_startup.TryDequeue(out var item))
         {
             _startupBytes -= item.Packet.DataLength;
             try
             {
-                if (Dts(item.Packet) < epoch ||
+                var dts = Dts(item.Packet);
+                if (dts < epoch ||
                     !_writers.TryGetValue(item.TrackIndex, out var writer) ||
                     item.Packet.DataLength <= 0)
                 {
                     continue;
                 }
+                var relative = dts - epoch;
+                if (relative > _latestMediaDts)
+                    _latestMediaDts = relative;
                 writer.WritePacket(item.Packet);
             }
             finally
@@ -292,6 +310,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
             _snapshot = null;
             _timelineStarted = false;
             _epoch = null;
+            _latestMediaDts = TimeSpan.Zero;
             _availabilityStartTime = null;
             _configVersions.Clear();
             _presentationId = NewPresentationId();
@@ -343,11 +362,13 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
             if (!TryReserveSegment(length))
             {
                 segment.Dispose();
-                UpdateSnapshot();
+                if (!_suppressSnapshotUpdate)
+                    UpdateSnapshot();
                 return;
             }
 
             var dashSegment = new DashSegment(segment, () => _registry.Release(length));
+            var flushAlignedAudio = false;
             if (dashSegment.Kind == Fmp4SegmentKind.Initialization)
             {
                 if (_initSegments.TryGetValue(representationId, out var old) && old is not null)
@@ -368,18 +389,43 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
                     _bandwidth[representationId] = Math.Max(1, (long)Math.Round(dashSegment.Length * 8 / seconds));
                 while (window.Count > _config.WindowSegments)
                     window.Dequeue().Release();
+                flushAlignedAudio = string.Equals(representationId, "video", StringComparison.Ordinal);
             }
 
-            UpdateSnapshot();
+            if (flushAlignedAudio)
+            {
+                _suppressSnapshotUpdate = true;
+                try
+                {
+                    FlushAlignedAudio();
+                }
+                finally
+                {
+                    _suppressSnapshotUpdate = false;
+                }
+            }
+
+            if (!_suppressSnapshotUpdate)
+                UpdateSnapshot();
+        }
+    }
+
+    private void FlushAlignedAudio()
+    {
+        foreach (var track in _selectedTracks)
+        {
+            if (track.MediaType == CoreMediaType.Audio &&
+                _writers.TryGetValue(track.Index, out var writer))
+            {
+                writer.Flush();
+            }
         }
     }
 
     private void UpdateSnapshot()
     {
-        if (_availabilityStartTime is not { } availability)
-            return;
-
-        var inputs = new List<DashRepresentationInput>(_selectedTracks.Count);
+        var ready = new List<(MediaTrack Track, string RepId, string Codecs, DashSegment Init, DashSegment[] Segments)>(
+            _selectedTracks.Count);
         foreach (var track in _selectedTracks)
         {
             var repId = RepId(track);
@@ -393,6 +439,15 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
             if (string.IsNullOrEmpty(codecs))
                 return;
 
+            ready.Add((track, repId, codecs, init, window.ToArray()));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        _availabilityStartTime ??= now - _latestMediaDts;
+        var availability = _availabilityStartTime.Value;
+        var inputs = new List<DashRepresentationInput>(ready.Count);
+        foreach (var (track, repId, codecs, init, segments) in ready)
+        {
             var video = track as VideoTrack;
             var audio = track as AudioTrack;
             inputs.Add(new DashRepresentationInput(
@@ -408,11 +463,11 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
                 _bandwidth.GetValueOrDefault(repId, 1),
                 (uint)Math.Max(1, track.TimebaseDen),
                 init,
-                window.ToArray()));
+                segments));
         }
 
         var snapshot = new DashPresentationSnapshot(
-            _presentationId, availability, DateTimeOffset.UtcNow, _config, inputs);
+            _presentationId, availability, now, _config, inputs);
         Volatile.Write(ref _snapshot, snapshot);
         _readyTcs.TrySetResult(snapshot);
     }
