@@ -1,6 +1,8 @@
 ﻿# NtVideoStreamer
 
-Любительский проект видеосервера на .NET для организации домашних и персональных видеотрансляций: видеонаблюдение, стриминг медиатеки, трансляция с веб-камер.
+NtStreamer — ранняя версия локального видеосервера на .NET: транслирует видеофайлы, веб-камеры и тестовую картинку в браузер, плееры и другие программы внутри локальной сети. Каналы, медиатека и настройки управляются из веб-интерфейса.
+
+**Руководство:** [что такое NtStreamer и зачем он нужен](website/docs/intro.mdx) · [как запустить первый канал](website/docs/quick-start.mdx) · [как смотреть трансляцию](website/docs/watch.mdx) · [планы развития](website/docs/roadmap.mdx).
 
 ---
 
@@ -25,7 +27,7 @@
 - ✅ **Blazor WASM фронтенд** - дашборд, управление каналами, live-диагностика
 - ✅ **Телеметрия** - битрейт по трекам (EWMA), метрики подключений, OpenTelemetry
 - ✅ **Перекодирование** - нормализация FPS, контроль B-frames, оптимизация GOP
-- ✅ **GPU-ускорение** - NVENC, AMF, QSV для транскодирования
+- ✅ **GPU-ускорение** - NVENC, QSV для транскодирования
 
 ### В планах ⏳
 - **Обработка**
@@ -150,7 +152,7 @@ dotnet test tests/Dash.Tests/Dash.Tests.csproj
 dotnet test tests/Hls.Tests/Hls.Tests.csproj
 dotnet test tests/Mse.Tests/Mse.Tests.csproj
 pwsh tests/integration/dash/check.ps1
-pwsh tests/integration/hls/check.ps1
+pwsh tests/integration/rtmp/check.ps1
 
 # Веб-клиент (http://localhost:7255, подключается к серверу на localhost:8080)
 dotnet run --project frontend/NtStreamer.Client.Web/Client.Web.csproj
@@ -187,5 +189,3 @@ build.bat
 - [Архитектура и дизайн](docs/3.%20Архитектура%20и%20Дизайн.md)
 - [Streaming Core](docs/4.%20Streaming%20Core.md)
 - [Телеметрия](docs/5.%20Телеметрия%20метрик.md)
-- [Интеграционная проверка DASH](tests/integration/dash/README.md)
-- [Интеграционная проверка HLS](tests/integration/hls/README.md)

@@ -42,6 +42,10 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     private int _nextOffset;
     private List<FilterConfig> _preservedFilters = [];
 
+    // Имена каналов на сервере - чтобы подсказать свободное. Подсказку заменяет следующая, пока пользователь её не правил.
+    private HashSet<string> _existingPaths = new(StringComparer.OrdinalIgnoreCase);
+    private string? _suggestedPath;
+
     // Конфиг редактируемого канала-устройства: его режимы подставляются, когда загрузятся камера и микрофон.
     private DeviceSourceConfig? _editedDevice;
 
@@ -247,9 +251,6 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         if (value is null || Server is not { } server)
             return;
 
-        if (string.IsNullOrWhiteSpace(ChannelPath) && Cameras.FirstOrDefault(camera => camera.Id == value) is { } camera)
-            ChannelPath = SuggestPath(camera.Name);
-
         if (_activationToken.CanBeCanceled)
         {
             _snapshotRequest = CancellationTokenSource.CreateLinkedTokenSource(_activationToken);
@@ -366,6 +367,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     {
         ValidationError = null;
         CurrentStep = IsEditing ? 0 : value is null ? 0 : 1;
+        RefreshSuggestedPath();
         if (value == ChannelSourceKind.Device)
             LoadDevices();
     }
@@ -376,7 +378,10 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         ResetDraft();
 
         if (!IsEditing)
+        {
+            LoadExistingPaths(server);
             return Task.CompletedTask;
+        }
 
         var originalPath = EditingPath!;
         Load(async token =>
@@ -476,8 +481,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         File = file;
         FileError = null;
         ValidationError = null;
-        if (string.IsNullOrWhiteSpace(ChannelPath))
-            ChannelPath = SuggestPath(file.Filename);
+        RefreshSuggestedPath();
 
         FileThumbnail = file.Thumbnail is { Length: > 0 } uploadedThumbnail ? uploadedThumbnail : null;
         IsLoadingThumbnail = FileThumbnail is null;
@@ -770,15 +774,9 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         if (IsEditing)
             return null;
         var path = ChannelPath.Trim();
-        if (path.Length == 0)
-            return "Укажите имя канала.";
-        if (path.Length > 64)
-            return "Имя канала не должно превышать 64 символа.";
-        if (path.Any(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c)))
-            return "Имя не должно содержать разделители пути или недопустимые символы.";
-        if (path.All(c => c == '.') || path.Equals("new", StringComparison.OrdinalIgnoreCase) || path.Equals("edit", StringComparison.OrdinalIgnoreCase))
-            return "Это имя зарезервировано. Выберите другое.";
-        return null;
+        if (ChannelPathRules.Validate(path) is { } error)
+            return error;
+        return _existingPaths.Contains(path) ? $"Канал «{path}» уже есть. Выберите другое имя." : null;
     }
 
     private string? ValidateGenerator()
@@ -1048,6 +1046,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         FileThumbnail = null;
         IsLoadingThumbnail = false;
         ChannelPath = EditingPath ?? "";
+        _suggestedPath = null;
+        _existingPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Enabled = true;
         GeneratorWidth = 640;
         GeneratorHeight = 480;
@@ -1081,13 +1081,42 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         AudioDeviceId = null;
     }
 
-    private static string SuggestPath(string filename)
+    // Список нужен только для подсказки и раннего предупреждения: без него сервер всё равно ответит 409.
+    private void LoadExistingPaths(ServerSession server)
     {
-        var name = Path.GetFileNameWithoutExtension(filename);
-        var chars = name.Select(c => "/\\:*?\"<>|".Contains(c) || char.IsControl(c) ? '-' : c).ToArray();
-        var path = new string(chars).Trim().Trim('.', '-');
-        if (path.Length > 64)
-            path = path[..64].Trim('.', '-');
-        return string.IsNullOrWhiteSpace(path) ? "channel" : path;
+        Load(async token =>
+        {
+            try
+            {
+                return await server.Client.GetChannelsAsync(token);
+            }
+            catch (Exception) when (!token.IsCancellationRequested)
+            {
+                return [];
+            }
+        }, channels =>
+        {
+            _existingPaths = new HashSet<string>(channels.Select(channel => channel.Path), StringComparer.OrdinalIgnoreCase);
+            RefreshSuggestedPath();
+        });
+    }
+
+    /// <summary>
+    /// Подставить имя по источнику: камера - <c>cam1</c>, <c>cam2</c>, …, файл - его имя латиницей.
+    /// Имя, которое пользователь ввёл сам, не трогается; прошлая подсказка заменяется.
+    /// </summary>
+    private void RefreshSuggestedPath()
+    {
+        if (IsEditing || (!string.IsNullOrWhiteSpace(ChannelPath) && ChannelPath != _suggestedPath))
+            return;
+
+        var suggestion = SourceKind switch
+        {
+            ChannelSourceKind.Device => ChannelPathRules.ForDevice(_existingPaths),
+            ChannelSourceKind.File when File is { } file => ChannelPathRules.ForFile(file.Filename, _existingPaths),
+            _ => ""
+        };
+        _suggestedPath = suggestion;
+        ChannelPath = suggestion;
     }
 }

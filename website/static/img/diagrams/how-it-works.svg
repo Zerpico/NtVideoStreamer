@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="diagram-title diagram-desc">
+  <title id="diagram-title">Как работает NtStreamer</title>
+  <desc id="diagram-desc">Источники видео — видеофайл, веб-камера или карта захвата с микрофоном, тестовый генератор — попадают в NtStreamer. При необходимости поток перекодируется на видеокарте NVIDIA, Intel или процессоре и выдаётся в браузер, на iPhone и iPad, сайт, в VLC, ffmpeg, видеонаблюдение или OBS.</desc>
+
+  <defs>
+    <filter id="card-shadow" x="-20%" y="-30%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="2" stdDeviation="6" flood-color="#101828" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1 1.5 9 5 1 8.5Z" fill="#6f96df"/>
+    </marker>
+    <style>
+      .sans { font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Arial, sans-serif; }
+      .heading { font-size: 12.5px; font-weight: 700; letter-spacing: 1.6px; fill: #5f636c; }
+      .card-title { font-size: 17.5px; font-weight: 600; fill: #1c1d1f; }
+      .card-sub { font-size: 13.5px; fill: #5f636c; }
+      .out-title { font-size: 16px; font-weight: 600; fill: #1c1d1f; }
+      .out-sub { font-size: 13.2px; fill: #5f636c; }
+      .icon { fill: none; stroke: #346ddb; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .flow { fill: none; stroke: #86a7e6; stroke-width: 2; stroke-linecap: round; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="618" rx="26" fill="#f8f9fb" stroke="#e6e8eb"/>
+
+  <text x="60" y="62" class="sans heading">ИСТОЧНИКИ</text>
+  <text x="600" y="62" text-anchor="middle" class="sans heading">СЕРВЕР</text>
+  <text x="866" y="62" class="sans heading">ВЫДАЧА</text>
+
+  <!-- Источники -->
+  <g>
+    <rect x="44" y="100" width="286" height="96" rx="16" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="64" y="126" width="44" height="44" rx="12" fill="#edf3ff"/>
+    <g transform="translate(64,126)" class="icon">
+      <rect x="11" y="12" width="22" height="20" rx="3"/>
+      <path d="m19 17 7 5-7 5z" fill="#346ddb" stroke="none"/>
+    </g>
+    <text x="124" y="142" class="sans card-title">Видеофайл</text>
+    <text x="124" y="166" class="sans card-sub">MP4, MKV, MOV… — по кругу</text>
+  </g>
+
+  <g>
+    <rect x="44" y="220" width="286" height="96" rx="16" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="64" y="246" width="44" height="44" rx="12" fill="#edf3ff"/>
+    <g transform="translate(64,246)" class="icon">
+      <rect x="8" y="14" width="20" height="16" rx="3"/>
+      <path d="m28 19 7-4v14l-7-4"/>
+      <circle cx="16" cy="22" r="2.5"/>
+    </g>
+    <text x="124" y="262" class="sans card-title">Веб-камера</text>
+    <text x="124" y="286" class="sans card-sub">карта захвата + микрофон</text>
+  </g>
+
+  <g>
+    <rect x="44" y="340" width="286" height="96" rx="16" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="64" y="366" width="44" height="44" rx="12" fill="#edf3ff"/>
+    <g transform="translate(64,366)" class="icon">
+      <rect x="8" y="12" width="28" height="20" rx="4"/>
+      <path d="M8 19h28M8 25h28M15 12v20M22 12v20M29 12v20"/>
+    </g>
+    <text x="124" y="382" class="sans card-title">Тестовый генератор</text>
+    <text x="124" y="406" class="sans card-sub">тестовая картинка</text>
+  </g>
+
+  <!-- Потоки от источников к серверу -->
+  <path class="flow" d="M330 148 C390 148 390 220 446 236"/>
+  <path class="flow" d="M330 268 C396 268 392 278 446 282"/>
+  <path class="flow" d="M330 388 C390 388 390 332 446 326"/>
+
+  <!-- Сервер -->
+  <g>
+    <rect x="450" y="140" width="300" height="280" rx="22" fill="#ffffff" stroke="#c9d8f5" stroke-width="1.5" filter="url(#card-shadow)"/>
+    <image href="data:image/png;base64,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" x="572" y="162" width="56" height="56"/>
+    <text x="600" y="250" text-anchor="middle" class="sans" font-size="27" font-weight="700" letter-spacing="-0.4" fill="#1c1d1f">NtStreamer</text>
+    <rect x="476" y="268" width="248" height="112" rx="16" fill="#edf3ff" stroke="#d6e3fb"/>
+    <text x="600" y="307" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#346ddb">Перекодирование (по желанию)</text>
+    <text x="600" y="340" text-anchor="middle" class="sans" font-size="15" font-weight="600" fill="#1c1d1f">NVIDIA · Intel · процессор</text>
+  </g>
+
+  <!-- Потоки от сервера к способам просмотра -->
+  <path class="flow" d="M750 240 C802 240 800 122 846 122"/>
+  <path class="flow" d="M750 260 C800 260 800 206 846 206"/>
+  <path class="flow" d="M750 282 C800 282 800 290 846 290"/>
+  <path class="flow" d="M750 304 C800 304 800 374 846 374"/>
+  <path class="flow" d="M750 324 C802 324 800 458 846 458"/>
+
+  <!-- Выдача -->
+  <g>
+    <rect x="850" y="88" width="310" height="68" rx="14" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="866" y="102" width="40" height="40" rx="10" fill="#edf3ff"/>
+    <g transform="translate(866,102)" class="icon">
+      <rect x="6" y="8" width="28" height="19" rx="3"/>
+      <path d="M6 14h28M13 32h14M20 27v5"/>
+    </g>
+    <text x="920" y="117" class="sans out-title">Встроенный плеер</text>
+    <text x="920" y="136" class="sans out-sub">браузер</text>
+  </g>
+
+  <g>
+    <rect x="850" y="172" width="310" height="68" rx="14" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="866" y="186" width="40" height="40" rx="10" fill="#edf3ff"/>
+    <g transform="translate(866,186)" class="icon">
+      <rect x="12" y="5" width="16" height="30" rx="4"/>
+      <path d="M18 30h4"/>
+    </g>
+    <text x="920" y="201" class="sans out-title">HLS</text>
+    <text x="920" y="220" class="sans out-sub">iPhone, iPad, сайт</text>
+  </g>
+
+  <g>
+    <rect x="850" y="256" width="310" height="68" rx="14" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="866" y="270" width="40" height="40" rx="10" fill="#edf3ff"/>
+    <g transform="translate(866,270)" class="icon">
+      <rect x="6" y="8" width="28" height="24" rx="3"/>
+      <path d="M6 14h28M14 21l4 3-4 3M22 27h5"/>
+    </g>
+    <text x="920" y="285" class="sans out-title">DASH</text>
+    <text x="920" y="304" class="sans out-sub">сайт</text>
+  </g>
+
+  <g>
+    <rect x="850" y="340" width="310" height="68" rx="14" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="866" y="354" width="40" height="40" rx="10" fill="#edf3ff"/>
+    <g transform="translate(866,354)" class="icon">
+      <rect x="6" y="12" width="20" height="16" rx="3"/>
+      <path d="m26 17 7-4v14l-7-4"/>
+    </g>
+    <text x="920" y="369" class="sans out-title">RTSP</text>
+    <text x="920" y="388" class="sans out-sub">VLC, ffmpeg, видеонаблюдение</text>
+  </g>
+
+  <g>
+    <rect x="850" y="424" width="310" height="68" rx="14" fill="#ffffff" stroke="#e3e7ed" filter="url(#card-shadow)"/>
+    <rect x="866" y="438" width="40" height="40" rx="10" fill="#edf3ff"/>
+    <g transform="translate(866,438)" class="icon">
+      <circle cx="20" cy="20" r="3.5"/>
+      <path d="M12.5 12.5a10.5 10.5 0 0 0 0 15M27.5 12.5a10.5 10.5 0 0 1 0 15"/>
+    </g>
+    <text x="920" y="453" class="sans out-title">RTMP</text>
+    <text x="920" y="472" class="sans out-sub">OBS</text>
+  </g>
+
+  <text x="600" y="566" text-anchor="middle" class="sans" font-size="14.5" fill="#5f636c">Windows · Linux · работает как служба · FFmpeg внутри</text>
+</svg>

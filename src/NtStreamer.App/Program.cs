@@ -107,8 +107,12 @@ internal static class Program
 
         app.UseSerilogRequestLogging();
         app.Logger.LogInformation("Start ..");
-        app.MapSwagger();
-        app.MapSwaggerUI();
+
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapSwagger();
+            app.MapSwaggerUI();
+        }
         FFmpegEngine.Initialize(app.Services.GetRequiredService<ILogger<FFmpegEngine>>());
         await app.RunAsync();
     }

@@ -1,0 +1,46 @@
+{
+  "link.title.Начало работы": {
+    "message": "Getting started",
+    "description": "The title of the footer links column with title=Начало работы in the footer"
+  },
+  "link.title.Помощь": {
+    "message": "Help",
+    "description": "The title of the footer links column with title=Помощь in the footer"
+  },
+  "link.title.Проект": {
+    "message": "Project",
+    "description": "The title of the footer links column with title=Проект in the footer"
+  },
+  "link.item.label.Что такое NtStreamer": {
+    "message": "What is NtStreamer",
+    "description": "The label of footer link with label=Что такое NtStreamer linking to /docs/"
+  },
+  "link.item.label.Быстрый старт": {
+    "message": "Quick start",
+    "description": "The label of footer link with label=Быстрый старт linking to /docs/quick-start"
+  },
+  "link.item.label.Установка": {
+    "message": "Installation",
+    "description": "The label of footer link with label=Установка linking to /docs/install"
+  },
+  "link.item.label.Решение проблем": {
+    "message": "Troubleshooting",
+    "description": "The label of footer link with label=Решение проблем linking to /docs/troubleshooting"
+  },
+  "link.item.label.Файл конфигурации": {
+    "message": "Configuration file",
+    "description": "The label of footer link with label=Файл конфигурации linking to /docs/config"
+  },
+  "link.item.label.Планы": {
+    "message": "Roadmap",
+    "description": "The label of footer link with label=Планы linking to /docs/roadmap"
+  },
+  "link.item.label.Исходный код": {
+    "message": "Source code",
+    "description": "The label of footer link with label=Исходный код linking to https://github.com/Zerpico/NtVideoStreamer"
+  },
+  "copyright": {
+    "message": "© 2026 NtStreamer",
+    "description": "The footer copyright"
+  }
+}

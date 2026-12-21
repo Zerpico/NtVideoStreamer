@@ -1,0 +1,22 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.docs.category.Начало работы": {
+    "message": "Getting started",
+    "description": "The label for category 'Начало работы' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Руководство": {
+    "message": "Guide",
+    "description": "The label for category 'Руководство' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Справочник": {
+    "message": "Reference",
+    "description": "The label for category 'Справочник' in sidebar 'docs'"
+  },
+  "sidebar.docs.category.Помощь и планы": {
+    "message": "Help and roadmap",
+    "description": "The label for category 'Помощь и планы' in sidebar 'docs'"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "title": {
+    "message": "NtStreamer",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "NtStreamer",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.Документация": {
+    "message": "Documentation",
+    "description": "Navbar item with label Документация"
+  },
+  "item.label.Установка": {
+    "message": "Installation",
+    "description": "Navbar item with label Установка"
+  },
+  "item.label.Каналы": {
+    "message": "Channels",
+    "description": "Navbar item with label Каналы"
+  },
+  "item.label.Просмотр": {
+    "message": "Watching",
+    "description": "Navbar item with label Просмотр"
+  },
+  "item.label.Справочник": {
+    "message": "Reference",
+    "description": "Navbar item with label Справочник"
+  }
+}

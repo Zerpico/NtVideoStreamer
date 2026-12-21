@@ -46,7 +46,8 @@
                             }
                             else
                             {
-                                <input @bind="ViewModel.ChannelPath" maxlength="64" autocomplete="off" placeholder="например, camera-1" />
+                                <input @bind="ViewModel.ChannelPath" maxlength="@ChannelPathRules.MaxLength" autocomplete="off" placeholder="например, cam1"
+                                       title="Латинские буквы, цифры, «-» и «_»" />
                             }
                         </label>
                         <label class="enabled-field">

@@ -185,6 +185,11 @@ internal static class ChannelEndpoint
     private static async Task<IResult> AddSourceCore(
         SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct, int apiVersion)
     {
+        if (ValidateName(request.Path) is { } invalidName)
+        {
+            return invalidName;
+        }
+
         var (config, invalid) = await ToValidConfigAsync(request, apiVersion, devices, ct);
         if (invalid is not null)
         {
@@ -227,6 +232,14 @@ internal static class ChannelEndpoint
         string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct,
         int apiVersion)
     {
+        // Старое имя (например, кириллица из прежних версий) можно сохранять дальше; правило - только для нового.
+        var renamed = !Core.Configuration.SourceConfig.NormalizePath(WebUtility.UrlDecode(path))
+            .Equals(Core.Configuration.SourceConfig.NormalizePath(request.Path), StringComparison.OrdinalIgnoreCase);
+        if (renamed && ValidateName(request.Path) is { } invalidName)
+        {
+            return invalidName;
+        }
+
         var (config, invalid) = await ToValidConfigAsync(request, apiVersion, devices, ct);
         if (invalid is not null)
         {
@@ -472,6 +485,14 @@ internal static class ChannelEndpoint
     private static string Join(IReadOnlyList<SDK.Models.CodecType> codecs)
     {
         return string.Join(", ", codecs);
+    }
+
+    private static IResult? ValidateName(string? path)
+    {
+        var name = Core.Configuration.SourceConfig.NormalizePath(path ?? "");
+        return ChannelNameRule.Validate(name) is { } reason
+            ? Problem("Invalid channel name", $"Channel '{path}': {reason}", StatusCodes.Status400BadRequest)
+            : null;
     }
 
     private static IResult Problem(string title, string detail, int statusCode)
