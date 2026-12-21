@@ -353,6 +353,90 @@ public class MediaPacketJournalTests
     }
 
     [Fact]
+    public void SnapshotAttachStartsFromOldestRetainedKeyFrame()
+    {
+        using var journal = new MediaPacketJournal(new[] { (0, true) }, 64, 1024 * 1024,
+            maxGops: MediaPacketJournal.MinimumSnapshotKeyFrameStarts);
+        Publish(journal, 0, 0, true);
+        Publish(journal, 0, 10, true);
+        Publish(journal, 0, 20, true);
+        var latestKey = Publish(journal, 0, 30, true);
+        Publish(journal, 0, 40);
+
+        using var latest = journal.Attach(new[] { 0 });
+        Assert.Equal(MediaPacketReadResult.Packet, journal.TryRead(latest, out var latestPacket));
+        Assert.Same(latestKey, latestPacket);
+        latestPacket!.ReleaseReference();
+
+        using var snapshot = journal.Attach(new[] { 0 }, MediaSubscriberStartupMode.Snapshot);
+        Assert.Equal(MediaPacketReadResult.Packet, journal.TryRead(snapshot, out var first));
+        Assert.Equal(10, first!.Timestamp.TotalMilliseconds);
+        first.ReleaseReference();
+    }
+
+    [Fact]
+    public void SnapshotAttachUsesLastThreeRetainedKeyFrameStarts()
+    {
+        using var journal = new MediaPacketJournal(new[] { (0, true) }, 64, 1024 * 1024,
+            maxGops: 5);
+        Publish(journal, 0, 0, true);
+        Publish(journal, 0, 10, true);
+        Publish(journal, 0, 20, true);
+        Publish(journal, 0, 30, true);
+        Publish(journal, 0, 40, true);
+        Publish(journal, 0, 50);
+
+        using var snapshot = journal.Attach(new[] { 0 }, MediaSubscriberStartupMode.Snapshot);
+        Assert.Equal(MediaPacketReadResult.Packet, journal.TryRead(snapshot, out var first));
+        Assert.Equal(20, first!.Timestamp.TotalMilliseconds);
+        first.ReleaseReference();
+    }
+
+    [Fact]
+    public void LatestKeyFrameAudioOnlyOnVideoChannelStartsAtLatestVideoKeyFrame()
+    {
+        using var journal = new MediaPacketJournal(new[] { (0, true), (1, false) }, 64,
+            1024 * 1024, maxGops: MediaPacketJournal.MinimumSnapshotKeyFrameStarts);
+        Publish(journal, 0, 0, true);
+        Publish(journal, 1, 1);
+        Publish(journal, 0, 10, true);
+        Publish(journal, 1, 11);
+        Publish(journal, 0, 20, true);
+        var liveAudio = Publish(journal, 1, 21);
+        Publish(journal, 0, 22);
+
+        using var audioOnly = journal.Attach(new[] { 1 });
+        Assert.Equal(MediaPacketReadResult.Packet, journal.TryRead(audioOnly, out var packet));
+        Assert.Same(liveAudio, packet);
+        packet!.ReleaseReference();
+        Assert.Equal(MediaPacketReadResult.Empty, journal.TryRead(audioOnly, out _));
+    }
+
+    [Fact]
+    public void AudioReplayFollowsSelectedVideoStartAcrossMultipleVideoTracks()
+    {
+        using var journal = new MediaPacketJournal(
+            new[] { (0, true), (1, false), (2, true) }, 64, 1024 * 1024,
+            maxGops: MediaPacketJournal.MinimumSnapshotKeyFrameStarts);
+        Publish(journal, 0, 0, true);
+        Publish(journal, 1, 1);
+        Publish(journal, 2, 5, true);
+        Publish(journal, 0, 10);
+        Publish(journal, 1, 11);
+
+        using var cursor = journal.Attach(new[] { 0, 1 });
+        foreach (var (track, timestamp) in new[] { (0, 0), (1, 1), (0, 10), (1, 11) })
+        {
+            Assert.Equal(MediaPacketReadResult.Packet, journal.TryRead(cursor, out var packet));
+            Assert.Equal(track, packet!.StreamIndex);
+            Assert.Equal(timestamp, packet.Timestamp.TotalMilliseconds);
+            packet.ReleaseReference();
+        }
+
+        Assert.Equal(MediaPacketReadResult.Empty, journal.TryRead(cursor, out _));
+    }
+
+    [Fact]
     public void RetainedGopCountKeepsTwoGroupsUntilThirdStarts()
     {
         using var journal = new MediaPacketJournal(new[] { (0, true) }, 16, 1024 * 1024,

@@ -10,7 +10,8 @@
 - ✅ **RTSP-сервер** - раздача каналов через RTP/AVP over TCP interleaved (только просмотр; IPv4+IPv6)
 - ✅ **RTMP-сервер** - раздача каналов (только просмотр; H.264/AAC/MP3/G.711 в классическом FLV и H.265/VP9/Opus через Enhanced RTMP; IPv4+IPv6; Enhanced-кодеки читают ffmpeg/mpv/E-RTMP, VLC 3.x — только классический FLV)
 - ✅ **WebSocket MSE** - live-стриминг через fMP4/WebM для веб-клиентов; fMP4-фрагменты передаются без копирования, очередь клиента ограничена по байтам и учитывается в общем бюджете памяти
-- ✅ **MPEG-DASH** - live HTTP-доставка fMP4: динамический MPD, init/media-сегменты, скользящее окно и общий упаковщик на канал
+- ✅ **MPEG-DASH** - live HTTP-доставка fMP4: динамический MPD, init/media-сегменты, скользящее окно, общий упаковщик на канал и быстрый старт первого зрителя из snapshot журнала
+- ✅ **HLS** - live HTTP-доставка muxed A/V fMP4: master/media playlists (`EXT-X-MAP`, `EXT-X-TARGETDURATION`, `EXT-X-MEDIA-SEQUENCE`), окно сегментов, общий упаковщик на канал и быстрый старт первого зрителя из snapshot журнала
 - ✅ **HTTP API** + Swagger - управление каналами, источниками, устройствами, хранилищем и метриками
 - ✅ **Realtime SignalR** - события каналов и метрики системы/каналов по подписке
 - ✅ **Источники:**
@@ -32,8 +33,8 @@
   - Фильтры
   - Аудио-обработка
 - **Протоколы**
-  - HLS
   - WebRTC
+  - TS-вариант для HLS
 - **Источники**
   - Desktop capture
   - RTSP-источник
@@ -68,9 +69,10 @@ flowchart TB
         direction LR
         MSE["WebSocket MSE\nfMP4 / WebM"]
         DASH["HTTP MPEG-DASH\nfMP4 + MPD"]
+        HLS["HTTP HLS\nmuxed fMP4 + m3u8"]
         RTSP["RTSP / RTP"]
         RTMP["RTMP\nclassic FLV / Enhanced RTMP"]
-        Planned["⏳ HLS / WebRTC"]
+        Planned["⏳ WebRTC / HLS TS"]
     end
 
     File --> SM
@@ -80,14 +82,15 @@ flowchart TB
     RtmpSrc --> SM
     Subs --> MSE
     Subs --> DASH
+    Subs --> HLS
     Subs --> RTSP
     Subs --> RTMP
     Subs -.-> Planned
 ```
 
 `NtStreamer.Delivery` объединяет HTTP/WS-доставку: `Common` (refcount-буферы
-`MediaBufferLease`, общий бюджет памяти, TTL-сессии HTTP-зрителей), `Dash`, `Mse` и будущий
-`Hls`. RTSP и RTMP остаются отдельными протокольными проектами.
+`MediaBufferLease`, общий бюджет памяти, TTL-сессии HTTP-зрителей, выбор fMP4-треков),
+`Dash`, `Hls`, `Mse`. RTSP и RTMP остаются отдельными протокольными проектами.
 
 ### Поток пакета от источника до клиента
 
@@ -95,8 +98,8 @@ flowchart TB
 sequenceDiagram
     participant Source as Источник (File / Device / Generator)
     participant Channel as MediaChannel
-    participant Sub as Подписчик (MSE / DASH / RTSP / RTMP)
-    participant Pack as Упаковка (fMP4/WebM, DASH-сегменты, RTP, RTMP)
+    participant Sub as Подписчик (MSE / DASH / HLS / RTSP / RTMP)
+    participant Pack as Упаковка (fMP4/WebM, DASH/HLS-сегменты, RTP, RTMP)
     participant Client as Клиент
     participant Metrics as IMetricsSink
 
@@ -104,7 +107,7 @@ sequenceDiagram
     Channel->>Channel: Журнал + replay с keyframe для новых
     Channel->>Sub: Bounded-очередь подписчика
     Sub->>Pack: Упаковка пакета трека
-    Pack->>Client: WebSocket / HTTP (DASH) / RTP interleaved / RTMP-чанки
+    Pack->>Client: WebSocket / HTTP (DASH/HLS) / RTP interleaved / RTMP-чанки
     Source-->>Metrics: события битрейта и стадий
     Channel-->>Metrics: события подписчиков и пакетов
 ```
@@ -118,7 +121,7 @@ sequenceDiagram
 - **Windows** - запустить `NtStreamer-<version>-win-x64.msi`; сервер ставится как служба `NtStreamer`.
 - **Linux (Debian/Ubuntu)** - `sudo apt install ./NtStreamer_<version>_amd64.deb`; сервер ставится как служба systemd `ntstreamer`.
 
-Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`, RTMP: порт `1935`. RTSP и RTMP слушают dual-mode IPv4+IPv6, поэтому `localhost` и доменные имена работают так же, как `127.0.0.1`. DASH доступен по адресу `http://<host>:8080/dash/<path>/manifest.mpd` (ссылка `DASH` также есть в playback-опциях канала). Существующий конфиг при обновлении не перезаписывается.
+Веб-интерфейс: `http://<host>:8080`, RTSP: порт `8554`, RTMP: порт `1935`. RTSP и RTMP слушают dual-mode IPv4+IPv6, поэтому `localhost` и доменные имена работают так же, как `127.0.0.1`. DASH доступен по адресу `http://<host>:8080/dash/<path>/manifest.mpd`, HLS — по `http://<host>:8080/hls/<path>/master.m3u8` (ссылки `DASH`/`HLS` также есть в playback-опциях канала). Существующий конфиг при обновлении не перезаписывается.
 
 Настройки упаковки и сегментной доставки находятся в секции `Muxer` конфига:
 `Fmp4FragmentMs`, `WebmClusterMs`, `SegmentDurationMs`, `WindowSegments`, `IdleTimeoutSeconds`, `MaxTotalSegmentBytes`, `MaxActiveStreams`.
@@ -140,6 +143,14 @@ dotnet test NtStreamer.sln
 # Сервер (HTTP 8080, RTSP 8554, RTMP 1935)
 dotnet run --project src/NtStreamer.App -- run
 dotnet run --project src/NtStreamer.App -- run -c path/to/server_config.json
+
+# Точечные проверки доставки
+dotnet test tests/Delivery.Tests/Delivery.Tests.csproj
+dotnet test tests/Dash.Tests/Dash.Tests.csproj
+dotnet test tests/Hls.Tests/Hls.Tests.csproj
+dotnet test tests/Mse.Tests/Mse.Tests.csproj
+pwsh tests/integration/dash/check.ps1
+pwsh tests/integration/hls/check.ps1
 
 # Веб-клиент (http://localhost:7255, подключается к серверу на localhost:8080)
 dotnet run --project frontend/NtStreamer.Client.Web/Client.Web.csproj
@@ -176,3 +187,5 @@ build.bat
 - [Архитектура и дизайн](docs/3.%20Архитектура%20и%20Дизайн.md)
 - [Streaming Core](docs/4.%20Streaming%20Core.md)
 - [Телеметрия](docs/5.%20Телеметрия%20метрик.md)
+- [Интеграционная проверка DASH](tests/integration/dash/README.md)
+- [Интеграционная проверка HLS](tests/integration/hls/README.md)

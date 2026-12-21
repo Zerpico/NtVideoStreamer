@@ -85,7 +85,8 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
 
         _journal = new MediaPacketJournal(_tracks.Select(t => (t.Index, t.RequiresKeyFrame)),
             capacity: _options.JournalMaxPackets, maxBytes: _options.JournalMaxBytes,
-            maxGops: _options.CacheGops, maxDurationMs: _options.CacheMaxDurationMs);
+            maxGops: Math.Max(_options.CacheGops, MediaPacketJournal.MinimumSnapshotKeyFrameStarts),
+            maxDurationMs: _options.CacheMaxDurationMs);
 
         _dispatchers = Enumerable.Range(0, _options.DispatcherGroups)
             .Select(_ => new MediaPacketDispatcher(_journal, _tracks.Select(t => t.Index), _logger, _metricsSink, Path))
@@ -194,7 +195,11 @@ internal sealed class MediaChannel : IProducerChannel, IDisposable
                 throw new InvalidOperationException("Channel tracks are not initialized.");
 
             reader = _dispatchers[(uint)_nextDispatcher++ % (uint)_dispatchers.Length]
-                .Attach(subscriber.SubscribedTrackIndices, _options.SubscriberMaxPackets, _options.SubscriberMaxBytes);
+                .Attach(
+                    subscriber.SubscribedTrackIndices,
+                    _options.SubscriberMaxPackets,
+                    _options.SubscriberMaxBytes,
+                    subscriber.StartupMode);
             if (!_subscribers.TryAdd(subscriber.SubscriberId, subscriber))
             {
                 reader.Dispose();

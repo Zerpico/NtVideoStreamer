@@ -93,6 +93,44 @@ public sealed class SegmentedFmp4TrackWriterTests
         }
     }
 
+    [Fact]
+    public void ManualBoundaryWriterEmitsMediaOnlyOnFlush()
+    {
+        var audio = new OpusTrack { Index = 0, TrackId = "a0", TimebaseDen = 48_000 };
+        var segments = new List<Fmp4Segment>();
+        try
+        {
+            using var writer = new SegmentedFmp4TrackWriter(
+                audio,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.Zero,
+                segments.Add,
+                manualFragmentBoundary: true);
+
+            for (var i = 0; i < 100; i++)
+            {
+                using var packet = PooledMediaPacket.Create(
+                    new byte[40], CodecType.OPUS, streamIndex: 0,
+                    TimeSpan.FromMilliseconds(i * 20));
+                packet.Duration = TimeSpan.FromMilliseconds(20);
+                writer.WritePacket(packet);
+            }
+
+            segments.Where(segment => segment.Kind == Fmp4SegmentKind.Media)
+                .Should().BeEmpty();
+
+            writer.Flush();
+            var media = segments.Where(segment => segment.Kind == Fmp4SegmentKind.Media).ToList();
+            media.Should().ContainSingle();
+            media[0].SampleCount.Should().Be(100);
+        }
+        finally
+        {
+            foreach (var segment in segments)
+                segment.Dispose();
+        }
+    }
+
     private sealed class TrackingMemoryPool : MemoryPool<byte>
     {
         private int _rented;

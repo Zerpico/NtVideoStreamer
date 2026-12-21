@@ -21,6 +21,7 @@ public abstract class MediaSubscriberBase : IMediaSubscriber
     public string SubscriberId { get; }
     public string ConnectionId { get; }
     public IReadOnlyCollection<int> SubscribedTrackIndices => _trackFilter;
+    public virtual MediaSubscriberStartupMode StartupMode => MediaSubscriberStartupMode.LatestKeyFrame;
 
     /// <summary>Пакеты, потерянные этим подписчиком из-за отставания от истории канала.</summary>
     public long DroppedPackets => Interlocked.Read(ref _droppedPackets);

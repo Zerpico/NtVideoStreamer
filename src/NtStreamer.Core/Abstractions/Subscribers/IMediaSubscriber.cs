@@ -8,6 +8,8 @@ public interface IMediaSubscriber : ISubscriberIdentity, IDisposable
 {
     IReadOnlyCollection<int> SubscribedTrackIndices { get; }
 
+    MediaSubscriberStartupMode StartupMode => MediaSubscriberStartupMode.LatestKeyFrame;
+
     /// <summary>
     /// Запускает независимое чтение пакетов канала. Метод не должен обрабатывать
     /// пакеты синхронно; владение reader передаётся подписчику.

@@ -28,6 +28,27 @@ public sealed class SegmentedFmp4TrackWriter : IDisposable
         TimeSpan epoch,
         Action<Fmp4Segment> onSegmentReady,
         MemoryPool<byte>? bufferPool = null)
+        : this(track, segmentDuration, epoch, onSegmentReady, bufferPool, manualFragmentBoundary: false)
+    {
+    }
+
+    public SegmentedFmp4TrackWriter(
+        MediaTrack track,
+        TimeSpan segmentDuration,
+        TimeSpan epoch,
+        Action<Fmp4Segment> onSegmentReady,
+        bool manualFragmentBoundary)
+        : this(track, segmentDuration, epoch, onSegmentReady, bufferPool: null, manualFragmentBoundary)
+    {
+    }
+
+    public SegmentedFmp4TrackWriter(
+        MediaTrack track,
+        TimeSpan segmentDuration,
+        TimeSpan epoch,
+        Action<Fmp4Segment> onSegmentReady,
+        MemoryPool<byte>? bufferPool,
+        bool manualFragmentBoundary)
     {
         ArgumentNullException.ThrowIfNull(track);
         ArgumentNullException.ThrowIfNull(onSegmentReady);
@@ -42,9 +63,11 @@ public sealed class SegmentedFmp4TrackWriter : IDisposable
 
         var options = new Mp4FragmentedWriterOptions
         {
-            FragmentBoundary = track.MediaType == CoreMediaType.Video
-                ? Fmp4FragmentBoundary.KeyFrameAfterTargetDuration
-                : Fmp4FragmentBoundary.TargetDuration,
+            FragmentBoundary = manualFragmentBoundary
+                ? Fmp4FragmentBoundary.Manual
+                : track.MediaType == CoreMediaType.Video
+                    ? Fmp4FragmentBoundary.KeyFrameAfterTargetDuration
+                    : Fmp4FragmentBoundary.TargetDuration,
             TargetFragmentDuration = segmentDuration,
             WriteSegmentType = true,
             WriteSegmentIndex = false,
@@ -105,6 +128,13 @@ public sealed class SegmentedFmp4TrackWriter : IDisposable
         {
             _writer.WriteSample(_trackId, packet.DataMemory.Span, pts, dts, flags, duration);
         }
+    }
+
+    public void Flush()
+    {
+        if (_completed)
+            return;
+        _writer.FlushFragment();
     }
 
     public void Complete()

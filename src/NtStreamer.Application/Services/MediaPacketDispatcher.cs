@@ -67,7 +67,8 @@ internal sealed class MediaPacketDispatcher : IDisposable
         _cursor = null;
     }
 
-    public IMediaPacketReader Attach(IEnumerable<int> tracks, int capacity, long maxBytes = 32L * 1024 * 1024)
+    public IMediaPacketReader Attach(IEnumerable<int> tracks, int capacity, long maxBytes = 32L * 1024 * 1024,
+        MediaSubscriberStartupMode startupMode = MediaSubscriberStartupMode.LatestKeyFrame)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
         lock (_sync)
@@ -77,7 +78,7 @@ internal sealed class MediaPacketDispatcher : IDisposable
                 throw new InvalidOperationException("Dispatcher has stopped after journal termination.");
 
             var selectedTracks = tracks.ToArray();
-            using var replay = _journal.Attach(selectedTracks);
+            using var replay = _journal.Attach(selectedTracks, startupMode);
             var reader = new DeliveryReader(this, selectedTracks, capacity, maxBytes);
             while (true)
             {
