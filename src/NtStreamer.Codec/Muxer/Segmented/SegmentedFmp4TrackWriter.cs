@@ -27,8 +27,28 @@ public sealed class SegmentedFmp4TrackWriter : IDisposable
         TimeSpan segmentDuration,
         TimeSpan epoch,
         Action<Fmp4Segment> onSegmentReady,
-        MemoryPool<byte>? bufferPool = null,
-        bool manualFragmentBoundary = false)
+        MemoryPool<byte>? bufferPool = null)
+        : this(track, segmentDuration, epoch, onSegmentReady, bufferPool, manualFragmentBoundary: false)
+    {
+    }
+
+    public SegmentedFmp4TrackWriter(
+        MediaTrack track,
+        TimeSpan segmentDuration,
+        TimeSpan epoch,
+        Action<Fmp4Segment> onSegmentReady,
+        bool manualFragmentBoundary)
+        : this(track, segmentDuration, epoch, onSegmentReady, bufferPool: null, manualFragmentBoundary)
+    {
+    }
+
+    public SegmentedFmp4TrackWriter(
+        MediaTrack track,
+        TimeSpan segmentDuration,
+        TimeSpan epoch,
+        Action<Fmp4Segment> onSegmentReady,
+        MemoryPool<byte>? bufferPool,
+        bool manualFragmentBoundary)
     {
         ArgumentNullException.ThrowIfNull(track);
         ArgumentNullException.ThrowIfNull(onSegmentReady);

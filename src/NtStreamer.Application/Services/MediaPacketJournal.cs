@@ -74,6 +74,10 @@ namespace NtStreamer.Application.Services;
 /// </remarks>
 internal sealed class MediaPacketJournal : IDisposable
 {
+    // DASH/HLS snapshot стартует с двух полных GOP позади текущего частичного GOP:
+    // этого достаточно, чтобы сразу собрать два keyframe-aligned сегмента.
+    internal const int MinimumSnapshotKeyFrameStarts = 3;
+
     private readonly object _sync = new();
     private readonly PooledMediaPacket?[] _entries;
     private readonly HashSet<Cursor> _readers = new();
@@ -84,6 +88,7 @@ internal sealed class MediaPacketJournal : IDisposable
     private readonly bool _hasVideo;
     private TimeSpan _latestDecodeTime;
     private long _audioStart;
+    private long _latestVideoStart = -1;
     private long _head;
     private long _tail;
     private long _bytes;
@@ -173,6 +178,7 @@ internal sealed class MediaPacketJournal : IDisposable
             if (track.RequiresKeyFrame && packet.IsKeyPacket)
             {
                 track.RetainedStarts.Enqueue(position);
+                _latestVideoStart = position;
                 while (track.RetainedStarts.Count > _maxGops)
                 {
                     track.RetainedStarts.Dequeue();
@@ -264,13 +270,14 @@ internal sealed class MediaPacketJournal : IDisposable
         }
     }
 
-    public Cursor Attach(IEnumerable<int> trackIndices)
+    public Cursor Attach(IEnumerable<int> trackIndices,
+        MediaSubscriberStartupMode startupMode = MediaSubscriberStartupMode.LatestKeyFrame)
     {
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var starts = new Dictionary<int, long>();
-            var position = _tail;
+            var nonKeyTracks = new List<int>();
             var videoStart = _tail;
             var hasVideo = false;
             foreach (var index in trackIndices)
@@ -278,37 +285,84 @@ internal sealed class MediaPacketJournal : IDisposable
                 if (!_tracks.TryGetValue(index, out var track))
                     throw new ArgumentException("Unknown track.", nameof(trackIndices));
 
-                var start = track.RequiresKeyFrame
-                    ? (track.LatestStart >= _head ? track.LatestStart : _tail)
-                    : (_hasVideo ? _head : Math.Max(_head, _audioStart));
-                starts[index] = start;
-                position = Math.Min(position, start);
                 if (track.RequiresKeyFrame)
                 {
+                    var start = startupMode == MediaSubscriberStartupMode.Snapshot
+                        ? GetSnapshotStart(track)
+                        : (track.LatestStart >= _head ? track.LatestStart : _tail);
+                    starts[index] = start;
                     hasVideo = true;
                     videoStart = Math.Min(videoStart, start);
                 }
+                else
+                {
+                    nonKeyTracks.Add(index);
+                }
             }
 
-            if (starts.Count == 0)
+            if (starts.Count == 0 && nonKeyTracks.Count == 0)
                 throw new ArgumentException("Select at least one track.", nameof(trackIndices));
+
+            var position = hasVideo ? videoStart : _tail;
+            if (nonKeyTracks.Count != 0)
+            {
+                long start;
+                if (hasVideo)
+                {
+                    start = videoStart;
+                }
+                else if (_hasVideo)
+                {
+                    start = startupMode == MediaSubscriberStartupMode.Snapshot
+                        ? GetSnapshotBoundary()
+                        : (_latestVideoStart >= _head ? _latestVideoStart : _tail);
+                }
+                else
+                {
+                    start = Math.Max(_head, _audioStart);
+                }
+
+                foreach (var index in nonKeyTracks)
+                    starts[index] = start;
+                if (!hasVideo)
+                    position = start;
+            }
 
             // Use a common publication boundary, not independent timestamp rebasing.
             // If no selected video has an entry point, start at live and gate video
             // until its next keyframe; old audio alone is not a useful A/V replay.
-            if (hasVideo)
-                position = videoStart;
-
             var cursor = new Cursor(this, starts, position);
             foreach (var index in starts.Keys)
             {
-                if (_tracks[index].RequiresKeyFrame && _tracks[index].LatestStart < _head)
+                if (_tracks[index].RequiresKeyFrame && starts[index] == _tail)
                     cursor.WaitingForKeyFrame.Add(index);
             }
 
             _readers.Add(cursor);
             return cursor;
         }
+    }
+
+    private long GetSnapshotBoundary()
+    {
+        var boundary = _tail;
+        foreach (var track in _tracks.Values)
+        {
+            if (track.RequiresKeyFrame && track.RetainedStarts.Count > 0)
+                boundary = Math.Min(boundary, GetSnapshotStart(track));
+        }
+
+        return boundary;
+    }
+
+    private long GetSnapshotStart(TrackIndex track)
+    {
+        if (track.RetainedStarts.Count == 0)
+            return track.LatestStart >= _head ? track.LatestStart : _tail;
+
+        var starts = track.RetainedStarts.ToArray();
+        var index = Math.Max(0, starts.Length - MinimumSnapshotKeyFrameStarts);
+        return Math.Max(starts[index], _head);
     }
 
     private void Detach(Cursor cursor)

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NtStreamer.Codec.Media;
 using NtStreamer.Core.Abstractions.Telemetry;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
@@ -33,6 +34,7 @@ public sealed class DashStreamPackagerTests
             Options.Create(config), NullLoggerFactory.Instance);
         var packager = registry.Acquire(channel);
         packager.Should().NotBeNull();
+        packager!.StartupMode.Should().Be(MediaSubscriberStartupMode.Snapshot);
 
         PublishFrames(channel, packets, start: 0, count: 60);
         var snapshot = await packager!.WaitForReadyAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
@@ -81,6 +83,62 @@ public sealed class DashStreamPackagerTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public async Task AudioSegmentsFlushWithVideoSegmentsAndKeepNumbersAligned()
+    {
+        var packets = LoadPackets("vp9.pkts");
+        var video = new Vp9Track { Index = 0, TrackId = "v0" };
+        video.TryUpdateFromAccessUnit(packets[0], isKeyFrame: true);
+        video.SetDimensions(video.Width, video.Height, 25);
+        var audio = new OpusTrack { Index = 1, TrackId = "a1", TimebaseDen = 48_000 };
+        var channel = new FakeDashChannel("av", video, audio);
+        var config = new MuxerConfig
+        {
+            SegmentDurationMs = 1000,
+            WindowSegments = 6,
+            IdleTimeoutSeconds = 60,
+            MaxTotalSegmentBytes = 64L * 1024 * 1024,
+            MaxActiveStreams = 4
+        };
+        using var registry = new DashStreamRegistry(
+            Options.Create(config), NullLoggerFactory.Instance);
+        var packager = registry.Acquire(channel);
+        packager.Should().NotBeNull();
+
+        for (var frame = 0; frame < 125; frame++)
+        {
+            channel.Publish(PooledMediaPacket.Create(
+                packets[frame % packets.Length], CodecType.VP9, streamIndex: 0,
+                TimeSpan.FromMilliseconds(frame * 40), isKeyPacket: frame % 25 == 0));
+            for (var j = 0; j < 2; j++)
+            {
+                var audioPacket = PooledMediaPacket.Create(
+                    new byte[40], CodecType.OPUS, streamIndex: 1,
+                    TimeSpan.FromMilliseconds(frame * 40 + j * 20));
+                audioPacket.Duration = TimeSpan.FromMilliseconds(20);
+                channel.Publish(audioPacket);
+            }
+        }
+
+        var snapshot = await packager!.WaitForReadyAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        snapshot.Should().NotBeNull();
+        var videoRep = snapshot!.Representations.Single(rep => rep.Id == "video");
+        var audioRep = snapshot.Representations.Single(rep => rep.Id == "audio");
+        videoRep.Segments.Select(segment => segment.Number)
+            .Should().Equal(audioRep.Segments.Select(segment => segment.Number));
+        videoRep.Segments.Count.Should().Be(audioRep.Segments.Count);
+        videoRep.Segments.Count.Should().BeGreaterThan(1);
+        foreach (var (videoSegment, audioSegment) in videoRep.Segments.Zip(audioRep.Segments))
+        {
+            var videoStart = videoSegment.EarliestPresentationTime / (double)videoSegment.TimeScale;
+            var audioStart = audioSegment.EarliestPresentationTime / (double)audioSegment.TimeScale;
+            Math.Abs(videoStart - audioStart).Should().BeLessThan(0.15);
+        }
+
+        registry.Dispose();
+        await packager.Completion.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

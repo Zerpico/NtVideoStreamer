@@ -10,8 +10,8 @@
 - ✅ **RTSP-сервер** - раздача каналов через RTP/AVP over TCP interleaved (только просмотр; IPv4+IPv6)
 - ✅ **RTMP-сервер** - раздача каналов (только просмотр; H.264/AAC/MP3/G.711 в классическом FLV и H.265/VP9/Opus через Enhanced RTMP; IPv4+IPv6; Enhanced-кодеки читают ffmpeg/mpv/E-RTMP, VLC 3.x — только классический FLV)
 - ✅ **WebSocket MSE** - live-стриминг через fMP4/WebM для веб-клиентов; fMP4-фрагменты передаются без копирования, очередь клиента ограничена по байтам и учитывается в общем бюджете памяти
-- ✅ **MPEG-DASH** - live HTTP-доставка fMP4: динамический MPD, init/media-сегменты, скользящее окно и общий упаковщик на канал
-- ✅ **HLS** - live HTTP-доставка muxed A/V fMP4: master/media playlists (`EXT-X-MAP`, `EXT-X-TARGETDURATION`, `EXT-X-MEDIA-SEQUENCE`), окно сегментов и общий упаковщик на канал
+- ✅ **MPEG-DASH** - live HTTP-доставка fMP4: динамический MPD, init/media-сегменты, скользящее окно, общий упаковщик на канал и быстрый старт первого зрителя из snapshot журнала
+- ✅ **HLS** - live HTTP-доставка muxed A/V fMP4: master/media playlists (`EXT-X-MAP`, `EXT-X-TARGETDURATION`, `EXT-X-MEDIA-SEQUENCE`), окно сегментов, общий упаковщик на канал и быстрый старт первого зрителя из snapshot журнала
 - ✅ **HTTP API** + Swagger - управление каналами, источниками, устройствами, хранилищем и метриками
 - ✅ **Realtime SignalR** - события каналов и метрики системы/каналов по подписке
 - ✅ **Источники:**

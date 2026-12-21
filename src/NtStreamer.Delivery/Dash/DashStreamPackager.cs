@@ -31,11 +31,10 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
     private readonly TimeSpan _segmentDuration;
     private readonly IReadOnlyList<MediaTrack> _selectedTracks;
     private readonly Dictionary<int, MediaTrack> _tracksByIndex;
-    private readonly Dictionary<string, MediaTrack> _repTracks = new(StringComparer.Ordinal);
     private readonly Dictionary<int, SegmentedFmp4TrackWriter> _writers = new();
-    private readonly Dictionary<string, DashSegment?> _initSegments = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Queue<DashSegment>> _windows = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> _bandwidth = new(StringComparer.Ordinal);
+    private readonly Dictionary<DashRepresentationId, DashSegment?> _initSegments = new();
+    private readonly Dictionary<DashRepresentationId, Queue<DashSegment>> _windows = new();
+    private readonly Dictionary<DashRepresentationId, long> _bandwidth = new();
     private readonly Dictionary<int, int> _configVersions = new();
     private readonly Queue<StartupPacket> _startup = new();
 
@@ -56,6 +55,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
 
     public string ChannelPath => Channel.Path;
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
+    public override MediaSubscriberStartupMode StartupMode => MediaSubscriberStartupMode.Snapshot;
     public DateTimeOffset LastAccessUtc =>
         new(Interlocked.Read(ref _lastAccessUtcTicks), TimeSpan.Zero);
     public DashPresentationSnapshot? CurrentSnapshot => Volatile.Read(ref _snapshot);
@@ -76,8 +76,6 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
         ArgumentNullException.ThrowIfNull(config);
         _selectedTracks = selectedTracks;
         _tracksByIndex = selectedTracks.ToDictionary(track => track.Index);
-        foreach (var track in selectedTracks)
-            _repTracks[RepId(track)] = track;
         _config = config;
         _segmentDuration = TimeSpan.FromMilliseconds(Math.Max(1, config.SegmentDurationMs));
         _registry = registry;
@@ -236,7 +234,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
             var hasVideo = _selectedTracks.Any(track => track.MediaType == CoreMediaType.Video);
             foreach (var track in _selectedTracks)
             {
-                var repId = RepId(track);
+                var repId = RepresentationId(track);
                 _configVersions[track.Index] = track.ConfigVersion;
                 _initSegments[repId] = null;
                 _windows[repId] = new Queue<DashSegment>();
@@ -246,6 +244,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
                     _segmentDuration,
                     epoch,
                     segment => OnSegment(repId, segment),
+                    bufferPool: null,
                     manualFragmentBoundary: hasVideo && track.MediaType == CoreMediaType.Audio);
             }
         }
@@ -347,7 +346,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
         return false;
     }
 
-    private void OnSegment(string representationId, Fmp4Segment segment)
+    private void OnSegment(DashRepresentationId representationId, Fmp4Segment segment)
     {
         lock (_gate)
         {
@@ -389,7 +388,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
                     _bandwidth[representationId] = Math.Max(1, (long)Math.Round(dashSegment.Length * 8 / seconds));
                 while (window.Count > _config.WindowSegments)
                     window.Dequeue().Release();
-                flushAlignedAudio = string.Equals(representationId, "video", StringComparison.Ordinal);
+                flushAlignedAudio = representationId == DashRepresentationId.Video;
             }
 
             if (flushAlignedAudio)
@@ -424,11 +423,11 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
 
     private void UpdateSnapshot()
     {
-        var ready = new List<(MediaTrack Track, string RepId, string Codecs, DashSegment Init, DashSegment[] Segments)>(
+        var ready = new List<(MediaTrack Track, DashRepresentationId RepId, string Codecs, DashSegment Init, DashSegment[] Segments)>(
             _selectedTracks.Count);
         foreach (var track in _selectedTracks)
         {
-            var repId = RepId(track);
+            var repId = RepresentationId(track);
             if (!_initSegments.TryGetValue(repId, out var init) || init is null)
                 return;
             if (!_windows.TryGetValue(repId, out var window) || window.Count == 0 ||
@@ -451,7 +450,7 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
             var video = track as VideoTrack;
             var audio = track as AudioTrack;
             inputs.Add(new DashRepresentationInput(
-                repId,
+                repId.ToId(),
                 track.MediaType,
                 track.CodecType,
                 codecs,
@@ -549,8 +548,10 @@ public sealed class DashStreamPackager : MediaSubscriberBase, ISubscriberGroup
     private static TimeSpan Dts(PooledMediaPacket packet) =>
         packet.DecodeTimestamp ?? packet.Timestamp;
 
-    private static string RepId(MediaTrack track) =>
-        track.MediaType == CoreMediaType.Video ? "video" : "audio";
+    private static DashRepresentationId RepresentationId(MediaTrack track) =>
+        track.MediaType == CoreMediaType.Video
+            ? DashRepresentationId.Video
+            : DashRepresentationId.Audio;
 
     private static TaskCompletionSource<DashPresentationSnapshot?> NewReadyTcs() =>
         new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NtStreamer.Codec.Media;
+using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
@@ -46,6 +47,7 @@ public sealed class HlsStreamPackagerTests
             Options.Create(config), NullLoggerFactory.Instance);
         var packager = registry.Acquire(channel);
         packager.Should().NotBeNull();
+        packager!.StartupMode.Should().Be(MediaSubscriberStartupMode.Snapshot);
 
         PublishFrames(channel, packets, start: 0, count: 60);
         var snapshot = await packager!.WaitForReadyAsync(TimeSpan.FromSeconds(10), CancellationToken.None);

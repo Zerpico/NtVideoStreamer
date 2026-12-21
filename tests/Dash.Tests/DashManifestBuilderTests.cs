@@ -46,8 +46,8 @@ public sealed class DashManifestBuilderTests
         mpd.Name.Should().Be(Dash + "MPD");
         mpd.Attribute("type")!.Value.Should().Be("dynamic");
         mpd.Attribute("profiles")!.Value.Should().Contain("isoff-live");
-        mpd.Attribute("availabilityStartTime")!.Value.Should().Be("2026-12-16T10:00:00Z");
-        mpd.Attribute("publishTime")!.Value.Should().Be("2026-12-16T10:00:12Z");
+        mpd.Attribute("availabilityStartTime")!.Value.Should().Be("2026-12-16T10:00:00.000Z");
+        mpd.Attribute("publishTime")!.Value.Should().Be("2026-12-16T10:00:12.000Z");
         mpd.Attribute("minimumUpdatePeriod")!.Value.Should().Be("PT1S");
         mpd.Attribute("minBufferTime")!.Value.Should().Be("PT2S");
         mpd.Attribute("timeShiftBufferDepth")!.Value.Should().Be("PT16S");

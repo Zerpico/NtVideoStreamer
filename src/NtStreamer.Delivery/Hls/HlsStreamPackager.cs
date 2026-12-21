@@ -56,6 +56,7 @@ public sealed class HlsStreamPackager : MediaSubscriberBase, ISubscriberGroup
 
     public string ChannelPath => Channel.Path;
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
+    public override MediaSubscriberStartupMode StartupMode => MediaSubscriberStartupMode.Snapshot;
     public DateTimeOffset LastAccessUtc =>
         new(Interlocked.Read(ref _lastAccessUtcTicks), TimeSpan.Zero);
     public HlsPresentationSnapshot? CurrentSnapshot => Volatile.Read(ref _snapshot);
