@@ -2,7 +2,7 @@
 
 NtStreamer — ранняя версия локального видеосервера на .NET: транслирует видеофайлы, веб-камеры и тестовую картинку в браузер, плееры и другие программы внутри локальной сети. Каналы, медиатека и настройки управляются из веб-интерфейса.
 
-**Руководство:** [что такое NtStreamer и зачем он нужен](website/docs/intro.mdx) · [как запустить первый канал](website/docs/quick-start.mdx) · [как смотреть трансляцию](website/docs/watch.mdx) · [планы развития](website/docs/roadmap.mdx).
+**Руководство:** [быстрый старт](website/docs/quick-start.mdx) · [установка](website/docs/install.mdx) · [каналы](website/docs/channels.mdx) · [просмотр](website/docs/watch.mdx) · [планы развития](website/docs/roadmap.mdx).
 
 ---
 

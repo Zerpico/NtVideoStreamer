@@ -11,17 +11,17 @@
     "message": "Project",
     "description": "The title of the footer links column with title=Проект in the footer"
   },
-  "link.item.label.Что такое NtStreamer": {
-    "message": "What is NtStreamer",
-    "description": "The label of footer link with label=Что такое NtStreamer linking to /docs/"
-  },
   "link.item.label.Быстрый старт": {
     "message": "Quick start",
-    "description": "The label of footer link with label=Быстрый старт linking to /docs/quick-start"
+    "description": "The label of footer link with label=Быстрый старт linking to /docs/"
   },
   "link.item.label.Установка": {
     "message": "Installation",
     "description": "The label of footer link with label=Установка linking to /docs/install"
+  },
+  "link.item.label.Каналы": {
+    "message": "Channels",
+    "description": "The label of footer link with label=Каналы linking to /docs/channels"
   },
   "link.item.label.Решение проблем": {
     "message": "Troubleshooting",

@@ -3,7 +3,7 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import Translate, {translate} from '@docusaurus/Translate';
-import {Diagram, Screenshot} from '@site/src/components/Media';
+import {Diagram} from '@site/src/components/Media';
 import {Cards, Card} from '@site/src/components/Cards';
 import styles from './index.module.css';
 
@@ -38,17 +38,12 @@ export default function Home() {
           </div>
           <p className={styles.lead}>
             <Translate id="home.subtitle">
-              Локальный видеосервер с веб-интерфейсом: видеофайлы, веб-камеры и тестовые потоки для браузера,
-              плееров и других программ в вашей сети.
-            </Translate>
-          </p>
-          <p className={styles.note}>
-            <Translate id="home.statusNote">
-              Проект в ранней версии. Ниже — что уже работает, для каких задач это можно применять и что планируется.
+              Локальный видеосервер с веб-интерфейсом: видеофайлы, веб-камеры и тестовый сигнал — в браузер, плееры
+              и OBS в вашей сети.
             </Translate>
           </p>
           <div className={styles.actions}>
-            <Link className="button button--primary button--lg" to="/docs/quick-start">
+            <Link className="button button--primary button--lg" to="/docs/">
               <Translate id="home.start">Быстрый старт</Translate>
             </Link>
             <a
@@ -64,180 +59,103 @@ export default function Home() {
       </header>
 
       <main className={styles.main}>
-        <section className={styles.section}>
+        <section className={`${styles.section} ${styles.about}`}>
           <h2 className={styles.sectionTitle}>
-            <Translate id="home.usecases">Зачем он нужен</Translate>
+            <Translate id="home.whatTitle">Что это</Translate>
           </h2>
-          <p className={styles.sectionLead}>
-            <Translate id="home.usecases.lead">
-              NtStreamer не заменяет универсальные медиасерверы — возможностей у него пока немного. Он полезен там,
-              где нужен управляемый поток для проверки или локальной задачи.
+          <p className={styles.text}>
+            <Translate id="home.whatText">
+              NtStreamer — локальный видеосервер с веб-интерфейсом. Он ставится на один компьютер с Windows или Linux
+              и превращает видеофайлы, веб-камеры и тестовый сигнал в потоки для браузера, плееров, OBS и сайтов в
+              вашей сети. Каналы, перекодирование, медиатека, ссылки и настройки — в браузере, без ручной правки
+              конфигов.
             </Translate>
           </p>
-          <Cards>
-            <Card
-              to="/docs/channels"
-              icon="🎥"
-              title={<Translate id="home.usecase.server">Проверка другого сервера или плеера</Translate>}>
-              <Translate id="home.usecase.server.text">
-                Отдайте по RTSP поток с необычными кодеками, разрешением или частотой кадров и посмотрите, как он
-                справится с приёмом.
-              </Translate>
-            </Card>
-            <Card
-              to="/docs/channels"
-              icon="🔁"
-              title={<Translate id="home.usecase.analytics">Повторяемый поток для видеоаналитики</Translate>}>
-              <Translate id="home.usecase.analytics.text">
-                Запустите видеофайл по кругу: детекции проверяются на одном и том же материале, а не на случайных
-                кадрах.
-              </Translate>
-            </Card>
-            <Card
-              to="/docs/channels"
-              icon="📷"
-              title={<Translate id="home.usecase.camera">Камера на других устройствах</Translate>}>
-              <Translate id="home.usecase.camera.text">
-                Веб-камера подключена к одному компьютеру, а смотреть можно с ноутбука или телефона в той же сети.
-              </Translate>
-            </Card>
-            <Card
-              to="/docs/channels"
-              icon="🧪"
-              title={<Translate id="home.usecase.test">Тестовая картинка без файла и камеры</Translate>}>
-              <Translate id="home.usecase.test.text">
-                Генератор рисует тестовый сигнал с выбранным разрешением, частотой кадров и кодеком.
-              </Translate>
-            </Card>
-            <Card
-              to="/docs/watch"
-              icon="🎬"
-              title={<Translate id="home.usecase.obs">Источник для OBS</Translate>}>
-              <Translate id="home.usecase.obs.text">
-                Канал с другого компьютера добавляется в OBS как медиаисточник.
-              </Translate>
-            </Card>
-            <Card
-              to="/docs/watch"
-              icon="🌐"
-              title={<Translate id="home.usecase.site">Видео на локальной странице</Translate>}>
-              <Translate id="home.usecase.site.text">
-                HLS и DASH для внутреннего портала или страницы в вашей сети.
-              </Translate>
-            </Card>
-          </Cards>
-        </section>
-
-        <section className={`${styles.section} ${styles.split}`}>
-          <div>
-            <h2 className={styles.sectionTitle}>
-              <Translate id="home.interface.title">Интерфейс вместо конфигов</Translate>
-            </h2>
-            <p className={styles.sectionLead}>
-              <Translate id="home.interface.text">
-                В отличие от серверов, которые настраиваются конфигурационными файлами и сторонними утилитами, в
-                NtStreamer основные действия собраны в одном веб-интерфейсе.
-              </Translate>
-            </p>
-            <ul className={styles.checkList}>
-              <li>
-                <Translate id="home.interface.point1">
-                  Источник, кодеки и перекодирование выбираются в мастере канала.
-                </Translate>
-              </li>
-              <li>
-                <Translate id="home.interface.point2">
-                  Медиатека, состояние канала и ссылки для просмотра — на соседних страницах.
-                </Translate>
-              </li>
-              <li>
-                <Translate id="home.interface.point3">
-                  Порты и остальные параметры сервера доступны в настройках.
-                </Translate>
-              </li>
-            </ul>
-            <p className={styles.mutedNote}>
-              <Translate id="home.interface.note">
-                Конфигурационный файл остаётся, но для повседневной работы его не нужно редактировать вручную. При
-                этом возможностей у NtStreamer пока меньше, чем у зрелых серверов.
-              </Translate>
-            </p>
-          </div>
-          <div className={styles.preview}>
-            <Screenshot id="overview" />
-          </div>
         </section>
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>
-            <Translate id="home.how.title">Как устроено</Translate>
-          </h2>
-          <p className={styles.sectionLead}>
-            <Translate id="home.how.lead">
-              Источник попадает в канал, при необходимости перекодируется и раздаётся сразу по нескольким адресам.
-            </Translate>
-          </p>
           <Diagram id="how-it-works" />
         </section>
 
-        <section className={`${styles.section} ${styles.statusGrid}`}>
-          <div className={styles.panel}>
-            <h2 className={styles.panelTitle}>
-              <Translate id="home.now.title">Что уже работает</Translate>
-            </h2>
-            <ul className={styles.checkList}>
-              <li>
-                <Translate id="home.now.point1">
-                  Видеофайл по кругу, веб-камера или карта захвата с микрофоном и тестовая картинка.
-                </Translate>
-              </li>
-              <li>
-                <Translate id="home.now.point2">
-                  Встроенный плеер в браузере, HLS, DASH, RTSP и RTMP.
-                </Translate>
-              </li>
-              <li>
-                <Translate id="home.now.point3">
-                  Перекодирование на видеокарте NVIDIA, Intel или процессоре.
-                </Translate>
-              </li>
-              <li>
-                <Translate id="home.now.point4">
-                  Медиатека, статистика и настройки в одном веб-интерфейсе.
-                </Translate>
-              </li>
-              <li>
-                <Translate id="home.now.point5">Служба Windows и Linux; FFmpeg уже включён.</Translate>
-              </li>
-            </ul>
-          </div>
-          <div className={`${styles.panel} ${styles.panelFuture}`}>
-            <h2 className={styles.panelTitle}>
-              <Translate id="home.future.title">В будущем</Translate>
-            </h2>
-            <p>
-              <Translate id="home.future.text">
-                Планируется публикация трансляций на YouTube, Twitch и другие RTMP-приёмники, а также новые
-                возможности сервера.
+        <section className={`${styles.section} ${styles.about}`}>
+          <h2 className={styles.sectionTitle}>
+            <Translate id="home.forTitle">Для чего подходит</Translate>
+          </h2>
+          <ul className={styles.useList}>
+            <li>
+              <strong>
+                <Translate id="home.use1.title">Проверить другой сервер или плеер.</Translate>
+              </strong>{' '}
+              <Translate id="home.use1.text">
+                Отдать по RTSP поток с нужными кодеками, разрешением или частотой кадров и посмотреть, как они
+                справятся.
               </Translate>
-            </p>
-            <p className={styles.panelLink}>
-              <Link to="/docs/roadmap">
-                <Translate id="home.future.link">Что планируется — в разделе «Планы»</Translate>
-              </Link>
-            </p>
-          </div>
+            </li>
+            <li>
+              <strong>
+                <Translate id="home.use2.title">Проверить видеоаналитику.</Translate>
+              </strong>{' '}
+              <Translate id="home.use2.text">
+                Запустить файл по кругу, чтобы детекции проверялись на повторяемом потоке.
+              </Translate>
+            </li>
+            <li>
+              <strong>
+                <Translate id="home.use3.title">Локальные задачи.</Translate>
+              </strong>{' '}
+              <Translate id="home.use3.text">
+                Показать камеру на других устройствах, добавить источник в OBS, вывести тестовую картинку или видео
+                на страницу в сети.
+              </Translate>
+            </li>
+          </ul>
         </section>
 
-        <div className={styles.repo}>
-          <span>
-            <Translate id="home.repo.text">С проектом можно ознакомиться на GitHub.</Translate>
-          </span>
-          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
-            <GitHubIcon />
-            github.com/Zerpico/NtVideoStreamer
-          </a>
-        </div>
+        <section className={`${styles.section} ${styles.about}`}>
+          <h2 className={styles.sectionTitle}>
+            <Translate id="home.features">Что уже есть</Translate>
+          </h2>
+          <ul className={styles.checkList}>
+            <li>
+              <Translate id="home.feature1">
+                Видеофайл по кругу, веб-камера или карта захвата с микрофоном и тестовая картинка.
+              </Translate>
+            </li>
+            <li>
+              <Translate id="home.feature2">Встроенный плеер, HLS, DASH, RTSP и RTMP.</Translate>
+            </li>
+            <li>
+              <Translate id="home.feature3">Перекодирование: NVIDIA, Intel или процессор.</Translate>
+            </li>
+            <li>
+              <Translate id="home.feature4">
+                Каналы, медиатека, статистика и настройки в браузере; служба Windows и Linux.
+              </Translate>
+            </li>
+          </ul>
+          <p className={styles.note}>
+            <Translate id="home.plansNote">
+              Входящие RTSP/RTMP-потоки и публикация на YouTube, Twitch и другие RTMP-приёмники пока в планах.
+            </Translate>{' '}
+            <Link to="/docs/roadmap">
+              <Translate id="home.plansLink">Планы</Translate>
+            </Link>
+          </p>
+        </section>
+
+        <section className={styles.section}>
+          <Cards>
+            <Card to="/docs/install" icon="💻" title={<Translate id="home.card.install">Установка</Translate>}>
+              <Translate id="home.card.install.text">Windows и Linux; служба запускается с системой.</Translate>
+            </Card>
+            <Card to="/docs/channels" icon="🎬" title={<Translate id="home.card.channels">Каналы</Translate>}>
+              <Translate id="home.card.channels.text">Источники, перекодирование и ссылки.</Translate>
+            </Card>
+            <Card to="/docs/watch" icon="📺" title={<Translate id="home.card.watch">Просмотр</Translate>}>
+              <Translate id="home.card.watch.text">Браузер, плееры и ваш сайт.</Translate>
+            </Card>
+          </Cards>
+        </section>
       </main>
     </Layout>
   );

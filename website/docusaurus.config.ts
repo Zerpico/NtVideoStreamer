@@ -104,9 +104,9 @@ const config: Config = {
         {
           title: 'Начало работы',
           items: [
-            {label: 'Что такое NtStreamer', to: '/docs/'},
-            {label: 'Быстрый старт', to: '/docs/quick-start'},
+            {label: 'Быстрый старт', to: '/docs/'},
             {label: 'Установка', to: '/docs/install'},
+            {label: 'Каналы', to: '/docs/channels'},
           ],
         },
         {

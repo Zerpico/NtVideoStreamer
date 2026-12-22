@@ -1,12 +1,11 @@
 ---
 title: "Установка"
-description: "Установка на Windows и Linux, обновление, удаление и настройка сети."
+description: "Установка на Windows и Linux, где что лежит, порты и удаление."
 ---
 
 # Установка
 
-NtStreamer устанавливается как служба: запускается вместе с системой и работает в фоне.
-В установщик уже входит FFmpeg, отдельно ставить .NET и другие программы не нужно. Это ранняя версия: сборки есть только для 64-разрядных Windows и Linux.
+NtStreamer устанавливается как служба и запускается вместе с системой. В установщик входит FFmpeg; отдельно ставить .NET и другие программы не нужно. Сборки есть только для 64-разрядных Windows и Linux.
 
 ## Требования
 
@@ -14,37 +13,12 @@ NtStreamer устанавливается как служба: запускае�
 |---|---|---|
 | Система | 64-разрядная Windows 10 или новее | 64-разрядный Debian, Ubuntu или другой дистрибутив с пакетами `.deb` |
 | Установщик | `NtStreamer-<версия>-win-x64.msi` | `NtStreamer_<версия>_amd64.deb` |
-| Видеокарта | Не обязательна. Для перекодирования пригодится NVIDIA или Intel со встроенной графикой | |
 
-Сборок для ARM (Raspberry Pi и похожих платформ) пока нет.
+Процессоры ARM (Raspberry Pi и похожие) пока не поддерживаются. Видеокарта не обязательна; для аппаратного перекодирования желательны NVIDIA или Intel Graphics — подробности в разделе [Перекодирование и кодеки](./transcoding.mdx).
 
 ## Windows
 
-<Steps>
-
-1. Запустите `NtStreamer-<версия>-win-x64.msi`.
-2. Примите лицензионное соглашение и нажмите **Установить**. Windows попросит подтвердить права администратора.
-3. Дождитесь окончания установки — служба запустится сама.
-
-</Steps>
-
-<Screenshot id="install-windows-msi" />
-
-Что где лежит:
-
-| | Путь |
-|---|---|
-| Программа | `C:\Program Files\NtStreamer` |
-| Настройки | `C:\ProgramData\NtStreamer\server_config.json` |
-| Медиатека | `C:\ProgramData\NtStreamer\media` |
-| Служба | **NtStreamer Server** — запуск автоматически, при сбое перезапускается |
-
-Управлять службой можно в оснастке «Службы» (`services.msc`) или из PowerShell от имени администратора:
-
-```powershell
-Restart-Service NtStreamer
-Get-Service NtStreamer
-```
+Запустите `NtStreamer-<версия>-win-x64.msi`, примите лицензионное соглашение и нажмите **Установить**. Windows попросит подтвердить права администратора; после установки служба запустится сама.
 
 ## Linux
 
@@ -54,35 +28,27 @@ Get-Service NtStreamer
 sudo apt install ./NtStreamer_<версия>_amd64.deb
 ```
 
-Пакет создаёт системного пользователя `ntstreamer`, включает и запускает службу `ntstreamer`. Проверить, что она работает:
+Пакет создаёт системного пользователя `ntstreamer`, включает и запускает службу `ntstreamer`. Проверить состояние: `systemctl status ntstreamer`.
 
-```bash
-systemctl status ntstreamer
-```
+## Где что лежит
 
-Что где лежит:
+| | Windows | Linux |
+|---|---|---|
+| Программа | `C:\Program Files\NtStreamer` | `/opt/ntstreamer` |
+| Настройки | `C:\ProgramData\NtStreamer\server_config.json` | `/etc/ntstreamer/server_config.json` |
+| Медиатека | `C:\ProgramData\NtStreamer\media` | `/var/lib/ntstreamer/media` |
+| Служба | **NtStreamer Server** | `ntstreamer` |
+| Журнал | — | `journalctl -u ntstreamer` |
 
-| | Путь |
-|---|---|
-| Программа | `/opt/ntstreamer` |
-| Настройки | `/etc/ntstreamer/server_config.json` |
-| Медиатека | `/var/lib/ntstreamer/media` |
-| Журнал | `journalctl -u ntstreamer` |
-
-Служба работает от пользователя `ntstreamer`, который состоит в группах `video` и `audio`, — поэтому видит камеры и микрофоны без дополнительной настройки.
+В Linux служба работает от пользователя `ntstreamer` (группы `video` и `audio`), поэтому видит камеры и микрофоны без дополнительной настройки.
 
 ## Первый запуск
 
-Откройте в браузере `http://localhost:8080` на самом сервере или `http://<адрес-сервера>:8080` с другого устройства.
-Сразу после установки каналов нет — создайте первый по инструкции из [Быстрого старта](./quick-start.mdx#3-создайте-канал).
+Откройте в браузере `http://localhost:8080` на сервере или `http://<адрес-сервера>:8080` с другого устройства. Сразу после установки каналов нет — создайте первый по инструкции из [Быстрого старта](./quick-start.mdx#3-создайте-канал).
 
-:::tip Как узнать адрес сервера
-В Windows выполните `ipconfig` и найдите «IPv4-адрес», в Linux — `ip -4 addr` или `hostname -I`. Обычно это адрес вида `192.168.x.x`.
-:::
+Узнать адрес сервера: в Windows выполните `ipconfig` и найдите «IPv4-адрес», в Linux — `ip -4 addr` или `hostname -I`.
 
 ## Сеть и порты
-
-<Diagram id="home-network" />
 
 | Порт | Для чего |
 |---|---|
@@ -104,25 +70,103 @@ New-NetFirewallRule -DisplayName "NtStreamer" -Direction Inbound -Protocol TCP -
 sudo ufw allow 8080,8554,1935/tcp
 ```
 
-Номера портов можно поменять на странице **Настройки** веб-интерфейса — после сохранения сервер перезапустится. Не забудьте поправить правило брандмауэра.
+Порты меняются на странице **Настройки** веб-интерфейса — после сохранения сервер перезапустится. Не забудьте поправить правило брандмауэра.
 
-:::warning Держите сервер в локальной сети
-NtStreamer предназначен для работы внутри домашней или офисной сети. Не пробрасывайте его порты на роутере в интернет. Если нужен доступ издалека — подключайтесь к своей сети через VPN.
+:::warning
+NtStreamer рассчитан на работу в локальной сети. Не пробрасывайте его порты в интернет; для удалённого доступа используйте VPN.
 :::
 
-## Обновление
+## Обратный прокси (reverse proxy)
 
-Установите новую версию поверх старой — так же, как в первый раз. Каналы, настройки и медиатека сохранятся.
+NtStreamer отдаёт веб-интерфейс, API, HLS, DASH и WebSocket (MSE и события) по HTTP на порту 8080. Если нужен HTTPS или домен, поставьте перед ним nginx, HAProxy или другой reverse proxy. RTSP (8554) и RTMP (1935) обычный HTTP-прокси не проксирует — для них нужны отдельные порты или TCP-прокси.
 
-- **Windows** — запустите новый `.msi`. Поставить версию старее уже установленной нельзя: сначала удалите текущую.
-- **Linux** — `sudo apt install ./NtStreamer_<новая-версия>_amd64.deb`.
+Что настроить в самом NtStreamer:
 
-## Удаление
+- **`PublicBaseUrl`** — внешний адрес, по которому пользователи открывают NtStreamer, например `https://stream.example.local` (абсолютный HTTP(S)-адрес без параметров, query и фрагмента). Он подставляется в ссылки на каналы; без него за HTTPS-прокси ссылки могут получить `http://`. Параметр задаётся в `server_config.json`, после изменения перезапустите службу.
+- **`Storage.MaxUploadBytes`** — максимальный размер одного загружаемого файла в байтах. По умолчанию `2147483648` (2 ГиБ), значение `0` также означает значение по умолчанию. NtStreamer принимает запрос с запасом 1 МиБ на multipart-заголовки, поэтому лимит прокси должен быть больше.
 
-- **Windows** — **Параметры** → **Приложения** → **NtStreamer** → **Удалить**.
-- **Linux** — `sudo apt remove ntstreamer`.
+Пример добавления в существующий `server_config.json` (остальные параметры, включая `RootPath`, сохраните; в Linux путь будет `/var/lib/ntstreamer/media`):
 
-Настройки и медиатека при удалении остаются — на случай, если вы поставите NtStreamer снова. Чтобы удалить всё полностью, удалите их вручную:
+```json
+{
+  "PublicBaseUrl": "https://stream.example.local",
+  "Storage": {
+    "RootPath": "C:\\ProgramData\\NtStreamer\\media",
+    "MaxUploadBytes": 2147483648
+  }
+}
+```
 
-- Windows — папку `C:\ProgramData\NtStreamer`;
-- Linux — `sudo rm -r /etc/ntstreamer /var/lib/ntstreamer`.
+После правки перезапустите службу: `Restart-Service NtStreamer` в Windows или `sudo systemctl restart ntstreamer` в Linux.
+
+### nginx
+
+Нужны WebSocket для MSE и событий, отключение буферизации для потоков и увеличенный лимит загрузки: стандартный `client_max_body_size` в nginx — 1 МиБ, поэтому без его изменения большие файлы не загрузятся.
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    server_name stream.example.local;
+
+    # Укажите свои сертификаты
+    # ssl_certificate     /etc/ssl/certs/stream.example.local.crt;
+    # ssl_certificate_key /etc/ssl/private/stream.example.local.key;
+
+    client_max_body_size 2200m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+```
+
+`2200m` достаточно для лимита по умолчанию 2 ГиБ с запасом. Если увеличите `Storage.MaxUploadBytes`, увеличьте и `client_max_body_size`.
+
+### HAProxy
+
+В режиме `http` HAProxy проксирует WebSocket; важны таймауты, особенно `timeout tunnel` для длительных WebSocket-соединений. Размер тела запроса HAProxy по умолчанию не ограничивает и передаёт загрузку потоково — итоговый лимит задаёт `Storage.MaxUploadBytes` в NtStreamer.
+
+```haproxy
+global
+    maxconn 2048
+
+defaults
+    mode http
+    timeout connect 5s
+    timeout client 1h
+    timeout server 1h
+    timeout tunnel 1h
+
+frontend ntstreamer_https
+    bind :443 ssl crt /etc/haproxy/certs/stream.example.local.pem
+    default_backend ntstreamer_http
+
+backend ntstreamer_http
+    server ntstreamer 127.0.0.1:8080
+```
+
+Если нужен явный предел на стороне HAProxy, его можно задать по заголовку `Content-Length` (проверка не сработает для загрузки chunked-запросом, поэтому основной лимит — в NtStreamer):
+
+```haproxy
+# Например, не больше 2200 МиБ
+http-request deny deny_status 413 if { req.hdr(content-length) -m int gt 2306867200 }
+```
+
+## Обновление и удаление
+
+- **Обновление.** Windows: запустите новый `.msi` (поставить версию старее уже установленной нельзя: сначала удалите текущую). Linux: `sudo apt install ./NtStreamer_<новая-версия>_amd64.deb`. Каналы, настройки и медиатека сохраняются.
+- **Удаление.** Windows: **Параметры** → **Приложения** → **NtStreamer** → **Удалить**. Linux: `sudo apt remove ntstreamer`. Настройки и медиатека остаются; удалить их полностью: `C:\ProgramData\NtStreamer` в Windows или `sudo rm -r /etc/ntstreamer /var/lib/ntstreamer` в Linux.

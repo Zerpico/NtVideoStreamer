@@ -9,10 +9,7 @@
     "message": "Early version"
   },
   "home.subtitle": {
-    "message": "A local video server with a web interface: video files, webcams and test streams for browsers, players and other apps on your network."
-  },
-  "home.statusNote": {
-    "message": "The project is in an early version. Below is what already works, what it can be used for and what is planned."
+    "message": "A local video server with a web interface: video files, webcams and test signals to browsers, players and OBS on your network."
   },
   "home.start": {
     "message": "Quick start"
@@ -20,101 +17,71 @@
   "home.github": {
     "message": "Project on GitHub"
   },
-  "home.usecases": {
+  "home.whatTitle": {
+    "message": "What it is"
+  },
+  "home.whatText": {
+    "message": "NtStreamer is a local video server with a web interface. It runs on one Windows or Linux computer and turns video files, webcams and test signals into streams for browsers, players, OBS and websites on your network. Channels, transcoding, the media library, links and settings are managed in the browser, with no manual config editing."
+  },
+  "home.forTitle": {
     "message": "What it's for"
   },
-  "home.usecases.lead": {
-    "message": "NtStreamer doesn't replace general-purpose media servers: it has few features so far. It's useful when you need a controlled stream for testing or a local task."
+  "home.use1.title": {
+    "message": "Testing another server or player."
   },
-  "home.usecase.server": {
-    "message": "Testing another server or player"
+  "home.use1.text": {
+    "message": "Serve an RTSP stream with the codecs, resolution or frame rate you need and see how they handle it."
   },
-  "home.usecase.server.text": {
-    "message": "Serve a stream over RTSP with unusual codecs, resolution or frame rate and see how it handles the input."
+  "home.use2.title": {
+    "message": "Testing video analytics."
   },
-  "home.usecase.analytics": {
-    "message": "A repeatable stream for video analytics"
+  "home.use2.text": {
+    "message": "Loop a video file so detections are checked on repeatable footage."
   },
-  "home.usecase.analytics.text": {
-    "message": "Loop a video file: detections are tested on the same material instead of random frames."
+  "home.use3.title": {
+    "message": "Local tasks."
   },
-  "home.usecase.camera": {
-    "message": "A camera on other devices"
+  "home.use3.text": {
+    "message": "Show a camera on other devices, add a source to OBS, or put a test picture or video on a page on your network."
   },
-  "home.usecase.camera.text": {
-    "message": "A webcam is connected to one computer, but you can watch it from a laptop or phone on the same network."
-  },
-  "home.usecase.test": {
-    "message": "A test picture without a file or camera"
-  },
-  "home.usecase.test.text": {
-    "message": "The generator draws a test signal with the chosen resolution, frame rate and codec."
-  },
-  "home.usecase.obs": {
-    "message": "A source for OBS"
-  },
-  "home.usecase.obs.text": {
-    "message": "A channel from another computer is added to OBS as a media source."
-  },
-  "home.usecase.site": {
-    "message": "Video on a local page"
-  },
-  "home.usecase.site.text": {
-    "message": "HLS and DASH for an internal portal or a page on your network."
-  },
-  "home.interface.title": {
-    "message": "Interface instead of config files"
-  },
-  "home.interface.text": {
-    "message": "Unlike servers configured through files and third-party utilities, NtStreamer keeps the main actions in one web interface."
-  },
-  "home.interface.point1": {
-    "message": "Source, codecs and transcoding are chosen in the channel wizard."
-  },
-  "home.interface.point2": {
-    "message": "Media library, channel state and playback links live on neighbouring pages."
-  },
-  "home.interface.point3": {
-    "message": "Ports and other server settings are available in Settings."
-  },
-  "home.interface.note": {
-    "message": "The configuration file is still there, but day-to-day work doesn't require editing it by hand. NtStreamer still has fewer features than mature servers."
-  },
-  "home.how.title": {
-    "message": "How it works"
-  },
-  "home.how.lead": {
-    "message": "A source feeds a channel, is transcoded if needed and is served at several addresses at once."
-  },
-  "home.now.title": {
+  "home.features": {
     "message": "What works today"
   },
-  "home.now.point1": {
-    "message": "A looping video file, a webcam or capture card with a microphone, and a test picture."
+  "home.feature1": {
+    "message": "Looping video files, a webcam or capture card with a microphone, and a test picture."
   },
-  "home.now.point2": {
-    "message": "A built-in browser player, HLS, DASH, RTSP and RTMP."
+  "home.feature2": {
+    "message": "Built-in player, HLS, DASH, RTSP and RTMP."
   },
-  "home.now.point3": {
-    "message": "Transcoding on an NVIDIA or Intel GPU or on the CPU."
+  "home.feature3": {
+    "message": "Transcoding: NVIDIA, Intel or CPU."
   },
-  "home.now.point4": {
-    "message": "Media library, statistics and settings in one web interface."
+  "home.feature4": {
+    "message": "Channels, media library, statistics and settings in a browser; runs as a Windows or Linux service."
   },
-  "home.now.point5": {
-    "message": "Runs as a Windows or Linux service; FFmpeg is included."
+  "home.plansNote": {
+    "message": "Incoming RTSP/RTMP streams and publishing to YouTube, Twitch and other RTMP destinations are planned."
   },
-  "home.future.title": {
-    "message": "In the future"
+  "home.plansLink": {
+    "message": "Roadmap"
   },
-  "home.future.text": {
-    "message": "Planned: publishing streams to YouTube, Twitch and other RTMP destinations, plus new capabilities."
+  "home.card.install": {
+    "message": "Installation"
   },
-  "home.future.link": {
-    "message": "What's planned is on the Roadmap page"
+  "home.card.install.text": {
+    "message": "Windows and Linux; runs as a service."
   },
-  "home.repo.text": {
-    "message": "You can find the project on GitHub."
+  "home.card.channels": {
+    "message": "Channels"
+  },
+  "home.card.channels.text": {
+    "message": "Sources, transcoding and links."
+  },
+  "home.card.watch": {
+    "message": "Watching"
+  },
+  "home.card.watch.text": {
+    "message": "Browser, players and your website."
   },
   "toc.title": {
     "message": "On this page"
