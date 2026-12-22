@@ -14,7 +14,7 @@ const sidebars: SidebarsConfig = {
   docs: [
     group('Начало работы', 'nt-group--start', ['quick-start', 'install']),
     group('Руководство', 'nt-group--guide', ['channels', 'transcoding', 'watch', 'server']),
-    group('Справочник', 'nt-group--reference', ['config', 'api']),
+    group('Справочник', 'nt-group--reference', ['config']),
     group('Помощь и планы', 'nt-group--help', ['troubleshooting', 'roadmap']),
   ],
 };
