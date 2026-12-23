@@ -1,26 +1,116 @@
 @import '/_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css';
 
-html { background: #fafafa; }
+html {
+    background: #fafafa;
+}
 
 /* Splash лежит внутри #app: Blazor заменяет его при первом рендере, JS для снятия не нужен.
    Прогресс - CSS-переменные, которые blazor.webassembly.js выставляет на <html> при загрузке.
    В WebView-хостах (Photino, MAUI) переменных нет: надпись сразу закрашена целиком, процента нет. */
-#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; gap: 12px; overflow: hidden; text-align: center; background: #fafafa; color: #242424; font-family: 'Segoe UI', sans-serif; isolation: isolate; }
-#splash::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, #bfbfbf 0% 14.2857%, #bfbf00 14.2857% 28.5714%, #00bfbf 28.5714% 42.8571%, #00bf00 42.8571% 57.1429%, #bf00bf 57.1429% 71.4286%, #bf0000 71.4286% 85.7143%, #0000bf 85.7143% 100%); opacity: .65; }
-#splash .splash-band { position: relative; width: 100vw; padding: clamp(16px, 3vw, 36px) 12px; background: #080808; color: #fff; }
-#splash strong { position: relative; display: block; color: transparent; -webkit-text-fill-color: transparent; font-family: 'Courier New', Courier, monospace; font-size: clamp(2.25rem, 11vw, 9rem); font-weight: 700; letter-spacing: .04em; line-height: 1.1; }
-#splash strong::before, #splash strong::after { content: 'NtStreamer'; position: absolute; inset: 0; white-space: nowrap; pointer-events: none; }
-#splash strong::before { z-index: 0; color: #656565; -webkit-text-fill-color: #656565; filter: blur(1.5px); transform: translate(.08em, .06em); }
-#splash strong::after { z-index: 1; color: #fff; -webkit-text-fill-color: #fff; clip-path: inset(0 calc(100% - var(--blazor-load-percentage, 100%)) 0 0); transition: clip-path 80ms linear; }
-#splash span { display: block; margin-top: 14px; color: #ddd; font-family: 'Courier New', Courier, monospace; font-size: clamp(18px, 2.5vw, 28px); }
-#splash span::after { content: var(--blazor-load-percentage-text, ''); margin-left: .5em; }
-#splash noscript { display: block; margin-top: 12px; color: #ddd; font-size: 13px; }
-@media (prefers-reduced-motion: reduce) {
-    #splash strong::after { transition: none; }
+#splash {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    overflow: hidden;
+    text-align: center;
+    background: #fafafa;
+    color: #242424;
+    font-family: 'Segoe UI', sans-serif;
+    isolation: isolate;
 }
+
+#splash::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to right, #bfbfbf 0% 14.2857%, #bfbf00 14.2857% 28.5714%, #00bfbf 28.5714% 42.8571%, #00bf00 42.8571% 57.1429%, #bf00bf 57.1429% 71.4286%, #bf0000 71.4286% 85.7143%, #0000bf 85.7143% 100%);
+    opacity: .65;
+}
+
+#splash .splash-band {
+    position: relative;
+    width: 100vw;
+    padding: clamp(16px, 3vw, 36px) 12px;
+    background: #080808;
+    color: #fff;
+}
+
+#splash strong {
+    position: relative;
+    display: block;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: clamp(2.25rem, 11vw, 9rem);
+    font-weight: 700;
+    letter-spacing: .04em;
+    line-height: 1.1;
+}
+
+#splash strong::before,
+#splash strong::after {
+    content: 'NtStreamer';
+    position: absolute;
+    inset: 0;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+#splash strong::before {
+    z-index: 0;
+    color: #656565;
+    -webkit-text-fill-color: #656565;
+    filter: blur(1.5px);
+    transform: translate(.08em, .06em);
+}
+
+#splash strong::after {
+    z-index: 1;
+    color: #fff;
+    -webkit-text-fill-color: #fff;
+    clip-path: inset(0 calc(100% - var(--blazor-load-percentage, 100%)) 0 0);
+    transition: clip-path 80ms linear;
+}
+
+#splash span {
+    display: block;
+    margin-top: 14px;
+    color: #ddd;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: clamp(18px, 2.5vw, 28px);
+}
+
+#splash span::after {
+    content: var(--blazor-load-percentage-text, '');
+    margin-left: .5em;
+}
+
+#splash noscript {
+    display: block;
+    margin-top: 12px;
+    color: #ddd;
+    font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #splash strong::after {
+        transition: none;
+    }
+}
+
 @media (prefers-color-scheme: dark) {
-    html { background: #1f1f1f; }
-    #splash { background: #1f1f1f; color: #fff; }
+    html {
+        background: #1f1f1f;
+    }
+
+    #splash {
+        background: #1f1f1f;
+        color: #fff;
+    }
 }
 
 body {
@@ -36,9 +126,9 @@ body {
     padding-inline-start: 14px;
 }
 
-    .fluent-layout .fluent-layout-item.app-header .fluent-layout-hamburger {
-        margin: 0;
-    }
+.fluent-layout .fluent-layout-item.app-header .fluent-layout-hamburger {
+    margin: 0;
+}
 
 /* Отступ задаём самому названию, а не gap: в шапке есть невидимый fluent-drawer гамбургера,
    и gap добавил бы лишний промежуток перед кнопкой */
@@ -95,9 +185,17 @@ body {
     white-space: nowrap;
 }
 
-.channel-info-table td { padding-right: 0; }
-.channel-info-table tr:last-child > * { border-bottom: 0; }
-.channel-info-table .muted { color: var(--colorNeutralForeground3); }
+.channel-info-table td {
+    padding-right: 0;
+}
+
+.channel-info-table tr:last-child>* {
+    border-bottom: 0;
+}
+
+.channel-info-table .muted {
+    color: var(--colorNeutralForeground3);
+}
 
 .text-secondary {
     color: var(--colorNeutralForeground3) !important;
@@ -152,7 +250,7 @@ body {
     border-left: 3px solid transparent;
 }
 
-.server-tree-node.is-current > .server-tree-row {
+.server-tree-node.is-current>.server-tree-row {
     background: var(--colorNeutralBackground1Selected, rgba(0, 0, 0, 0.05));
     border-left-color: var(--colorBrandStroke1, #0f6cbd);
 }
@@ -208,8 +306,13 @@ body {
     color: var(--colorNeutralForegroundDisabled, #8a8a8a);
 }
 
-.server-tree-icon.is-online { color: var(--colorPaletteGreenForeground1, #107c10); }
-.server-tree-icon.is-unavailable { color: var(--colorPaletteRedForeground1, #c50f1f); }
+.server-tree-icon.is-online {
+    color: var(--colorPaletteGreenForeground1, #107c10);
+}
+
+.server-tree-icon.is-unavailable {
+    color: var(--colorPaletteRedForeground1, #c50f1f);
+}
 
 .server-tree-slash {
     position: absolute;
@@ -305,11 +408,11 @@ body {
     padding-inline: 0;
 }
 
-    /* Полоска активного пункта рисуется слева от текста; без текста прижимаем её к краю */
-    .navmenu-compact .fluent-nav .fluent-navitem.active:after {
-        inset-inline-start: 0;
-        margin-inline-start: 0;
-    }
+/* Полоска активного пункта рисуется слева от текста; без текста прижимаем её к краю */
+.navmenu-compact .fluent-nav .fluent-navitem.active:after {
+    inset-inline-start: 0;
+    margin-inline-start: 0;
+}
 
 /* Страницы */
 
@@ -332,16 +435,16 @@ body {
     margin-bottom: 16px;
 }
 
-    .page-header h1 {
-        font-size: var(--fontSizeHero700, 28px);
-        font-weight: var(--fontWeightSemibold, 600);
-        margin: 0;
-    }
+.page-header h1 {
+    font-size: var(--fontSizeHero700, 28px);
+    font-weight: var(--fontWeightSemibold, 600);
+    margin: 0;
+}
 
-        /* FocusOnNavigate переводит фокус на h1 для экранных дикторов; рамка при этом не нужна */
-        .page-header h1:focus {
-            outline: none;
-        }
+/* FocusOnNavigate переводит фокус на h1 для экранных дикторов; рамка при этом не нужна */
+.page-header h1:focus {
+    outline: none;
+}
 
 .page-header-text {
     display: flex;
@@ -390,14 +493,14 @@ body {
     padding-inline-start: 28px;
 }
 
-    .attention-list a {
-        color: inherit;
-        text-decoration: none;
-    }
+.attention-list a {
+    color: inherit;
+    text-decoration: none;
+}
 
-        .attention-list a:hover {
-            text-decoration: underline;
-        }
+.attention-list a:hover {
+    text-decoration: underline;
+}
 
 /* Серверы */
 
@@ -440,12 +543,12 @@ body {
     z-index: 1000;
 }
 
-    #blazor-error-ui .dismiss {
-        cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
-    }
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
 
 .blazor-error-boundary {
     background: #b32121;
@@ -453,9 +556,9 @@ body {
     color: white;
 }
 
-    .blazor-error-boundary::before {
-        content: "Произошла ошибка. "
-    }
+.blazor-error-boundary::before {
+    content: "Произошла ошибка. "
+}
 
 .server-availability {
     display: inline-flex;
@@ -474,10 +577,21 @@ body {
     background: var(--colorNeutralForegroundDisabled, #8a8a8a);
 }
 
-.server-availability.is-online .server-availability-dot { background: #107c10; }
-.server-availability.is-unavailable .server-availability-dot { background: #c50f1f; }
-.server-availability.is-unavailable .server-availability-text { color: var(--colorPaletteRedForeground1, #b10e1c); }
-.server-availability.is-unknown .server-availability-text { color: var(--colorNeutralForeground3, #616161); }
+.server-availability.is-online .server-availability-dot {
+    background: #107c10;
+}
+
+.server-availability.is-unavailable .server-availability-dot {
+    background: #c50f1f;
+}
+
+.server-availability.is-unavailable .server-availability-text {
+    color: var(--colorPaletteRedForeground1, #b10e1c);
+}
+
+.server-availability.is-unknown .server-availability-text {
+    color: var(--colorNeutralForeground3, #616161);
+}
 
 .navmenu-server-state {
     display: flex;
@@ -486,7 +600,7 @@ body {
     min-width: 0;
 }
 
-.navmenu-server-state > :first-child {
+.navmenu-server-state> :first-child {
     min-width: 0;
 }
 
@@ -551,6 +665,52 @@ body {
 
 .server-offline-page fluent-button {
     margin-top: 8px;
+}
+
+.error-alert {
+    margin-bottom: 12px;
+}
+
+/* MultiLine у FluentMessageBar по умолчанию ставит Title и текст в одну строку.
+   Разводим их по строкам и убираем собственный padding у span.content. */
+.error-alert fluent-message-bar .title {
+    display: block;
+    padding: 0;
+}
+
+.error-alert fluent-message-bar span.content {
+    display: block;
+    padding: 0 !important;
+}
+
+.error-alert-fields {
+    margin: 4px 0 0;
+    padding-left: 18px;
+}
+
+.error-alert-fields li + li {
+    margin-top: 2px;
+}
+
+.error-alert-details {
+    margin-top: 6px;
+    padding: 6px 8px;
+    border-radius: var(--borderRadiusSmall, 2px);
+    background: var(--colorNeutralBackground2, #f5f5f5);
+    color: var(--colorNeutralForeground2, #424242);
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.field-error {
+    display: block;
+    margin-top: 4px;
+    color: var(--colorPaletteRedForeground1, #b10e1c);
+    font-size: 12px;
+    line-height: 1.35;
 }
 
 @media (max-width: 600px) {

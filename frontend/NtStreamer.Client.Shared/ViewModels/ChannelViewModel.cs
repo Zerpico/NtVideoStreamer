@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Errors;
 using NtStreamer.Client.Shared.Servers;
+using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Models;
@@ -26,7 +28,7 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
     [ObservableProperty] public partial double PlayerVolume { get; private set; } = 0.75;
     [ObservableProperty] public partial bool PlayerFullscreen { get; private set; }
     [ObservableProperty] public partial bool IsDeleting { get; private set; }
-    [ObservableProperty] public partial string? DeleteError { get; private set; }
+    [ObservableProperty] public partial UiError? DeleteError { get; private set; }
 
     public IReadOnlyList<PlaybackLinkInfo> Links => PlaybackLinks.Build(PlaybackOptions, Endpoints);
 
@@ -64,12 +66,18 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
         {
             var removed = await server.Client.RemoveSourceAsync(ChannelPath);
             if (!removed)
-                DeleteError = "Канал уже удалён или не найден.";
+            {
+                DeleteError = new UiError(
+                    "Канал не найден",
+                    "Канал уже удалён или не найден.",
+                    ApiProblemCodes.ChannelNotFound,
+                    Status: 404);
+            }
             return removed;
         }
         catch (Exception exception)
         {
-            DeleteError = exception.Message;
+            DeleteError = UiError.FromException(exception);
             return false;
         }
         finally

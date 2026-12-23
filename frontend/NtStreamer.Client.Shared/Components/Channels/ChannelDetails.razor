@@ -17,11 +17,11 @@
     </header>
     @if (ViewModel.Error is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error">@ViewModel.Error</FluentMessageBar>
+        <ErrorAlert Error="ViewModel.Error" />
     }
     @if (_switchError is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error">@_switchError</FluentMessageBar>
+        <ErrorAlert Error="_switchError" ShowFieldSummary="false" />
     }
     <div class="stream-grid">
         @if (PlaybackPlaceholder is { } message)
@@ -48,7 +48,7 @@
                 <p>Источник будет остановлен, а канал удалён. Файл в медиатеке останется.</p>
                 @if (ViewModel.DeleteError is not null)
                 {
-                    <p class="delete-error" role="alert">@ViewModel.DeleteError</p>
+                    <ErrorAlert Error="ViewModel.DeleteError" ShowFieldSummary="false" />
                 }
                 <div class="confirm-actions">
                     <button type="button" class="detail-action" disabled="@ViewModel.IsDeleting"
@@ -70,7 +70,7 @@
     private bool _showDeleteConfirmation;
     private bool _switchPending;
     private int _switchVersion;
-    private string? _switchError;
+    private UiError? _switchError;
 
     private string? PlaybackPlaceholder => Channel.Status.Phase switch
     {
@@ -90,9 +90,9 @@
         try
         {
             var ok = enabled ? await Server.Client.EnableChannelAsync(Channel.Path) : await Server.Client.DisableChannelAsync(Channel.Path);
-            if (!ok) _switchError = "Не удалось изменить состояние канала.";
+            if (!ok) _switchError = UiError.Text("Канал не найден", "Не удалось изменить состояние канала: канал уже удалён.", "channel_not_found");
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { _switchError = ex.Message; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { _switchError = UiError.FromException(ex); }
         finally
         {
             _switchPending = false;

@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Errors;
 using NtStreamer.Client.Shared.Formatting;
+using NtStreamer.SDK.Problems;
 using NtStreamer.Client.Shared.Servers;
 using NtStreamer.SDK.Models.Responses;
 
@@ -24,14 +26,14 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
     [ObservableProperty] public partial int TotalCount { get; private set; }
     [ObservableProperty] public partial bool HasMore { get; private set; }
     [ObservableProperty] public partial bool IsLoadingFiles { get; private set; }
-    [ObservableProperty] public partial string? FilesError { get; private set; }
+    [ObservableProperty] public partial UiError? FilesError { get; private set; }
     [ObservableProperty] public partial UploadFileResponse? SelectedFile { get; private set; }
     [ObservableProperty] public partial byte[]? SelectedThumbnail { get; private set; }
     [ObservableProperty] public partial bool IsLoadingThumbnail { get; private set; }
     [ObservableProperty] public partial bool IsUploading { get; private set; }
     [ObservableProperty] public partial double UploadProgress { get; private set; }
     [ObservableProperty] public partial bool IsDeleting { get; private set; }
-    [ObservableProperty] public partial string? DeleteError { get; private set; }
+    [ObservableProperty] public partial UiError? DeleteError { get; private set; }
 
     protected override Task OnActivatedAsync(ServerSession server, CancellationToken ct)
     {
@@ -109,7 +111,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
         catch (Exception exception)
         {
             if (requestId == _filesRequestId)
-                FilesError = exception.Message;
+                FilesError = UiError.FromException(exception);
         }
         finally
         {
@@ -140,7 +142,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
         catch (Exception exception)
         {
             if (requestId == _filesRequestId)
-                FilesError = exception.Message;
+                FilesError = UiError.FromException(exception);
         }
         finally
         {
@@ -229,7 +231,8 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
                 }
                 catch (Exception exception)
                 {
-                    failures.Add($"{upload.Filename}: {UploadErrors.Describe(exception)}");
+                    var error = UiError.FromException(exception);
+                    failures.Add($"{upload.Filename}: {error.Message}");
                 }
             }
 
@@ -242,9 +245,21 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
             }
             UploadProgress = uploadedCount == uploads.Count ? 1 : (double)uploadedCount / uploads.Count;
             if (token.IsCancellationRequested && !_activeToken.IsCancellationRequested)
-                FilesError = uploadedCount > 0 ? "Загрузка отменена. Уже загруженные файлы сохранены." : "Загрузка отменена.";
+            {
+                FilesError = UiError.Text(
+                    "Загрузка отменена",
+                    uploadedCount > 0
+                        ? "Загрузка отменена. Уже загруженные файлы сохранены."
+                        : "Загрузка отменена.",
+                    "upload_cancelled");
+            }
             else if (failures.Count > 0)
-                FilesError = string.Join("\n", failures);
+            {
+                FilesError = new UiError(
+                    failures.Count == 1 ? "Не удалось загрузить файл" : "Не удалось загрузить файлы",
+                    string.Join("\n", failures),
+                    "upload_failed");
+            }
         }
         catch (OperationCanceledException) when (_activeToken.IsCancellationRequested)
         {
@@ -270,7 +285,11 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
         {
             if (!await server.Client.DeleteStorageFileAsync(file.Id, _activeToken))
             {
-                DeleteError = "Файл уже удалён или не найден.";
+                DeleteError = new UiError(
+                    "Файл не найден",
+                    "Файл уже удалён или не найден.",
+                    ApiProblemCodes.FileNotFound,
+                    Status: 404);
                 return false;
             }
             SelectFile(null);
@@ -279,7 +298,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            DeleteError = exception.Message;
+            DeleteError = UiError.FromException(exception);
             return false;
         }
         finally

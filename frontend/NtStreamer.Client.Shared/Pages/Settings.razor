@@ -95,7 +95,7 @@
                         <div class="settings-save-feedback">
                             @if (ViewModel.SaveError is not null)
                             {
-                                <span class="settings-error" role="alert">@ViewModel.SaveError</span>
+                                <ErrorAlert Error="ViewModel.SaveError" ShowFieldSummary="false" />
                             }
                             else if (ViewModel.SaveStatus is not null)
                             {

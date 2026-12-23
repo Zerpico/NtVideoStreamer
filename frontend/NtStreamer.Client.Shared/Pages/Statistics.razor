@@ -103,7 +103,7 @@
                                             </div>
                                             @if (ViewModel.DetailError is not null)
                                             {
-                                                <FluentMessageBar Intent="MessageBarIntent.Error">Не удалось загрузить подробные метрики: @ViewModel.DetailError</FluentMessageBar>
+                                                <ErrorAlert Error="ViewModel.DetailError" ShowFieldSummary="false" />
                                             }
                                             else if (ViewModel.IsDetailLoading || ViewModel.SelectedDetail is null)
                                             {

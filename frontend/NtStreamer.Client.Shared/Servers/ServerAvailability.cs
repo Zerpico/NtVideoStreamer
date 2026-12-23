@@ -35,7 +35,6 @@ public sealed class ServerAvailability : IDisposable
     private bool _isChecking;
     private bool _paused;
     private bool _disposed;
-    private bool _recoveryPending;
     private long _recoveryCount;
     private int _evidenceVersion;
     private ServerAvailabilityState _state = ServerAvailabilityState.Unknown;
@@ -123,7 +122,8 @@ public sealed class ServerAvailability : IDisposable
     {
         if (statusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
         {
-            MarkRecoveryPending();
+            // 503 может вернуть и само приложение (например, недоступна БД медиатеки),
+            // поэтому это только повод проверить сервер, а не признак обрыва связи.
             _ = RequestProbe(force: false);
             return;
         }
@@ -132,20 +132,7 @@ public sealed class ServerAvailability : IDisposable
     }
 
     /// <summary>Запрос не получил HTTP-ответа. Доступность подтвердит отдельная проверка.</summary>
-    public void ReportTransportFailure()
-    {
-        MarkRecoveryPending();
-        _ = RequestProbe(force: false);
-    }
-
-    private void MarkRecoveryPending()
-    {
-        lock (_sync)
-        {
-            if (!_disposed)
-                _recoveryPending = true;
-        }
-    }
+    public void ReportTransportFailure() => _ = RequestProbe(force: false);
 
     /// <summary>Немедленная проверка. Одновременно для сервера выполняется только одна проверка.</summary>
     public Task CheckNowAsync(CancellationToken ct = default) => RequestProbe().WaitAsync(ct);
@@ -186,7 +173,6 @@ public sealed class ServerAvailability : IDisposable
             _state = ServerAvailabilityState.Unknown;
             _lastChecked = null;
             _lastSuccess = null;
-            _recoveryPending = false;
             _unavailableInterval = InitialUnavailableCheckInterval;
             _nextProbeAt = Now;
             _probeAgain = true;
@@ -280,8 +266,7 @@ public sealed class ServerAvailability : IDisposable
 
             var now = Now;
             changed = _state != ServerAvailabilityState.Online;
-            recovered = _recoveryPending;
-            _recoveryPending = false;
+            recovered = _state == ServerAvailabilityState.Unavailable;
             if (recovered)
                 _recoveryCount++;
             _evidenceVersion++;
@@ -377,8 +362,7 @@ public sealed class ServerAvailability : IDisposable
                         if (reachable)
                         {
                             stateChanged = _state != ServerAvailabilityState.Online;
-                            recovered = _recoveryPending || _state == ServerAvailabilityState.Unavailable;
-                            _recoveryPending = false;
+                            recovered = _state == ServerAvailabilityState.Unavailable;
                             if (recovered)
                                 _recoveryCount++;
                             _evidenceVersion++;
