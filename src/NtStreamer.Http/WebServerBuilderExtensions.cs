@@ -10,8 +10,10 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Realtime;
 using NtStreamer.Http.Swagger;
+using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Serialization;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -55,7 +57,11 @@ public static class WebServerBuilderExtensions
 
     private static void ConfigureServices(this IServiceCollection services)
     {
-        services.AddProblemDetails();
+        services.AddProblemDetails(options =>
+        {
+            options.CustomizeProblemDetails = ApiProblems.Customize;
+        });
+        services.AddExceptionHandler<ApiExceptionHandler>();
         services.AddAntiforgery();
         services.AddSingleton<SignalRConnectionRegistry>();
         services.AddSingleton<SignalRShutdownFilter>();
@@ -130,6 +136,11 @@ public static class WebServerBuilderExtensions
 
     public static WebApplication ConfigureHttp(this WebApplication app)
     {
+        // В Development страница разработчика остаётся внешним обработчиком для не-API ошибок,
+        // а исключения API перехватывает ApiExceptionHandler и возвращает ProblemDetails.
+        if (app.Environment.IsDevelopment())
+            app.UseDeveloperExceptionPage();
+        app.UseExceptionHandler();
         app.UseRouting();
         // Endpoint policies (RequireCors) work in any environment; the "wasm" dev server policy only in Development.
         if (app.Environment.IsDevelopment())
@@ -159,7 +170,6 @@ public static class WebServerBuilderExtensions
 
         if (app.Environment.IsDevelopment())
         {
-            app.UseDeveloperExceptionPage();
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
@@ -177,7 +187,12 @@ public static class WebServerBuilderExtensions
 
         // Unknown API routes answer 404 instead of the web client (index.html).
         // Registered API endpoints win: their literal and parameter segments take precedence over the catch-all.
-        app.Map($"{ApiPathPrefix}/{{**path}}", static () => Results.Problem(statusCode: StatusCodes.Status404NotFound));
+        app.Map($"{ApiPathPrefix}/{{**path}}", static () =>
+            ApiProblems.Problem(
+                StatusCodes.Status404NotFound,
+                ApiProblemCodes.RouteNotFound,
+                "Метод API не найден",
+                "Такого метода API нет на этом сервере. Возможно, клиент новее сервера."));
 
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions

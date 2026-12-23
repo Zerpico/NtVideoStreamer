@@ -11,7 +11,9 @@ using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models;
 using NtStreamer.Core.Models.Delivery;
 using NtStreamer.Core.Models.Devices;
+using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Mappers;
+using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
 
@@ -64,34 +66,28 @@ internal static class ChannelEndpoint
         return GetAllChannelsCore(service, ct, false);
     }
 
-    private static async Task<IResult> GetAllChannelsCore(
-        IChannelService service, CancellationToken ct, bool legacySizes)
+    private static async Task<IResult> GetAllChannelsCore(IChannelService service, CancellationToken ct, bool legacySizes)
     {
         IReadOnlyList<ChannelState> states = await service.GetAllChannelsAsync(ct);
         var result = states.Select(s => DtoMapper.ToChannelInfo(s, legacySizes)).ToList();
         return Results.Ok(result);
     }
 
-    private static Task<IResult> GetChannel(
-        string path, IChannelService service, CancellationToken ct)
+    private static Task<IResult> GetChannel(string path, IChannelService service, CancellationToken ct)
     {
         return GetChannelCore(path, service, ct, true);
     }
 
-    private static Task<IResult> GetChannelV2(
-        string path, IChannelService service, CancellationToken ct)
+    private static Task<IResult> GetChannelV2(string path, IChannelService service, CancellationToken ct)
     {
         return GetChannelCore(path, service, ct, false);
     }
 
-    private static async Task<IResult> GetChannelCore(
-        string path, IChannelService service, CancellationToken ct, bool legacySizes)
+    private static async Task<IResult> GetChannelCore(string path, IChannelService service, CancellationToken ct, bool legacySizes)
     {
         ChannelState? state = await service.GetChannelAsync(WebUtility.UrlDecode(path), ct);
         if (state == null)
-        {
-            return Results.NotFound();
-        }
+            return ChannelNotFound(path);
 
         return Results.Ok(DtoMapper.ToChannelInfo(state, legacySizes));
     }
@@ -112,9 +108,7 @@ internal static class ChannelEndpoint
 
         ChannelState? state = await service.GetChannelAsync(decodedPath, ct);
         if (state == null)
-        {
-            return Results.NotFound();
-        }
+            return ChannelNotFound(decodedPath);
 
         IMediaChannel? channel = channels.TryGetChannel(decodedPath);
         if (channel == null || channel.Tracks.Count == 0 || state.Status.Phase is Core.Models.ChannelPhase.Stopped or Core.Models.ChannelPhase.Disabled)
@@ -149,10 +143,11 @@ internal static class ChannelEndpoint
     private static async Task<IResult> EnableChannel(
         string path, IChannelService service, CancellationToken ct)
     {
+        var decodedPath = WebUtility.UrlDecode(path);
         try
         {
-            var success = await service.EnableAsync(WebUtility.UrlDecode(path), ct);
-            return success ? Results.Ok() : Results.NotFound();
+            var success = await service.EnableAsync(decodedPath, ct);
+            return success ? Results.Ok() : ChannelNotFound(decodedPath);
         }
         catch (CaptureDeviceBusyException ex)
         {
@@ -160,36 +155,43 @@ internal static class ChannelEndpoint
         }
     }
 
+    private static IResult ChannelNotFound(string path) =>
+        ApiProblems.Problem(
+            StatusCodes.Status404NotFound,
+            ApiProblemCodes.ChannelNotFound,
+            "Канал не найден",
+            $"Канал «{path}» не найден.");
+
     private static IResult DeviceBusy(string path, CaptureDeviceBusyException ex) =>
-        Problem("Device busy", $"Channel '{path}': {ex.Message}", StatusCodes.Status409Conflict);
+        ApiProblems.Problem(
+            StatusCodes.Status409Conflict,
+            ApiProblemCodes.DeviceBusy,
+            "Устройство занято",
+            $"Канал «{path}» не может использовать устройство: {ex.Message}");
 
     private static async Task<IResult> DisableChannel(
         string path, IChannelService service, CancellationToken ct)
     {
-        var success = await service.DisableAsync(WebUtility.UrlDecode(path), ct);
-        return success ? Results.Ok() : Results.NotFound();
+        var decodedPath = WebUtility.UrlDecode(path);
+        var success = await service.DisableAsync(decodedPath, ct);
+        return success ? Results.Ok() : ChannelNotFound(decodedPath);
     }
 
-    private static Task<IResult> AddSource(
-        SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
+    private static Task<IResult> AddSource(SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
         return AddSourceCore(request, service, devices, ct, 1);
     }
 
-    private static Task<IResult> AddSourceV2(
-        SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
+    private static Task<IResult> AddSourceV2(SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
         return AddSourceCore(request, service, devices, ct, 2);
     }
 
-    private static async Task<IResult> AddSourceCore(
-        SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct, int apiVersion)
+    private static async Task<IResult> AddSourceCore(SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct, int apiVersion)
     {
         var (config, invalid) = await ToValidConfigAsync(request, apiVersion, devices, ct);
         if (invalid is not null)
-        {
             return invalid;
-        }
 
         ChannelState? state;
         try
@@ -203,40 +205,39 @@ internal static class ChannelEndpoint
 
         if (state == null)
         {
-            return Problem("Channel already exists", $"Channel '{request.Path}' already exists",
-                StatusCodes.Status409Conflict);
+            return ApiProblems.Problem(
+                StatusCodes.Status409Conflict,
+                ApiProblemCodes.ChannelAlreadyExists,
+                "Канал уже существует",
+                $"Канал «{request.Path}» уже существует.");
         }
 
         return Results.Created($"/api/v{apiVersion}/channels/{state.Source.Path}",
             DtoMapper.ToChannelInfo(state, apiVersion < 2));
     }
 
-    private static Task<IResult> UpdateSource(
-        string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
+    private static Task<IResult> UpdateSource(string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
         return UpdateSourceCore(path, request, service, devices, ct, 1);
     }
 
-    private static Task<IResult> UpdateSourceV2(
-        string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
+    private static Task<IResult> UpdateSourceV2(string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
     {
         return UpdateSourceCore(path, request, service, devices, ct, 2);
     }
 
-    private static async Task<IResult> UpdateSourceCore(
-        string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct,
-        int apiVersion)
+    private static async Task<IResult> UpdateSourceCore(string path, SourceConfig request,
+        IChannelService service, ICaptureDeviceService devices, CancellationToken ct, int apiVersion)
     {
         var (config, invalid) = await ToValidConfigAsync(request, apiVersion, devices, ct);
         if (invalid is not null)
-        {
             return invalid;
-        }
 
+        var decodedPath = WebUtility.UrlDecode(path);
         ChannelState? state;
         try
         {
-            state = await service.UpdateSourceAsync(WebUtility.UrlDecode(path), config!, ct);
+            state = await service.UpdateSourceAsync(decodedPath, config!, ct);
         }
         catch (CaptureDeviceBusyException ex)
         {
@@ -244,11 +245,16 @@ internal static class ChannelEndpoint
         }
 
         if (state == null)
-        {
-            return Results.NotFound();
-        }
+            return ChannelNotFound(decodedPath);
 
         return Results.Ok(DtoMapper.ToChannelInfo(state, apiVersion < 2));
+    }
+
+    private static async Task<IResult> RemoveSource(string path, IChannelService service, CancellationToken ct)
+    {
+        var decodedPath = WebUtility.UrlDecode(path);
+        var success = await service.RemoveSourceAsync(decodedPath, ct);
+        return success ? Results.Ok() : ChannelNotFound(decodedPath);
     }
 
     /// <summary>
@@ -258,10 +264,9 @@ internal static class ChannelEndpoint
     private static async Task<(Core.Configuration.SourceConfig? Config, IResult? Error)> ToValidConfigAsync(
         SourceConfig request, int apiVersion, ICaptureDeviceService devices, CancellationToken ct)
     {
-        if (ValidateSource(request, apiVersion) is { } invalid)
-        {
-            return (null, invalid);
-        }
+        var sourceValidation = ValidateSource(request, apiVersion);
+        if (sourceValidation.HasErrors)
+            return (null, sourceValidation.ToResult());
 
         Core.Configuration.SourceConfig config;
         try
@@ -270,8 +275,9 @@ internal static class ChannelEndpoint
         }
         catch (ArgumentException ex)
         {
-            return (null, Problem("Invalid source", $"Channel '{request.Path}': {ex.Message}",
-                StatusCodes.Status400BadRequest));
+            var validation = new ApiValidation().Add("source", ApiProblemCodes.InvalidValue,
+                $"Канал «{request.Path}»: {ex.Message}");
+            return (null, validation.ToResult());
         }
 
         if (config is Core.Configuration.DeviceSourceConfig device)
@@ -279,12 +285,17 @@ internal static class ChannelEndpoint
             DeviceSourceProblem? problem;
             try { problem = await DeviceSourceValidator.ValidateAsync(device, devices, ct, rejectBusy: device.Enabled); }
             catch (CaptureDeviceBusyException ex) { return (null, DeviceBusy(request.Path, ex)); }
-            if (problem is null) return (config, null);
+            if (problem is null)
+                return (config, null);
+
             return problem.DeviceMissing
-                ? (null, Problem("Device not found", $"Channel '{request.Path}': {problem.Message}",
-                    StatusCodes.Status404NotFound))
-                : (null, Problem("Invalid device source", $"Channel '{request.Path}': {problem.Message}",
-                    StatusCodes.Status400BadRequest));
+                ? (null, ApiProblems.Problem(
+                    StatusCodes.Status404NotFound,
+                    ApiProblemCodes.DeviceNotFound,
+                    "Устройство не найдено",
+                    $"Канал «{request.Path}»: {problem.Message}"))
+                : (null, new ApiValidation().Add("videoDeviceId", ApiProblemCodes.InvalidValue,
+                    $"Канал «{request.Path}»: {problem.Message}").ToResult());
         }
 
         return (config, null);
@@ -295,74 +306,61 @@ internal static class ChannelEndpoint
     /// заведённый с источником, который нечем запустить.
     /// </summary>
     /// <param name="apiVersion">Версия маршрута: правила перекодирования спрашивают только с v2.</param>
-    /// <returns>Ответ с ошибкой либо null, если источник принят.</returns>
-    private static IResult? ValidateSource(SourceConfig request, int apiVersion)
+    /// <returns>Собранные нарушения; пустой список означает, что источник принят.</returns>
+    private static ApiValidation ValidateSource(SourceConfig request, int apiVersion)
     {
+        var validation = new ApiValidation();
+
         // Размеры генератора уходят прямо в byte[W*H*3/2] и в TimeSpan.TicksPerSecond / Fps:
         // без проверки API позволяет одним запросом съесть память или уронить продьюсер.
         if (request is GeneratorSourceConfig generator)
         {
-            if (generator.Width is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide ||
-                generator.Height is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide)
-            {
-                return Problem("Invalid generator size",
-                    $"Channel '{request.Path}': размеры генератора - {GeneratorLimits.MinSide}..{GeneratorLimits.MaxSide} пикселей.",
-                    StatusCodes.Status400BadRequest);
-            }
+            if (generator.Width is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide)
+                validation.Add("width", ApiProblemCodes.OutOfRange,
+                    $"Ширина генератора должна быть от {GeneratorLimits.MinSide} до {GeneratorLimits.MaxSide} пикселей.",
+                    new Dictionary<string, object?> { ["min"] = GeneratorLimits.MinSide, ["max"] = GeneratorLimits.MaxSide });
+            if (generator.Height is < GeneratorLimits.MinSide or > GeneratorLimits.MaxSide)
+                validation.Add("height", ApiProblemCodes.OutOfRange,
+                    $"Высота генератора должна быть от {GeneratorLimits.MinSide} до {GeneratorLimits.MaxSide} пикселей.",
+                    new Dictionary<string, object?> { ["min"] = GeneratorLimits.MinSide, ["max"] = GeneratorLimits.MaxSide });
 
-            if (generator.Width % 2 != 0 || generator.Height % 2 != 0)
-            {
-                return Problem("Invalid generator size",
-                    $"Channel '{request.Path}': ширина и высота генератора должны быть чётными (YUV 4:2:0).",
-                    StatusCodes.Status400BadRequest);
-            }
+            if (generator.Width % 2 != 0)
+                validation.Add("width", ApiProblemCodes.InvalidValue, "Ширина генератора должна быть чётной (YUV 4:2:0).");
+            if (generator.Height % 2 != 0)
+                validation.Add("height", ApiProblemCodes.InvalidValue, "Высота генератора должна быть чётной (YUV 4:2:0).");
 
             if (generator.Fps is < GeneratorLimits.MinFps or > GeneratorLimits.MaxFps)
-            {
-                return Problem("Invalid generator frame rate",
-                    $"Channel '{request.Path}': частота генератора - {GeneratorLimits.MinFps}..{GeneratorLimits.MaxFps} fps.",
-                    StatusCodes.Status400BadRequest);
-            }
+                validation.Add("fps", ApiProblemCodes.OutOfRange,
+                    $"Частота кадров должна быть от {GeneratorLimits.MinFps} до {GeneratorLimits.MaxFps} fps.",
+                    new Dictionary<string, object?> { ["min"] = GeneratorLimits.MinFps, ["max"] = GeneratorLimits.MaxFps });
 
             if (!Enum.IsDefined(generator.Pattern))
-            {
-                return Problem("Invalid generator pattern",
-                    $"Channel '{request.Path}': неизвестный паттерн генератора.", StatusCodes.Status400BadRequest);
-            }
+                validation.Add("pattern", ApiProblemCodes.UnsupportedValue, "Неизвестный паттерн генератора.");
 
             if (apiVersion >= 2)
             {
-                if (generator.Bitrate is < 0 or > TranscodeCatalog.MaxBitrateBps ||
-                    generator.MaxBitrate is < 0 or > TranscodeCatalog.MaxBitrateBps)
-                {
-                    return Problem("Invalid generator bitrate",
-                        $"Channel '{request.Path}': битрейт генератора - от 0 до {TranscodeCatalog.MaxBitrateBps} бит/с.",
-                        StatusCodes.Status400BadRequest);
-                }
-
+                if (generator.Bitrate is < 0 or > TranscodeCatalog.MaxBitrateBps)
+                    validation.Add("bitrate", ApiProblemCodes.OutOfRange,
+                        $"Битрейт должен быть от 0 до {TranscodeCatalog.MaxBitrateBps} бит/с.",
+                        new Dictionary<string, object?> { ["min"] = 0, ["max"] = TranscodeCatalog.MaxBitrateBps });
+                if (generator.MaxBitrate is < 0 or > TranscodeCatalog.MaxBitrateBps)
+                    validation.Add("maxBitrate", ApiProblemCodes.OutOfRange,
+                        $"Потолок битрейта должен быть от 0 до {TranscodeCatalog.MaxBitrateBps} бит/с.",
+                        new Dictionary<string, object?> { ["min"] = 0, ["max"] = TranscodeCatalog.MaxBitrateBps });
                 if (generator.Quality is < TranscodeCatalog.MinQuality or > TranscodeCatalog.MaxQuality)
-                {
-                    return Problem("Invalid generator quality",
-                        $"Channel '{request.Path}': качество генератора - от {TranscodeCatalog.MinQuality} до {TranscodeCatalog.MaxQuality}.",
-                        StatusCodes.Status400BadRequest);
-                }
+                    validation.Add("quality", ApiProblemCodes.OutOfRange,
+                        $"Качество должно быть от {TranscodeCatalog.MinQuality} до {TranscodeCatalog.MaxQuality}.",
+                        new Dictionary<string, object?> { ["min"] = TranscodeCatalog.MinQuality, ["max"] = TranscodeCatalog.MaxQuality });
 
                 if (generator.Quality is not null && (generator.Bitrate is > 0 || generator.MaxBitrate is > 0))
-                {
-                    return Problem("Invalid generator rate control",
-                        $"Channel '{request.Path}': качество и битрейт задаются по отдельности.",
-                        StatusCodes.Status400BadRequest);
-                }
+                    validation.Add("quality", ApiProblemCodes.InvalidValue, "Качество и битрейт задаются по отдельности.");
             }
         }
 
         // Файл берётся только из медиахранилища: без идентификатора продюсер не поднимется никогда.
         if (request is FileSourceConfig { StorageFileId: null })
-        {
-            return Problem("Storage file is required",
-                $"Channel '{request.Path}': файл источника задаётся идентификатором медиахранилища (storageFileId).",
-                StatusCodes.Status400BadRequest);
-        }
+            validation.Add("storageFileId", ApiProblemCodes.Required,
+                "Файл источника задаётся идентификатором медиахранилища.");
 
         // v1 обязана принимать то, что шлют старые клиенты: отказ сломал бы их молча вместо того,
         // чтобы честно отклонить на новой версии. Поэтому жёсткие правила - только v2.
@@ -377,13 +375,10 @@ internal static class ChannelEndpoint
         {
             var error = ValidateVideo(transcoding.Video) ?? ValidateAudio(transcoding.Audio);
             if (error is not null)
-            {
-                return Problem("Invalid transcoding configuration", $"Channel '{request.Path}': {error}",
-                    StatusCodes.Status400BadRequest);
-            }
+                validation.Add("transcoding", ApiProblemCodes.InvalidValue, $"Настройки перекодирования: {error}");
         }
 
-        return null;
+        return validation;
     }
 
     private static string? ValidateVideo(VideoTranscodeConfig? video)
@@ -472,16 +467,5 @@ internal static class ChannelEndpoint
     private static string Join(IReadOnlyList<SDK.Models.CodecType> codecs)
     {
         return string.Join(", ", codecs);
-    }
-
-    private static IResult Problem(string title, string detail, int statusCode)
-    {
-        return Results.Problem(title: title, detail: detail, statusCode: statusCode);
-    }
-
-    private static async Task<IResult> RemoveSource(string path, IChannelService service, CancellationToken ct)
-    {
-        var success = await service.RemoveSourceAsync(WebUtility.UrlDecode(path), ct);
-        return success ? Results.Ok() : Results.NotFound();
     }
 }

@@ -7,8 +7,10 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Infrastructure.Contracts;
+using NtStreamer.SDK.Problems;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
@@ -74,10 +76,22 @@ internal static class StorageEndpoint
         return builder;
     }
 
-    private static async Task<IResult> GetAllFiles(IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAllFiles(
+        IFileStorageRepository storage, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
-        IReadOnlyList<StoredFileInfo> files = await storage.GetFilesAsync(cancellationToken);
-        return Results.Ok(files.Select(f => DtoMapper.ToUploadFileInfo(f)).ToList());
+        try
+        {
+            IReadOnlyList<StoredFileInfo> files = await storage.GetFilesAsync(cancellationToken);
+            return Results.Ok(files.Select(f => DtoMapper.ToUploadFileInfo(f)).ToList());
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return MediaStorageUnavailable(loggerFactory, exception);
+        }
     }
 
     /// <summary>
@@ -94,21 +108,63 @@ internal static class StorageEndpoint
         int? offset,
         string? search,
         IFileStorageRepository storage,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         int pageSize = Math.Clamp(limit ?? StoragePageLimits.Default, StoragePageLimits.Min, StoragePageLimits.Max);
         int skip = Math.Max(0, offset ?? 0);
 
-        StoredFilePage page = string.IsNullOrWhiteSpace(search)
-            ? await storage.GetFilesPageAsync(pageSize, skip, cancellationToken)
-            : await storage.SearchFilesPageAsync(search.Trim(), pageSize, skip, cancellationToken);
-        return Results.Ok(DtoMapper.ToStorageFilePage(page, pageSize, skip, string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+        try
+        {
+            StoredFilePage page = string.IsNullOrWhiteSpace(search)
+                ? await storage.GetFilesPageAsync(pageSize, skip, cancellationToken)
+                : await storage.SearchFilesPageAsync(search.Trim(), pageSize, skip, cancellationToken);
+            return Results.Ok(DtoMapper.ToStorageFilePage(page, pageSize, skip, string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return MediaStorageUnavailable(loggerFactory, exception);
+        }
     }
 
-    private static async Task<IResult> GetFileInfo(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static IResult MediaStorageUnavailable(ILoggerFactory loggerFactory, Exception exception)
     {
-        StoredFileInfo? info = await storage.GetInfoAsync(id, cancellationToken);
-        return info == null ? Results.NotFound() : Results.Ok(DtoMapper.ToUploadFileInfo(info));
+        loggerFactory.CreateLogger("StorageEndpoint").LogError(exception,
+            "Не удалось открыть медиахранилище");
+        return ApiProblems.Problem(
+            StatusCodes.Status503ServiceUnavailable,
+            ApiProblemCodes.MediaStorageUnavailable,
+            "Хранилище недоступно",
+            "Не удалось открыть медиатеку: база данных хранилища недоступна.");
+    }
+
+    private static IResult FileNotFound(Guid id) =>
+        ApiProblems.Problem(
+            StatusCodes.Status404NotFound,
+            ApiProblemCodes.FileNotFound,
+            "Файл не найден",
+            $"Файл {id} не найден в медиатеке.");
+
+    private static async Task<IResult> GetFileInfo(
+        Guid id, IFileStorageRepository storage, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            StoredFileInfo? info = await storage.GetInfoAsync(id, cancellationToken);
+            return info == null ? FileNotFound(id) : Results.Ok(DtoMapper.ToUploadFileInfo(info));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return MediaStorageUnavailable(loggerFactory, exception);
+        }
     }
 
     private static async Task<IResult> DownloadFile(
@@ -159,19 +215,20 @@ internal static class StorageEndpoint
         return Results.File(content, "image/jpeg", entityTag: etag);
     }
 
-    private static async Task<IResult> DeleteFile(Guid id, HttpContext httpContext, IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static async Task<IResult> DeleteFile(Guid id, IFileStorageRepository storage, CancellationToken cancellationToken)
     {
         try
         {
             bool deleted = await storage.DeleteAsync(id, cancellationToken);
-            return deleted ? Results.Ok() : Results.NotFound();
+            return deleted ? Results.Ok() : FileNotFound(id);
         }
         catch (IOException ex)
         {
-            return Results.Problem(
-                title: "File is in use",
-                detail: ex.Message,
-                statusCode: StatusCodes.Status409Conflict);
+            return ApiProblems.Problem(
+                StatusCodes.Status409Conflict,
+                ApiProblemCodes.FileInUse,
+                "Файл используется",
+                $"Файл {id} сейчас используется и не может быть удалён: {ex.Message}");
         }
     }
 
@@ -188,18 +245,21 @@ internal static class StorageEndpoint
 
         if (file.Length == 0)
         {
-            return Results.Problem(
-                title: "Empty file",
-                detail: "Файл не найден или пуст",
-                statusCode: StatusCodes.Status400BadRequest);
+            return ApiProblems.Problem(
+                StatusCodes.Status400BadRequest,
+                ApiProblemCodes.EmptyFile,
+                "Пустой файл",
+                "Файл не найден или пуст.");
         }
 
         if (file.Length > maxUploadBytes)
         {
-            return Results.Problem(
-                title: "File is too large",
-                detail: $"Файл больше допустимого размера ({maxUploadBytes} байт).",
-                statusCode: StatusCodes.Status413PayloadTooLarge);
+            return ApiProblems.Problem(
+                StatusCodes.Status413PayloadTooLarge,
+                ApiProblemCodes.FileTooLarge,
+                "Файл слишком большой",
+                $"Файл больше допустимого размера ({maxUploadBytes} байт).",
+                extensions: new Dictionary<string, object?> { ["maxBytes"] = maxUploadBytes });
         }
 
         string filename = SanitizeFileName(file.FileName);
@@ -229,34 +289,39 @@ internal static class StorageEndpoint
         catch (StorageLimitExceededException ex)
         {
             logger.LogWarning(ex, "Rejected '{Filename}': storage limit exceeded", filename);
-            return Results.Problem(
-                title: "Storage limit exceeded",
-                detail: ex.Message,
-                statusCode: StatusCodes.Status413PayloadTooLarge);
+            return ApiProblems.Problem(
+                StatusCodes.Status413PayloadTooLarge,
+                ApiProblemCodes.StorageLimitExceeded,
+                "Недостаточно места в хранилище",
+                ex.Message);
         }
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             logger.LogWarning(ex, "Rejected '{Filename}': request body too large", filename);
-            return Results.Problem(
-                title: "File is too large",
-                detail: "Размер загружаемого файла превышает лимит сервера.",
-                statusCode: StatusCodes.Status413PayloadTooLarge);
+            return ApiProblems.Problem(
+                StatusCodes.Status413PayloadTooLarge,
+                ApiProblemCodes.FileTooLarge,
+                "Файл слишком большой",
+                "Размер загружаемого файла превышает лимит сервера.");
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
         {
             logger.LogWarning(ex, "Rejected '{Filename}': not a supported media file", filename);
-            return Results.Problem(
-                title: "Unsupported media file",
-                detail: $"Файл '{filename}' не распознан как медиафайл",
-                statusCode: StatusCodes.Status415UnsupportedMediaType);
+            return ApiProblems.Problem(
+                StatusCodes.Status415UnsupportedMediaType,
+                ApiProblemCodes.UnsupportedMediaFile,
+                "Неподдерживаемый файл",
+                $"Файл «{filename}» не распознан как медиафайл.");
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to store '{Filename}'", filename);
-            return Results.Problem(
-                title: "Upload failed",
-                detail: $"Не удалось сохранить файл '{filename}'",
-                statusCode: StatusCodes.Status500InternalServerError);
+            return ApiProblems.Problem(
+                StatusCodes.Status500InternalServerError,
+                ApiProblemCodes.UploadFailed,
+                "Не удалось сохранить файл",
+                $"Не удалось сохранить файл «{filename}».",
+                extensions: new Dictionary<string, object?> { ["filename"] = filename });
         }
     }
 

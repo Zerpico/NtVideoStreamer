@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Serialization;
 
@@ -32,7 +33,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ServerInfoResponse> GetServerInfoAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/server/", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ServerInfoResponse>(_jsonOptions, ct)
             ?? throw new InvalidOperationException("Empty response");
     }
@@ -40,7 +41,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ServerEndpointsResponse> GetServerEndpointsAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/server/endpoints", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ServerEndpointsResponse>(_jsonOptions, ct)
             ?? throw new InvalidOperationException("Empty response");
     }
@@ -48,7 +49,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ServerEndpointsResponse> ChangeServerEndpointsAsync(ServerEndpointsRequest request, CancellationToken ct = default)
     {
         var response = await _httpClient.PostAsJsonAsync("api/v1/server/endpoints", request, _jsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ServerEndpointsResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -56,7 +57,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<IReadOnlyList<ChannelInfoResponse>> GetChannelsAsync(CancellationToken ct = default)
     {
         var response = await GetWithFallbackAsync("channels/", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<List<ChannelInfoResponse>>(_jsonOptions, ct)
                ?? new List<ChannelInfoResponse>();
     }
@@ -67,7 +68,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
 
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ChannelInfoResponse>(_jsonOptions, ct);
     }
 
@@ -91,7 +92,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         var response = await _httpClient.GetAsync($"api/v1/channels/{encoded}/playback", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<PlaybackOptionsResponse>(_jsonOptions, ct);
     }
 
@@ -141,9 +142,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     private async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode)
-        {
             return;
-        }
 
         ProblemResponse? problem = null;
         try
@@ -159,8 +158,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
             // Тело - не ProblemDetails (прокси вернул HTML, обрыв связи посреди ответа): остаётся номер.
         }
 
-        string reason = problem?.Detail ?? problem?.Title ?? $"{(int)response.StatusCode} {response.StatusCode}";
-        throw new HttpRequestException($"Сервер отклонил запрос: {reason}");
+        throw NtStreamerApiException.FromResponse(response.StatusCode, problem);
     }
 
     public async Task<bool> EnableChannelAsync(string path, CancellationToken ct = default)
@@ -199,7 +197,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ServerMetricsResponse> GetServerMetricsAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/metrics/", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ServerMetricsResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -210,14 +208,14 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         var response = await _httpClient.GetAsync($"api/v1/metrics/channels/{encoded}", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ChannelMetricsResponse>(_jsonOptions, ct);
     }
 
     public async Task<SystemMetricsResponse> GetSystemMetricsAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/system/metrics", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<SystemMetricsResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -237,7 +235,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         };
 
         var response = await _httpClient.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -262,7 +260,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         };
 
         var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -270,7 +268,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<IReadOnlyList<UploadFileResponse>> GetStorageFilesAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/storage/files", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<List<UploadFileResponse>>(_jsonOptions, ct)
                ?? new List<UploadFileResponse>();
     }
@@ -307,7 +305,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
             return null;
         }
 
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         var page = await response.Content.ReadFromJsonAsync<StorageFilePageResponse>(_jsonOptions, ct)
                    ?? throw new InvalidOperationException("Empty response");
 
@@ -328,7 +326,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
             return null;
         }
 
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
@@ -348,7 +346,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         var response = await _httpClient.GetAsync($"api/v1/storage/files/{id}", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct);
     }
 
@@ -365,7 +363,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<IReadOnlyList<CaptureDeviceResponse>> GetDevicesAsync(CancellationToken ct = default)
     {
         var response = await _httpClient.GetAsync("api/v1/devices", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<List<CaptureDeviceResponse>>(_jsonOptions, ct) ?? [];
     }
 
@@ -374,7 +372,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         var response = await _httpClient.GetAsync($"api/v1/devices/{WebUtility.UrlEncode(id)}", ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<CaptureDeviceDetailsResponse>(_jsonOptions, ct);
     }
 
@@ -390,9 +388,3 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public void Dispose() => Realtime.Dispose();
 }
 
-/// <summary>
-/// Те поля ProblemDetails, которые имеет смысл показать. Целый <c>ProblemDetails</c> в SDK не взят:
-/// он тянет ссылку на ASP.NET, а нужен только ответ сервера о причине. Публичный: на него ссылается
-/// контекст сериализации, а тот публичный.
-/// </summary>
-public sealed record ProblemResponse(int? Status, string? Title, string? Detail);
