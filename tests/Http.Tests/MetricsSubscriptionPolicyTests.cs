@@ -13,8 +13,15 @@ public class MetricsSubscriptionPolicyTests
             .Should().Be(TimeSpan.FromSeconds(2));
     }
 
+    [Fact]
+    public void LegacyOneSecondDefault_IsRaisedToMinimum()
+    {
+        MetricsSubscriptionPolicy.ResolveInterval(null, TimeSpan.FromSeconds(1))
+            .Should().Be(TimeSpan.FromSeconds(2));
+    }
+
     [Theory]
-    [InlineData(1)]
+    [InlineData(2)]
     [InlineData(60)]
     public void Interval_AllowsInclusiveBounds(int seconds)
     {
@@ -24,6 +31,7 @@ public class MetricsSubscriptionPolicyTests
 
     [Theory]
     [InlineData(0)]
+    [InlineData(1)]
     [InlineData(61)]
     public void Interval_RejectsValuesOutsideBounds(int seconds)
     {

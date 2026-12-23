@@ -137,6 +137,7 @@ public static class WebServerBuilderExtensions
         else
             app.UseCors();
         app.UseWebSockets();
+        app.UseMiddleware<DemoModeWriteGuardMiddleware>();
         app.UseAntiforgery();
         app.UseRateLimiter();
         //app.UseAuthentication();

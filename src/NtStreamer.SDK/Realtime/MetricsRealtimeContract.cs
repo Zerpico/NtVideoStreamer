@@ -11,7 +11,7 @@ public static partial class RealtimeRoutes
 
 public static class MetricsRealtimeLimits
 {
-    public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan MaximumInterval = TimeSpan.FromSeconds(60);
 
     public static void ValidateInterval(TimeSpan? interval)

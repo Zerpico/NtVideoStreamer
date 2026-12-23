@@ -46,7 +46,7 @@ public class MetricsSubscriptionRegistryTests
     public void DifferentIntervals_UseDifferentGroups()
     {
         MetricsSubscriptionRegistry registry = CreateRegistry();
-        MetricsSubscriptionKey fast = Key(null, TimeSpan.FromSeconds(1));
+        MetricsSubscriptionKey fast = Key(null, TimeSpan.FromSeconds(2));
         MetricsSubscriptionKey slow = Key(null, TimeSpan.FromSeconds(5));
 
         registry.Register("one", Guid.NewGuid(), fast);

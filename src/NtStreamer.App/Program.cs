@@ -8,6 +8,7 @@ using NtStreamer.App.Configuration;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Application;
 using NtStreamer.Application.Abstractions;
+using NtStreamer.Core.Access;
 using NtStreamer.Http;
 using NtStreamer.Rtsp;
 using NtStreamer.Rtmp;
@@ -42,6 +43,9 @@ internal static class Program
         });
 
         builder.Services.AddWindowsService(options => options.ServiceName = "NtStreamer");
+
+        // Режим доступа задаётся только окружением и фиксируется на всё время работы процесса.
+        builder.Services.AddSingleton<IServerAccessPolicy>(ServerAccessPolicy.FromEnvironment());
 
         builder.AddCustomConfiguration<ServerConfig>();
 

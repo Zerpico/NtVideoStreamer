@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using NtStreamer.Core.Abstractions.Codecs;
+using NtStreamer.Core.Access;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Infrastructure.Contracts;
@@ -159,8 +160,12 @@ internal static class StorageEndpoint
         return Results.File(content, "image/jpeg", entityTag: etag);
     }
 
-    private static async Task<IResult> DeleteFile(Guid id, HttpContext httpContext, IFileStorageRepository storage, CancellationToken cancellationToken)
+    private static async Task<IResult> DeleteFile(Guid id, HttpContext httpContext, IServerAccessPolicy accessPolicy,
+        IFileStorageRepository storage, CancellationToken cancellationToken)
     {
+        if (accessPolicy.IsDemoMode)
+            return DemoModeProblem.Create(httpContext);
+
         try
         {
             bool deleted = await storage.DeleteAsync(id, cancellationToken);
@@ -181,8 +186,13 @@ internal static class StorageEndpoint
         IFileStorageRepository storage,
         IOptions<StorageConfig> storageOptions,
         ILoggerFactory loggerFactory,
+        HttpContext httpContext,
+        IServerAccessPolicy accessPolicy,
         CancellationToken cancellationToken)
     {
+        if (accessPolicy.IsDemoMode)
+            return DemoModeProblem.Create(httpContext);
+
         var logger = loggerFactory.CreateLogger(nameof(StorageEndpoint));
         long maxUploadBytes = storageOptions.Value.EffectiveMaxUploadBytes;
 

@@ -48,7 +48,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
     public async Task<ServerEndpointsResponse> ChangeServerEndpointsAsync(ServerEndpointsRequest request, CancellationToken ct = default)
     {
         var response = await _httpClient.PostAsJsonAsync("api/v1/server/endpoints", request, _jsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ServerEndpointsResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -160,7 +160,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         }
 
         string reason = problem?.Detail ?? problem?.Title ?? $"{(int)response.StatusCode} {response.StatusCode}";
-        throw new HttpRequestException($"Сервер отклонил запрос: {reason}");
+        throw new NtStreamerApiException(reason, response.StatusCode, problem?.Code);
     }
 
     public async Task<bool> EnableChannelAsync(string path, CancellationToken ct = default)
@@ -237,7 +237,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         };
 
         var response = await _httpClient.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -262,7 +262,7 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
         };
 
         var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<UploadFileResponse>(_jsonOptions, ct)
                ?? throw new InvalidOperationException("Empty response");
     }
@@ -395,4 +395,4 @@ public class NtStreamerClient : INtStreamerClient, IDisposable
 /// он тянет ссылку на ASP.NET, а нужен только ответ сервера о причине. Публичный: на него ссылается
 /// контекст сериализации, а тот публичный.
 /// </summary>
-public sealed record ProblemResponse(int? Status, string? Title, string? Detail);
+public sealed record ProblemResponse(int? Status, string? Title, string? Detail, string? Code);

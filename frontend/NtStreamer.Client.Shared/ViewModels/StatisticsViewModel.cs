@@ -16,7 +16,7 @@ public enum StatisticsChartMode
 /// <summary>Подписки и live-состояние вкладки «Статистика».</summary>
 public sealed partial class StatisticsViewModel(ServerCatalog catalog) : ServerViewModelBase(catalog)
 {
-    public static readonly TimeSpan ChannelInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan ChannelInterval = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan SystemInterval = TimeSpan.FromSeconds(2);
     public const int HistoryLength = 30;
 

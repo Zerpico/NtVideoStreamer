@@ -4,6 +4,7 @@ using NtStreamer.Application.Configuration;
 using NtStreamer.Application.Realtime;
 using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Devices;
+using NtStreamer.Core.Access;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Core.Models.Devices;
 using NtStreamer.Core.Models;
@@ -19,6 +20,7 @@ internal sealed class ChannelService : IChannelService
     private readonly IAppConfigurationProvider<ServerConfig> _configProvider;
     private readonly IChannelChangeBus _changes;
     private readonly ILogger<ChannelService> _logger;
+    private readonly IServerAccessPolicy? _accessPolicy;
 
     // Все изменения Sources - read-modify-write: без сериализации два параллельных
     // enable/disable/update теряют изменения друг друга.
@@ -29,7 +31,8 @@ internal sealed class ChannelService : IChannelService
         IChannelRegistry channelRegistry,
         IAppConfigurationProvider<ServerConfig> configProvider,
         IChannelChangeBus changes,
-        ILogger<ChannelService> logger, ChannelStatusStore statuses, ICaptureDeviceService? devices = null)
+        ILogger<ChannelService> logger, ChannelStatusStore statuses, ICaptureDeviceService? devices = null,
+        IServerAccessPolicy? accessPolicy = null)
     {
         _sourceManager = sourceManager;
         _statuses = statuses;
@@ -38,6 +41,7 @@ internal sealed class ChannelService : IChannelService
         _configProvider = configProvider;
         _changes = changes;
         _logger = logger;
+        _accessPolicy = accessPolicy;
     }
 
     public Task<IReadOnlyList<ChannelState>> GetAllChannelsAsync(CancellationToken ct)
@@ -84,6 +88,9 @@ internal sealed class ChannelService : IChannelService
 
     private async Task<T> MutateAsync<T>(Func<Task<T>> action, CancellationToken ct)
     {
+        if (_accessPolicy?.IsDemoMode == true)
+            throw new DemoModeException();
+
         await _mutations.WaitAsync(ct).ConfigureAwait(false);
         try
         {

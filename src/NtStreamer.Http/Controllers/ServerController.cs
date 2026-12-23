@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NtStreamer.Application.Configuration;
+using NtStreamer.Core.Access;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Services;
 using NtStreamer.SDK.Models;
@@ -36,9 +37,13 @@ internal static class ServerEndpoint
     private static async Task<IResult> ChangeEndpoints([FromServices] IAppConfigurationProvider<ServerConfig> configProvider,
         [FromServices] IHostApplicationLifetime lifetime,
         [FromServices] ILoggerFactory loggerFactory,
+        [FromServices] IServerAccessPolicy accessPolicy,
         HttpContext httpContext,
         ServerEndpointsRequest request, CancellationToken ct)
     {
+        if (accessPolicy.IsDemoMode)
+            return DemoModeProblem.Create(httpContext);
+
         StreamTransport[] AllowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp, StreamTransport.Rtmp];
 
         if (request.Protocols is null || request.Protocols.Count == 0)
@@ -112,7 +117,8 @@ internal static class ServerEndpoint
         return response;
     }
 
-    private static Task<IResult> GetServerInfo(CancellationToken cancellationToken)
+    private static Task<IResult> GetServerInfo(CancellationToken cancellationToken,
+        [FromServices] IServerAccessPolicy accessPolicy)
     {
         var serverInfo = new ServerInfoResponse
         {
@@ -120,6 +126,7 @@ internal static class ServerEndpoint
             BuildTime = ServerInfoBuilder.GetBuildTime(),
             CommitHash = ServerInfoBuilder.GetCommitHash(),
             CommitBranch = ServerInfoBuilder.GetCommitBranch(),
+            IsDemoMode = accessPolicy.IsDemoMode,
         };
         return Task.FromResult(Results.Ok(serverInfo));
     }
