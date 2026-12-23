@@ -10,7 +10,7 @@
         <div class="navmenu-body">
             <FluentNav Width="100%">
                 <FluentNavItem Id="@_switchId"
-                               Tooltip="@(Current is null ? "Выбрать сервер" : $"{Current.Name} · {Current.DisplayAddress}")"
+                               Tooltip="@(Current is null ? "Выбрать сервер" : $"{Current.Name} · {StatusLabel(Current)} · {Current.DisplayAddress}")"
                                IconRest="@(new Icons.Regular.Size20.ServerMultiple())"
                                IconActive="@(new Icons.Filled.Size20.ServerMultiple())" />
                 <FluentDivider />
@@ -26,7 +26,7 @@
                     {
                         @* Не Role="Radio": такие пункты вместо OnClick меняют отметку, и переход не происходит. *@
                         <FluentMenuItem @key="server.Id" Label="@server.Name"
-                                        IconStart="@(server == Current ? new Icons.Regular.Size20.Checkmark() : new Icons.Regular.Size20.Server())"
+                                        IconStart="@MenuIcon(server)"
                                         OnClick="@(() => Navigation.NavigateTo(server.Href()))" />
                     }
                     <FluentDivider />
@@ -44,25 +44,56 @@
     {
         <div class="navmenu-search">
             <FluentTextInput @bind-Value="_filter" @bind-Value:after="StateHasChanged"
-                             Immediate="true" Placeholder="Сервер…" Width="100%"
+                             Immediate="true" Placeholder="Название или адрес" Width="100%"
                              AriaLabel="Поиск сервера">
                 <StartTemplate><FluentIcon Value="@(new Icons.Regular.Size16.Search())" /></StartTemplate>
             </FluentTextInput>
         </div>
 
         <div class="navmenu-body">
-            <FluentNav Width="100%" UseSingleExpanded="false">
+            <div class="server-tree">
                 @foreach (var server in VisibleServers)
                 {
-                    <FluentNavCategory @key="server.Id" Title="@server.Name" Tooltip="@server.DisplayAddress"
-                                       Expanded="@IsExpanded(server)"
-                                       ExpandedChanged="@(value => SetExpanded(server, value))"
-                                       IconRest="@(new Icons.Regular.Size20.Server())"
-                                       IconActive="@(new Icons.Filled.Size20.Server())">
-                        <ServerSections Server="server" />
-                    </FluentNavCategory>
+                    var expanded = IsExpanded(server);
+                    <div @key="server.Id" class="server-tree-node @(Current == server ? "is-current" : null)">
+                        <div class="server-tree-row">
+                            <button type="button" class="server-tree-toggle"
+                                    aria-expanded="@expanded"
+                                    aria-label="@(expanded ? "Свернуть" : "Развернуть") @server.Name"
+                                    title="@(expanded ? "Свернуть" : "Развернуть")"
+                                    @onclick="() => ToggleServer(server)">
+                                <FluentIcon Value="@ChevronIcon(expanded)" />
+                            </button>
+                            <button type="button" class="server-tree-main"
+                                    aria-label="@($"{server.Name}, {server.DisplayAddress}, {StatusLabel(server)}")"
+                                    title="@($"{server.Name} · {server.DisplayAddress} · {StatusLabel(server)}")"
+                                    @onclick="() => OpenServer(server)">
+                                <span class="server-tree-icon @AvailabilityClass(server)" aria-hidden="true">
+                                    <FluentIcon Value="@(new Icons.Filled.Size24.Server())"
+                                                Color="Color.Custom" CustomColor="currentColor" />
+                                    @if (server.Availability.State == ServerAvailabilityState.Unavailable)
+                                    {
+                                        <span class="server-tree-slash"></span>
+                                    }
+                                </span>
+                                <span class="server-tree-text">
+                                    <span class="server-tree-name">@server.Name</span>
+                                    <span class="server-tree-address">@server.DisplayAddress</span>
+                                </span>
+                            </button>
+                        </div>
+
+                        @if (expanded)
+                        {
+                            <div class="server-tree-sections">
+                                <FluentNav Width="100%">
+                                    <ServerSections Server="server" />
+                                </FluentNav>
+                            </div>
+                        }
+                    </div>
                 }
-            </FluentNav>
+            </div>
 
             @if (Catalog.Servers.Count == 0)
             {
@@ -87,12 +118,15 @@
     }
     else if (Catalog.Servers.FirstOrDefault() is { } server)
     {
-        <div class="navmenu-server" title="@(Compact ? server.DisplayAddress : null)">
-            <FluentIcon Value="@(new Icons.Regular.Size20.Server())" />
+        <div class="navmenu-server" title="@(Compact ? $"{server.DisplayAddress} · {StatusLabel(server)}" : null)">
+            <FluentIcon Value="@SingleServerIcon(server)" />
             @if (!Compact)
             {
                 <div class="navmenu-server-text">
-                    <FluentText Weight="TextWeight.Semibold" Truncate="true">@server.DisplayAddress</FluentText>
+                    <div class="navmenu-server-state">
+                        <FluentText Weight="TextWeight.Semibold" Truncate="true">@server.DisplayAddress</FluentText>
+                        <ServerAvailabilityStatus Server="server" ShowText="false" />
+                    </div>
                     @if (_version is not null)
                     {
                         <FluentText Size="TextSize.Size200" Class="text-secondary">v@(_version)</FluentText>
@@ -112,6 +146,7 @@
 @code {
     private readonly string _switchId = $"server-switch-{Guid.NewGuid():N}";
     private readonly HashSet<string> _expanded = [];
+    private readonly List<ServerAvailability> _availabilitySubscriptions = [];
     private string? _filter;
     private string? _version;
 
@@ -132,6 +167,7 @@
     {
         Catalog.Changed += OnCatalogChanged;
         Navigation.LocationChanged += OnLocationChanged;
+        SubscribeAvailability();
         UpdateCurrent();
 
         if (!Catalog.IsMultiServer && Catalog.Servers.FirstOrDefault() is { } server)
@@ -157,6 +193,14 @@
             _expanded.Remove(server.Id);
     }
 
+    private void ToggleServer(ServerSession server) => SetExpanded(server, !IsExpanded(server));
+
+    private void OpenServer(ServerSession server)
+    {
+        _expanded.Add(server.Id);
+        Navigation.NavigateTo(server.Href());
+    }
+
     /// <summary>Сервер текущей страницы всегда раскрыт, остальные - как оставил пользователь.</summary>
     private void UpdateCurrent()
     {
@@ -174,12 +218,63 @@
     private void OnCatalogChanged()
     {
         UpdateCurrent();
+        SubscribeAvailability();
         _ = InvokeAsync(StateHasChanged);
     }
+
+    private void SubscribeAvailability()
+    {
+        foreach (var availability in _availabilitySubscriptions)
+            availability.Changed -= OnAvailabilityChanged;
+
+        _availabilitySubscriptions.Clear();
+        foreach (var server in Catalog.Servers)
+        {
+            server.Availability.Changed += OnAvailabilityChanged;
+            _availabilitySubscriptions.Add(server.Availability);
+        }
+    }
+
+    private void OnAvailabilityChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private static string StatusLabel(ServerSession server) => server.Availability.State switch
+    {
+        ServerAvailabilityState.Online => "доступен",
+        ServerAvailabilityState.Unavailable => "недоступен",
+        _ => "проверка связи",
+    };
+
+    private static string AvailabilityClass(ServerSession server) => server.Availability.State switch
+    {
+        ServerAvailabilityState.Online => "is-online",
+        ServerAvailabilityState.Unavailable => "is-unavailable",
+        _ => "is-unknown",
+    };
+
+    private static Icon ChevronIcon(bool expanded) => expanded
+        ? new Icons.Regular.Size16.ChevronDown()
+        : new Icons.Regular.Size16.ChevronRight();
+
+    private Icon MenuIcon(ServerSession server)
+    {
+        if (server.Availability.State == ServerAvailabilityState.Unavailable)
+            return new Icons.Regular.Size20.Warning();
+
+        return server == Current
+            ? new Icons.Regular.Size20.Checkmark()
+            : new Icons.Regular.Size20.Server();
+    }
+
+    private static Icon SingleServerIcon(ServerSession server) =>
+        server.Availability.State == ServerAvailabilityState.Unavailable
+            ? new Icons.Regular.Size20.Warning()
+            : new Icons.Regular.Size20.Server();
 
     public void Dispose()
     {
         Catalog.Changed -= OnCatalogChanged;
         Navigation.LocationChanged -= OnLocationChanged;
+        foreach (var availability in _availabilitySubscriptions)
+            availability.Changed -= OnAvailabilityChanged;
     }
 }

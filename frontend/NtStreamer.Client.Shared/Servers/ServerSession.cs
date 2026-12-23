@@ -16,9 +16,13 @@ public sealed class ServerSession : IDisposable
     {
         Info = info;
         _routePrefix = isMultiServer ? $"s/{Uri.EscapeDataString(info.Id)}" : "";
+        Availability = new ServerAvailability(ServerCatalog.NormalizeAddress(info.Address));
     }
 
     public ServerInfo Info { get; private set; }
+
+    /// <summary>Доступность сервера и фоновая проверка связи.</summary>
+    public ServerAvailability Availability { get; }
 
     public string Id => Info.Id;
 
@@ -52,6 +56,7 @@ public sealed class ServerSession : IDisposable
         _http?.Dispose();
         _client = null;
         _http = null;
+        Availability.Dispose();
     }
 
     internal void UpdateInfo(ServerInfo info)
@@ -64,11 +69,17 @@ public sealed class ServerSession : IDisposable
         _client = null;
         _http = null;
         Info = info;
+        Availability.UpdateAddress(ServerCatalog.NormalizeAddress(info.Address));
     }
 
     private NtStreamerClient CreateClient()
     {
-        _http = new HttpClient { BaseAddress = ServerCatalog.NormalizeAddress(Info.Address) };
+        var address = ServerCatalog.NormalizeAddress(Info.Address);
+        var handler = new ServerAvailabilityHandler(Availability)
+        {
+            InnerHandler = new HttpClientHandler(),
+        };
+        _http = new HttpClient(handler) { BaseAddress = address };
         return new NtStreamerClient(_http, jsonOptions: null);
     }
 

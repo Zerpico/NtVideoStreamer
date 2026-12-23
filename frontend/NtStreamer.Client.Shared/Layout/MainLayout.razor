@@ -38,11 +38,23 @@
     private const int CompactBelowWidth = 1100;
 
     private bool _compact;
+    private bool _connectivityStarted;
     private IWindowViewport? _viewport;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _viewport is not null)
+        if (!firstRender)
+            return;
+
+        if (!_connectivityStarted)
+        {
+            _connectivityStarted = true;
+            var connectivity = Services.GetService<DeviceConnectivity>();
+            if (connectivity is not null)
+                await connectivity.StartAsync();
+        }
+
+        if (_viewport is not null)
             return;
 
         // Сервис регистрирует хост: браузер слушает resize, Desktop - событие окна Photino.

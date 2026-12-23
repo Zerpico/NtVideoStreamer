@@ -10,6 +10,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton(store);
         services.AddSingleton<ServerCatalog>();
+        services.AddSingleton<DeviceConnectivity>();
         services.AddViewModels();
         return services;
     }

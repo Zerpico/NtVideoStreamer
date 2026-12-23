@@ -66,6 +66,7 @@ public sealed class ServerCatalog : IDisposable
         catch
         {
             _servers.Remove(server);
+            server.Dispose();
             throw;
         }
 

@@ -1,0 +1,93 @@
+@implements IDisposable
+
+<span class="server-availability @CssClass" title="@Title" role="status">
+    <span class="server-availability-dot" aria-hidden="true"></span>
+    @if (ShowText)
+    {
+        <span class="server-availability-text">@Text</span>
+    }
+    @if (ShowRetry && Availability.State == ServerAvailabilityState.Unavailable)
+    {
+        <FluentButton Appearance="ButtonAppearance.Subtle" IconOnly="true"
+                      Title="Проверить связь"
+                      Disabled="@Availability.IsChecking"
+                      IconStart="@(new Icons.Regular.Size16.ArrowClockwise())"
+                      OnClick="RetryAsync" />
+    }
+</span>
+
+@code {
+    private ServerSession? _subscribed;
+
+    [Parameter, EditorRequired]
+    public ServerSession Server { get; set; } = default!;
+
+    [Parameter]
+    public bool ShowText { get; set; } = true;
+
+    [Parameter]
+    public bool ShowRetry { get; set; }
+
+    private ServerAvailability Availability => Server.Availability;
+
+    private ServerAvailabilityState State => Availability.State;
+
+    private string CssClass => State switch
+    {
+        ServerAvailabilityState.Online => "is-online",
+        ServerAvailabilityState.Unavailable => "is-unavailable",
+        _ => "is-unknown",
+    };
+
+    private string Text => State switch
+    {
+        ServerAvailabilityState.Online => "Доступен",
+        ServerAvailabilityState.Unavailable => Availability.IsChecking ? "Недоступен · проверка…" : "Недоступен",
+        _ => Availability.IsChecking ? "Проверка…" : "Статус неизвестен",
+    };
+
+    private string Title
+    {
+        get
+        {
+            if (Availability.LastChecked is not { } checkedAt)
+                return Text;
+
+            var time = checkedAt.ToLocalTime().ToString("HH:mm:ss");
+            return State == ServerAvailabilityState.Unavailable
+                ? $"Недоступен. Проверено в {time}"
+                : $"Доступен. Проверено в {time}";
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_subscribed == Server)
+            return;
+
+        if (_subscribed is not null)
+            _subscribed.Availability.Changed -= OnAvailabilityChanged;
+
+        _subscribed = Server;
+        Server.Availability.Changed += OnAvailabilityChanged;
+    }
+
+    private void OnAvailabilityChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task RetryAsync()
+    {
+        try
+        {
+            await Availability.CheckNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_subscribed is not null)
+            _subscribed.Availability.Changed -= OnAvailabilityChanged;
+    }
+}

@@ -1,3 +1,4 @@
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace NtStreamer.Client.Shared.ViewModels;
@@ -10,6 +11,7 @@ namespace NtStreamer.Client.Shared.ViewModels;
 public abstract partial class ViewModelBase : ObservableObject, IDisposable, IAsyncDisposable
 {
     private readonly List<IDisposable> _tracked = [];
+    private readonly List<Action> _failedLoads = [];
     private Func<Action, Task>? _dispatcher;
     private CancellationTokenSource? _active;
     private int _generation;
@@ -62,6 +64,7 @@ public abstract partial class ViewModelBase : ObservableObject, IDisposable, IAs
 
         _pendingSteps = 0;
         IsLoading = false;
+        _failedLoads.Clear();
 
         await OnDeactivatedAsync();
     }
@@ -126,7 +129,44 @@ public abstract partial class ViewModelBase : ObservableObject, IDisposable, IAs
         });
     }
 
-    protected void ReportError(Exception exception) => Error ??= exception.Message;
+    /// <summary>
+    /// Повторить загрузки, которые не удались из-за связи. Вызывается после восстановления сервера
+    /// в потоке UI; успешно загруженные данные и открытые формы при этом не сбрасываются.
+    /// </summary>
+    internal bool RetryFailedLoads()
+    {
+        if (_active is null || _failedLoads.Count == 0)
+            return false;
+
+        var retries = _failedLoads.ToArray();
+        _failedLoads.Clear();
+        Error = null;
+
+        foreach (var retry in retries)
+            retry();
+
+        return true;
+    }
+
+    /// <summary>Загрузка не удалась. Серверные ViewModel используют это, чтобы не пропустить восстановление.</summary>
+    protected virtual void OnLoadFailed()
+    {
+    }
+
+    protected void ReportError(Exception exception) => Error ??= FormatError(exception);
+
+    private static string FormatError(Exception exception) => exception switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Требуется авторизация на сервере.",
+        HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Недостаточно прав для выполнения операции.",
+        HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "Запрошенные данные не найдены на сервере.",
+        HttpRequestException { StatusCode: HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout } =>
+            "Сервер временно недоступен. Попробуйте ещё раз чуть позже.",
+        HttpRequestException { StatusCode: { } status } => $"Сервер вернул ошибку {(int)status}.",
+        HttpRequestException or IOException => "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.",
+        TaskCanceledException or TimeoutException => "Сервер не ответил вовремя. Попробуйте ещё раз.",
+        _ => exception.Message,
+    };
 
     /// <summary>Колбэк привязан к создавшей его активации, а не ко времени получения ответа.</summary>
     protected Action<Action> CaptureUi()
@@ -188,6 +228,8 @@ public abstract partial class ViewModelBase : ObservableObject, IDisposable, IAs
             onUi(() =>
             {
                 ReportError(e);
+                _failedLoads.Add(() => Load(fetch, apply));
+                OnLoadFailed();
                 step.Complete();
             });
         }

@@ -1,6 +1,7 @@
 @* Рамка страницы раздела: заголовок, действия справа и проверка, что сервер найден. *@
+@implements IDisposable
 
-<PageTitle>@AppInfo.FormatTitle(Title)</PageTitle>
+<PageTitle>@AppInfo.FormatTitle(Server?.Availability.State == ServerAvailabilityState.Unavailable ? "Нет связи" : Title)</PageTitle>
 
 @if (Server is null)
 {
@@ -14,6 +15,32 @@
             <FluentLink Href="@ServerRoutes.ServersPage">Открыть список серверов</FluentLink>
         }
     </FluentMessageBar>
+}
+else if (Server.Availability.State == ServerAvailabilityState.Unavailable)
+{
+    <div class="server-offline-page" role="status">
+        <div class="server-offline-icon" aria-hidden="true">
+            <FluentIcon Value="@(new Icons.Regular.Size24.Server())"
+                        Color="Color.Custom" CustomColor="currentColor" />
+            <span class="server-offline-slash"></span>
+        </div>
+        <h1>Нет связи с сервером</h1>
+        <FluentText Size="TextSize.Size300" Class="text-secondary">
+            @(Catalog.IsMultiServer ? $"{Server.Name} · {Server.DisplayAddress}" : Server.DisplayAddress)
+        </FluentText>
+        <FluentText Class="server-offline-message">
+            Не удаётся связаться с сервером. Проверьте подключение и попробуйте ещё раз.
+        </FluentText>
+        <FluentButton Appearance="ButtonAppearance.Primary"
+                      Disabled="@Server.Availability.IsChecking"
+                      IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                      OnClick="RetryAsync">
+            @(Server.Availability.IsChecking ? "Проверяем…" : "Проверить снова")
+        </FluentButton>
+        <FluentText Size="TextSize.Size200" Class="text-secondary server-offline-hint">
+            Страница загрузится автоматически, когда связь восстановится.
+        </FluentText>
+    </div>
 }
 else
 {
@@ -41,6 +68,8 @@ else
 }
 
 @code {
+    private ServerAvailability? _subscribed;
+
     [Inject]
     private ServerCatalog Catalog { get; set; } = default!;
 
@@ -63,4 +92,40 @@ else
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        var availability = Server?.Availability;
+        if (ReferenceEquals(_subscribed, availability))
+            return;
+
+        if (_subscribed is not null)
+            _subscribed.Changed -= OnAvailabilityChanged;
+
+        _subscribed = availability;
+        if (_subscribed is not null)
+            _subscribed.Changed += OnAvailabilityChanged;
+    }
+
+    private void OnAvailabilityChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task RetryAsync()
+    {
+        if (Server is null)
+            return;
+
+        try
+        {
+            await Server.Availability.CheckNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_subscribed is not null)
+            _subscribed.Changed -= OnAvailabilityChanged;
+    }
 }

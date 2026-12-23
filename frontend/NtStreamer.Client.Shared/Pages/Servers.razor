@@ -62,6 +62,7 @@ else
                 <div class="server-row-text">
                     <FluentLink Href="@server.Href()">@server.Name</FluentLink>
                     <FluentText Size="TextSize.Size200" Class="text-secondary">@server.Info.Address</FluentText>
+                    <ServerAvailabilityStatus Server="server" ShowRetry="true" />
                 </div>
                 <FluentSpacer />
                 <FluentButton Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Удалить"
