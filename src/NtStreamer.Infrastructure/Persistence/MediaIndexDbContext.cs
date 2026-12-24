@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using LinqToDB;
 using LinqToDB.Data;
 using LinqToDB.Mapping;
@@ -26,6 +27,8 @@ public sealed class MediaIndexDbContext : DataConnection
     private static MappingSchema BuildMappingSchema()
     {
         var schema = new MappingSchema();
+        schema.SetConverter<DateOnly, string>(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
         var builder = new FluentMappingBuilder(schema);
 
         builder.Entity<FileRecord>()
