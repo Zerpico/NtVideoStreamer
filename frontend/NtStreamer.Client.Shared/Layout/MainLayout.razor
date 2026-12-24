@@ -3,7 +3,7 @@
 @inject IServiceProvider Services
 @using Microsoft.Extensions.DependencyInjection
 
-<FluentLayout>
+<FluentLayout MobileBreakdownWidth="MobileBreakdownWidth">
     <FluentLayoutItem Area="LayoutArea.Header" Class="app-header">
         @* На узком экране FluentLayout прячет боковую панель, и меню открывается этой кнопкой поверх страницы. *@
         <FluentLayoutHamburger Display="HamburgerDisplay.MobileOnly" IconTitle="Меню">
@@ -36,10 +36,21 @@
     /// FluentLayout убирает панель совсем и показывает гамбургер.
     /// </summary>
     private const int CompactBelowWidth = 1100;
+    private const int DefaultMobileBreakdownWidth = 768;
+    private const int AlwaysMobileBreakdownWidth = 100000;
 
     private bool _compact;
+    private bool _forceMobileLayout;
     private bool _connectivityStarted;
     private IWindowViewport? _viewport;
+
+    private int MobileBreakdownWidth => _forceMobileLayout ? AlwaysMobileBreakdownWidth : DefaultMobileBreakdownWidth;
+
+    protected override void OnInitialized()
+    {
+        var formFactor = Services.GetService<IFormFactor>()?.GetFormFactor();
+        _forceMobileLayout = formFactor is "Phone" or "Tablet";
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

@@ -13,6 +13,21 @@
 
 .player:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 
+.player:fullscreen,
+.player.player-pseudo-fullscreen {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+}
+
+.player.player-pseudo-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+}
+
 video {
     position: absolute;
     inset: 0;

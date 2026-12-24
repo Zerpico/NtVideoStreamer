@@ -17,7 +17,7 @@ on:
 jobs:
   meta:
     name: Resolve version
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       version_code: ${{ steps.version.outputs.version_code }}
@@ -52,7 +52,7 @@ jobs:
 
   frontend:
     name: Publish Blazor WASM frontend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -82,7 +82,7 @@ jobs:
 
   tests:
     name: Unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -110,7 +110,7 @@ jobs:
   server-windows:
     name: Build Windows MSI
     needs: [meta, frontend]
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -147,7 +147,7 @@ jobs:
   server-linux:
     name: Build Linux deb
     needs: [meta, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -183,7 +183,7 @@ jobs:
   desktop-windows:
     name: Build Windows desktop client
     needs: meta
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -244,7 +244,7 @@ jobs:
   desktop-linux:
     name: Build Linux desktop client
     needs: meta
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -291,8 +291,8 @@ jobs:
               exit 1
             fi
           done
-          if find "$out" -type f -name '*.pdb' -print -quit | grep -q .; then
-            echo "::error::AOT publish still contains PDB files"
+          if find "$out" -type f \( -name '*.pdb' -o -name '*.dbg' \) -print -quit | grep -q .; then
+            echo "::error::AOT publish still contains debug symbol files"
             exit 1
           fi
 
@@ -312,7 +312,7 @@ jobs:
   android:
     name: Build Android APK
     needs: meta
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -382,7 +382,7 @@ jobs:
             artifact_suffix="android"
             echo "Building signed release APK"
           else
-            args+=("-c" "Debug")
+            args+=("-c" "Debug" "-p:EmbedAssembliesIntoApk=true")
             echo "::warning::Android signing secrets are not configured; building debug APK"
           fi
 
@@ -425,9 +425,7 @@ jobs:
     name: Publish GitHub Release
     if: ${{ inputs.publish_release }}
     needs: [meta, tests, server-windows, server-linux, desktop-windows, desktop-linux, android]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -457,6 +455,7 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |

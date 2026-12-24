@@ -46,6 +46,15 @@ function makeCandidates(options) {
     return result.sort((a, b) => b.score - a.score);
 }
 
+function isFullscreen(container) {
+    return document.fullscreenElement === container || container.classList.contains("player-pseudo-fullscreen");
+}
+
+function setPseudoFullscreen(container, enabled) {
+    container.classList.toggle("player-pseudo-fullscreen", enabled);
+    document.documentElement.classList.toggle("player-fullscreen-locked", enabled);
+}
+
 function publish(session) {
     session.callback.invokeMethodAsync(
         "OnPlayerState",
@@ -55,7 +64,7 @@ function publish(session) {
         session.videoState,
         session.video.muted,
         session.video.volume,
-        document.fullscreenElement === session.container
+        isFullscreen(session.container)
     ).catch(() => {});
 }
 
@@ -349,6 +358,9 @@ function dispose(session) {
     session.container.removeEventListener("focusout", session.onFocusOut);
     document.removeEventListener("keydown", session.onKeyDown);
     document.removeEventListener("fullscreenchange", session.onFullscreenChange);
+    if (document.fullscreenElement === session.container)
+        void document.exitFullscreen().catch(() => {});
+    setPseudoFullscreen(session.container, false);
     session.container.classList.remove("controls-visible");
     sessions.delete(session.video);
 }
@@ -385,7 +397,7 @@ export async function start(container, video, serverAddress, options, hasAudio, 
         if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
         if (!container.matches(":hover") && !container.contains(document.activeElement)) return;
         event.preventDefault();
-        void toggleFullscreen(container);
+        void toggleFullscreen(container, session.video);
     };
     session.onFullscreenChange = () => publish(session);
     video.addEventListener("playing", session.onPlaying);
@@ -444,9 +456,31 @@ export function setVolume(video, volume) {
     publish(session);
 }
 
-export async function toggleFullscreen(container) {
-    try {
-        if (document.fullscreenElement === container) await document.exitFullscreen();
-        else await container.requestFullscreen();
-    } catch { }
+export async function toggleFullscreen(container, video) {
+    const session = video ? sessions.get(video) : null;
+
+    if (container.classList.contains("player-pseudo-fullscreen")) {
+        setPseudoFullscreen(container, false);
+        if (session) publish(session);
+        return;
+    }
+
+    if (document.fullscreenElement === container) {
+        try { await document.exitFullscreen(); } catch { }
+        if (session) publish(session);
+        return;
+    }
+
+    if (typeof container.requestFullscreen === "function") {
+        try {
+            await container.requestFullscreen();
+            if (document.fullscreenElement === container) {
+                if (session) publish(session);
+                return;
+            }
+        } catch { }
+    }
+
+    setPseudoFullscreen(container, true);
+    if (session) publish(session);
 }
