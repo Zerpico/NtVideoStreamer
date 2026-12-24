@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [string]$FrontendDir,
+    [string]$Version,
     [switch]$PublishOnly
 )
 
@@ -14,13 +16,30 @@ $webOutput = Join-Path $publishRoot 'frontend-dist'
 $appOutput = Join-Path $publishRoot 'NtStreamer-win-x64'
 $installerOutput = Join-Path $publishRoot 'installers'
 $appProject = Join-Path $repoRoot 'src/NtStreamer.App/App.csproj'
-$webProject = Join-Path $repoRoot 'frontend/NtStreamer.Client.Web/Client.Web.csproj'
-$appProjectXml = [xml](Get-Content $appProject -Raw)
-$versionNode = $appProjectXml.SelectSingleNode('/Project/PropertyGroup/Version')
-if ($null -eq $versionNode) {
-    throw "Could not read the app version from $appProject"
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $appProjectXml = [xml](Get-Content $appProject -Raw)
+    $versionNode = $appProjectXml.SelectSingleNode('/Project/PropertyGroup/Version')
+    if ($null -eq $versionNode) {
+        throw "Could not read the app version from $appProject"
+    }
+    $Version = $versionNode.InnerText.Trim()
 }
-$version = $versionNode.InnerText.Trim()
+$resolvedVersion = $Version.Trim()
+if ([string]::IsNullOrWhiteSpace($resolvedVersion)) {
+    throw 'Application version is empty'
+}
+
+$usePrebuiltFrontend = -not [string]::IsNullOrWhiteSpace($FrontendDir)
+if ($usePrebuiltFrontend) {
+    $webOutput = (Resolve-Path -LiteralPath $FrontendDir).Path
+    if (-not (Test-Path -LiteralPath (Join-Path $webOutput 'wwwroot') -PathType Container)) {
+        throw "Prebuilt frontend is missing wwwroot: $webOutput"
+    }
+    if (-not (Get-ChildItem -LiteralPath $webOutput -Filter '*.staticwebassets.endpoints.json' -File)) {
+        throw "Prebuilt frontend is missing *.staticwebassets.endpoints.json: $webOutput"
+    }
+}
 
 function Invoke-Dotnet([string[]]$Arguments) {
     & dotnet @Arguments
@@ -29,33 +48,37 @@ function Invoke-Dotnet([string[]]$Arguments) {
     }
 }
 
-if (-not ((dotnet workload list 2>$null) -match 'wasm-tools')) {
-    throw "The wasm-tools workload is required. Install it with: dotnet workload install wasm-tools"
-}
+if (-not $usePrebuiltFrontend) {
+    if (-not ((dotnet workload list 2>$null) -match 'wasm-tools')) {
+        throw "The wasm-tools workload is required. Install it with: dotnet workload install wasm-tools"
+    }
 
-Write-Host '[1/3] Publishing standalone WebAssembly client'
-if (Test-Path $webOutput) { Remove-Item $webOutput -Recurse -Force }
-$tempBuildDirectory = Join-Path $repoRoot '.tmpbuild'
-New-Item -ItemType Directory -Path $tempBuildDirectory -Force | Out-Null
-$originalTemp = $env:TEMP
-$originalTmp = $env:TMP
-$originalTmpDir = $env:TMPDIR
-try {
-    $env:TEMP = $tempBuildDirectory
-    $env:TMP = $tempBuildDirectory
-    $env:TMPDIR = $tempBuildDirectory
-    Invoke-Dotnet @(
-        'publish', $webProject,
-        '--configuration', 'Release',
-        '--output', $webOutput,
-        '-p:RunAOTCompilation=true',
-        '-p:InvariantGlobalization=true',
-        '-p:BlazorEnableTimeZoneSupport=false'
-    )
-} finally {
-    if ($null -eq $originalTemp) { Remove-Item Env:TEMP -ErrorAction SilentlyContinue } else { $env:TEMP = $originalTemp }
-    if ($null -eq $originalTmp) { Remove-Item Env:TMP -ErrorAction SilentlyContinue } else { $env:TMP = $originalTmp }
-    if ($null -eq $originalTmpDir) { Remove-Item Env:TMPDIR -ErrorAction SilentlyContinue } else { $env:TMPDIR = $originalTmpDir }
+    Write-Host '[1/3] Publishing standalone WebAssembly client'
+    if (Test-Path $webOutput) { Remove-Item $webOutput -Recurse -Force }
+    $tempBuildDirectory = Join-Path $repoRoot '.tmpbuild'
+    New-Item -ItemType Directory -Path $tempBuildDirectory -Force | Out-Null
+    $originalTemp = $env:TEMP
+    $originalTmp = $env:TMP
+    $originalTmpDir = $env:TMPDIR
+    try {
+        $env:TEMP = $tempBuildDirectory
+        $env:TMP = $tempBuildDirectory
+        $env:TMPDIR = $tempBuildDirectory
+        Invoke-Dotnet @(
+            'publish', (Join-Path $repoRoot 'frontend/NtStreamer.Client.Web/Client.Web.csproj'),
+            '--configuration', 'Release',
+            '--output', $webOutput,
+            '-p:RunAOTCompilation=true',
+            '-p:InvariantGlobalization=true',
+            '-p:BlazorEnableTimeZoneSupport=false'
+        )
+    } finally {
+        if ($null -eq $originalTemp) { Remove-Item Env:TEMP -ErrorAction SilentlyContinue } else { $env:TEMP = $originalTemp }
+        if ($null -eq $originalTmp) { Remove-Item Env:TMP -ErrorAction SilentlyContinue } else { $env:TMP = $originalTmp }
+        if ($null -eq $originalTmpDir) { Remove-Item Env:TMPDIR -ErrorAction SilentlyContinue } else { $env:TMPDIR = $originalTmpDir }
+    }
+} else {
+    Write-Host "Using prebuilt frontend from $webOutput"
 }
 
 Write-Host '[2/3] Publishing self-contained trimmed backend (win-x64)'
@@ -66,6 +89,7 @@ Invoke-Dotnet @(
     '--runtime', 'win-x64',
     '--self-contained', 'true',
     '--output', $appOutput,
+    "-p:Version=$resolvedVersion",
     '-p:SelfContained=true',
     '-p:PublishTrimmed=true',
     '-p:TrimMode=partial',
@@ -93,10 +117,10 @@ if (-not $PublishOnly) {
         'build', $wixProject,
         '--configuration', 'Release',
         "-p:AppPublishDir=$appOutput",
-        "-p:AppVersion=$version"
+        "-p:AppVersion=$resolvedVersion"
     )
     $msiSource = Join-Path $PSScriptRoot 'windows/bin/Release/NtStreamer.msi'
-    $msiTarget = Join-Path $installerOutput "NtStreamer-$version-win-x64.msi"
+    $msiTarget = Join-Path $installerOutput "NtStreamer-$resolvedVersion-win-x64.msi"
     if (-not (Test-Path $msiSource)) {
         throw "WiX build succeeded but MSI was not found at $msiSource"
     }

@@ -1,0 +1,471 @@
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      publish_release:
+        description: Collect artifacts and publish them as a GitHub Release
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' src/NtStreamer.App/App.csproj | head -n 1 | tr -d '\r')"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unsupported version '$version': expected X.Y.Z or tag vX.Y.Z"
+            exit 1
+          fi
+          IFS='.' read -r major minor patch <<< "$version"
+          major=$((10#$major))
+          minor=$((10#$minor))
+          patch=$((10#$patch))
+          if (( minor > 999 || patch > 999 )); then
+            echo "::error::Version '$version' has minor or patch above 999"
+            exit 1
+          fi
+          version_code=$((major * 1000000 + minor * 1000 + patch))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: Publish Blazor WASM frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      - name: Publish frontend
+        run: bash ci/publish-frontend.sh "$GITHUB_WORKSPACE/publish/frontend-dist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-wasm
+          path: publish/frontend-dist
+          if-no-files-found: error
+          retention-days: 7
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in tests/*.Tests/*.Tests.csproj; do
+            echo "::group::$project"
+            dotnet test "$project" --configuration Release --logger "console;verbosity=minimal"
+            echo "::endgroup::"
+          done
+
+  server-windows:
+    name: Build Windows MSI
+    needs: [meta, frontend]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-wasm
+          path: publish/frontend-dist
+
+      - name: Publish backend and build MSI
+        shell: pwsh
+        run: |
+          ./ci/build-windows.ps1 `
+            -FrontendDir "$env:GITHUB_WORKSPACE\publish\frontend-dist" `
+            -Version "${{ needs.meta.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-msi
+          path: publish/installers/NtStreamer-*-win-x64.msi
+          if-no-files-found: error
+          retention-days: 7
+
+  server-linux:
+    name: Build Linux deb
+    needs: [meta, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-wasm
+          path: publish/frontend-dist
+
+      - name: Publish backend and build deb
+        run: |
+          bash ci/build-linux.sh \
+            --frontend-dir "$GITHUB_WORKSPACE/publish/frontend-dist" \
+            --version "${{ needs.meta.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-deb
+          path: publish/installers/NtStreamer_*_amd64.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-windows:
+    name: Build Windows desktop client
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Publish NativeAOT desktop client and archive
+        shell: pwsh
+        run: |
+          $version = '${{ needs.meta.outputs.version }}'
+          $out = 'publish/desktop-win-x64'
+          $stage = "publish/stage/NtStreamer.Client-$version-win-x64"
+          $archive = "publish/artifacts/NtStreamer.Client-$version-win-x64.zip"
+
+          dotnet publish frontend/NtStreamer.Client.Desktop/Client.Desktop.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            -p:PublishAot=true `
+            --output $out `
+            "-p:Version=$version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $required = @(
+            "$out/NtStreamer.Client.Desktop.exe",
+            "$out/wwwroot/index.html",
+            "$out/PhotinoX.Native.dll",
+            "$out/WebView2Loader.dll",
+            "$out/libSkiaSharp.dll",
+            "$out/libHarfBuzzSharp.dll"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Missing $file after AOT publish" }
+          }
+          if (@(Get-ChildItem -LiteralPath $out -Recurse -Filter '*.pdb').Count -ne 0) {
+            throw "AOT publish still contains PDB files"
+          }
+
+          New-Item -ItemType Directory -Force -Path $stage, (Split-Path -Parent $archive) | Out-Null
+          Copy-Item -Path "$out/*" -Destination $stage -Recurse -Force
+          Copy-Item -Path LICENSE -Destination $stage -Force
+          Compress-Archive -Path $stage -DestinationPath $archive -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-win-x64
+          path: publish/artifacts/NtStreamer.Client-*-win-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-linux:
+    name: Build Linux desktop client
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Install NativeAOT toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev build-essential
+
+      - name: Publish NativeAOT desktop client and archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.meta.outputs.version }}"
+          out="publish/desktop-linux-x64"
+          stage="publish/stage/NtStreamer.Client-${version}-linux-x64"
+          archive="publish/artifacts/NtStreamer.Client-${version}-linux-x64.tar.gz"
+
+          dotnet publish frontend/NtStreamer.Client.Desktop/Client.Desktop.csproj \
+            --configuration Release \
+            --runtime linux-x64 \
+            -p:PublishAot=true \
+            --output "$out" \
+            "-p:Version=$version"
+
+          for file in \
+            "$out/NtStreamer.Client.Desktop" \
+            "$out/wwwroot/index.html" \
+            "$out/PhotinoX.Native.so" \
+            "$out/libSkiaSharp.so" \
+            "$out/libHarfBuzzSharp.so"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Missing $file after AOT publish"
+              exit 1
+            fi
+          done
+          if find "$out" -type f -name '*.pdb' -print -quit | grep -q .; then
+            echo "::error::AOT publish still contains PDB files"
+            exit 1
+          fi
+
+          rm -rf "$stage"
+          mkdir -p "$stage" "$(dirname "$archive")"
+          cp -a "$out/." "$stage/"
+          cp LICENSE "$stage/"
+          tar -C publish/stage -czf "$archive" "NtStreamer.Client-${version}-linux-x64"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-x64
+          path: publish/artifacts/NtStreamer.Client-*-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Build Android APK
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Install Android workload
+        run: dotnet workload install maui-android
+
+      - name: Publish Android APK
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          VERSION_CODE: ${{ needs.meta.outputs.version_code }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+
+          has_keystore=false
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" ]]; then
+            has_keystore=true
+          elif [[ "$PUBLISH_RELEASE" == "true" ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets are required for release builds"
+            exit 1
+          elif [[ -n "$ANDROID_KEYSTORE_BASE64" || -n "$ANDROID_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Only one Android signing secret is configured; set both ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+
+          args=(
+            "frontend/NtStreamer.Client.Android/Client.Android.csproj"
+            "-f" "net10.0-android"
+            "-p:ApplicationDisplayVersion=$VERSION"
+            "-p:ApplicationVersion=$VERSION_CODE"
+          )
+          artifact_suffix="android-debug"
+          keystore_path=""
+
+          if [[ "$has_keystore" == "true" ]]; then
+            keystore_path="$RUNNER_TEMP/ntstreamer.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore_path"
+            chmod 600 "$keystore_path"
+            export AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
+            export AndroidSigningKeyPass="$ANDROID_KEYSTORE_PASSWORD"
+            args+=(
+              "-c" "Release"
+              "-p:AndroidPackageFormat=apk"
+              "-p:AndroidKeyStore=true"
+              "-p:AndroidSigningKeyStore=$keystore_path"
+              "-p:AndroidSigningKeyAlias=ntstreamer"
+            )
+            artifact_suffix="android"
+            echo "Building signed release APK"
+          else
+            args+=("-c" "Debug")
+            echo "::warning::Android signing secrets are not configured; building debug APK"
+          fi
+
+          dotnet publish "${args[@]}"
+
+          apk="$(find frontend/NtStreamer.Client.Android/bin -type f -path '*/publish/*' -name '*-Signed.apk' -print -quit)"
+          if [[ -z "$apk" ]]; then
+            apk="$(find frontend/NtStreamer.Client.Android/bin -type f -name '*-Signed.apk' -print -quit)"
+          fi
+          if [[ -z "$apk" ]]; then
+            echo "::error::Signed APK not found after publish"
+            exit 1
+          fi
+
+          if [[ "$has_keystore" == "true" ]]; then
+            apksigner="$(command -v apksigner || true)"
+            sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            if [[ -z "$apksigner" && -d "$sdk_root/build-tools" ]]; then
+              apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+            fi
+            if [[ -z "$apksigner" ]]; then
+              echo "::error::apksigner not found"
+              exit 1
+            fi
+            "$apksigner" verify --verbose --print-certs "$apk"
+            rm -f "$keystore_path"
+          fi
+
+          mkdir -p publish/artifacts
+          cp "$apk" "publish/artifacts/NtStreamer.Client-${VERSION}-${artifact_suffix}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: publish/artifacts/NtStreamer.Client-*-android*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    if: ${{ inputs.publish_release }}
+    needs: [meta, tests, server-windows, server-linux, desktop-windows, desktop-linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-msi
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-deb
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-win-x64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux-x64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "NtStreamer $VERSION" \
+              --generate-notes
+          fi
