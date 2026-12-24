@@ -37,8 +37,6 @@ public static class WebServerBuilderExtensions
     internal const string ServerInfoCorsPolicy = "server-info";
 
     private const string ApiPathPrefix = "/api";
-    private const string FrameworkPath = "/_framework";
-    private const string ImmutableCacheControl = "public, max-age=31536000, immutable";
     private const string RevalidateCacheControl = "no-cache";
 
     public static WebApplicationBuilder UseHttpServer(this WebApplicationBuilder builder)
@@ -197,12 +195,17 @@ public static class WebServerBuilderExtensions
                 "Метод API не найден",
                 "Такого метода API нет на этом сервере. Возможно, клиент новее сервера."));
 
-        app.UseDefaultFiles();
-        app.UseStaticFiles(new StaticFileOptions
+        var clientManifest = Directory.EnumerateFiles(AppContext.BaseDirectory, "*.staticwebassets.endpoints.json")
+            .Order(StringComparer.Ordinal).FirstOrDefault();
+        if (clientManifest is not null)
         {
-            OnPrepareResponse = static ctx => SetStaticFileCaching(ctx.Context),
-            ServeUnknownFileTypes = true
-        });
+            app.MapStaticAssets(clientManifest);
+        }
+        else
+        {
+            app.UseDefaultFiles();
+            app.UseStaticFiles(new StaticFileOptions { ServeUnknownFileTypes = true });
+        }
 
         // Client-side routes of the web client (/channels/42); paths with a file extension stay 404.
         app.MapFallbackToFile("index.html", new StaticFileOptions
@@ -210,20 +213,6 @@ public static class WebServerBuilderExtensions
             OnPrepareResponse = static ctx => ctx.Context.Response.Headers.CacheControl = RevalidateCacheControl
         });
         return app;
-    }
-
-    /// <summary>
-    /// Files of the .NET WASM runtime (<c>_framework/</c>) have a content hash in their names, so a URL never gets
-    /// other content: they are cached for good. Everything else (index.html, app.css, ...) keeps its URL between
-    /// versions and is revalidated on each use (a cheap 304 by ETag), so an update of the server is picked up at once.
-    /// </summary>
-    private static void SetStaticFileCaching(HttpContext context)
-    {
-        var path = context.Request.Path;
-        var isFingerprinted = path.StartsWithSegments(FrameworkPath) &&
-                              !path.Value!.EndsWith(".map", StringComparison.OrdinalIgnoreCase);
-
-        context.Response.Headers.CacheControl = isFingerprinted ? ImmutableCacheControl : RevalidateCacheControl;
     }
 
     private static void AddHealthChecks(this IEndpointRouteBuilder builder)

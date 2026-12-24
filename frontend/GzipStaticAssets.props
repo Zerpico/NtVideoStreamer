@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <CompressionEnabled>true</CompressionEnabled>
+    <EnableDefaultCompressionFormats>false</EnableDefaultCompressionFormats>
+    <BuildCompressionFormats>gzip</BuildCompressionFormats>
+    <PublishCompressionFormats>gzip</PublishCompressionFormats>
+  </PropertyGroup>
+</Project>

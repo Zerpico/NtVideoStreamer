@@ -31,7 +31,6 @@ rm -rf "$web_output"
 dotnet publish frontend/NtStreamer.Client.Web/Client.Web.csproj \
     --configuration Release \
     --output "$web_output" \
-    -p:CompressionEnabled=false \
     -p:RunAOTCompilation=true \
     -p:InvariantGlobalization=true \
     -p:BlazorEnableTimeZoneSupport=false
@@ -55,6 +54,7 @@ echo "[3/3] Merging WebAssembly wwwroot into backend output"
 rm -rf "$app_output/wwwroot"
 mkdir -p "$app_output/wwwroot"
 cp -a "$web_output/wwwroot/." "$app_output/wwwroot/"
+cp "$web_output"/*.staticwebassets.endpoints.json "$app_output/"
 
 echo "Building Debian package"
 bash ci/package-linux.sh "$version"

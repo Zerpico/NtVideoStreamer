@@ -48,7 +48,6 @@ try {
         'publish', $webProject,
         '--configuration', 'Release',
         '--output', $webOutput,
-        '-p:CompressionEnabled=false',
         '-p:RunAOTCompilation=true',
         '-p:InvariantGlobalization=true',
         '-p:BlazorEnableTimeZoneSupport=false'
@@ -81,6 +80,7 @@ $wwwroot = Join-Path $appOutput 'wwwroot'
 if (Test-Path $wwwroot) { Remove-Item $wwwroot -Recurse -Force }
 New-Item -ItemType Directory -Path $wwwroot -Force | Out-Null
 Copy-Item (Join-Path $webOutput 'wwwroot/*') $wwwroot -Recurse -Force
+Copy-Item (Join-Path $webOutput '*.staticwebassets.endpoints.json') $appOutput -Force
 
 if (-not $PublishOnly) {
     Write-Host 'Building WiX MSI'
