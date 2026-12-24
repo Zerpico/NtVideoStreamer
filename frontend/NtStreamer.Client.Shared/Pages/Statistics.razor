@@ -244,7 +244,16 @@
                                     var usedMemory = gpu.MemoryUsedBytes ?? 0;
                                     var memoryPercent = GpuMemoryPercent(gpu);
                                     <section class="system-card gpu-card" @key="gpu.Id">
-                                        <div class="gpu-heading"><div><strong>@gpu.Name</strong><small>@gpu.Vendor · @(gpu.DriverVersion ?? "версия драйвера неизвестна")</small></div><span class="gpu-status">@GpuStatus(gpu.Status)</span></div>
+                                        <div class="gpu-heading">
+                                            <div><strong>@gpu.Name</strong><small>@gpu.Vendor · @(gpu.DriverVersion ?? "версия драйвера неизвестна")</small></div>
+                                            <div class="gpu-badges">
+                                                @if (gpu.UsesSharedMemory)
+                                                {
+                                                    <span class="gpu-shared-memory" title="Видеокарта использует общую системную память">Shared Memory</span>
+                                                }
+                                                <span class="gpu-status">@GpuStatus(gpu.Status)</span>
+                                            </div>
+                                        </div>
                                         @if (totalMemory > 0)
                                         {
                                             <div class="gpu-memory"><div><span>Видеопамять</span><strong>@Units.Bytes(usedMemory) / @Units.Bytes(totalMemory)</strong></div><FluentProgressBar Value="@((int)Math.Round(memoryPercent))" Max="100" /></div>

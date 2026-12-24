@@ -2,11 +2,12 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Abstractions;
 using NtStreamer.Http.Mappers;
+using NtStreamer.Http.Realtime;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.Telemetry.Abstractions;
 
-namespace NtStreamer.Http.Realtime;
+namespace NtStreamer.Http.Services.Metrics;
 
 /// <summary>Публикует сводку и подробные метрики каналов активным подписчикам.</summary>
 internal sealed class ChannelMetricsPublisher : MetricsSubscriptionPublisherBase

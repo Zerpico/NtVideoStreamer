@@ -38,7 +38,7 @@ public sealed partial class ChannelsViewModel(ServerCatalog catalog) : ServerVie
             {
                 try
                 {
-                    return await server.Client.GetChannelsAsync(token);
+                    return await server.Client.Channels.GetChannelsAsync(token);
                 }
                 catch
                 {

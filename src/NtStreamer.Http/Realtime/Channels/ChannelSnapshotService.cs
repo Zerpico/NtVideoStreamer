@@ -42,7 +42,7 @@ internal static class ChannelSnapshotService
                 : SdkChannelChangeKind.Updated,
             Path = state.Source.Path,
             PreviousPath = change.PreviousPath,
-            Channel = DtoMapper.ToChannelInfo(state, legacySizes: false)
+            Channel = ChannelDtoMapper.ToChannelInfo(state, legacySizes: false)
         });
 
         return events;

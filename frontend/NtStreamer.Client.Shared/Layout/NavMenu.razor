@@ -174,7 +174,7 @@
         {
             try
             {
-                _version = (await server.Client.GetServerInfoAsync()).Version;
+                _version = (await server.Client.Server.GetServerInfoAsync()).Version;
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {

@@ -173,7 +173,7 @@ public sealed partial class OverviewViewModel(ServerCatalog catalog) : ServerVie
     {
         var client = server.Client;
 
-        Load(client.GetServerInfoAsync, info => Info = info);
+        Load(client.Server.GetServerInfoAsync, info => Info = info);
 
         // Сначала подписка, потом список: изменения, случившиеся во время запроса, не потеряются.
         Track(await client.Realtime.Channel.SubscribeAsync(
@@ -230,7 +230,7 @@ public sealed partial class OverviewViewModel(ServerCatalog catalog) : ServerVie
     }
 
     private void LoadChannels() =>
-        Load(Server!.Client.GetChannelsAsync, channels => Channels = channels);
+        Load(Server!.Client.Channels.GetChannelsAsync, channels => Channels = channels);
 
     private void ApplyChannelChange(ChannelChangedEvent change)
     {

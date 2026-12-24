@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Realtime;
+using NtStreamer.Http.Services.Metrics;
 using NtStreamer.SDK.Realtime;
 
 namespace NtStreamer.Http.Tests;

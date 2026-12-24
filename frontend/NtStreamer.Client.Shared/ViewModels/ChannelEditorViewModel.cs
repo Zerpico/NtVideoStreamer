@@ -257,7 +257,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             _ = LoadSnapshotAsync(server, value, _snapshotRequest);
         }
 
-        Load(token => server.Client.GetDeviceAsync(value, token), device =>
+        Load(token => server.Client.Devices.GetDeviceAsync(value, token), device =>
         {
             if (VideoDeviceId != value)
                 return;
@@ -280,7 +280,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         IsLoadingSnapshot = true;
         try
         {
-            var snapshot = await server.Client.GetDeviceSnapshotAsync(deviceId, request.Token);
+            var snapshot = await server.Client.Devices.GetDeviceSnapshotAsync(deviceId, request.Token);
             if (ReferenceEquals(_snapshotRequest, request))
             {
                 CameraSnapshot = snapshot is { Length: > 0 } ? snapshot : null;
@@ -312,7 +312,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         if (string.IsNullOrEmpty(value) || Server is not { } server)
             return;
 
-        Load(token => server.Client.GetDeviceAsync(value, token), device =>
+        Load(token => server.Client.Devices.GetDeviceAsync(value, token), device =>
         {
             if (AudioDeviceId != value)
                 return;
@@ -345,7 +345,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         if (Server is not { } server || Cameras.Count > 0)
             return;
 
-        Load(token => server.Client.GetDevicesAsync(token), devices =>
+        Load(token => server.Client.Devices.GetDevicesAsync(token), devices =>
         {
             Cameras = [.. devices.Where(device => device.Type == CaptureDeviceType.Video)];
             Microphones = [.. devices.Where(device => device.Type == CaptureDeviceType.Audio)];
@@ -382,7 +382,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         var originalPath = EditingPath!;
         Load(async token =>
         {
-            var channel = await server.Client.GetChannelAsync(originalPath, token)
+            var channel = await server.Client.Channels.GetChannelAsync(originalPath, token)
                 ?? throw new InvalidOperationException($"Канал «{originalPath}» не найден.");
             if (channel.Source is not (GeneratorSourceConfig or FileSourceConfig or DeviceSourceConfig))
                 throw new InvalidOperationException("Тип источника этого канала не поддерживается.");
@@ -408,7 +408,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                     LoadTranscoding(fileSource.Transcoding);
                     if (fileSource.StorageFileId is { } fileId)
                     {
-                        Load(token => server.Client.GetStorageFileAsync(fileId, token), file =>
+                        Load(token => server.Client.Storage.GetStorageFileAsync(fileId, token), file =>
                         {
                             if (file is not null)
                                 SelectFile(file);
@@ -494,7 +494,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     {
         try
         {
-            var thumbnail = await Server!.Client.GetStorageThumbnailAsync(fileId, request.Token);
+            var thumbnail = await Server!.Client.Storage.GetStorageThumbnailAsync(fileId, request.Token);
             if (requestId == _thumbnailRequestId && File?.Id == fileId)
                 FileThumbnail = thumbnail is { Length: > 0 } ? thumbnail : null;
         }
@@ -552,8 +552,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
 
             const int pageSize = 30;
             StorageFilePageResponse? page = string.IsNullOrWhiteSpace(value)
-                ? await server.Client.GetStorageFilesPageAsync(pageSize, offset, token)
-                : await server.Client.SearchStorageFilesPageAsync(value, pageSize, offset, token);
+                ? await server.Client.Storage.GetStorageFilesPageAsync(pageSize, offset, token)
+                : await server.Client.Storage.SearchStorageFilesPageAsync(value, pageSize, offset, token);
 
             IReadOnlyList<UploadFileResponse> items;
             int total;
@@ -571,7 +571,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 // Старый сервер не имеет v2-поиска и страниц: загружаем полный список только в этом fallback.
                 if (_legacySearchFiles.Count == 0)
                 {
-                    var all = await server.Client.GetStorageFilesAsync(token);
+                    var all = await server.Client.Storage.GetStorageFilesAsync(token);
                     _legacySearchFiles = string.IsNullOrWhiteSpace(value)
                         ? all
                         : all.Where(x => x.Filename.Contains(value, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -632,7 +632,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                     var fileIndex = index;
                     var progress = new Progress<double>(value =>
                         UploadProgress = Math.Clamp((fileIndex + value) / uploads.Count, 0, 1));
-                    var uploaded = await server.Client.UploadStorageFileAsync(upload.Filename, content, upload.Length, progress, uploadToken);
+                    var uploaded = await server.Client.Storage.UploadStorageFileAsync(upload.Filename, content, upload.Length, progress, uploadToken);
                     SelectFile(uploaded);
                     completed++;
                 }
@@ -733,9 +733,9 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         {
             var config = BuildConfig();
             if (IsEditing)
-                return await server.Client.UpdateSourceAsync(EditingPath!, config, _activationToken)
+                return await server.Client.Channels.UpdateSourceAsync(EditingPath!, config, _activationToken)
                     ?? throw new InvalidOperationException($"Канал «{EditingPath}» не найден.");
-            return await server.Client.AddSourceAsync(config, _activationToken);
+            return await server.Client.Channels.AddSourceAsync(config, _activationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NtStreamer.SDK.Problems;
 
-namespace NtStreamer.Http.Infrastructure;
+namespace NtStreamer.Http.Errors;
 
 /// <summary>
 /// Необработанные исключения API превращаются в ProblemDetails с traceId.

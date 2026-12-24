@@ -49,7 +49,6 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(VideoTrackInfoResponse))]
 [JsonSerializable(typeof(AudioTrackInfoResponse))]
 [JsonSerializable(typeof(GenericTrackInfoResponse))]
-[JsonSerializable(typeof(ServerMetricsResponse))]
 [JsonSerializable(typeof(ChannelMetricsResponse))]
 [JsonSerializable(typeof(List<ChannelMetricsResponse>))]
 [JsonSerializable(typeof(TrackMetricsResponse))]

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 using NtStreamer.SDK.Problems;
 
 namespace NtStreamer.Http;

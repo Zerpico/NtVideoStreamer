@@ -1,7 +1,8 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NtStreamer.Http.Realtime;
 
-namespace NtStreamer.Http.Realtime;
+namespace NtStreamer.Http.Services.Metrics;
 
 /// <summary>Общий cadence и shutdown для publishers метрик одного hub.</summary>
 internal abstract class MetricsSubscriptionPublisherBase : BackgroundService

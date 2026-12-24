@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 
-namespace NtStreamer.Http.Realtime;
+namespace NtStreamer.Http.Infrastructure;
 
 internal sealed class SignalRShutdownFilter : IHubFilter
 {

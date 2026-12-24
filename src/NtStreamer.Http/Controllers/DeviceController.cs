@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models.Devices;
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Http.Validation;
 using NtStreamer.Http.Validation.Devices;

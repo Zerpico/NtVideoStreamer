@@ -80,7 +80,7 @@ internal static class SystemMetricsDtoMapper
             : gpu.Utilization
                 .Select(pair => new GpuEngineUsageResponse
                 {
-                    Engine = DtoMapper.ToSdkGpuEngine(pair.Key),
+                    Engine = EnumDtoMapper.ToSdkGpuEngine(pair.Key),
                     Utilization = pair.Value
                 })
                 .ToList(),

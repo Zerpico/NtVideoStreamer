@@ -20,7 +20,7 @@ public sealed class ChannelsHub : Hub, IChannelsHub
     {
         IReadOnlyList<ChannelState> states = await _channels.GetAllChannelsAsync(cancellationToken);
         return states
-            .Select(state => DtoMapper.ToChannelInfo(state, legacySizes: false))
+            .Select(state => ChannelDtoMapper.ToChannelInfo(state, legacySizes: false))
             .ToList();
     }
 }

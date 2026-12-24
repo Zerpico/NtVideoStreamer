@@ -46,7 +46,7 @@ internal static class DeviceDtoMapper
     public static bool TryParseVideoFormat(string value, out VideoFormat format)
     {
         if (Enum.TryParse(value, ignoreCase: true, out SDK.Models.CodecType sdkCodec)
-            && DtoMapper.ToCoreCodecType(sdkCodec) is { } codec and (CodecType.MJPEG or CodecType.H264 or CodecType.HEVC))
+            && EnumDtoMapper.ToCoreCodecType(sdkCodec) is { } codec and (CodecType.MJPEG or CodecType.H264 or CodecType.HEVC))
         {
             format = VideoFormat.Compressed(codec);
             return true;
@@ -70,7 +70,7 @@ internal static class DeviceDtoMapper
         Height = capability.Height,
         PixelFormat = capability.Format.PixelFormat is { } pixel ? ToSdk(pixel) : null,
         Kind = capability.Format.Kind == CoreFormatKind.Compressed ? SdkFormatKind.Compressed : SdkFormatKind.Raw,
-        Codec = capability.Format.Codec is { } codec ? DtoMapper.ToSdkCodecType(codec) : null,
+        Codec = capability.Format.Codec is { } codec ? EnumDtoMapper.ToSdkCodecType(codec) : null,
         Fps = capability.FrameRates.Select(r => Math.Round(r.Value, 2)).Distinct().ToList(),
     };
 
@@ -78,21 +78,21 @@ internal static class DeviceDtoMapper
     {
         SampleRate = new SDK.Models.SampleRate(capability.SampleRate.Hz),
         Channels = capability.Channels,
-        Codec = DtoMapper.ToSdkCodecType(capability.Codec),
+        Codec = EnumDtoMapper.ToSdkCodecType(capability.Codec),
     };
 
     /// <exception cref="ArgumentException">Кодек не PCM-формат Core</exception>
     public static AudioCapability ToCore(AudioCapabilityResponse mode) => new(
         new SampleRate(mode.SampleRate.Hz),
         mode.Channels,
-        DtoMapper.ToCoreCodecType(mode.Codec) ?? throw new ArgumentException($"Неизвестный формат звука {mode.Codec}."));
+        EnumDtoMapper.ToCoreCodecType(mode.Codec) ?? throw new ArgumentException($"Неизвестный формат звука {mode.Codec}."));
 
     public static SDK.Models.DeviceVideoMode ToSdk(Core.Configuration.DeviceVideoMode mode) => new()
     {
         Width = mode.Width,
         Height = mode.Height,
         PixelFormat = mode.PixelFormat is { } pixel ? ToSdk(pixel) : null,
-        Codec = mode.Codec is { } codec ? DtoMapper.ToSdkCodecType(codec) : null,
+        Codec = mode.Codec is { } codec ? EnumDtoMapper.ToSdkCodecType(codec) : null,
         Fps = mode.Fps,
     };
 
@@ -103,7 +103,7 @@ internal static class DeviceDtoMapper
         Height = mode.Height,
         PixelFormat = mode.PixelFormat is { } pixel ? ToCore(pixel) : null,
         Codec = mode.Codec is { } codec
-            ? DtoMapper.ToCoreCodecType(codec) ?? throw new ArgumentException($"Неизвестный кодек {codec}.")
+            ? EnumDtoMapper.ToCoreCodecType(codec) ?? throw new ArgumentException($"Неизвестный кодек {codec}.")
             : null,
         Fps = mode.Fps,
     };

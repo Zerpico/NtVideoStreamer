@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Hosting;
 
-namespace NtStreamer.Http.Realtime;
+namespace NtStreamer.Http.Infrastructure;
 
 /// <summary>Прерывает realtime-соединения до ожидания завершения HTTP-запросов.</summary>
 internal sealed class SignalRConnectionRegistry : IDisposable

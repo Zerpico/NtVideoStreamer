@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using NtStreamer.SDK.Problems;
 
-namespace NtStreamer.Http.Infrastructure;
+namespace NtStreamer.Http.Errors;
 
 /// <summary>Нарушение валидации запроса. Поле — путь параметра/JSON-свойства, а не подпись интерфейса.</summary>
 internal sealed record ApiViolation(

@@ -8,6 +8,11 @@ using NtStreamer.Telemetry;
 
 namespace NtStreamer.Http.Controllers;
 
+/// <summary>
+/// Устаревший endpoint системных метрик. Оставлен для обратной совместимости;
+/// используйте <see cref="MetricsEndpoint"/>: <c>GET /api/v{version}/metrics/system</c>.
+/// </summary>
+[Obsolete("Устаревший endpoint. Используйте GET /api/v{version}/metrics/system.")]
 internal static class SystemMetricsEndpoint
 {
     internal static IEndpointRouteBuilder MapSystemMetrics(this IEndpointRouteBuilder builder, ApiVersionSet versionSet)
@@ -17,6 +22,8 @@ internal static class SystemMetricsEndpoint
            .WithTags("System")
            .WithApiVersionSet(versionSet)
            .MapToApiVersion(1);
+
+        systemMetrics.WithMetadata(new ObsoleteAttribute("API v1 /system/metrics устарел; используйте /api/v1/metrics/system."));
 
         systemMetrics.MapGet("/metrics", GetSystemMetrics).Produces<SystemMetricsResponse>();
         return builder;
