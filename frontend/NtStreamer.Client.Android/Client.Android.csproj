@@ -10,8 +10,8 @@
     <Nullable>enable</Nullable>
     <EnableDefaultCssItems>false</EnableDefaultCssItems>
     <MauiXamlInflator>SourceGen</MauiXamlInflator>
-    <ApplicationTitle>frontend3</ApplicationTitle>
-    <ApplicationId>com.companyname.frontend3</ApplicationId>
+    <ApplicationTitle>NtStreamer</ApplicationTitle>
+    <ApplicationId>com.ntstreamer.client</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
