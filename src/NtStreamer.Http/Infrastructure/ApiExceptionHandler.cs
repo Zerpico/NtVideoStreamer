@@ -41,11 +41,11 @@ internal sealed class ApiExceptionHandler(
 
         switch (exception)
         {
-            case BadHttpRequestException { InnerException: JsonException } or JsonException:
+            case var _ when IsInvalidJson(exception):
                 statusCode = StatusCodes.Status400BadRequest;
                 code = ApiProblemCodes.InvalidJson;
                 title = "Некорректный запрос";
-                detail = "Тело запроса не является корректным JSON.";
+                detail = "Тело запроса не является корректным JSON или не соответствует ожидаемой структуре.";
                 logger.LogWarning(exception, "Некорректный JSON в запросе {Method} {Path}",
                     httpContext.Request.Method, httpContext.Request.Path);
                 break;
@@ -82,4 +82,10 @@ internal sealed class ApiExceptionHandler(
         await ApiProblems.Problem(statusCode, code, title, detail).ExecuteAsync(httpContext);
         return true;
     }
+
+    private static bool IsInvalidJson(Exception exception) =>
+        exception is JsonException
+        || exception is BadHttpRequestException { InnerException: JsonException }
+        || (exception is NotSupportedException
+            && exception.Message.Contains("JSON payload for polymorphic", StringComparison.Ordinal));
 }

@@ -7,9 +7,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Application.Configuration;
 using NtStreamer.Core.Configuration;
-using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Services;
-using NtStreamer.SDK.Problems;
+using NtStreamer.Http.Validation;
+using NtStreamer.Http.Validation.Server;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
@@ -30,7 +30,8 @@ internal static class ServerEndpoint
         serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfoResponse>().AllowAnonymous()
             .RequireCors(WebServerBuilderExtensions.ServerInfoCorsPolicy);
         serverInfoV1.MapGet("/endpoints", GetEndpoints).Produces<ServerEndpointsResponse>().AllowAnonymous();
-        serverInfoV1.MapPost("/endpoints", ChangeEndpoints).Produces<ServerEndpointsResponse>(200).Produces(400).AllowAnonymous();
+        serverInfoV1.MapPost("/endpoints", ChangeEndpoints).Produces<ServerEndpointsResponse>(200).Produces(400).AllowAnonymous()
+            .WithValidation<ServerEndpointsValidation>();
         return builder;
     }
 
@@ -40,34 +41,7 @@ internal static class ServerEndpoint
         HttpContext httpContext,
         ServerEndpointsRequest request, CancellationToken ct)
     {
-        StreamTransport[] allowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp, StreamTransport.Rtmp];
-        var validation = new ApiValidation();
-
-        if (request.Protocols is null || request.Protocols.Count == 0)
-        {
-            validation.Add("protocols", ApiProblemCodes.Required, "Укажите хотя бы один протокол.");
-        }
-        else
-        {
-            if (!request.Protocols.All(p => allowedProtocols.Contains(p.Name)))
-            {
-                validation.Add("protocols", ApiProblemCodes.UnsupportedValue,
-                    "Поддерживаются только протоколы HTTP, RTSP и RTMP.",
-                    new Dictionary<string, object?> { ["allowed"] = new[] { "http", "rtsp", "rtmp" } });
-            }
-
-            if (request.Protocols.Any(p => p.Port == 0))
-            {
-                validation.Add("protocols.port", ApiProblemCodes.OutOfRange,
-                    "Порты протоколов должны быть от 1 до 65535.",
-                    new Dictionary<string, object?> { ["min"] = 1, ["max"] = 65535 });
-            }
-        }
-
-        if (validation.HasErrors)
-            return validation.ToResult();
-
-        var protocols = request.Protocols!;
+        var protocols = request.Protocols;
         var current = configProvider.Current;
         current.Http = new HttpConfig
         {

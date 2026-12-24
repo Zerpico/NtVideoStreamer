@@ -8,6 +8,8 @@ using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models.Devices;
 using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Mappers;
+using NtStreamer.Http.Validation;
+using NtStreamer.Http.Validation.Devices;
 using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Models.Responses;
 
@@ -38,7 +40,8 @@ internal static class DeviceEndpoint
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .ProducesProblem(StatusCodes.Status504GatewayTimeout);
+            .ProducesProblem(StatusCodes.Status504GatewayTimeout)
+            .WithValidation<DeviceSnapshotValidation>();
 
         return builder;
     }
@@ -47,39 +50,20 @@ internal static class DeviceEndpoint
     /// Один кадр с камеры в JPEG. Без параметров сохраняет текущий режим, если он подходит для JPEG.
     /// Иначе выбирает самый крупный подходящий режим.
     /// </summary>
-    private static async Task<IResult> GetSnapshot(
-        string id,
-        int? width,
-        int? height,
-        string? format,
+    private static async Task<IResult> GetSnapshot(string id, [AsParameters] DeviceSnapshotRequest request,
         HttpContext http,
         ICaptureDeviceService devices,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        var validation = new ApiValidation();
-        if (width is <= 0)
-            validation.Add("width", ApiProblemCodes.OutOfRange, "Ширина должна быть положительной.", new Dictionary<string, object?> { ["min"] = 1 });
-        if (height is <= 0)
-            validation.Add("height", ApiProblemCodes.OutOfRange, "Высота должна быть положительной.", new Dictionary<string, object?> { ["min"] = 1 });
-
         VideoFormat? videoFormat = null;
-        if (!string.IsNullOrWhiteSpace(format))
+        if (!string.IsNullOrWhiteSpace(request.Format))
         {
-            if (!DeviceDtoMapper.TryParseVideoFormat(format.Trim(), out var parsed))
-            {
-                validation.Add("format", ApiProblemCodes.UnsupportedValue, $"Неизвестный формат кадра «{format}».");
-            }
-            else
-            {
-                videoFormat = parsed;
-            }
+            DeviceDtoMapper.TryParseVideoFormat(request.Format.Trim(), out var parsedFormat);
+            videoFormat = parsedFormat;
         }
 
-        if (validation.HasErrors)
-            return validation.ToResult();
-
-        var mode = new VideoModeRequest(width, height, videoFormat);
+        var mode = new VideoModeRequest(request.Width, request.Height, videoFormat);
         try
         {
             DeviceSnapshot? snapshot = await devices.GetSnapshotAsync(id, mode, cancellationToken);

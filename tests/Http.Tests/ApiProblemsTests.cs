@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
-using NtStreamer.Http.Infrastructure.Problems;
+using NtStreamer.Http.Infrastructure;
 using NtStreamer.SDK.Problems;
 
 namespace Http.Tests;
@@ -14,9 +14,10 @@ public class ApiProblemsTests
     {
         var httpContext = new DefaultHttpContext { TraceIdentifier = "trace-1" };
         httpContext.Request.Path = "/api/v1/channels";
-        var validation = new ApiValidation()
-            .Required("path", "")
-            .Range("width", 0, 16, 7680);
+        var validation = new ApiValidationResult()
+            .Add("path", ApiProblemCodes.Required, "Поле обязательно для заполнения.")
+            .Add("width", ApiProblemCodes.OutOfRange, "Значение должно быть от 16 до 7680.",
+                new Dictionary<string, object?> { ["min"] = 16, ["max"] = 7680 });
 
         var problem = ApiProblems.Create(
             httpContext,
@@ -47,14 +48,16 @@ public class ApiProblemsTests
     [Fact]
     public void ApiException_UsesServerCodeAndFallbackForOldServer()
     {
-        var problem = new ProblemResponse(
-            409,
-            "Channel already exists",
-            "Канал уже есть",
-            Code: ApiProblemCodes.ChannelAlreadyExists,
-            TraceId: "trace-2",
-            Errors: new Dictionary<string, string[]> { ["path"] = ["Имя занято."] },
-            Violations: [new ProblemViolation("path", ApiProblemCodes.InvalidValue, "Имя занято.")]);
+        var problem = new ProblemResponse
+        {
+            Status = 409,
+            Title = "Channel already exists",
+            Detail = "Канал уже есть",
+            Code = ApiProblemCodes.ChannelAlreadyExists,
+            TraceId = "trace-2",
+            Errors = new Dictionary<string, string[]> { ["path"] = ["Имя занято."] },
+            Violations = [new ProblemViolation("path", ApiProblemCodes.InvalidValue, "Имя занято.")],
+        };
 
         var exception = NtStreamerApiException.FromResponse(HttpStatusCode.Conflict, problem);
 

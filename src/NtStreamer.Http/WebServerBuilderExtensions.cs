@@ -131,6 +131,7 @@ public static class WebServerBuilderExtensions
             options.AddJWT();
             options.OperationFilter<SwaggerDefaultValues>();
             options.DescribeAllParametersInCamelCase();
+            options.SchemaFilter<SourceConfigSchemaFilter>();
         });
     }
 

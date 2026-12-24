@@ -1,8 +1,9 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NtStreamer.SDK.Problems;
-using Microsoft.Extensions.DependencyInjection;
+using NtStreamer.SDK.Serialization;
 
 namespace NtStreamer.Http.Infrastructure;
 
@@ -17,20 +18,13 @@ internal sealed class ApiProblemResult(
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
-        var problem = ApiProblems.Create(httpContext, statusCode, code, title, detail, violations, extensions);
-        var problemService = httpContext.RequestServices.GetService<IProblemDetailsService>();
-        if (problemService is not null
-            && await problemService.TryWriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = httpContext,
-                ProblemDetails = problem,
-            }))
-        {
-            return;
-        }
-
+        var problem = ApiProblems.CreateResponse(httpContext, statusCode, code, title, detail, violations, extensions);
         httpContext.Response.StatusCode = statusCode;
-        await httpContext.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
+        await httpContext.Response.WriteAsJsonAsync(
+            problem,
+            NtStreamerJsonContext.Default.ProblemResponse,
+            contentType: "application/problem+json",
+            cancellationToken: httpContext.RequestAborted);
     }
 }
 
@@ -101,6 +95,80 @@ internal static class ApiProblems
         }
 
         return problem;
+    }
+
+    /// <summary>
+    /// Создаёт типизированный документ для записи через source-generated JSON.
+    /// Это важно для trimmed-сборки: словари и вложенные объекты в ProblemDetails.Extensions
+    /// без метаданных там не сериализуются.
+    /// </summary>
+    public static ProblemResponse CreateResponse(
+        HttpContext httpContext,
+        int statusCode,
+        string code,
+        string title,
+        string detail,
+        IReadOnlyList<ApiViolation>? violations = null,
+        IReadOnlyDictionary<string, object?>? extensions = null)
+    {
+        List<ProblemViolation>? violationDocuments = null;
+        Dictionary<string, string[]>? errors = null;
+
+        if (violations is { Count: > 0 })
+        {
+            violationDocuments = violations.Select(violation => new ProblemViolation(
+                violation.Field,
+                violation.Code,
+                violation.Message,
+                ToJsonParameters(violation.Params))).ToList();
+
+            errors = violations
+                .Where(violation => !string.IsNullOrWhiteSpace(violation.Field))
+                .GroupBy(violation => violation.Field!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(violation => violation.Message).Distinct().ToArray(),
+                    StringComparer.OrdinalIgnoreCase);
+            if (errors.Count == 0)
+                errors = null;
+        }
+
+        return new ProblemResponse
+        {
+            Status = statusCode,
+            Title = title,
+            Detail = detail,
+            Type = TypeUri(code),
+            Instance = httpContext.Request.Path.Value,
+            Code = code,
+            TraceId = GetTraceId(httpContext),
+            Errors = errors,
+            Violations = violationDocuments,
+            Extra = ToJsonParameters(extensions),
+        };
+    }
+
+    private static Dictionary<string, JsonElement>? ToJsonParameters(IReadOnlyDictionary<string, object?>? parameters)
+    {
+        if (parameters is not { Count: > 0 })
+            return null;
+
+        var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var (name, value) in parameters)
+        {
+            result[name] = value switch
+            {
+                null => JsonDocument.Parse("null").RootElement.Clone(),
+                int number => JsonSerializer.SerializeToElement(number, NtStreamerJsonContext.Default.Int32),
+                bool flag => JsonSerializer.SerializeToElement(flag, NtStreamerJsonContext.Default.Boolean),
+                string text => JsonSerializer.SerializeToElement(text, NtStreamerJsonContext.Default.String),
+                string[] array => JsonSerializer.SerializeToElement(array, NtStreamerJsonContext.Default.StringArray),
+                IEnumerable<string> sequence => JsonSerializer.SerializeToElement(sequence.ToArray(), NtStreamerJsonContext.Default.StringArray),
+                _ => JsonSerializer.SerializeToElement(value.ToString(), NtStreamerJsonContext.Default.String),
+            };
+        }
+
+        return result;
     }
 
     public static void Customize(ProblemDetailsContext context)
