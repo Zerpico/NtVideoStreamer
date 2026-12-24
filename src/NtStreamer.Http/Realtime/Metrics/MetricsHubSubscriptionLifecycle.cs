@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Services.Metrics;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Realtime;
 

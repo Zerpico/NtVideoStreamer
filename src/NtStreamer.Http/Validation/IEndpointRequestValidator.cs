@@ -1,4 +1,4 @@
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 
 namespace NtStreamer.Http.Validation;
 

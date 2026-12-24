@@ -8,35 +8,10 @@ namespace NtStreamer.Http.Mappers;
 
 internal static class MetricsDtoMapper
 {
-    public static ServerMetricsResponse ToServerMetrics(IStreamMetricsCatalog catalog)
-    {
-        List<ChannelMetricsResponse> channels = catalog.GetChannels()
-            .Select(channel => ToChannelMetrics(channel, catalog))
-            .ToList();
-
-        var byProtocol = new Dictionary<NtStreamer.SDK.Models.StreamTransport, int>();
-        double totalBitrate = 0;
-        foreach (ChannelMetricsResponse channel in channels)
-        {
-            totalBitrate += channel.TotalBitrate;
-            foreach (var (protocol, count) in channel.SubscribersByProtocol)
-                byProtocol[protocol] = byProtocol.GetValueOrDefault(protocol) + count;
-        }
-
-        return new ServerMetricsResponse
-        {
-            TotalChannels = channels.Count,
-            TotalSubscribers = byProtocol.Values.Sum(),
-            TotalBitrate = totalBitrate,
-            SubscribersByProtocol = byProtocol,
-            Channels = channels
-        };
-    }
-
     public static ChannelMetricsResponse ToChannelMetrics(
         IChannelMetricsSnapshot channel,
         IStreamMetricsCatalog catalog,
-        bool includeSubscribers = true)
+        bool includeSubscribers = false)
     {
         var subscribers = new List<SubscriberMetricsResponse>();
         var byProtocol = new Dictionary<NtStreamer.SDK.Models.StreamTransport, int>();
@@ -47,7 +22,7 @@ internal static class MetricsDtoMapper
             if (connection is null)
                 continue;
 
-            NtStreamer.SDK.Models.StreamTransport protocol = DtoMapper.ToSdkStreamTransport(connection.Protocol);
+            NtStreamer.SDK.Models.StreamTransport protocol = EnumDtoMapper.ToSdkStreamTransport(connection.Protocol);
             byProtocol[protocol] = byProtocol.GetValueOrDefault(protocol) + 1;
 
             if (includeSubscribers)
@@ -112,7 +87,7 @@ internal static class MetricsDtoMapper
             if (connection is null)
                 continue;
 
-            NtStreamer.SDK.Models.StreamTransport protocol = DtoMapper.ToSdkStreamTransport(connection.Protocol);
+            NtStreamer.SDK.Models.StreamTransport protocol = EnumDtoMapper.ToSdkStreamTransport(connection.Protocol);
             byProtocol[protocol] = byProtocol.GetValueOrDefault(protocol) + 1;
         }
 
@@ -154,7 +129,7 @@ internal static class MetricsDtoMapper
         List<StageMetricsResponse> stageResponses = (stages ?? [])
             .Select(stage => new StageMetricsResponse
             {
-                Stage = DtoMapper.ToSdkMetricsStage(stage.Stage),
+                Stage = EnumDtoMapper.ToSdkMetricsStage(stage.Stage),
                 TotalItems = stage.TotalItems,
                 TotalBytes = stage.TotalBytes,
                 Bitrate = stage.Bitrate,
@@ -183,8 +158,8 @@ internal static class MetricsDtoMapper
         };
 
         track.TrackIndex = trackIndex;
-        track.MediaType = DtoMapper.ToSdkMediaType(mediaType);
-        track.Codec = DtoMapper.ToSdkCodecType(info?.Codec ?? default);
+        track.MediaType = EnumDtoMapper.ToSdkMediaType(mediaType);
+        track.Codec = EnumDtoMapper.ToSdkCodecType(info?.Codec ?? default);
         track.Stages = stageResponses;
         return track;
     }

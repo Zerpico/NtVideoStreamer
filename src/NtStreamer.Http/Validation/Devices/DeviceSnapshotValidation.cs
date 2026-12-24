@@ -1,6 +1,6 @@
 using FluentValidation;
 using FluentValidation.Results;
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Http.Validation.FluentValidation;
 using NtStreamer.SDK.Problems;

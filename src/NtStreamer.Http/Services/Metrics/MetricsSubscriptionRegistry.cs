@@ -1,25 +1,9 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Extensions.Options;
 using NtStreamer.Core.Configuration;
+using NtStreamer.Http.Realtime;
 using NtStreamer.SDK.Realtime;
 
-namespace NtStreamer.Http.Realtime;
-
-internal readonly record struct MetricsSubscriptionKey(
-    string? ChannelPath,
-    TimeSpan Interval,
-    bool IncludeSubscribers)
-{
-    public string GroupName
-    {
-        get
-        {
-            string value = $"{ChannelPath ?? string.Empty}\n{Interval.Ticks}\n{IncludeSubscribers}";
-            return $"metrics:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))}";
-        }
-    }
-}
+namespace NtStreamer.Http.Services.Metrics;
 
 public abstract class MetricsSubscriptionRegistry
 {

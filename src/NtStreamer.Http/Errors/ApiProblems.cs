@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Serialization;
 
-namespace NtStreamer.Http.Infrastructure;
+namespace NtStreamer.Http.Errors;
 
 /// <summary>Отложенная запись ProblemDetails: HttpContext передаёт конвейер при выполнении результата.</summary>
 internal sealed class ApiProblemResult(

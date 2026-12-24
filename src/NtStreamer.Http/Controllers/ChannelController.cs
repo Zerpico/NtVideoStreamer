@@ -10,7 +10,7 @@ using NtStreamer.Core.Abstractions;
 using NtStreamer.Core.Abstractions.Devices;
 using NtStreamer.Core.Models.Delivery;
 using NtStreamer.Core.Models.Devices;
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Http.Validation;
 using NtStreamer.Http.Validation.Channels;
@@ -29,8 +29,6 @@ internal static class ChannelEndpoint
             .WithTags("Channels")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(1);
-
-        channels.WithMetadata(new ObsoleteAttribute("API v1 для каналов устарел; используйте v2."));
 
         channels.MapGet("/", GetAllChannels).Produces<IReadOnlyList<ChannelInfoResponse>>();
         channels.MapGet("/{path}", GetChannel).Produces<ChannelInfoResponse>().Produces(404);
@@ -77,7 +75,7 @@ internal static class ChannelEndpoint
     private static async Task<IResult> GetAllChannelsCore(IChannelService service, CancellationToken ct, bool legacySizes)
     {
         IReadOnlyList<ChannelState> states = await service.GetAllChannelsAsync(ct);
-        var result = states.Select(s => DtoMapper.ToChannelInfo(s, legacySizes)).ToList();
+        var result = states.Select(s => ChannelDtoMapper.ToChannelInfo(s, legacySizes)).ToList();
         return Results.Ok(result);
     }
 
@@ -97,7 +95,7 @@ internal static class ChannelEndpoint
         if (state == null)
             return ChannelNotFound(path);
 
-        return Results.Ok(DtoMapper.ToChannelInfo(state, legacySizes));
+        return Results.Ok(ChannelDtoMapper.ToChannelInfo(state, legacySizes));
     }
 
     /// <summary>
@@ -128,15 +126,15 @@ internal static class ChannelEndpoint
             .Select(o => new PlaybackOptionResponse
             {
                 Id = o.Id,
-                Transport = DtoMapper.ToSdkStreamTransport(o.Transport),
-                Container = DtoMapper.ToSdkStreamContainer(o.Container),
+                Transport = EnumDtoMapper.ToSdkStreamTransport(o.Transport),
+                Container = EnumDtoMapper.ToSdkStreamContainer(o.Container),
                 Path = o.Path,
                 Tracks = o.Tracks
                     .Select(t => new PlaybackTrackResponse
                     {
                         Index = t.Index,
-                        MediaType = DtoMapper.ToSdkMediaType(t.MediaType),
-                        CodecType = DtoMapper.ToSdkCodecType(t.CodecType),
+                        MediaType = EnumDtoMapper.ToSdkMediaType(t.MediaType),
+                        CodecType = EnumDtoMapper.ToSdkCodecType(t.CodecType),
                         CodecHint = o.Container is { } c
                             ? StreamCodecCatalog.TryGetCodecHint(c, t.CodecType)
                             : null
@@ -201,7 +199,7 @@ internal static class ChannelEndpoint
         Core.Configuration.SourceConfig config;
         try
         {
-            config = DtoMapper.ToSourceConfig(request);
+            config = SourceConfigDtoMapper.ToSourceConfig(request);
         }
         catch (ArgumentException ex)
         {
@@ -231,7 +229,7 @@ internal static class ChannelEndpoint
         }
 
         return Results.Created($"/api/v{apiVersion}/channels/{state.Source.Path}",
-            DtoMapper.ToChannelInfo(state, apiVersion < 2));
+            ChannelDtoMapper.ToChannelInfo(state, apiVersion < 2));
     }
 
     private static Task<IResult> UpdateSource(string path, SourceConfig request, IChannelService service, ICaptureDeviceService devices, CancellationToken ct)
@@ -250,7 +248,7 @@ internal static class ChannelEndpoint
         Core.Configuration.SourceConfig config;
         try
         {
-            config = DtoMapper.ToSourceConfig(request);
+            config = SourceConfigDtoMapper.ToSourceConfig(request);
         }
         catch (ArgumentException ex)
         {
@@ -274,7 +272,7 @@ internal static class ChannelEndpoint
         if (state == null)
             return ChannelNotFound(decodedPath);
 
-        return Results.Ok(DtoMapper.ToChannelInfo(state, apiVersion < 2));
+        return Results.Ok(ChannelDtoMapper.ToChannelInfo(state, apiVersion < 2));
     }
 
     private static async Task<IResult> RemoveSource(string path, IChannelService service, CancellationToken ct)

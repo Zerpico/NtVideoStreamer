@@ -35,7 +35,7 @@ internal static class MseEndpointHelpers
             var dto = new MsePlaybackStatusResponse
             {
                 Type = SupportType.ready,
-                Container = DtoMapper.ToSdkStreamContainer(container),
+                Container = EnumDtoMapper.ToSdkStreamContainer(container),
                 Mime = mime,
                 Selection = selection
             };
@@ -66,11 +66,11 @@ internal static class MseEndpointHelpers
             var dto = new MsePlaybackStatusResponse
             {
                 Type = SupportType.unsupported,
-                Container = DtoMapper.ToSdkStreamContainer(container),
+                Container = EnumDtoMapper.ToSdkStreamContainer(container),
                 Reason = reason ?? (codecs.Count > 0
                     ? $"Сервер не поддерживает воспроизведение кодека {string.Join(", ", codecs)} через {containerName}"
                     : $"Канал не содержит треков, воспроизводимых через {containerName}"),
-                Codecs = codecs.Select(DtoMapper.ToSdkCodecType).ToList()
+                Codecs = codecs.Select(EnumDtoMapper.ToSdkCodecType).ToList()
             };
 
             var bytes = JsonSerializer.SerializeToUtf8Bytes(dto, JsonOptions);

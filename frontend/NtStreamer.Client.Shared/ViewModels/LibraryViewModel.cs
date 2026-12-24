@@ -182,7 +182,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
 
         try
         {
-            return await server.Client.CheckStorageFileDownloadAsync(fileId, _activeToken)
+            return await server.Client.Storage.CheckStorageFileDownloadAsync(fileId, _activeToken)
                 ? null
                 : "Файл отсутствует в хранилище или был удалён.";
         }
@@ -221,7 +221,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
                     await using var stream = upload.OpenStream();
                     var current = index;
                     var progress = new Progress<double>(value => UploadProgress = Math.Clamp((current + value) / uploads.Count, 0, 1));
-                    var result = await server.Client.UploadStorageFileAsync(upload.Filename, stream, upload.Length, progress, token);
+                    var result = await server.Client.Storage.UploadStorageFileAsync(upload.Filename, stream, upload.Length, progress, token);
                     SelectFile(result);
                     uploadedCount++;
                 }
@@ -283,7 +283,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
         DeleteError = null;
         try
         {
-            if (!await server.Client.DeleteStorageFileAsync(file.Id, _activeToken))
+            if (!await server.Client.Storage.DeleteStorageFileAsync(file.Id, _activeToken))
             {
                 DeleteError = new UiError(
                     "Файл не найден",
@@ -311,7 +311,7 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
     {
         try
         {
-            var thumbnail = await server.Client.GetStorageThumbnailAsync(fileId, request.Token);
+            var thumbnail = await server.Client.Storage.GetStorageThumbnailAsync(fileId, request.Token);
             if (requestId == _thumbnailRequestId && SelectedFile?.Id == fileId)
                 SelectedThumbnail = thumbnail is { Length: > 0 } ? thumbnail : null;
         }
@@ -339,13 +339,13 @@ public sealed partial class LibraryViewModel(ServerCatalog catalog) : ServerView
             return LocalPage(_legacyResults, offset);
 
         StorageFilePageResponse? page = string.IsNullOrWhiteSpace(search)
-            ? await server.Client.GetStorageFilesPageAsync(PageSize, offset, token)
-            : await server.Client.SearchStorageFilesPageAsync(search, PageSize, offset, token);
+            ? await server.Client.Storage.GetStorageFilesPageAsync(PageSize, offset, token)
+            : await server.Client.Storage.SearchStorageFilesPageAsync(search, PageSize, offset, token);
         if (page is not null)
             return new FilePage(page.Items, page.TotalCount, page.Offset + page.Items.Count, page.HasMore, null);
 
         // Fallback for servers that don't yet echo server-side search metadata.
-        var all = await server.Client.GetStorageFilesAsync(token);
+        var all = await server.Client.Storage.GetStorageFilesAsync(token);
         var filtered = string.IsNullOrWhiteSpace(search)
             ? all
             : all.Where(file => file.Filename.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();

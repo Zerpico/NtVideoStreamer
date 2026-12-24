@@ -1,5 +1,5 @@
 using FluentAssertions;
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 using NtStreamer.Http.Validation.Channels;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;

@@ -64,7 +64,7 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
         DeleteError = null;
         try
         {
-            var removed = await server.Client.RemoveSourceAsync(ChannelPath);
+            var removed = await server.Client.Channels.RemoveSourceAsync(ChannelPath);
             if (!removed)
             {
                 DeleteError = new UiError(
@@ -99,12 +99,12 @@ public sealed partial class ChannelViewModel(ServerCatalog catalog) : ServerView
         PlayerFullscreen = false;
 
         if (Source is FileSourceConfig { StorageFileId: { } fileId })
-            Load(token => server.Client.GetStorageFileAsync(fileId, token), file => File = file);
+            Load(token => server.Client.Storage.GetStorageFileAsync(fileId, token), file => File = file);
         var path = ChannelPath;
         if (!string.IsNullOrWhiteSpace(path))
         {
-            Load(token => server.Client.GetPlaybackOptionsAsync(path, token), options => PlaybackOptions = options ?? new PlaybackOptionsResponse());
-            Load(server.Client.GetServerEndpointsAsync, endpoints => Endpoints = endpoints);
+            Load(token => server.Client.Channels.GetPlaybackOptionsAsync(path, token), options => PlaybackOptions = options ?? new PlaybackOptionsResponse());
+            Load(server.Client.Server.GetServerEndpointsAsync, endpoints => Endpoints = endpoints);
         }
         if (!Enabled || string.IsNullOrWhiteSpace(ChannelPath))
             return;

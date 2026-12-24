@@ -11,7 +11,9 @@ internal static class EndpointsMapExtensions
         builder.MapServerInfo(versionSet);
         builder.MapChannels(versionSet);
         builder.MapMetrics(versionSet);
+#pragma warning disable CS0618 // Устаревший endpoint оставлен для обратной совместимости.
         builder.MapSystemMetrics(versionSet);
+#pragma warning restore CS0618
         builder.MapStorage(versionSet);
         builder.MapDevices(versionSet);
         builder.MapMse();

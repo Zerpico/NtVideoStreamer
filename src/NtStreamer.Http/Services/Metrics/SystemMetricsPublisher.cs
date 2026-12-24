@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using NtStreamer.Http.Mappers;
+using NtStreamer.Http.Realtime;
 using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.Telemetry;
 
-namespace NtStreamer.Http.Realtime;
+namespace NtStreamer.Http.Services.Metrics;
 
 /// <summary>Публикует системные метрики только активным группам подписок.</summary>
 internal sealed class SystemMetricsPublisher : MetricsSubscriptionPublisherBase

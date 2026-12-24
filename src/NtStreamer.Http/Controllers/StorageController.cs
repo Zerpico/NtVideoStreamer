@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Configuration;
-using NtStreamer.Http.Infrastructure;
+using NtStreamer.Http.Errors;
 using NtStreamer.Http.Mappers;
 using NtStreamer.Infrastructure.Contracts;
 using NtStreamer.SDK.Problems;
@@ -82,7 +82,7 @@ internal static class StorageEndpoint
         try
         {
             IReadOnlyList<StoredFileInfo> files = await storage.GetFilesAsync(cancellationToken);
-            return Results.Ok(files.Select(f => DtoMapper.ToUploadFileInfo(f)).ToList());
+            return Results.Ok(files.Select(f => StorageDtoMapper.ToUploadFileInfo(f)).ToList());
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -119,7 +119,7 @@ internal static class StorageEndpoint
             StoredFilePage page = string.IsNullOrWhiteSpace(search)
                 ? await storage.GetFilesPageAsync(pageSize, skip, cancellationToken)
                 : await storage.SearchFilesPageAsync(search.Trim(), pageSize, skip, cancellationToken);
-            return Results.Ok(DtoMapper.ToStorageFilePage(page, pageSize, skip, string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+            return Results.Ok(StorageDtoMapper.ToStorageFilePage(page, pageSize, skip, string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -155,7 +155,7 @@ internal static class StorageEndpoint
         try
         {
             StoredFileInfo? info = await storage.GetInfoAsync(id, cancellationToken);
-            return info == null ? FileNotFound(id) : Results.Ok(DtoMapper.ToUploadFileInfo(info));
+            return info == null ? FileNotFound(id) : Results.Ok(StorageDtoMapper.ToUploadFileInfo(info));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -278,7 +278,7 @@ internal static class StorageEndpoint
             logger.LogInformation("Uploaded file '{Filename}' ({Length} bytes) as '{Id}'",
                 stored.Filename, stored.Length, stored.Id);
 
-            return Results.Json(DtoMapper.ToUploadFileInfo(stored, includeThumbnail: true), statusCode: StatusCodes.Status201Created);
+            return Results.Json(StorageDtoMapper.ToUploadFileInfo(stored, includeThumbnail: true), statusCode: StatusCodes.Status201Created);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

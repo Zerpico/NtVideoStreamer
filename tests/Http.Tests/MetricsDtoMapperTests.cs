@@ -28,7 +28,7 @@ public class MetricsDtoMapperTests
     }
 
     [Fact]
-    public void ChannelMetrics_IncludeSubscriberDetailsByDefaultForRestCompatibility()
+    public void ChannelMetrics_ExcludeSubscriberDetailsByDefault()
     {
         var channel = new FakeChannelMetricsSnapshot("cam")
         {
@@ -39,7 +39,8 @@ public class MetricsDtoMapperTests
 
         var response = MetricsDtoMapper.ToChannelMetrics(channel, catalog);
 
-        response.Subscribers.Should().ContainSingle().Which.SubscriberId.Should().Be("viewer");
+        response.Subscribers.Should().BeEmpty();
+        response.SubscribersByProtocol.Should().ContainKey(SdkTransport.Http).WhoseValue.Should().Be(1);
     }
 
     [Fact]

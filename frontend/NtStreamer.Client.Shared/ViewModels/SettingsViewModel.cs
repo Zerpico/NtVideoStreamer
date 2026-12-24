@@ -59,8 +59,8 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
     protected override Task OnActivatedAsync(ServerSession server, CancellationToken ct)
     {
         _activationToken = ct;
-        Load(server.Client.GetServerInfoAsync, info => Info = info);
-        Load(server.Client.GetServerEndpointsAsync, ApplyEndpoints);
+        Load(server.Client.Server.GetServerInfoAsync, info => Info = info);
+        Load(server.Client.Server.GetServerEndpointsAsync, ApplyEndpoints);
         return Task.CompletedTask;
     }
 
@@ -82,7 +82,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
 
         try
         {
-            var response = await server.Client.ChangeServerEndpointsAsync(new ServerEndpointsRequest
+            var response = await server.Client.Server.ChangeServerEndpointsAsync(new ServerEndpointsRequest
             {
                 Protocols =
                 [
@@ -116,7 +116,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
             }
 
             Info = await WaitForRestartAsync(server.Client, _activationToken);
-            ApplyEndpoints(await server.Client.GetServerEndpointsAsync(_activationToken));
+            ApplyEndpoints(await server.Client.Server.GetServerEndpointsAsync(_activationToken));
             SaveStatus = "Порты применены.";
             return newDirectAddress;
         }
@@ -180,7 +180,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
             ct.ThrowIfCancellationRequested();
             try
             {
-                return await client.GetServerInfoAsync(ct);
+                return await client.Server.GetServerInfoAsync(ct);
             }
             catch (HttpRequestException)
             {

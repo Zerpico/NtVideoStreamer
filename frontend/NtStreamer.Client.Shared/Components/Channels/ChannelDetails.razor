@@ -89,7 +89,7 @@
         _switchError = null;
         try
         {
-            var ok = enabled ? await Server.Client.EnableChannelAsync(Channel.Path) : await Server.Client.DisableChannelAsync(Channel.Path);
+            var ok = enabled ? await Server.Client.Channels.EnableChannelAsync(Channel.Path) : await Server.Client.Channels.DisableChannelAsync(Channel.Path);
             if (!ok) _switchError = UiError.Text("Канал не найден", "Не удалось изменить состояние канала: канал уже удалён.", "channel_not_found");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { _switchError = UiError.FromException(ex); }
