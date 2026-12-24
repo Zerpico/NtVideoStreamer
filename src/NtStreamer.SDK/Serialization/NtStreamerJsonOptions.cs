@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Realtime;
 
 namespace NtStreamer.SDK.Serialization;
@@ -80,6 +81,8 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(AudioStreamInfoResponse))]
 [JsonSerializable(typeof(GenericStreamInfoResponse))]
 [JsonSerializable(typeof(ProblemResponse))]
+[JsonSerializable(typeof(ProblemViolation))]
+[JsonSerializable(typeof(List<ProblemViolation>))]
 [JsonSerializable(typeof(CaptureDeviceType))]
 [JsonSerializable(typeof(CaptureBackend))]
 [JsonSerializable(typeof(VideoFormatKind))]

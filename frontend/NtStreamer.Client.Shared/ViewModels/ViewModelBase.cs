@@ -1,5 +1,5 @@
-using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Errors;
 
 namespace NtStreamer.Client.Shared.ViewModels;
 
@@ -25,7 +25,7 @@ public abstract partial class ViewModelBase : ObservableObject, IDisposable, IAs
 
     /// <summary>Первая ошибка загрузки текущей активации.</summary>
     [ObservableProperty]
-    public partial string? Error { get; private set; }
+    public partial UiError? Error { get; private set; }
 
     public bool IsActive => _active is not null;
 
@@ -153,20 +153,7 @@ public abstract partial class ViewModelBase : ObservableObject, IDisposable, IAs
     {
     }
 
-    protected void ReportError(Exception exception) => Error ??= FormatError(exception);
-
-    private static string FormatError(Exception exception) => exception switch
-    {
-        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Требуется авторизация на сервере.",
-        HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Недостаточно прав для выполнения операции.",
-        HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "Запрошенные данные не найдены на сервере.",
-        HttpRequestException { StatusCode: HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout } =>
-            "Сервер временно недоступен. Попробуйте ещё раз чуть позже.",
-        HttpRequestException { StatusCode: { } status } => $"Сервер вернул ошибку {(int)status}.",
-        HttpRequestException or IOException => "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.",
-        TaskCanceledException or TimeoutException => "Сервер не ответил вовремя. Попробуйте ещё раз.",
-        _ => exception.Message,
-    };
+    protected void ReportError(Exception exception) => Error ??= UiError.FromException(exception);
 
     /// <summary>Колбэк привязан к создавшей его активации, а не ко времени получения ответа.</summary>
     protected Action<Action> CaptureUi()

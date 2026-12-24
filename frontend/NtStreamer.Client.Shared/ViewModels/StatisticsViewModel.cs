@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Errors;
 using NtStreamer.Client.Shared.Formatting;
 using NtStreamer.Client.Shared.Servers;
 using NtStreamer.SDK.Models;
@@ -33,7 +34,7 @@ public sealed partial class StatisticsViewModel(ServerCatalog catalog) : ServerV
     [ObservableProperty] public partial ChannelMetricsResponse? SelectedDetail { get; private set; }
     [ObservableProperty] public partial IReadOnlyList<StatisticsTrackViewModel> SelectedTracks { get; private set; } = [];
     [ObservableProperty] public partial string? SelectedChannelPath { get; private set; }
-    [ObservableProperty] public partial string? DetailError { get; private set; }
+    [ObservableProperty] public partial UiError? DetailError { get; private set; }
     [ObservableProperty] public partial bool IsDetailLoading { get; private set; }
     [ObservableProperty] public partial bool ConnectionLost { get; private set; }
     [ObservableProperty] public partial StatisticsChartMode ChartMode { get; set; } = StatisticsChartMode.Latency;
@@ -172,7 +173,7 @@ public sealed partial class StatisticsViewModel(ServerCatalog catalog) : ServerV
                     if (generation != _detailGeneration)
                         return;
                     IsDetailLoading = false;
-                    DetailError = error.Message;
+                    DetailError = UiError.FromException(error);
                     _detailState = RealtimeConnectionState.Disconnected;
                     UpdateConnectionState();
                 }));
@@ -187,7 +188,7 @@ public sealed partial class StatisticsViewModel(ServerCatalog catalog) : ServerV
             if (generation == _detailGeneration)
             {
                 IsDetailLoading = false;
-                DetailError = exception.Message;
+                DetailError = UiError.FromException(exception);
             }
         }
     }

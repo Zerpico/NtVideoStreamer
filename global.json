@@ -1,7 +1,10 @@
 {
   "sdk": {
-    "version": "10.0.404",
+    "version": "10.0.400",
     "rollForward": "latestFeature"
   },
-  "projects": ["src", "test"]
+  "projects": [
+    "src",
+    "test"
+  ]
 }

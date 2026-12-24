@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
+using NtStreamer.Http.Infrastructure;
+using NtStreamer.SDK.Problems;
 
 namespace NtStreamer.Http;
 
@@ -86,16 +88,16 @@ internal static class ApiRateLimiting
         http.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
 
         var problems = http.RequestServices.GetService<IProblemDetailsService>();
-        var problem = new ProblemDetails
-        {
-            Status = StatusCodes.Status429TooManyRequests,
-            Title = "Too many requests",
-            Detail = $"Слишком много запросов. Повторите через {retryAfter} с."
-        };
+        var problem = ApiProblems.Create(
+            http,
+            StatusCodes.Status429TooManyRequests,
+            ApiProblemCodes.RateLimited,
+            "Слишком много запросов",
+            $"Слишком много запросов. Повторите через {retryAfter} с.");
 
         if (problems is null || !await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = http, ProblemDetails = problem }))
         {
-            await http.Response.WriteAsync(problem.Detail, cancellationToken);
+            await http.Response.WriteAsync(problem.Detail ?? "Слишком много запросов.", cancellationToken);
         }
     }
 }

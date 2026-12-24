@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Errors;
 using NtStreamer.Client.Shared.Servers;
 using NtStreamer.SDK;
 using NtStreamer.SDK.Models;
@@ -39,7 +40,7 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
     public partial bool IsSavingSettings { get; private set; }
 
     [ObservableProperty] public partial bool IsRestarting { get; private set; }
-    [ObservableProperty] public partial string? SaveError { get; private set; }
+    [ObservableProperty] public partial UiError? SaveError { get; private set; }
     [ObservableProperty] public partial string? SaveStatus { get; private set; }
 
     private bool PortsChanged => Endpoints is not null
@@ -126,8 +127,11 @@ public sealed partial class SettingsViewModel : ServerViewModelBase
         catch (Exception exception)
         {
             SaveError = exception is TimeoutException
-                ? "Порты сохранены, но сервер пока недоступен. Проверьте состояние службы и адрес подключения."
-                : exception.Message;
+                ? UiError.Text(
+                    "Сервер пока недоступен",
+                    "Порты сохранены, но сервер пока недоступен. Проверьте состояние службы и адрес подключения.",
+                    "server_restart_timeout")
+                : UiError.FromException(exception);
             return null;
         }
         finally

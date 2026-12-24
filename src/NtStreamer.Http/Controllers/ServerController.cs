@@ -5,10 +5,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NtStreamer.Application.Configuration;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Services;
+using NtStreamer.Http.Validation;
+using NtStreamer.Http.Validation.Server;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Requests;
 using NtStreamer.SDK.Models.Responses;
@@ -29,7 +30,8 @@ internal static class ServerEndpoint
         serverInfoV1.MapGet("/", GetServerInfo).Produces<ServerInfoResponse>().AllowAnonymous()
             .RequireCors(WebServerBuilderExtensions.ServerInfoCorsPolicy);
         serverInfoV1.MapGet("/endpoints", GetEndpoints).Produces<ServerEndpointsResponse>().AllowAnonymous();
-        serverInfoV1.MapPost("/endpoints", ChangeEndpoints).Produces<ServerEndpointsResponse>(200).Produces(400).AllowAnonymous();
+        serverInfoV1.MapPost("/endpoints", ChangeEndpoints).Produces<ServerEndpointsResponse>(200).Produces(400).AllowAnonymous()
+            .WithValidation<ServerEndpointsValidation>();
         return builder;
     }
 
@@ -39,38 +41,21 @@ internal static class ServerEndpoint
         HttpContext httpContext,
         ServerEndpointsRequest request, CancellationToken ct)
     {
-        StreamTransport[] AllowedProtocols = [StreamTransport.Http, StreamTransport.Rtsp, StreamTransport.Rtmp];
-
-        if (request.Protocols is null || request.Protocols.Count == 0)
-        {
-            return Results.BadRequest("At least one protocol is required.");
-        }
-
-        if (!request.Protocols.All(p => AllowedProtocols.Contains(p.Name)))
-        {
-            return Results.BadRequest("Only HTTP, RTSP and RTMP protocols are supported.");
-        }
-
-        // Порт 0 отдал бы эфемерный порт и сломал сохранённый конфиг; ushort уже не даёт >65535.
-        if (request.Protocols.Any(p => p.Port == 0))
-        {
-            return Results.BadRequest("Protocol ports must be between 1 and 65535.");
-        }
-
+        var protocols = request.Protocols;
         var current = configProvider.Current;
         current.Http = new HttpConfig
         {
-            Port = request.Protocols.FirstOrDefault(p => p.Name == StreamTransport.Http)?.Port ?? current.Http.Port,
+            Port = protocols.FirstOrDefault(p => p.Name == StreamTransport.Http)?.Port ?? current.Http.Port,
             LogLevel = current.Http.LogLevel
         };
         current.Rtsp = new RtspConfig
         {
-            Port = request.Protocols.FirstOrDefault(p => p.Name == StreamTransport.Rtsp)?.Port ?? current.Rtsp.Port,
+            Port = protocols.FirstOrDefault(p => p.Name == StreamTransport.Rtsp)?.Port ?? current.Rtsp.Port,
             LogLevel = current.Rtsp.LogLevel
         };
         current.Rtmp = new RtmpConfig
         {
-            Port = request.Protocols.FirstOrDefault(p => p.Name == StreamTransport.Rtmp)?.Port ?? current.Rtmp.Port,
+            Port = protocols.FirstOrDefault(p => p.Name == StreamTransport.Rtmp)?.Port ?? current.Rtmp.Port,
             LogLevel = current.Rtmp.LogLevel
         };
 
@@ -85,9 +70,7 @@ internal static class ServerEndpoint
     /// абсолютный адрес потока сам: {scheme}://{host}:{port} + path из /playback.
     /// Здесь же в дальнейшем появится изменение портов (PUT).
     /// </summary>
-    private static Task<IResult> GetEndpoints(
-        HttpContext httpContext,
-        IAppConfigurationProvider<ServerConfig> configProvider)
+    private static Task<IResult> GetEndpoints(HttpContext httpContext, IAppConfigurationProvider<ServerConfig> configProvider)
     {
         // Не IOptions: тот регистрируется как снимок на старте и после сохранения врёт.
         ServerEndpointsResponse response = CreateEndpointsResponse(httpContext, configProvider.Current);

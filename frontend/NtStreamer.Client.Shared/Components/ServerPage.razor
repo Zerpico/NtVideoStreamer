@@ -61,7 +61,7 @@ else
 
     @if (Error is not null)
     {
-        <FluentMessageBar Intent="MessageBarIntent.Error" Class="page-error">@Error</FluentMessageBar>
+        <ErrorAlert Error="Error" />
     }
 
     @ChildContent
@@ -85,7 +85,7 @@ else
 
     /// <summary>Ошибка загрузки, показывается над содержимым.</summary>
     [Parameter]
-    public string? Error { get; set; }
+    public UiError? Error { get; set; }
 
     [Parameter]
     public RenderFragment? Actions { get; set; }

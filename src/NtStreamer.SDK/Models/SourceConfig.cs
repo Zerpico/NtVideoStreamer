@@ -10,7 +10,7 @@ namespace NtStreamer.SDK.Models;
 public abstract class SourceConfig
 {
     public required string Path { get; set; }
-    public bool Enabled { get; set; } = true;
+    public required bool Enabled { get; set; }
 }
 
 public sealed class FileSourceConfig : SourceConfig
@@ -35,10 +35,10 @@ public sealed class FileSourceConfig : SourceConfig
 
 public sealed class GeneratorSourceConfig : SourceConfig
 {
-    public int Width { get; set; } = 640;
-    public int Height { get; set; } = 480;
-    public int Fps { get; set; } = 25;
-    public FrameGeneratorType Pattern { get; set; } = FrameGeneratorType.Box;
+    public required int Width { get; set; }
+    public required int Height { get; set; }
+    public required int Fps { get; set; }
+    public required FrameGeneratorType Pattern { get; set; }
 
     public CodecType? VideoCodec { get; set; }
 
@@ -78,8 +78,8 @@ public sealed class DeviceSourceConfig : SourceConfig
 /// </summary>
 public sealed class DeviceVideoMode
 {
-    public int Width { get; set; }
-    public int Height { get; set; }
+    public required int Width { get; set; }
+    public required int Height { get; set; }
     public PixelFormat? PixelFormat { get; set; }
     public CodecType? Codec { get; set; }
 
@@ -100,7 +100,7 @@ public class TranscodingConfig
 {
     public VideoTranscodeConfig? Video { get; set; }
     public AudioTranscodeConfig? Audio { get; set; }
-    public List<FilterConfig>? Filters { get; set; } = [];
+    public List<FilterConfig>? Filters { get; set; }
 
     public TranscodingConfig Clone() => new()
     {
@@ -112,7 +112,7 @@ public class TranscodingConfig
 
 public class VideoTranscodeConfig
 {
-    public CodecType Codec { get; set; } = CodecType.H264;
+    public required CodecType Codec { get; set; }
 
     /// <summary>Целевая ширина: пусто или 0 - как в источнике, -1 - по пропорции второй стороны,
     /// 0..1 - доля источника, больше 1 - пиксели. Разбор - в <see cref="TranscodeCatalog.Unit"/>.</summary>
@@ -144,9 +144,9 @@ public class VideoTranscodeConfig
 
 public class AudioTranscodeConfig
 {
-    public CodecType Codec { get; set; } = CodecType.AAC;
-    public SampleRate SampleRate { get; set; } = SampleRate.Hz48000;
-    public int Channels { get; set; } = 2;
+    public required CodecType Codec { get; set; }
+    public required SampleRate SampleRate { get; set; }
+    public required int Channels { get; set; }
     public int? Bitrate { get; set; }
 
     public AudioTranscodeConfig Clone() => new()

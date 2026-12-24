@@ -14,7 +14,8 @@ public class SwaggerDefaultValues : IOperationFilter
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
         var apiDescription = context.ApiDescription;
-        operation.Deprecated |= apiDescription.IsDeprecated;
+        operation.Deprecated |= apiDescription.IsDeprecated
+            || apiDescription.ActionDescriptor.EndpointMetadata.OfType<ObsoleteAttribute>().Any();
 
         foreach (var responseType in context.ApiDescription.SupportedResponseTypes)
         {
@@ -42,7 +43,10 @@ public class SwaggerDefaultValues : IOperationFilter
             // REF: https://github.com/domaindrivendev/Swashbuckle.AspNetCore/pull/413
             foreach (var parameter in operation.Parameters)
             {
-                var description = apiDescription.ParameterDescriptions.First(p => p.Name == parameter.Name);
+                var description = apiDescription.ParameterDescriptions
+                    .FirstOrDefault(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
+                if (description is null)
+                    continue;
 
                 parameter.Description ??= description.ModelMetadata?.Description;
             }

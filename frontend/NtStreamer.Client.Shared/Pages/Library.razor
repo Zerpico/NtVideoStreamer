@@ -25,14 +25,14 @@
 
                 @if (ViewModel.FilesError is not null)
                 {
-                    <p class="library-error" role="alert">@ViewModel.FilesError</p>
+                    <ErrorAlert Error="ViewModel.FilesError" />
                 }
 
                 @if (ViewModel.Files.Count == 0 && !ViewModel.IsLoadingFiles && ViewModel.FilesError is null)
                 {
                     <div class="library-empty-list">@(string.IsNullOrWhiteSpace(ViewModel.Search) ? "В хранилище пока нет файлов." : "Ничего не найдено.")</div>
                 }
-                else
+                else if (ViewModel.Files.Count > 0)
                 {
                     <div class="library-file-list" aria-label="Файлы медиатеки">
                         @foreach (var fileItem in ViewModel.Files)
@@ -97,7 +97,7 @@
             <p>Канал, использующий этот файл, может не запуститься. Сам канал не удаляется.</p>
             @if (ViewModel.DeleteError is not null)
             {
-                <p class="library-delete-error" role="alert">@ViewModel.DeleteError</p>
+                <ErrorAlert Error="ViewModel.DeleteError" ShowFieldSummary="false" />
             }
             <div class="library-confirm-actions">
                 <button type="button" class="library-cancel" disabled="@ViewModel.IsDeleting" @onclick="() => _showDeleteConfirmation = false">Отмена</button>

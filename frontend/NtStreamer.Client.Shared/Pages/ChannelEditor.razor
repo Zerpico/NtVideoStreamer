@@ -37,6 +37,11 @@
 
 @code {
     private RenderFragment EditorFields(ServerSession server) => @<section class="editor-panel">
+                    @if (ViewModel.ValidationError is not null)
+                    {
+                        <ErrorAlert Error="ViewModel.ValidationError" />
+                    }
+
                     <div class="common-fields">
                         <label class="field path-field">
                             <span>Имя канала</span>
@@ -47,6 +52,10 @@
                             else
                             {
                                 <input @bind="ViewModel.ChannelPath" maxlength="64" autocomplete="off" placeholder="например, camera-1" />
+                            }
+                            @if (ViewModel.ValidationError?.MessageFor("path") is { } pathError)
+                            {
+                                <span class="field-error" role="alert">@pathError</span>
                             }
                         </label>
                         <label class="enabled-field">
@@ -89,7 +98,7 @@
                             <h2>@(ViewModel.Error is null ? "Загрузка настроек канала…" : "Не удалось загрузить канал")</h2>
                             @if (ViewModel.Error is not null)
                             {
-                                <p class="section-help">@ViewModel.Error</p>
+                                <p class="section-help">@ViewModel.Error.Message</p>
                             }
                         </div>
                     }
@@ -176,7 +185,7 @@
 
                             @if (ViewModel.FileError is not null)
                             {
-                                <p class="inline-error" role="alert">@ViewModel.FileError</p>
+                                <ErrorAlert Error="ViewModel.FileError" />
                             }
 
                             <div class="storage-heading">
@@ -290,7 +299,7 @@
                             <h2>Устройство</h2>
                             @if (ViewModel.DeviceError is not null)
                             {
-                                <p class="inline-error" role="alert">@ViewModel.DeviceError</p>
+                                <ErrorAlert Error="ViewModel.DeviceError" ShowFieldSummary="false" />
                             }
                             <section class="transcode-track device-video">
                                 <CameraSnapshot Jpeg="ViewModel.CameraSnapshot" Loading="ViewModel.IsLoadingSnapshot" Error="@ViewModel.SnapshotError" />
@@ -383,11 +392,6 @@
                                 </div>
                             </section>
                         </div>
-                    }
-
-                    @if (ViewModel.ValidationError is not null)
-                    {
-                        <div class="inline-error" role="alert">@ViewModel.ValidationError</div>
                     }
 
                 </section>;

@@ -1,0 +1,62 @@
+@if (Error is not null)
+{
+    <div class="error-alert">
+        @if (Error.HasDetails)
+        {
+            <FluentMessageBar @key="Error"
+                              Layout="MessageBarLayout.MultiLine"
+                              Intent="MessageBarIntent.Error"
+                              Title="@Error.Title"
+                              AllowDismiss="true">
+                <ChildContent>
+                    @ErrorContent
+                </ChildContent>
+                <ActionsTemplate>
+                    <FluentButton Size="ButtonSize.Small" OnClick="ToggleDetails">
+                        @(_showDetails ? "Скрыть подробности" : "Подробности")
+                    </FluentButton>
+                </ActionsTemplate>
+            </FluentMessageBar>
+        }
+        else
+        {
+            <FluentMessageBar @key="Error"
+                              Layout="MessageBarLayout.MultiLine"
+                              Intent="MessageBarIntent.Error"
+                              Title="@Error.Title"
+                              AllowDismiss="true">
+                <ChildContent>
+                    @ErrorContent
+                </ChildContent>
+            </FluentMessageBar>
+        }
+    </div>
+}
+
+@code {
+    private bool _showDetails;
+
+    [Parameter]
+    public UiError? Error { get; set; }
+
+    [Parameter]
+    public bool ShowFieldSummary { get; set; } = true;
+
+    private RenderFragment ErrorContent => @<text>@Error!.Message
+        @if (ShowFieldSummary && Error.FieldErrors is { Count: > 0 } fieldErrors)
+        {
+            <ul class="error-alert-fields">
+                @foreach (var fieldError in fieldErrors)
+                {
+                    <li>@fieldError.Message</li>
+                }
+            </ul>
+        }
+        @if (_showDetails && Error.HasDetails)
+        {
+            <div class="error-alert-details">@Error.TechnicalDetails</div>
+        }
+    </text>;
+
+    private void ToggleDetails() => _showDetails = !_showDetails;
+}

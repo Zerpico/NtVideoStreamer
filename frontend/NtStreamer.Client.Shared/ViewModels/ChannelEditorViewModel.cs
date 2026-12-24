@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NtStreamer.Client.Shared.Errors;
 using NtStreamer.Client.Shared.Formatting;
 using NtStreamer.Client.Shared.Servers;
 using NtStreamer.SDK.Models;
@@ -59,7 +60,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
 
     [ObservableProperty] public partial string ChannelPath { get; set; } = "";
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
-    [ObservableProperty] public partial string? ValidationError { get; private set; }
+    [ObservableProperty] public partial UiError? ValidationError { get; private set; }
     [ObservableProperty] public partial bool IsSaving { get; private set; }
 
     [ObservableProperty]
@@ -75,7 +76,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
     [ObservableProperty] public partial bool IsLoadingFiles { get; private set; }
     [ObservableProperty] public partial bool IsUploading { get; private set; }
     [ObservableProperty] public partial double UploadProgress { get; private set; }
-    [ObservableProperty] public partial string? FileError { get; private set; }
+    [ObservableProperty] public partial UiError? FileError { get; private set; }
 
     [ObservableProperty] public partial int GeneratorWidth { get; set; } = 640;
     [ObservableProperty] public partial int GeneratorHeight { get; set; } = 480;
@@ -104,7 +105,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
 
     [ObservableProperty] public partial IReadOnlyList<CaptureDeviceResponse> Cameras { get; private set; } = [];
     [ObservableProperty] public partial IReadOnlyList<CaptureDeviceResponse> Microphones { get; private set; } = [];
-    [ObservableProperty] public partial string? DeviceError { get; private set; }
+    [ObservableProperty] public partial UiError? DeviceError { get; private set; }
     [ObservableProperty] public partial byte[]? CameraSnapshot { get; private set; }
     [ObservableProperty] public partial bool IsLoadingSnapshot { get; private set; }
     [ObservableProperty] public partial string? SnapshotError { get; private set; }
@@ -262,7 +263,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 return;
             if (device is null)
             {
-                DeviceError = "Камера не подключена к серверу. Подключите её или выберите другую.";
+                DeviceError = UiError.Text("Камера не подключена", "Камера не подключена к серверу. Подключите её или выберите другую.", "device_unavailable");
                 return;
             }
 
@@ -317,7 +318,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 return;
             if (device is null)
             {
-                DeviceError = "Микрофон не подключён к серверу. Подключите его или выберите другой.";
+                DeviceError = UiError.Text("Микрофон не подключён", "Микрофон не подключён к серверу. Подключите его или выберите другой.", "device_unavailable");
                 return;
             }
 
@@ -351,7 +352,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
             if (VideoDeviceId is null && Cameras.Count > 0)
                 VideoDeviceId = Cameras[0].Id;
             else if (VideoDeviceId is null)
-                DeviceError = "К серверу не подключено ни одной камеры.";
+                DeviceError = UiError.Text("Камеры не найдены", "К серверу не подключено ни одной камеры.", "device_unavailable");
         });
     }
 
@@ -412,12 +413,12 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                             if (file is not null)
                                 SelectFile(file);
                             else
-                                FileError = "Файл источника больше не найден в медиатеке. Выберите другой.";
+                                FileError = UiError.Text("Файл не найден", "Файл источника больше не найден в медиатеке. Выберите другой.", "file_not_found");
                         });
                     }
                     else
                     {
-                        FileError = "Старый источник не связан с медиатекой. Выберите файл из хранилища.";
+                        FileError = UiError.Text("Файл не выбран", "Старый источник не связан с медиатекой. Выберите файл из хранилища.", "file_required");
                     }
                     break;
                 case DeviceSourceConfig device:
@@ -596,7 +597,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         catch (Exception exception)
         {
             if (requestId == _fileRequestId)
-                FileError = exception.Message;
+                FileError = UiError.FromException(exception);
         }
         finally
         {
@@ -642,7 +643,8 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 }
                 catch (Exception exception)
                 {
-                    errors.Add($"{upload.Filename}: {UploadErrors.Describe(exception)}");
+                    var error = UiError.FromException(exception);
+                    errors.Add($"{upload.Filename}: {error.Message}");
                 }
             }
 
@@ -654,16 +656,32 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
                 IsUploading = false;
                 await SearchFilesAsync(FileSearch);
             }
-            FileError = cancelledByUser
-                ? completed > 0 ? "Загрузка отменена. Уже загруженные файлы сохранены." : "Загрузка отменена."
-                : errors.Count == 0 ? null : string.Join("\n", errors);
+
+            if (cancelledByUser)
+            {
+                FileError = UiError.Text(
+                    "Загрузка отменена",
+                    completed > 0 ? "Загрузка отменена. Уже загруженные файлы сохранены." : "Загрузка отменена.",
+                    "upload_cancelled");
+            }
+            else if (errors.Count > 0)
+            {
+                FileError = new UiError(
+                    errors.Count == 1 ? "Не удалось загрузить файл" : "Не удалось загрузить файлы",
+                    string.Join("\n", errors),
+                    "upload_failed");
+            }
+            else
+            {
+                FileError = null;
+            }
         }
         catch (OperationCanceledException) when (_activationToken.IsCancellationRequested)
         {
         }
         catch (Exception exception)
         {
-            FileError = exception.Message;
+            FileError = UiError.FromException(exception);
         }
         finally
         {
@@ -677,9 +695,15 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
 
     public bool NextStep()
     {
-        ValidationError = ValidateStep(CurrentStep);
-        if (ValidationError is not null)
+        var error = ValidateStep(CurrentStep);
+        if (error is not null)
+        {
+            var field = ValidatePath() == error ? "path" : null;
+            ValidationError = UiError.Validation(error, field);
             return false;
+        }
+
+        ValidationError = null;
         CurrentStep = Math.Min(CurrentStep + 1, Steps.Count - 1);
         return true;
     }
@@ -692,10 +716,18 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
 
     public async Task<ChannelInfoResponse?> SaveAsync()
     {
-        ValidationError = ValidateAll();
-        if (ValidationError is not null || Server is not { } server)
+        var error = ValidateAll();
+        if (error is not null)
+        {
+            var field = ValidatePath() == error ? "path" : null;
+            ValidationError = UiError.Validation(error, field);
+            return null;
+        }
+
+        if (Server is not { } server)
             return null;
 
+        ValidationError = null;
         IsSaving = true;
         try
         {
@@ -707,7 +739,7 @@ public sealed partial class ChannelEditorViewModel(ServerCatalog catalog) : Serv
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            ValidationError = exception.Message;
+            ValidationError = UiError.FromException(exception);
             return null;
         }
         finally
