@@ -2,6 +2,7 @@ using FluentAssertions;
 using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Validation.Channels;
 using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Problems;
 
 namespace Http.Tests;
@@ -113,5 +114,80 @@ public class ChannelSourceValidatorsTests
 
         validation.Violations.Should().Contain(v =>
             v.Field == "transcoding.video.codec" && v.Code == ApiProblemCodes.UnsupportedValue);
+    }
+
+    [Fact]
+    public void Device_InvalidVideoMode_IsReportedOnVideoModeFields()
+    {
+        var request = new DeviceSourceConfig
+        {
+            Path = "camera-1",
+            Enabled = true,
+            VideoDeviceId = "cam-1",
+            VideoMode = new DeviceVideoMode
+            {
+                Width = 1280,
+                Height = 720,
+                PixelFormat = PixelFormat.Unknown,
+                Codec = (CodecType)9999,
+            },
+        };
+
+        var validation = Validate(request, apiVersion: 1);
+
+        validation.Violations.Should().Contain(v =>
+            v.Field == "videoMode.pixelFormat" && v.Code == ApiProblemCodes.UnsupportedValue);
+        validation.Violations.Should().Contain(v =>
+            v.Field == "videoMode.codec" && v.Code == ApiProblemCodes.UnsupportedValue);
+    }
+
+    [Fact]
+    public void Device_InvalidAudioMode_IsReportedOnAudioModeFields()
+    {
+        var request = new DeviceSourceConfig
+        {
+            Path = "camera-1",
+            Enabled = true,
+            VideoDeviceId = "cam-1",
+            AudioMode = new AudioCapabilityResponse
+            {
+                Codec = (CodecType)9999,
+                Channels = 0,
+            },
+        };
+
+        var validation = Validate(request, apiVersion: 1);
+
+        validation.Violations.Should().Contain(v =>
+            v.Field == "audioMode.codec" && v.Code == ApiProblemCodes.UnsupportedValue);
+        validation.Violations.Should().Contain(v =>
+            v.Field == "audioMode.channels" && v.Code == ApiProblemCodes.OutOfRange);
+        validation.Violations.Should().Contain(v =>
+            v.Field == "audioMode.sampleRate" && v.Code == ApiProblemCodes.OutOfRange);
+    }
+
+    [Fact]
+    public void Device_ValidModes_PassValidation()
+    {
+        var request = new DeviceSourceConfig
+        {
+            Path = "camera-1",
+            Enabled = true,
+            VideoDeviceId = "cam-1",
+            VideoMode = new DeviceVideoMode
+            {
+                Width = 1280,
+                Height = 720,
+                PixelFormat = PixelFormat.NV12,
+            },
+            AudioMode = new AudioCapabilityResponse
+            {
+                Codec = CodecType.PCM_S16LE,
+                SampleRate = SampleRate.Hz48000,
+                Channels = 2,
+            },
+        };
+
+        Validate(request, apiVersion: 1).HasErrors.Should().BeFalse();
     }
 }

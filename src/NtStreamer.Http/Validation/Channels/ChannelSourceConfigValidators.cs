@@ -3,7 +3,10 @@ using FluentValidation.Results;
 using NtStreamer.Core.Models;
 using NtStreamer.Http.Validation.FluentValidation;
 using NtStreamer.SDK.Models;
+using NtStreamer.SDK.Models.Responses;
 using NtStreamer.SDK.Problems;
+using SdkCodecType = NtStreamer.SDK.Models.CodecType;
+using SdkSampleRate = NtStreamer.SDK.Models.SampleRate;
 
 namespace NtStreamer.Http.Validation.Channels;
 
@@ -117,8 +120,63 @@ internal sealed class DeviceSourceConfigValidator : AbstractValidator<DeviceSour
             .NotEmpty()
             .WithApi(ApiProblemCodes.Required, "Выберите камеру.");
 
+        RuleFor(x => x.VideoMode!)
+            .SetValidator(new DeviceVideoModeValidator())
+            .When(x => x.VideoMode is not null);
+
+        RuleFor(x => x.AudioMode!)
+            .SetValidator(new AudioModeValidator())
+            .When(x => x.AudioMode is not null);
+
         RuleFor(x => x.Transcoding!)
             .SetValidator(new TranscodingConfigValidator())
             .When(x => x.Transcoding is not null);
     }
+}
+
+internal sealed class DeviceVideoModeValidator : AbstractValidator<DeviceVideoMode>
+{
+    public DeviceVideoModeValidator()
+    {
+        RuleFor(x => x.PixelFormat)
+            .Must(pixelFormat => pixelFormat is null || DeviceModeRules.IsKnownPixelFormat(pixelFormat.Value))
+            .WithApi(ApiProblemCodes.UnsupportedValue, "Формат пикселей камеры не поддерживается.");
+
+        RuleFor(x => x.Codec)
+            .Must(codec => codec is null || DeviceModeRules.IsKnownCodec(codec.Value))
+            .WithApi(ApiProblemCodes.UnsupportedValue, "Кодек камеры не поддерживается.");
+    }
+}
+
+internal sealed class AudioModeValidator : AbstractValidator<AudioCapabilityResponse>
+{
+    public AudioModeValidator()
+    {
+        RuleFor(x => x.Codec)
+            .Must(DeviceModeRules.IsKnownCodec)
+            .WithApi(ApiProblemCodes.UnsupportedValue, "Кодек микрофона не поддерживается.");
+
+        RuleFor(x => x.SampleRate)
+            .Must(rate => rate.Hz is >= SdkSampleRate.MinHz and <= SdkSampleRate.MaxHz)
+            .WithApi(ApiProblemCodes.OutOfRange,
+                $"Частота дискретизации микрофона должна быть от {SdkSampleRate.MinHz} до {SdkSampleRate.MaxHz} Гц.",
+                FluentRuleExtensions.RangeParams(SdkSampleRate.MinHz, SdkSampleRate.MaxHz));
+
+        RuleFor(x => x.Channels)
+            .InclusiveBetween(1, TranscodeCatalog.MaxChannels)
+            .WithApi(ApiProblemCodes.OutOfRange,
+                $"Число каналов микрофона должно быть от 1 до {TranscodeCatalog.MaxChannels}.",
+                FluentRuleExtensions.RangeParams(1, TranscodeCatalog.MaxChannels));
+    }
+}
+
+internal static class DeviceModeRules
+{
+    public static bool IsKnownCodec(SdkCodecType codec) =>
+        codec is not (SdkCodecType.None or SdkCodecType.Unknown) && Enum.IsDefined(codec);
+
+    public static bool IsKnownPixelFormat(PixelFormat format) =>
+        format != PixelFormat.Unknown
+        && Enum.IsDefined(format)
+        && Enum.TryParse(format.ToString(), out FramePixelFormat _);
 }

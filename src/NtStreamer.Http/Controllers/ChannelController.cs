@@ -198,14 +198,23 @@ internal static class ChannelEndpoint
     private static async Task<IResult> AddSourceCore(SourceConfig request, IChannelService service, ICaptureDeviceService devices,
         CancellationToken ct, int apiVersion)
     {
-        var (config, invalid) = await ToValidConfigAsync(request, devices, ct);
-        if (invalid is not null)
-            return invalid;
+        Core.Configuration.SourceConfig config;
+        try
+        {
+            config = DtoMapper.ToSourceConfig(request);
+        }
+        catch (ArgumentException ex)
+        {
+            return SourceMappingError(request.Path, ex);
+        }
+
+        if (await ValidateDeviceSourceAsync(request.Path, config, devices, ct) is { } deviceError)
+            return deviceError;
 
         ChannelState? state;
         try
         {
-            state = await service.AddSourceAsync(config!, ct);
+            state = await service.AddSourceAsync(config, ct);
         }
         catch (CaptureDeviceBusyException ex)
         {
@@ -238,15 +247,24 @@ internal static class ChannelEndpoint
     private static async Task<IResult> UpdateSourceCore(string path, SourceConfig request,
         IChannelService service, ICaptureDeviceService devices, CancellationToken ct, int apiVersion)
     {
-        var (config, invalid) = await ToValidConfigAsync(request, devices, ct);
-        if (invalid is not null)
-            return invalid;
+        Core.Configuration.SourceConfig config;
+        try
+        {
+            config = DtoMapper.ToSourceConfig(request);
+        }
+        catch (ArgumentException ex)
+        {
+            return SourceMappingError(request.Path, ex);
+        }
+
+        if (await ValidateDeviceSourceAsync(request.Path, config, devices, ct) is { } deviceError)
+            return deviceError;
 
         var decodedPath = WebUtility.UrlDecode(path);
         ChannelState? state;
         try
         {
-            state = await service.UpdateSourceAsync(decodedPath, config!, ct);
+            state = await service.UpdateSourceAsync(decodedPath, config, ct);
         }
         catch (CaptureDeviceBusyException ex)
         {
@@ -266,44 +284,43 @@ internal static class ChannelEndpoint
         return success ? Results.Ok() : ChannelNotFound(decodedPath);
     }
 
+    private static IResult SourceMappingError(string path, ArgumentException ex) =>
+        new ApiValidationResult()
+            .Add("source", ApiProblemCodes.InvalidValue, $"Канал «{path}»: {ex.Message}")
+            .ToResult();
+
     /// <summary>
-    /// Проверка и маппинг источника. Устройство сверяется с подключёнными: нет такого - 404,
-    /// не того типа или без заданного режима - 400.
+    /// Проверяет источник-устройство по подключённым устройствам: нет такого - 404,
+    /// не того типа или без заданного режима - 400, устройство занято - 409.
+    /// Возвращает null, если источник не устройство или проверка прошла.
     /// </summary>
-    private static async Task<(Core.Configuration.SourceConfig? Config, IResult? Error)> ToValidConfigAsync(
-        SourceConfig request, ICaptureDeviceService devices, CancellationToken ct)
+    private static async Task<IResult?> ValidateDeviceSourceAsync(string path, Core.Configuration.SourceConfig config, ICaptureDeviceService devices, CancellationToken ct)
     {
-        Core.Configuration.SourceConfig config;
+        if (config is not Core.Configuration.DeviceSourceConfig device)
+            return null;
+
+        DeviceSourceProblem? problem;
         try
         {
-            config = DtoMapper.ToSourceConfig(request);
+            problem = await DeviceSourceValidator.ValidateAsync(device, devices, ct, rejectBusy: device.Enabled);
         }
-        catch (ArgumentException ex)
+        catch (CaptureDeviceBusyException ex)
         {
-            var mappingValidation = new ApiValidationResult().Add("source", ApiProblemCodes.InvalidValue,
-                $"Канал «{request.Path}»: {ex.Message}");
-            return (null, mappingValidation.ToResult());
+            return DeviceBusy(path, ex);
         }
 
-        if (config is Core.Configuration.DeviceSourceConfig device)
-        {
-            DeviceSourceProblem? problem;
-            try { problem = await DeviceSourceValidator.ValidateAsync(device, devices, ct, rejectBusy: device.Enabled); }
-            catch (CaptureDeviceBusyException ex) { return (null, DeviceBusy(request.Path, ex)); }
-            if (problem is null)
-                return (config, null);
+        if (problem is null)
+            return null;
 
-            return problem.DeviceMissing
-                ? (null, ApiProblems.Problem(
-                    StatusCodes.Status404NotFound,
-                    ApiProblemCodes.DeviceNotFound,
-                    "Устройство не найдено",
-                    $"Канал «{request.Path}»: {problem.Message}"))
-                : (null, new ApiValidationResult().Add("videoDeviceId", ApiProblemCodes.InvalidValue,
-                    $"Канал «{request.Path}»: {problem.Message}").ToResult());
-        }
+        if (problem.DeviceMissing)
+            return ApiProblems.Problem(
+                StatusCodes.Status404NotFound,
+                ApiProblemCodes.DeviceNotFound,
+                "Устройство не найдено",
+                $"Канал «{path}»: {problem.Message}");
 
-        return (config, null);
+        return new ApiValidationResult()
+            .Add("videoDeviceId", ApiProblemCodes.InvalidValue, $"Канал «{path}»: {problem.Message}")
+            .ToResult();
     }
-
 }
