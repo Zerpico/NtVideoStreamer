@@ -1,0 +1,21 @@
+<Directives>
+  <Application>
+    <!-- LinqToDB builds these closed generics through reflection during mapping initialization. -->
+    <Assembly Name="linq2db">
+      <Type Name="LinqToDB.Internal.DataProvider.SQLite.SQLiteProviderAdapter+SqliteType[]" Dynamic="Required All" />
+      <Type Name="LinqToDB.Mapping.MappingSchema+DefaultMappingSchema">
+        <Method Name="FormatInvariantDate">
+          <GenericArgument Name="System.DateOnly, System.Private.CoreLib" />
+        </Method>
+      </Type>
+    </Assembly>
+    <Assembly Name="System.Linq.Expressions">
+      <Type Name="System.Linq.Expressions.Expression`1[[System.Func`2[[LinqToDB.Internal.DataProvider.SQLite.SQLiteProviderAdapter+SqliteType, linq2db],[Microsoft.Data.Sqlite.SqliteType, Microsoft.Data.Sqlite]], System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="System.Linq.Expressions.Expression`1[[System.Func`2[[Microsoft.Data.Sqlite.SqliteType, Microsoft.Data.Sqlite],[LinqToDB.Internal.DataProvider.SQLite.SQLiteProviderAdapter+SqliteType, linq2db]], System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="System.Linq.Expressions.Expression`1[[System.Func`2[[System.DateOnly, System.Private.CoreLib],[System.DateTime, System.Private.CoreLib]], System.Private.CoreLib]]" Dynamic="Required All" />
+    </Assembly>
+    <Assembly Name="Microsoft.Data.Sqlite">
+      <Type Name="Microsoft.Data.Sqlite.SqliteType[]" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>
