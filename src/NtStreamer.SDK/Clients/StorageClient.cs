@@ -8,6 +8,12 @@ namespace NtStreamer.SDK.Clients;
 /// <summary>Запросы к API медиахранилища.</summary>
 public sealed class StorageClient
 {
+    // В Blazor WebAssembly BrowserHttpHandler по умолчанию буферизует тело запроса целиком
+    // (HttpContent.ReadAsByteArrayAsync) и падает с OutOfMemoryException на больших файлах.
+    // Этот флаг включает потоковую передачу через fetch/TransformStream. На остальных
+    // платформах ключ просто игнорируется.
+    private static readonly HttpRequestOptionsKey<bool> WasmStreamingRequest = new("WebAssemblyEnableStreamingRequest");
+
     private readonly ApiHttpClient _api;
 
     internal StorageClient(ApiHttpClient api)
@@ -31,6 +37,7 @@ public sealed class StorageClient
         {
             Content = multipart,
         };
+        request.Options.Set(WasmStreamingRequest, true);
 
         var response = await _api.SendAsync(request, ct);
         await _api.EnsureSuccessAsync(response, ct);
@@ -58,6 +65,7 @@ public sealed class StorageClient
         {
             Content = multipart,
         };
+        request.Options.Set(WasmStreamingRequest, true);
 
         var response = await _api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         await _api.EnsureSuccessAsync(response, ct);

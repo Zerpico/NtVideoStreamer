@@ -12,6 +12,7 @@ namespace NtStreamer.SDK;
 internal sealed class ProgressStreamContent : HttpContent
 {
     private const int BufferSize = 81920;
+    private const double MinProgressDelta = 0.01;
 
     private readonly Stream _source;
     private readonly long _length;
@@ -38,6 +39,7 @@ internal sealed class ProgressStreamContent : HttpContent
     {
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         long total = 0;
+        var lastReported = -1d;
 
         try
         {
@@ -48,7 +50,16 @@ internal sealed class ProgressStreamContent : HttpContent
 
                 total += read;
                 if (_length > 0)
-                    _progress?.Report(Math.Clamp((double)total / _length, 0d, 1d));
+                {
+                    var fraction = Math.Clamp((double)total / _length, 0d, 1d);
+                    // Не дёргаем UI на каждый 80-КБ блок: для файла в сотни мегабайт это тысячи
+                    // обновлений прогресса, которые копятся в очереди рендера.
+                    if (lastReported < 0 || fraction - lastReported >= MinProgressDelta || fraction >= 1d)
+                    {
+                        lastReported = fraction;
+                        _progress?.Report(fraction);
+                    }
+                }
             }
 
             if (_length == 0)

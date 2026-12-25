@@ -55,6 +55,14 @@ public sealed record UiError(
                 "timeout");
         }
 
+        if (exception is OutOfMemoryException)
+        {
+            return new UiError(
+                "Недостаточно памяти",
+                "Для операции не хватило памяти. Закройте лишние вкладки и попробуйте ещё раз или выберите файл меньшего размера.",
+                "out_of_memory");
+        }
+
         if (exception is HttpRequestException or IOException)
         {
             return new UiError(
