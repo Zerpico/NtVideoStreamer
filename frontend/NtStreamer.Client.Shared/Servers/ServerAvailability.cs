@@ -215,6 +215,8 @@ public sealed class ServerAvailability : IDisposable
         {
             BaseAddress = baseAddress,
             Timeout = Timeout.InfiniteTimeSpan,
+            DefaultRequestVersion = HttpVersion.Version20,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
         };
 
     private async Task<bool> ProbeAsync(CancellationToken ct)

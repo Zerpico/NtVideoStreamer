@@ -88,6 +88,7 @@
 
 @code {
     private bool _isPlaying;
+    private bool _playPending;
     private string? _playbackError;
     private ElementReference _video;
     private ElementReference _audio;
@@ -144,17 +145,49 @@
             return;
         }
 
+        _playPending = true;
         _isPlaying = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_playPending || !_isPlaying)
+            return;
+
+        _playPending = false;
+        try
+        {
+            var started = _mediaModule is not null &&
+                          await _mediaModule.InvokeAsync<bool>("play", PlayAsAudio ? _audio : _video);
+            if (started)
+                return;
+
+            _isPlaying = false;
+            _playbackError = "Не удалось запустить воспроизведение файла.";
+        }
+        catch (JSDisconnectedException)
+        {
+            _isPlaying = false;
+        }
+        catch (JSException)
+        {
+            _isPlaying = false;
+            _playbackError = "Не удалось запустить воспроизведение файла.";
+        }
+
+        StateHasChanged();
     }
 
     private void StopPlayback()
     {
+        _playPending = false;
         _isPlaying = false;
         _playbackError = null;
     }
 
     private async Task OnMediaError()
     {
+        _playPending = false;
         _isPlaying = false;
         var code = 0;
         if (_mediaModule is not null)

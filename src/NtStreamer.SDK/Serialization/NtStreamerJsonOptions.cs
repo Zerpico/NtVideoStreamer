@@ -71,6 +71,7 @@ namespace NtStreamer.SDK.Serialization;
 [JsonSerializable(typeof(IReadOnlyList<GpuMetricsResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<GpuEngineUsageResponse>))]
 [JsonSerializable(typeof(UploadFileResponse))]
+[JsonSerializable(typeof(UploadSessionResponse))]
 [JsonSerializable(typeof(List<UploadFileResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<UploadFileResponse>))]
 [JsonSerializable(typeof(StorageFilePageResponse))]

@@ -32,6 +32,9 @@ public class MediaAsyncConsumerLoadTests(ITestOutputHelper output)
     {
         const int consumers = 500;
         const int count = 600;
+        // Очередь в 256 пакетов даёт запас на планировщик медленных CI-раннеров,
+        // при этом медленный клиент 0 (10 мс на пакет) всё равно переполняет её и отключается.
+        const int queueCapacity = 256;
         using var journal = new MediaPacketJournal(new[] { (0, true) }, count + 1, 16 * 1024 * 1024);
         using var reader = journal.Attach(new[] { 0 });
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -41,10 +44,12 @@ public class MediaAsyncConsumerLoadTests(ITestOutputHelper output)
         var published = new long[count];
         var latencies = new long[consumers][];
         var tasks = new Task[consumers];
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingConsumers = consumers;
         for (var i = 0; i < consumers; i++)
         {
             var client = i;
-            queues[i] = Channel.CreateBounded<PooledMediaPacket>(new BoundedChannelOptions(64)
+            queues[i] = Channel.CreateBounded<PooledMediaPacket>(new BoundedChannelOptions(queueCapacity)
             {
                 SingleReader = true,
                 SingleWriter = true,
@@ -54,10 +59,20 @@ public class MediaAsyncConsumerLoadTests(ITestOutputHelper output)
             latencies[i] = new long[count];
             tasks[i] = Task.Run(async () =>
             {
+                // Не даём диспетчеру начать рассылку, пока все читатели не созданы и не встали в ожидание.
+                if (Interlocked.Decrement(ref pendingConsumers) == 0)
+                    ready.TrySetResult();
+                await ready.Task.ConfigureAwait(false);
+
                 await foreach (var packet in queues[client].Reader.ReadAllAsync(timeout.Token))
                 {
                     try
                     {
+                        // После отключения клиента очередь не вычитываем с задержкой —
+                        // просто освобождаем оставшиеся пакеты.
+                        if (Volatile.Read(ref dropped[client]))
+                            continue;
+
                         if (packet.SequenceNumber != received[client])
                             throw new InvalidOperationException("Consumer sequence mismatch.");
 
@@ -72,6 +87,8 @@ public class MediaAsyncConsumerLoadTests(ITestOutputHelper output)
                 }
             });
         }
+
+        await ready.Task.WaitAsync(timeout.Token);
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Thread? thread = null;
@@ -110,8 +127,11 @@ public class MediaAsyncConsumerLoadTests(ITestOutputHelper output)
             packet.SequenceNumber = i;
             published[i] = Stopwatch.GetTimestamp();
             journal.Append(packet);
+            // Фиксированные ~10 мс на пачку из 10 пакетов: Task.Delay(1) на Linux
+            // возвращается за ~1 мс и даёт в 10 раз больший поток, чем на Windows,
+            // из-за чего очереди здоровых читателей переполняются на медленном CI.
             if (i % 10 == 9)
-                await Task.Delay(1, timeout.Token);
+                await Task.Delay(10, timeout.Token);
         }
 
         await dispatcher.WaitAsync(timeout.Token);

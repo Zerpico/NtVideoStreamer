@@ -13,8 +13,10 @@ using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Errors;
 using NtStreamer.Http.Infrastructure;
 using NtStreamer.Http.Realtime;
+using NtStreamer.Http.Services;
 using NtStreamer.Http.Services.Metrics;
 using NtStreamer.Http.Swagger;
+using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Problems;
 using NtStreamer.SDK.Realtime;
 using NtStreamer.SDK.Serialization;
@@ -65,6 +67,7 @@ public static class WebServerBuilderExtensions
         services.AddAntiforgery();
         services.AddSingleton<SignalRConnectionRegistry>();
         services.AddSingleton<SignalRShutdownFilter>();
+        services.AddSingleton<ChunkedUploadStore>();
         services.AddSignalR(options => options.AddFilter<SignalRShutdownFilter>())
             .AddJsonProtocol(options => NtStreamerJsonOptions.Configure(options.PayloadSerializerOptions));
         services.AddHostedService<ChannelChangeNotifier>();
@@ -239,5 +242,8 @@ internal static class RequestBodyLimits
 {
     private const long MultipartOverheadBytes = 1024 * 1024;
 
-    public static long ForUploads(long maxUploadBytes) => maxUploadBytes + MultipartOverheadBytes;
+    // Куски браузерной загрузки должны проходить даже при маленьком лимите размера файла:
+    // превышение лимита проверит сам обработчик загрузки.
+    public static long ForUploads(long maxUploadBytes) =>
+        Math.Max(maxUploadBytes, StorageUploadLimits.ChunkSize) + MultipartOverheadBytes;
 }

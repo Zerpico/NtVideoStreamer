@@ -9,11 +9,13 @@ using NtStreamer.Core.Abstractions.Codecs;
 using NtStreamer.Core.Configuration;
 using NtStreamer.Http.Errors;
 using NtStreamer.Http.Mappers;
+using NtStreamer.Http.Services;
 using NtStreamer.Infrastructure.Contracts;
-using NtStreamer.SDK.Problems;
 using NtStreamer.Infrastructure.Models;
 using NtStreamer.SDK.Models;
 using NtStreamer.SDK.Models.Responses;
+using NtStreamer.SDK.Problems;
+using System.Buffers;
 
 namespace NtStreamer.Http.Controllers;
 
@@ -53,6 +55,27 @@ internal static class StorageEndpoint
         storageV1.MapDelete("/files/{id}", DeleteFile)
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // Пошаговая загрузка для браузера: он не умеет отправлять тело запроса потоком
+        // по HTTP/1.1, поэтому файл режется на куски и собирается во временный файл.
+        storageV1.MapPost("/files/uploads", InitUpload)
+            .DisableAntiforgery()
+            .Produces<UploadSessionResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+        storageV1.MapPost("/files/uploads/{uploadId:guid}/chunks", AppendUploadChunk)
+            .DisableAntiforgery()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+        storageV1.MapPost("/files/uploads/{uploadId:guid}/complete", CompleteUpload)
+            .DisableAntiforgery()
+            .Produces<UploadFileResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
+        storageV1.MapDelete("/files/uploads/{uploadId:guid}", CancelUpload)
+            .Produces(StatusCodes.Status204NoContent);
 
         // v2 выросла ровно из одного места: полный список файлов (>1000 записей) мастер тянул целиком
         // и держал в памяти. Остальные маршруты хранилища в v2 не дублируются - загрузка, скачивание,
@@ -231,6 +254,236 @@ internal static class StorageEndpoint
                 $"Файл {id} сейчас используется и не может быть удалён: {ex.Message}");
         }
     }
+
+    private static IResult InitUpload(string? filename, ChunkedUploadStore uploads)
+    {
+        if (string.IsNullOrWhiteSpace(filename))
+        {
+            return ApiProblems.Problem(
+                StatusCodes.Status400BadRequest,
+                ApiProblemCodes.BadRequest,
+                "Некорректный запрос",
+                "Не указано имя загружаемого файла.");
+        }
+
+        var session = uploads.Create(SanitizeFileName(filename));
+        return Results.Json(
+            new UploadSessionResponse { UploadId = session.Id },
+            statusCode: StatusCodes.Status201Created);
+    }
+
+    private static async Task<IResult> AppendUploadChunk(
+        Guid uploadId,
+        long? offset,
+        HttpContext httpContext,
+        ChunkedUploadStore uploads,
+        IOptions<StorageConfig> storageOptions,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (offset is null or < 0)
+        {
+            return ApiProblems.Problem(
+                StatusCodes.Status400BadRequest,
+                ApiProblemCodes.BadRequest,
+                "Некорректный запрос",
+                "Не указано смещение части файла.");
+        }
+
+        var session = uploads.Find(uploadId);
+        if (session is null)
+            return UploadSessionNotFound(uploadId);
+
+        var logger = loggerFactory.CreateLogger(nameof(StorageEndpoint));
+        var maxUploadBytes = storageOptions.Value.EffectiveMaxUploadBytes;
+        var contentLength = httpContext.Request.ContentLength;
+        if (offset.Value > maxUploadBytes ||
+            (contentLength is > 0 && offset.Value + contentLength.Value > maxUploadBytes))
+        {
+            uploads.Remove(uploadId);
+            return FileTooLarge(maxUploadBytes);
+        }
+
+        var removeAfter = false;
+        try
+        {
+            await session.Gate.WaitAsync(cancellationToken);
+            try
+            {
+                if (session.Length != offset.Value)
+                {
+                    return ApiProblems.Problem(
+                        StatusCodes.Status409Conflict,
+                        ApiProblemCodes.UploadChunkMismatch,
+                        "Нарушен порядок загрузки",
+                        $"Ожидалось смещение {session.Length}, получено {offset.Value}.");
+                }
+
+                await using var file = new FileStream(session.TempPath, FileMode.Open, FileAccess.Write, FileShare.None,
+                    64 * 1024, FileOptions.Asynchronous);
+                file.SetLength(offset.Value);
+                file.Position = offset.Value;
+                var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+                long written = 0;
+                try
+                {
+                    int read;
+                    while ((read = await httpContext.Request.Body.ReadAsync(
+                               buffer.AsMemory(0, 64 * 1024), cancellationToken)) > 0)
+                    {
+                        written += read;
+                        if (offset.Value + written > maxUploadBytes)
+                        {
+                            removeAfter = true;
+                            return FileTooLarge(maxUploadBytes);
+                        }
+
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+
+                session.Length = offset.Value + written;
+                return Results.NoContent();
+            }
+            finally
+            {
+                session.Gate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            removeAfter = true;
+            throw;
+        }
+        catch (Exception ex)
+        {
+            removeAfter = true;
+            logger.LogError(ex, "Failed to append chunk for upload {UploadId}", uploadId);
+            return ApiProblems.Problem(
+                StatusCodes.Status500InternalServerError,
+                ApiProblemCodes.UploadFailed,
+                "Не удалось сохранить файл",
+                "Не удалось сохранить часть загружаемого файла.");
+        }
+        finally
+        {
+            if (removeAfter)
+                uploads.Remove(uploadId);
+        }
+    }
+
+    private static async Task<IResult> CompleteUpload(
+        Guid uploadId,
+        IMediaFileBuilder mediaFileService,
+        IFileStorageRepository storage,
+        IOptions<StorageConfig> storageOptions,
+        ChunkedUploadStore uploads,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var logger = loggerFactory.CreateLogger(nameof(StorageEndpoint));
+        var session = uploads.Find(uploadId);
+        if (session is null)
+            return UploadSessionNotFound(uploadId);
+
+        var maxUploadBytes = storageOptions.Value.EffectiveMaxUploadBytes;
+        try
+        {
+            await session.Gate.WaitAsync(cancellationToken);
+            try
+            {
+                if (session.Length == 0)
+                {
+                    return ApiProblems.Problem(
+                        StatusCodes.Status400BadRequest,
+                        ApiProblemCodes.EmptyFile,
+                        "Пустой файл",
+                        "Файл не найден или пуст.");
+                }
+
+                if (session.Length > maxUploadBytes)
+                    return FileTooLarge(maxUploadBytes);
+
+                await using var content = new FileStream(session.TempPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    64 * 1024, FileOptions.Asynchronous);
+                var mediaFileInfo = await Task.Run(() => mediaFileService.Build(content), cancellationToken);
+                if (mediaFileInfo == null)
+                    throw new NotSupportedException("Not supported media file");
+
+                var stored = await storage.UploadAsync(session.Filename, content, mediaFileInfo, cancellationToken);
+                logger.LogInformation("Uploaded file '{Filename}' ({Length} bytes) as '{Id}'",
+                    stored.Filename, stored.Length, stored.Id);
+                return Results.Json(
+                    StorageDtoMapper.ToUploadFileInfo(stored, includeThumbnail: true),
+                    statusCode: StatusCodes.Status201Created);
+            }
+            finally
+            {
+                session.Gate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (StorageLimitExceededException ex)
+        {
+            logger.LogWarning(ex, "Rejected '{Filename}': storage limit exceeded", session.Filename);
+            return ApiProblems.Problem(
+                StatusCodes.Status413PayloadTooLarge,
+                ApiProblemCodes.StorageLimitExceeded,
+                "Недостаточно места в хранилище",
+                ex.Message);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
+        {
+            logger.LogWarning(ex, "Rejected '{Filename}': not a supported media file", session.Filename);
+            return ApiProblems.Problem(
+                StatusCodes.Status415UnsupportedMediaType,
+                ApiProblemCodes.UnsupportedMediaFile,
+                "Неподдерживаемый файл",
+                $"Файл «{session.Filename}» не распознан как медиафайл.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to store '{Filename}'", session.Filename);
+            return ApiProblems.Problem(
+                StatusCodes.Status500InternalServerError,
+                ApiProblemCodes.UploadFailed,
+                "Не удалось сохранить файл",
+                $"Не удалось сохранить файл «{session.Filename}».",
+                extensions: new Dictionary<string, object?> { ["filename"] = session.Filename });
+        }
+        finally
+        {
+            uploads.Remove(uploadId);
+        }
+    }
+
+    private static IResult CancelUpload(Guid uploadId, ChunkedUploadStore uploads)
+    {
+        uploads.Remove(uploadId);
+        return Results.NoContent();
+    }
+
+    private static IResult UploadSessionNotFound(Guid uploadId) =>
+        ApiProblems.Problem(
+            StatusCodes.Status404NotFound,
+            ApiProblemCodes.UploadNotFound,
+            "Загрузка не найдена",
+            $"Сессия загрузки {uploadId} не найдена или уже завершена.");
+
+    private static IResult FileTooLarge(long maxUploadBytes) =>
+        ApiProblems.Problem(
+            StatusCodes.Status413PayloadTooLarge,
+            ApiProblemCodes.FileTooLarge,
+            "Файл слишком большой",
+            $"Файл больше допустимого размера ({maxUploadBytes} байт).",
+            extensions: new Dictionary<string, object?> { ["maxBytes"] = maxUploadBytes });
 
     private static async Task<IResult> UploadFile(
         IFormFile file,

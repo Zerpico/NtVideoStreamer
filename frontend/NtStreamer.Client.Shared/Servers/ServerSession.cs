@@ -1,3 +1,4 @@
+using System.Net;
 using NtStreamer.SDK;
 
 namespace NtStreamer.Client.Shared.Servers;
@@ -79,7 +80,14 @@ public sealed class ServerSession : IDisposable
         {
             InnerHandler = new HttpClientHandler(),
         };
-        _http = new HttpClient(handler) { BaseAddress = address };
+        // По TLS-серверам пробуем HTTP/2 через ALPN, но без TLS и со старыми
+        // серверами автоматически откатываемся на HTTP/1.1.
+        _http = new HttpClient(handler)
+        {
+            BaseAddress = address,
+            DefaultRequestVersion = HttpVersion.Version20,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
+        };
         return new NtStreamerClient(_http, jsonOptions: null);
     }
 

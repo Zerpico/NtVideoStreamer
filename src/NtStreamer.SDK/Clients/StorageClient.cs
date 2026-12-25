@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
 using NtStreamer.SDK.Models;
@@ -8,11 +9,7 @@ namespace NtStreamer.SDK.Clients;
 /// <summary>Запросы к API медиахранилища.</summary>
 public sealed class StorageClient
 {
-    // В Blazor WebAssembly BrowserHttpHandler по умолчанию буферизует тело запроса целиком
-    // (HttpContent.ReadAsByteArrayAsync) и падает с OutOfMemoryException на больших файлах.
-    // Этот флаг включает потоковую передачу через fetch/TransformStream. На остальных
-    // платформах ключ просто игнорируется.
-    private static readonly HttpRequestOptionsKey<bool> WasmStreamingRequest = new("WebAssemblyEnableStreamingRequest");
+    private const double MinProgressDelta = 0.01;
 
     private readonly ApiHttpClient _api;
 
@@ -37,7 +34,6 @@ public sealed class StorageClient
         {
             Content = multipart,
         };
-        request.Options.Set(WasmStreamingRequest, true);
 
         var response = await _api.SendAsync(request, ct);
         await _api.EnsureSuccessAsync(response, ct);
@@ -58,6 +54,12 @@ public sealed class StorageClient
         ArgumentNullException.ThrowIfNull(filename);
         ArgumentNullException.ThrowIfNull(content);
 
+        // В браузере fetch с потоковым телом запроса работает только поверх HTTP/2/3,
+        // а сервер по умолчанию слушает обычный HTTP/1.1 (ERR_ALPN_NEGOTIATION_FAILED).
+        // Поэтому WASM-клиент режет файл на куски и отправляет их обычными запросами.
+        if (OperatingSystem.IsBrowser())
+            return await UploadStorageFileChunkedAsync(filename, content, length, progress, ct).ConfigureAwait(false);
+
         var multipart = new MultipartFormDataContent();
         multipart.Add(new ProgressStreamContent(content, length, progress), "file", filename);
 
@@ -65,11 +67,117 @@ public sealed class StorageClient
         {
             Content = multipart,
         };
-        request.Options.Set(WasmStreamingRequest, true);
 
         var response = await _api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         await _api.EnsureSuccessAsync(response, ct);
         return await _api.ReadAsync<UploadFileResponse>(response, ct);
+    }
+
+    private async Task<UploadFileResponse> UploadStorageFileChunkedAsync(
+        string filename,
+        Stream content,
+        long length,
+        IProgress<double>? progress,
+        CancellationToken ct)
+    {
+        Guid? uploadId = null;
+        var buffer = ArrayPool<byte>.Shared.Rent(StorageUploadLimits.ChunkSize);
+        try
+        {
+            using var initRequest = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"api/v1/storage/files/uploads?filename={Uri.EscapeDataString(filename)}");
+            using var initResponse = await _api.SendAsync(initRequest, ct);
+            await _api.EnsureSuccessAsync(initResponse, ct);
+            var session = await _api.ReadAsync<UploadSessionResponse>(initResponse, ct);
+            uploadId = session.UploadId;
+
+            long total = 0;
+            var lastReported = -1d;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var read = await ReadChunkAsync(content, buffer, StorageUploadLimits.ChunkSize, ct).ConfigureAwait(false);
+                if (read == 0)
+                    break;
+
+                using var chunkContent = new ByteArrayContent(buffer, 0, read);
+                chunkContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                using var chunkRequest = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    $"api/v1/storage/files/uploads/{session.UploadId}/chunks?offset={total}")
+                {
+                    Content = chunkContent,
+                };
+                using var chunkResponse = await _api.SendAsync(chunkRequest, ct);
+                await _api.EnsureSuccessAsync(chunkResponse, ct);
+
+                total += read;
+                if (length > 0)
+                {
+                    var fraction = Math.Clamp((double)total / length, 0d, 1d);
+                    if (lastReported < 0 || fraction - lastReported >= MinProgressDelta || fraction >= 1d)
+                    {
+                        lastReported = fraction;
+                        progress?.Report(fraction);
+                    }
+                }
+
+                if (read < StorageUploadLimits.ChunkSize)
+                    break;
+            }
+
+            if (length == 0)
+                progress?.Report(1d);
+
+            using var completeRequest = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"api/v1/storage/files/uploads/{session.UploadId}/complete");
+            using var completeResponse = await _api.SendAsync(
+                completeRequest, HttpCompletionOption.ResponseHeadersRead, ct);
+            await _api.EnsureSuccessAsync(completeResponse, ct);
+            uploadId = null;
+            return await _api.ReadAsync<UploadFileResponse>(completeResponse, ct);
+        }
+        catch
+        {
+            if (uploadId is { } id)
+                await TryCancelChunkedUploadAsync(id).ConfigureAwait(false);
+            throw;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static async Task<int> ReadChunkAsync(Stream source, byte[] buffer, int size, CancellationToken ct)
+    {
+        var total = 0;
+        while (total < size)
+        {
+            var read = await source.ReadAsync(buffer.AsMemory(total, size - total), ct).ConfigureAwait(false);
+            if (read == 0)
+                break;
+            total += read;
+        }
+        return total;
+    }
+
+    private async Task TryCancelChunkedUploadAsync(Guid uploadId)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var request = new HttpRequestMessage(
+                HttpMethod.Delete,
+                $"api/v1/storage/files/uploads/{uploadId}");
+            using var response = await _api.SendAsync(request, timeout.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Отмена сессии - best effort; сервер всё равно подчистит устаревшие временные файлы.
+        }
     }
 
     public async Task<IReadOnlyList<UploadFileResponse>> GetStorageFilesAsync(CancellationToken ct = default)

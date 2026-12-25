@@ -55,5 +55,7 @@ public static class ApiProblemCodes
     public const string StorageLimitExceeded = "storage_limit_exceeded";
     public const string UnsupportedMediaFile = "unsupported_media_file";
     public const string UploadFailed = "upload_failed";
+    public const string UploadNotFound = "upload_not_found";
+    public const string UploadChunkMismatch = "upload_chunk_mismatch";
     public const string MediaStorageUnavailable = "media_storage_unavailable";
 }

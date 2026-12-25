@@ -158,6 +158,8 @@ internal static class ErrorText
         [ApiProblemCodes.EmptyFile] = ("Пустой файл", "Выбранный файл пуст."),
         [ApiProblemCodes.UnsupportedMediaFile] = ("Неподдерживаемый файл", "Файл не распознан как медиафайл."),
         [ApiProblemCodes.UploadFailed] = ("Не удалось сохранить файл", "Сервер не смог сохранить файл."),
+        [ApiProblemCodes.UploadNotFound] = ("Загрузка не найдена", "Сессия загрузки не найдена или уже завершена."),
+        [ApiProblemCodes.UploadChunkMismatch] = ("Нарушен порядок загрузки", "Часть файла пришла не в том порядке. Попробуйте загрузить файл ещё раз."),
         [ApiProblemCodes.FileInUse] = ("Файл используется", "Файл сейчас используется и не может быть удалён."),
         [ApiProblemCodes.FileNotFound] = ("Файл не найден", "Возможно, файл уже удалён из медиатеки."),
     };

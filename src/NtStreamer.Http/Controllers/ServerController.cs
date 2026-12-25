@@ -79,15 +79,19 @@ internal static class ServerEndpoint
 
     private static ServerEndpointsResponse CreateEndpointsResponse(HttpContext httpContext, ServerConfig server)
     {
+        var externalBaseUrl = PublicBaseUrlResolver.Resolve(server.PublicBaseUrl, httpContext);
+        // За TLS-терминацией (обратным прокси) запрос к самому серверу приходит по HTTP,
+        // поэтому схему внешних ссылок берём из публичного URL.
+        var isHttps = externalBaseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         var response = new ServerEndpointsResponse
         {
-            ExternalBaseUrl = PublicBaseUrlResolver.Resolve(server.PublicBaseUrl, httpContext),
+            ExternalBaseUrl = externalBaseUrl,
             Protocols =
             [
-                new ServerProtocolResponse { Name = StreamTransport.Http, Scheme = "http", Port = server.Http.Port },
+                new ServerProtocolResponse { Name = StreamTransport.Http, Scheme = isHttps ? "https" : "http", Port = server.Http.Port },
                 // WebSocket работает поверх HTTP-слушателя: отдельного порта нет,
-                // но запись даём для единообразия с transport="ws" в /playback.
-                new ServerProtocolResponse { Name = StreamTransport.Ws, Scheme = "ws", Port = server.Http.Port },
+                // но схема зависит от того, опубликован ли сервер через HTTPS.
+                new ServerProtocolResponse { Name = StreamTransport.Ws, Scheme = isHttps ? "wss" : "ws", Port = server.Http.Port },
                 new ServerProtocolResponse { Name = StreamTransport.Rtsp, Scheme = "rtsp", Port = server.Rtsp.Port },
                 new ServerProtocolResponse { Name = StreamTransport.Rtmp, Scheme = "rtmp", Port = server.Rtmp.Port },
             ]
