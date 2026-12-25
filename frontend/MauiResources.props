@@ -5,10 +5,10 @@
   </PropertyGroup>
   <ItemGroup>
     <MauiIcon Include="$(SharedMauiResourcesDirectory)AppIcon\appicon.svg"
-              ForegroundFile="$(SharedMauiResourcesDirectory)AppIcon\appiconfg.svg"
-              Link="Resources\AppIcon\appicon.svg" Color="#512BD4" />
-    <MauiSplashScreen Include="$(SharedMauiResourcesDirectory)Splash\splash.svg"
-                     Link="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+              ForegroundFile="$(SharedMauiResourcesDirectory)AppIcon\appiconfg.png"
+              Link="Resources\AppIcon\appicon.svg" Color="#1E1D1C" />
+    <MauiSplashScreen Include="$(SharedMauiResourcesDirectory)Splash\splash_ntstreamer.png"
+                     Link="Resources\Splash\splash_ntstreamer.png" Color="#1E1D1C" BaseSize="320,178" />
     <MauiImage Include="$(SharedMauiResourcesDirectory)Images\**\*"
                Link="Resources\Images\%(RecursiveDir)%(Filename)%(Extension)" />
     <MauiImage Update="$(SharedMauiResourcesDirectory)Images\dotnet_bot.svg" BaseSize="168,208" />

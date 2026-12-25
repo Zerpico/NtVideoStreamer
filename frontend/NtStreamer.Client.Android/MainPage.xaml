@@ -4,6 +4,7 @@
              xmlns:local="clr-namespace:NtStreamer.Client.Android"
              xmlns:components="clr-namespace:NtStreamer.Client.Android.Components"
              x:Class="NtStreamer.Client.Android.MainPage"
+             SafeAreaEdges="All"
              BackgroundColor="{DynamicResource PageBackgroundColor}">
 
     <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">

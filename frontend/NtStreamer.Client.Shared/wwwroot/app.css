@@ -119,6 +119,11 @@ body {
     margin: 0;
 }
 
+html.player-fullscreen-locked,
+html.player-fullscreen-locked body {
+    overflow: hidden;
+}
+
 /* Layout */
 
 /* Кнопка меню в шапке стоит в одной колонке с иконками меню: их центр в 30px от левого края */

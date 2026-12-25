@@ -28,4 +28,10 @@
   <ItemGroup>
     <ProjectReference Include="..\NtStreamer.Client.Shared\Client.Shared.csproj" />
   </ItemGroup>
+
+  <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <TrimmerRootAssembly Include="$(AssemblyName)" />
+    <TrimmerRootAssembly Include="NtStreamer.Client.Shared" />
+    <TrimmerRootAssembly Include="NtStreamer.SDK" />
+  </ItemGroup>
 </Project>
