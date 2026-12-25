@@ -77,6 +77,8 @@ dotnet publish src/NtStreamer.App/App.csproj \
     -p:PublishSingleFile=true \
     -p:PublishAot=false
 
+# minimal size dotnet publish .\src\NtStreamer.App\App.csproj -c Release -r win-x64 -p:PublishAot=true -p:TrimMode=full -p:OptimizationPreference=Size -p:StackTraceSupport=false -o aot-win-x64   
+
 echo "[3/3] Merging WebAssembly wwwroot into backend output"
 rm -rf "$app_output/wwwroot"
 mkdir -p "$app_output/wwwroot"

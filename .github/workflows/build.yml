@@ -425,7 +425,7 @@ jobs:
     name: Publish GitHub Release
     if: ${{ inputs.publish_release }}
     needs: [meta, tests, server-windows, server-linux, desktop-windows, desktop-linux, android]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04 
     steps:
       - uses: actions/download-artifact@v4
         with:
