@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-version="${1:-$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' src/NtStreamer.App/App.csproj | head -n 1)}"
+version="${1:-$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' Directory.Build.props | head -n 1)}"
 app_output="$repo_root/publish/NtStreamer-linux-x64"
 package_root="$repo_root/publish/deb-root"
 installers="$repo_root/publish/installers"

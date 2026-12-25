@@ -38,10 +38,10 @@ web_output="$publish_root/frontend-dist"
 app_output="$publish_root/NtStreamer-$rid"
 
 if [[ -z "$version" ]]; then
-    version="$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' src/NtStreamer.App/App.csproj | head -n 1 | tr -d '\r')"
+    version="$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' Directory.Build.props | head -n 1 | tr -d '\r')"
 fi
 if [[ -z "$version" ]]; then
-    echo "[ERROR] Could not read the app version from src/NtStreamer.App/App.csproj" >&2
+    echo "[ERROR] Could not read the app version from Directory.Build.props" >&2
     exit 1
 fi
 

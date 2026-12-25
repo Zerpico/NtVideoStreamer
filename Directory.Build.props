@@ -1,4 +1,19 @@
 <Project>
+  <!-- Общие метаданные сборки -->
+  <PropertyGroup>
+    <Version>0.9.26</Version>
+    <Company>NtStreamer</Company>
+    <Product>NtStreamer</Product>
+    <Authors>zerpico</Authors>
+    <Copyright>Copyright © 2026 zerpico@yandex.ru</Copyright>
+
+    <!-- Числовой код версии для Android/MAUI: major * 1_000_000 + minor * 1_000 + patch -->
+    <NtVersionMajor>$([System.Version]::Parse('$(Version)').Major)</NtVersionMajor>
+    <NtVersionMinor>$([System.Version]::Parse('$(Version)').Minor)</NtVersionMinor>
+    <NtVersionPatch>$([System.Version]::Parse('$(Version)').Build)</NtVersionPatch>
+    <NtVersionCode>$([MSBuild]::Add($([MSBuild]::Multiply($(NtVersionMajor), 1000000)), $([MSBuild]::Add($([MSBuild]::Multiply($(NtVersionMinor), 1000)), $(NtVersionPatch)))))</NtVersionCode>
+  </PropertyGroup>
+
   <!-- Общие настройки анализа кода -->
   <PropertyGroup>
   	<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>

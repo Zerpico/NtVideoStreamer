@@ -16,12 +16,13 @@ $webOutput = Join-Path $publishRoot 'frontend-dist'
 $appOutput = Join-Path $publishRoot 'NtStreamer-win-x64'
 $installerOutput = Join-Path $publishRoot 'installers'
 $appProject = Join-Path $repoRoot 'src/NtStreamer.App/App.csproj'
+$versionProps = Join-Path $repoRoot 'Directory.Build.props'
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $appProjectXml = [xml](Get-Content $appProject -Raw)
-    $versionNode = $appProjectXml.SelectSingleNode('/Project/PropertyGroup/Version')
+    $versionPropsXml = [xml](Get-Content $versionProps -Raw)
+    $versionNode = $versionPropsXml.SelectSingleNode('/Project/PropertyGroup/Version')
     if ($null -eq $versionNode) {
-        throw "Could not read the app version from $appProject"
+        throw "Could not read the app version from $versionProps"
     }
     $Version = $versionNode.InnerText.Trim()
 }
